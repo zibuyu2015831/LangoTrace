@@ -62,4 +62,4 @@ projection 仍以 DatabaseQueue 为底层读写器，初始加载期间页面没
 - 已通过 `swift test --package-path Packages/LangoTraceData --disable-sandbox`，296 tests / 34 suites。
 - 已通过 `swift test --package-path Packages/LangoTraceUI --disable-sandbox`，636 tests / 100 suites。
 - 已通过 `xcodebuild -scheme LangoTrace-macOS -destination 'platform=macOS,arch=arm64' build`。
-- 代码和文档将分批提交并推送到 `origin/arch/performance-review`。
+- 代码提交 `6b068c4f9b9dd87e1dca3c33b29a6c6326364b89` 和 selection 收口提交 `14372e5dcfb28c498026ada59436e50b0955a46b` 已推送到 `origin/arch/performance-review`，专项审查文档随后单独提交。
