@@ -58,6 +58,15 @@ final class PracticeRecordingConfigurationTests: XCTestCase {
             "AppPracticeRecordingEngine.swift 不应包含 .allowBluetoothHFP，会激活 HFP 双向通道影响 TTS 播放"
         )
     }
+
+    func testRecordingEngineHashesStagedAudioWithoutLoadingWholeFile() throws {
+        let root = try repositoryRoot()
+        let sourceURL = root.appendingPathComponent("LangoTraceApp/AppPracticeRecordingEngine.swift")
+        let source = try String(contentsOf: sourceURL, encoding: .utf8)
+
+        XCTAssertTrue(source.contains("fileStore.fileInfo(relativePath:"))
+        XCTAssertFalse(source.contains("Data(contentsOf: activeURL)"))
+    }
 }
 
 private func repositoryRoot() throws -> URL {
