@@ -2,7 +2,7 @@
 
 状态：Accepted
 最后核对：2026-12-30
-代码快照：14372e5dcfb28c498026ada59436e50b0955a46b
+代码快照：6f00dd4
 
 本文档是当前工程结构的快速地图，吸收 VMark `dev-docs/architecture.md` 的短路径系统视图，但不替代 ADR、spec、任务方案或代码。本文档只描述当前代码和已明确标记的未来能力；如果代码继续演进，必须更新 `最后核对` 和 `代码快照`。
 
@@ -37,7 +37,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 | TTS 装配 | `LangoTraceApp/SentenceAudioPlaybackAssembly.swift` | 组装 TTS 配置、生成、artifact cache、playback source resolver 和 player。 |
 | 练习录音装配 | `LangoTraceApp/PracticeActionsAssembly.swift` | 组装 practice repository、recording service、App practice recording engine 和 local media artifact store，向 UI 暴露 `PracticeActions`。 |
 | Core | `Packages/LangoTraceCore/Sources/LangoTraceCore/` | 定义跨包共享模型、协议和失败分类。 |
-| Data | `Packages/LangoTraceData/Sources/LangoTraceData/AppDatabase.swift` | 统一 SQLite / GRDB 打开、migration 注册和测试数据库初始化。 |
+| Data | `Packages/LangoTraceData/Sources/LangoTraceData/AppDatabase.swift` | 统一 SQLite / GRDB 打开、migration 注册和测试数据库初始化。持久化库使用 `DatabasePool`，内存 fixture 使用 `DatabaseQueue`。 |
 | AI | `Packages/LangoTraceAI/Sources/LangoTraceAI/AIProviderConfigurationService.swift` | 保存 Provider profile、endpoint、Keychain reference、probe 和 TTS 设置。 |
 | Speech | `Packages/LangoTraceSpeech/Sources/LangoTraceSpeech/` | TTS audio validation、preview playback 和系统音频播放实现边界。 |
 | Sync | `Packages/LangoTraceSync/Sources/LangoTraceSync/SyncBoundary.swift` | 当前只表达同步服务边界和 disabled 状态。 |
@@ -49,7 +49,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 - `AppEnvironment`：App 层依赖装配中心；负责把 Data、AI、Speech、Sync 的实现组合为 UI 可调用 action，不把 SQLite、Keychain 或网络细节直接暴露给 SwiftUI 页面。
 - `AppSessionState`：启动和语言空间 session 状态；负责恢复当前语言空间、新增、切换、重命名、删除 fallback，并维护 `welcome` / `onboarding` / `main` 路由。
 - `LaunchRoute`：无语言空间时回到 onboarding，有语言空间时进入 main。
-- `AppDatabase`：SQLite / GRDB 数据库边界；统一 migration 和 repository 访问。
+- `AppDatabase`：SQLite / GRDB 数据库边界；统一 migration 和 repository 访问。持久化文件由 `DatabasePool` 提供 writer + bounded reader pool，内存数据库保留 `DatabaseQueue` 以维持 `:memory:` 共享语义。生产 Data repository 依赖 `any DatabaseWriter`，不绑定具体连接实现。
 - `GRDBLanguageSpaceRepository`、`GRDBLearningContentRepository`、`GRDBAIProviderConfigurationRepository`、`GRDBMediaArtifactRepository`、`GRDBTTSProviderSettingsRepository`：当前主要本地持久化 repository。
 - `AIProviderConfigurationService`：Provider 配置保存、credential reference、probe 和 TTS 设置服务。
 - `KeychainAIProviderCredentialStore`：API Key 等敏感配置存储边界；数据库只保存 Keychain reference 和非敏感元数据。
@@ -371,7 +371,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 - PhotoWriting 使用 generation token 管理 PhotosPicker task，预览通过 ImageIO thumbnail 下采样。Entry photo display I/O 在 utility detached task 中执行并使用 mapped file，媒体 artifact hash 和练习录音 stop metadata 都以 1 MiB 分块读取。
 - `scripts/verify.sh` 和 CI 当前覆盖 Core、Data、AI、Speech、Sync、LearnerModel、UI 以及 Python tooling unit tests。真实 Provider probe 仍是显式开发动作。
 
-本轮明确延后的高影响工作包括 `DatabasePool` 读写并发化、媒体缩略图 / 下采样服务和流式导出。它们需要独立方案、性能 fixture 和跨包验证，当前实现不得把这些能力描述为已完成。学习内容仍有少数 practice session 和写后即时读取使用同步兼容 seam，后续可在独立方案中继续收敛。
+本轮明确延后的高影响工作包括媒体缩略图 / 下采样服务和流式导出。`DatabasePool` 持久化读写并发基础设施已由 `docs/plans/done/2026-12-30-refactor-database-pool-foundation.md` 完成并通过 Data 全量测试。学习内容仍有少数 practice session 和写后即时读取使用同步兼容 seam，后续可在独立方案中继续收敛。
 
 ## 5. 模块依赖方向
 

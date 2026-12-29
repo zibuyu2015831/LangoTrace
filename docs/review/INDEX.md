@@ -4,7 +4,7 @@
 
 ## 最新状态摘要
 
-- 最近审查轮次：`2026-12-30-learning-content-projection-hardening`。
+- 最近审查轮次：`2026-12-30-database-pool-foundation`。
 - 最近完成时间：2026-12-30。
 - 待用户澄清的问题数：0。
 - 延后项：6。
@@ -13,6 +13,7 @@
 
 | 轮次 ID | 类型 | 启动时间 | 完成时间 | 状态 | 当前事实源 | 后续覆盖记录 | 可作为依据 | 链接 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `2026-12-30-database-pool-foundation` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-database-pool-foundation.md`、`docs/architecture/002-system-map.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md` | none | Yes | [README](rounds/2026-12-30-database-pool-foundation/README.md) |
 | `2026-12-30-learning-content-projection-hardening` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-bug-learning-content-projection-hardening.md`、`docs/architecture/002-system-map.md`、`docs/spec/004-swiftui-architecture.md` | none | Yes | [README](rounds/2026-12-30-learning-content-projection-hardening/README.md) |
 | `2026-12-30-learning-content-projection` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-learning-content-projection.md`、`docs/architecture/002-system-map.md`、`docs/spec/004-swiftui-architecture.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md` | none | Yes | [README](rounds/2026-12-30-learning-content-projection/README.md) |
 | `2026-12-30-followup-performance-hardening` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-followup-performance-hardening.md`、`docs/architecture/002-system-map.md`、`docs/spec/009-testing-and-verification.md` | none | Yes | [README](rounds/2026-12-30-followup-performance-hardening/README.md) |
@@ -48,6 +49,7 @@
 
 | 日期 | 触发原因 | 触发的轮次 | 涉及文档 |
 | --- | --- | --- | --- |
+| 2026-12-30 | 持久化 AppDatabase 从 DatabaseQueue 迁移至 DatabasePool，生产 Data repository 抽象为 DatabaseWriter，并新增并发 / migration regression matrix | `2026-12-30-database-pool-foundation` | `docs/plans/done/2026-12-30-refactor-database-pool-foundation.md`、`docs/architecture/002-system-map.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md` |
 | 2026-12-30 | projection 对抗式审查发现 selection、旁路同步读取、bind-limit、跨空间脏关联、失败诊断和写后 refresh 一致性边界，需要立即硬化 | `2026-12-30-learning-content-projection-hardening` | `docs/plans/done/2026-12-30-bug-learning-content-projection-hardening.md`、`docs/architecture/002-system-map.md`、`docs/spec/004-swiftui-architecture.md` |
 | 2026-12-30 | 学习内容首屏仍有主 actor 多次同步读取和 rendering / practice N+1，新增批量 projection 与异步 Store loader 后需要同步 Data read boundary 和系统地图 | `2026-12-30-learning-content-projection` | `docs/plans/done/2026-12-30-refactor-learning-content-projection.md`、`docs/architecture/002-system-map.md`、`docs/spec/004-swiftui-architecture.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md` |
 | 2026-12-30 | 二次性能审计发现 rendering 重复查询、照片旧任务覆盖、媒体 hash 峰值和 CI 覆盖缺口，需要继续同步当前事实 | `2026-12-30-followup-performance-hardening` | `docs/plans/done/2026-12-30-refactor-followup-performance-hardening.md`、`docs/spec/009-testing-and-verification.md`、`docs/development/002-ci-and-branch-workflow.md` |
