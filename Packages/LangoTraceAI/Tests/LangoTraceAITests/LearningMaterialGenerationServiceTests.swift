@@ -337,7 +337,7 @@ func learningMaterialGenerationServiceParsesResponsesOutputWithLeadingReasoningI
 }
 
 @Test("Learning material generation service rejects unsupported adapters before HTTP")
-func learningMaterialGenerationServiceRejectsUnsupportedAdaptersBeforeHTTP() async throws {
+func learningMaterialGenerationServiceRejectsUnsupportedAdaptersBeforeHTTP() async {
     let httpClient = CapturingLearningMaterialHTTPClient(responses: [])
     let service = LearningMaterialGenerationService(httpClient: httpClient)
 

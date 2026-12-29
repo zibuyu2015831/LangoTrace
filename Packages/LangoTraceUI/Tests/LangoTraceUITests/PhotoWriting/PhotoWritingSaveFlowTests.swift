@@ -9,7 +9,7 @@ struct PhotoWritingSaveFlowTests {
     // MARK: - Save orchestration
 
     @Test("Photo writing save fails and rolls back the entry when photo import fails")
-    func photoWritingSaveFailsAndRollsBackEntryWhenPhotoImportFails() throws {
+    func photoWritingSaveFailsAndRollsBackEntryWhenPhotoImportFails() {
         let createdEntry = LearningEntry(
             id: "entry-photo-1",
             spaceID: "space-en",

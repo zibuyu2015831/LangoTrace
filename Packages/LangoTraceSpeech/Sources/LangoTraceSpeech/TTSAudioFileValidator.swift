@@ -14,10 +14,7 @@ public struct TTSAudioFileValidator: TTSAudioFileValidating, Sendable {
     }
 
     public func validateTTSAudioFile(_ input: TTSAudioFileValidationInput) async -> TTSAudioFileValidationResult {
-        guard input.stagedFile.byteSize <= input.byteSizeLimit else {
-            return TTSAudioFileValidationResult(status: .failed(.invalidAudioResponse), metadata: nil)
-        }
-        guard let fileURL = stagedURL(relativePath: input.stagedFile.relativeStagingPath) else {
+        guard input.stagedFile.byteSize <= input.byteSizeLimit, let fileURL = stagedURL(relativePath: input.stagedFile.relativeStagingPath) else {
             return TTSAudioFileValidationResult(status: .failed(.invalidAudioResponse), metadata: nil)
         }
 

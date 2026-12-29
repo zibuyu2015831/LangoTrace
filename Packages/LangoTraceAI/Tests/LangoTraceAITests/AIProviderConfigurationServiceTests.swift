@@ -48,7 +48,7 @@ func configurationServiceDelegatesEndpointSafetyValidationToCoreModel() {
 }
 
 @Test("Configuration service saves secrets before metadata and cleans up when database fails")
-func configurationServiceSavesSecretsBeforeMetadataAndCleansUpWhenDatabaseFails() async throws {
+func configurationServiceSavesSecretsBeforeMetadataAndCleansUpWhenDatabaseFails() async {
     let repository = StubAIProviderConfigurationRepository(
         profile: nil,
         saveError: AIProviderConfigurationError.databaseWriteFailed

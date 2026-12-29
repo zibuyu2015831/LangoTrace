@@ -31,7 +31,7 @@ struct TTSAudioPlaybackServiceTests {
     }
 
     @Test("Playback service maps engine failures to stable playback categories")
-    func playbackServiceMapsEngineFailures() async throws {
+    func playbackServiceMapsEngineFailures() async {
         let source = playbackSource()
         let missingFile = TTSAudioPlaybackService(engine: CapturingPlaybackEngine(error: .fileUnavailable))
         await #expect(throws: SentenceAudioPlaybackFailure.playbackFileUnavailable) {

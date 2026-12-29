@@ -17,10 +17,7 @@ public struct DefaultTTSAudioValidationService: TTSAudioValidationService {
         contentType: String?,
         previewPolicy: TTSAudioPreviewPolicy
     ) async -> TTSAudioValidationResult {
-        guard !bytes.isEmpty else {
-            return failure(.invalidAudioResponse)
-        }
-        guard isAudioContentType(contentType) else {
+        guard !bytes.isEmpty, isAudioContentType(contentType) else {
             return failure(.invalidAudioResponse)
         }
 

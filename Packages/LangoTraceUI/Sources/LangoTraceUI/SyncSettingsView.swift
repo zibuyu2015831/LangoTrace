@@ -313,7 +313,6 @@ private struct ICloudSyncPreviewView: View {
 }
 
 private extension View {
-    @ViewBuilder
     func langoInlineModalTitle() -> some View {
         #if os(iOS)
             navigationBarTitleDisplayMode(.inline)

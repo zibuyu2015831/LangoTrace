@@ -317,7 +317,6 @@ struct PhoneMainView: View {
 }
 
 private extension View {
-    @ViewBuilder
     func phoneTabBarBackground() -> some View {
         #if os(iOS)
             toolbarBackground(LangoTraceDesign.ColorToken.surfaceBase, for: .tabBar)

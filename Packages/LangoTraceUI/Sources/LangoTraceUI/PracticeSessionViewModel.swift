@@ -97,11 +97,7 @@ final class PracticeSessionViewModel: ObservableObject {
     }
 
     func playDemo() async {
-        guard !isRecording, !isPlayingRecording else {
-            failure = .audioBusy
-            return
-        }
-        guard !isDemoTapInFlight else {
+        guard !isRecording, !isPlayingRecording, !isDemoTapInFlight else {
             failure = .audioBusy
             return
         }

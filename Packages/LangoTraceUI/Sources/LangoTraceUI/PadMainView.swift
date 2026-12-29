@@ -152,10 +152,8 @@ struct PadMainView: View {
     }
 
     private var selectedEntry: LearningEntry? {
-        if let selectedEntryID {
-            if let entry = entries.first(where: { $0.id == selectedEntryID }) {
-                return entry
-            }
+        if let selectedEntryID, let entry = entries.first(where: { $0.id == selectedEntryID }) {
+            return entry
         }
 
         return contentStore.selectedEntry

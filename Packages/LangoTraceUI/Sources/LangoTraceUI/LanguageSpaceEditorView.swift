@@ -275,7 +275,6 @@ private struct LanguageSpaceEditorFieldRow<Content: View>: View {
 }
 
 extension View {
-    @ViewBuilder
     func langoEditorSheetPresentation() -> some View {
         #if os(iOS)
             presentationDetents([.medium, .large])
@@ -285,7 +284,6 @@ extension View {
         #endif
     }
 
-    @ViewBuilder
     func langoLanguageSpaceInlineNavigationTitle() -> some View {
         #if os(iOS)
             navigationBarTitleDisplayMode(.inline)

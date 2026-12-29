@@ -6,7 +6,7 @@ import Testing
 @Suite("Practice recording service")
 struct PracticeRecordingServiceTests {
     @Test("Recording service requests permission and does not start when denied")
-    func recordingServiceDoesNotStartWhenPermissionDenied() async throws {
+    func recordingServiceDoesNotStartWhenPermissionDenied() async {
         let engine = FakePracticeRecordingEngine(permission: .denied)
         let service = PracticeRecordingService(engine: engine, limits: .singleSentenceDefault)
 

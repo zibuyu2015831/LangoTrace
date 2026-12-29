@@ -56,15 +56,15 @@ struct PhotoImportPipelineTests {
     private func makeMinimalJPEGData() throws -> Data {
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         guard let context = CGContext(
-            data: nil,
-            width: 2,
-            height: 2,
-            bitsPerComponent: 8,
-            bytesPerRow: 8,
-            space: colorSpace,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ),
-            let cgImage = context.makeImage()
+                  data: nil,
+                  width: 2,
+                  height: 2,
+                  bitsPerComponent: 8,
+                  bytesPerRow: 8,
+                  space: colorSpace,
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              ),
+              let cgImage = context.makeImage()
         else {
             throw TestSupportError.imageCreationFailed
         }
@@ -317,11 +317,11 @@ private final class IDSequence: @unchecked Sendable {
 private func makeJPEGWithGPS(latitude: Double, longitude: Double) throws -> Data {
     let colorSpace = CGColorSpaceCreateDeviceRGB()
     guard let context = CGContext(
-        data: nil, width: 2, height: 2, bitsPerComponent: 8,
-        bytesPerRow: 8, space: colorSpace,
-        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-    ),
-        let cgImage = context.makeImage()
+              data: nil, width: 2, height: 2, bitsPerComponent: 8,
+              bytesPerRow: 8, space: colorSpace,
+              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+          ),
+          let cgImage = context.makeImage()
     else {
         throw PhotoImportPipelineTests.TestSupportError.imageCreationFailed
     }
@@ -350,11 +350,11 @@ private func makeJPEGWithGPS(latitude: Double, longitude: Double) throws -> Data
 private func makeJPEGWithOrientation(_ orientation: Int) throws -> Data {
     let colorSpace = CGColorSpaceCreateDeviceRGB()
     guard let context = CGContext(
-        data: nil, width: 2, height: 2, bitsPerComponent: 8,
-        bytesPerRow: 8, space: colorSpace,
-        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-    ),
-        let cgImage = context.makeImage()
+              data: nil, width: 2, height: 2, bitsPerComponent: 8,
+              bytesPerRow: 8, space: colorSpace,
+              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+          ),
+          let cgImage = context.makeImage()
     else {
         throw PhotoImportPipelineTests.TestSupportError.imageCreationFailed
     }

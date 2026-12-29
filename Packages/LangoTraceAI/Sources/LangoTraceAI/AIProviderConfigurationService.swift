@@ -281,11 +281,8 @@ public struct AIProviderConfigurationService: Sendable {
             return .credentialMissing
         }
         guard let profile = try await repository.loadDefaultProfile(),
-              let endpoint = profile.endpoints.first(where: { $0.purpose == .tts && $0.isEnabled })
-        else {
-            return .notConfigured
-        }
-        guard let settings = try await repository.loadTTSSettings(endpointID: endpoint.id),
+              let endpoint = profile.endpoints.first(where: { $0.purpose == .tts && $0.isEnabled }),
+              let settings = try await repository.loadTTSSettings(endpointID: endpoint.id),
               let voiceProfile = try await repository.loadTTSVoiceProfile(
                   endpointID: endpoint.id,
                   languageCode: languageCode

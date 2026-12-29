@@ -78,11 +78,7 @@ public struct GRDBLanguageSpaceRepository: LanguageSpaceRepository, @unchecked S
             guard let currentID = try currentLanguageSpaceID(db) else {
                 return try repairCurrentLanguageSpaceID(using: nil, db: db)
             }
-            guard let current = try fetchSpace(id: currentID, db: db) else {
-                return try repairCurrentLanguageSpaceID(using: currentID, db: db)
-            }
-
-            guard current.isActive else {
+            guard let current = try fetchSpace(id: currentID, db: db), current.isActive else {
                 return try repairCurrentLanguageSpaceID(using: currentID, db: db)
             }
 

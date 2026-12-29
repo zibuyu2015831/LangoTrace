@@ -126,8 +126,7 @@ final class CompanionChatStore: ObservableObject {
     /// Builds the one-time topic-sourcing preview from the real "will-send"
     /// projection (nil when no provider is configured).
     func topicPreviewModel() async -> CompanionMemoryPreviewModel? {
-        guard let threadID else { return nil }
-        guard let projection = await actions.recordTopicPreviewProjection(threadID) else { return nil }
+        guard let threadID, let projection = await actions.recordTopicPreviewProjection(threadID) else { return nil }
         return CompanionMemoryPreviewModel(projection: projection)
     }
 
@@ -141,8 +140,7 @@ final class CompanionChatStore: ObservableObject {
     /// Builds the one-time injection preview from the real "will-send" projection
     /// (nil when no provider is configured — the view falls back to local copy).
     func memoryPreviewModel() async -> CompanionMemoryPreviewModel? {
-        guard let threadID else { return nil }
-        guard let projection = await actions.memoryPreviewProjection(threadID) else { return nil }
+        guard let threadID, let projection = await actions.memoryPreviewProjection(threadID) else { return nil }
         return CompanionMemoryPreviewModel(projection: projection)
     }
 

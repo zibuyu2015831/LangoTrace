@@ -80,10 +80,7 @@ struct PhotoWritingView: View {
             assist.reset()
         }
         .task(id: photoLoadGeneration) {
-            guard let item = selectedItem else { return }
-            guard !Task.isCancelled else { return }
-            guard let data = try? await item.loadTransferable(type: Data.self) else { return }
-            guard !Task.isCancelled else { return }
+            guard let item = selectedItem, !Task.isCancelled, let data = try? await item.loadTransferable(type: Data.self), !Task.isCancelled else { return }
             selectedImageData = data
             selectedImage = loadImage(from: data, maxEdge: 1024)
         }

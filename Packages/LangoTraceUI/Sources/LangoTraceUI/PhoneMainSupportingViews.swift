@@ -1114,11 +1114,9 @@ struct EntryCard: View {
         .buttonStyle(.plain)
         .accessibilityLabel(localizedString("entryCard.openDetail.label", entry.title))
         .task(id: entry.id) {
-            guard entry.source == .photoWriting else { return }
-            guard let data = await photoDisplayActions.loadPhotoData(
+            guard entry.source == .photoWriting, let data = await photoDisplayActions.loadPhotoData(
                 PhotoDisplayRequest(entryID: entry.id, maxPixelSize: 256)
-            ) else { return }
-            guard !Task.isCancelled else { return }
+            ), !Task.isCancelled else { return }
             #if os(iOS)
                 if let uiImage = UIImage(data: data) {
                     thumbnailImage = Image(uiImage: uiImage)

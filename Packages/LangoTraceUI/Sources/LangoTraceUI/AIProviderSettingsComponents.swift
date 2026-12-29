@@ -929,7 +929,6 @@ struct AIProviderSettingsTextField: View {
 }
 
 extension View {
-    @ViewBuilder
     func langoProviderTextInput(keyboardHint: AIProviderKeyboardHint) -> some View {
         #if os(iOS)
             textInputAutocapitalization(.never)

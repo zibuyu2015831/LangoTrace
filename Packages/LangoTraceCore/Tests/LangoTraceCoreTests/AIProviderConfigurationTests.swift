@@ -3,7 +3,7 @@ import LangoTraceCore
 import Testing
 
 @Test("Endpoint input rejects secrets in URLs and public HTTP")
-func endpointInputRejectsSecretsInURLsAndPublicHTTP() throws {
+func endpointInputRejectsSecretsInURLsAndPublicHTTP() {
     let querySecret = endpointInput(baseURL: "https://api.example.com/v1?api_key=secret")
     #expect(throws: AIProviderConfigurationError.invalidBaseURL) {
         try querySecret.normalized()

@@ -1081,7 +1081,6 @@ private struct ReadingReaderEmptyState: View {
 }
 
 private extension View {
-    @ViewBuilder
     func readingInlineTitleDisplayMode() -> some View {
         #if os(iOS)
             navigationBarTitleDisplayMode(.inline)

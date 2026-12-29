@@ -59,7 +59,8 @@ struct PhoneIOSConvergenceTests {
         )
 
         #expect(source.contains(".task(id: photoLoadGeneration)"))
-        #expect(source.contains("guard !Task.isCancelled else { return }"))
+        #expect(source.contains("guard let item = selectedItem, !Task.isCancelled"))
+        #expect(source.contains("!Task.isCancelled else { return }"))
         #expect(source.contains("CGImageSourceCreateThumbnailAtIndex"))
         #expect(!source.contains("Task {\n                selectedImageData = nil"))
     }

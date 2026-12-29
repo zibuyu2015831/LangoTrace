@@ -89,10 +89,7 @@ final class LearningContentStore: ObservableObject {
     }
 
     func selectEntry(_ entry: LearningEntry) {
-        guard entry.spaceID == spaceID else {
-            return
-        }
-        guard entries.contains(where: { $0.id == entry.id }) else {
+        guard entry.spaceID == spaceID, entries.contains(where: { $0.id == entry.id }) else {
             return
         }
 
