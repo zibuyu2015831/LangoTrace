@@ -210,7 +210,8 @@ struct MacMainView: View {
             selectedSection = .reading
             route = .overview
         case .memoryItem:
-            break
+            selectedSection = .memory
+            route = .overview
         }
     }
 

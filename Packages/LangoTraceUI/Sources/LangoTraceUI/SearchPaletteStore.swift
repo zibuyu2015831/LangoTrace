@@ -30,8 +30,7 @@ public extension EnvironmentValues {
 
 /// Drives the search palette / overlay: debounced query, cancel-safe in-flight
 /// search, keyboard selection across groups, and zero/indexing states. Memory
-/// results degrade to empty until E7 lands (the repository simply returns no
-/// memory group).
+/// results are scoped to active deposited `memory_items` in the current space.
 @MainActor
 final class SearchPaletteStore: ObservableObject {
     @Published private(set) var query = ""

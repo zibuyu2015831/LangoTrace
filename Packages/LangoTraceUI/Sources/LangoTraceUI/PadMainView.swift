@@ -111,6 +111,8 @@ struct PadMainView: View {
                         if hit.kind == .entry {
                             selectedEntryID = hit.objectID
                             setRoute(.entryDetail(hit.objectID))
+                        } else if hit.kind == .memoryItem {
+                            setRoute(.workspace)
                         }
                     },
                     onClose: { presentedSheet = nil }

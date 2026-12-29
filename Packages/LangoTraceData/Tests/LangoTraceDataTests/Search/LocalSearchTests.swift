@@ -105,6 +105,40 @@ struct LocalSearchTests {
         #expect(results.groups.first?.hits.first?.objectID == "e1")
     }
 
+    @Test("active memory items are searchable and soft deleted items are excluded")
+    func activeMemoryItemsAreSearchableAndSoftDeletedItemsAreExcluded() async throws {
+        let database = try makeDatabase()
+        try await database.databaseQueue.write { db in
+            try db.execute(
+                sql: """
+                INSERT INTO memory_items (
+                    id, space_id, entry_id, source_kind, source_candidate_id, kind, text, note,
+                    example_target, example_native, difficulty, review_state, review_rung,
+                    review_due_at, last_reviewed_at, review_count, mastered_at, created_at
+                ) VALUES
+                    ('memory-active', 'space-en', NULL, 'candidate', NULL, 'wordPhrase',
+                     'croissant', 'A flaky pastry', 'I ordered a croissant.', '我点了可颂。',
+                     'easy', 'new', 0, NULL, NULL, 0, NULL, 1),
+                    ('memory-deleted', 'space-en', NULL, 'candidate', NULL, 'wordPhrase',
+                     'obsolete pastry', 'should be hidden', '', '', 'easy', 'new', 0, NULL, NULL, 0, NULL, 1)
+                """
+            )
+            try db.execute(
+                sql: "UPDATE memory_items SET soft_deleted_at = 2 WHERE id = 'memory-deleted'"
+            )
+        }
+
+        let repository = GRDBLocalSearchRepository(database: database)
+        try await repository.rebuildSearchIndex(spaceID: "space-en")
+
+        let active = try await repository.search(query: "croissant", spaceID: "space-en", perGroupLimit: 5)
+        #expect(active.groups.first?.kind == .memoryItem)
+        #expect(active.groups.first?.hits.first?.objectID == "memory-active")
+
+        let deleted = try await repository.search(query: "obsolete", spaceID: "space-en", perGroupLimit: 5)
+        #expect(deleted.isEmpty)
+    }
+
     @Test("a short (<3 char) query falls back to LIKE and still matches")
     func shortQueryFallsBackToLike() async throws {
         let database = try makeDatabase()
