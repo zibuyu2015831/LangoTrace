@@ -7,6 +7,7 @@ import Testing
 
 @Suite("Learning content store")
 @MainActor
+// swiftlint:disable:next type_body_length
 struct LearningContentStoreTests {
     @Test("Store applies one async projection snapshot to rendering and practice caches")
     func storeAppliesAsyncProjectionSnapshot() async throws {

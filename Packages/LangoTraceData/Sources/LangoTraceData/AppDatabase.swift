@@ -2,6 +2,9 @@ import Foundation
 import GRDB
 import LangoTraceCore
 
+// The migration registry is kept together so schema ordering remains auditable.
+// swiftlint:disable file_length
+
 public struct AppDatabase: @unchecked Sendable {
     /// The migration head stamped into local export manifests and diagnostics.
     /// Keep this value alongside the newest migration registration below so

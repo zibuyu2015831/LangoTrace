@@ -10,6 +10,8 @@ enum LearningContentLoadState: Equatable, Sendable {
 }
 
 @MainActor
+// The store owns the shared feature state and action coordinator for all platforms.
+// swiftlint:disable:next type_body_length
 final class LearningContentStore: ObservableObject {
     private let repository: any LearningContentRepository
     private let spaceID: String

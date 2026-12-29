@@ -4,6 +4,15 @@ import LangoTraceCore
 @testable import LangoTraceData
 import Testing
 
+private struct ReadingSentenceArtifactRow {
+    let ownerType: String?
+    let ownerID: String?
+    let ownerSubID: String?
+    let sentenceSourceType: String?
+    let readingDocumentID: String?
+    let readingSentenceID: String?
+}
+
 @Suite("Media artifact repository")
 struct MediaArtifactRepositoryTests {
     @Test("Repository commits and hits TTS audio artifacts by derivation key")
@@ -194,7 +203,7 @@ struct MediaArtifactRepositoryTests {
         )
 
         let artifact = try await repository.commitTTSAudioArtifact(input)
-        let row = try await database.databaseQueue.read { db -> (String?, String?, String?, String?, String?, String?) in
+        let row = try await database.databaseQueue.read { db -> ReadingSentenceArtifactRow in
             let row = try Row.fetchOne(
                 db,
                 sql: """
@@ -208,22 +217,22 @@ struct MediaArtifactRepositoryTests {
                 """,
                 arguments: [artifact.id]
             )
-            return (
-                row?["owner_type"] as String?,
-                row?["owner_id"] as String?,
-                row?["owner_sub_id"] as String?,
-                row?["sentence_source_type"] as String?,
-                row?["reading_document_id"] as String?,
-                row?["reading_sentence_id"] as String?
+            return ReadingSentenceArtifactRow(
+                ownerType: row?["owner_type"],
+                ownerID: row?["owner_id"],
+                ownerSubID: row?["owner_sub_id"],
+                sentenceSourceType: row?["sentence_source_type"],
+                readingDocumentID: row?["reading_document_id"],
+                readingSentenceID: row?["reading_sentence_id"]
             )
         }
 
-        #expect(row.0 == "readingDocumentSentence")
-        #expect(row.1 == "doc-1")
-        #expect(row.2 == "sentence-1")
-        #expect(row.3 == "readingDocumentSentence")
-        #expect(row.4 == "doc-1")
-        #expect(row.5 == "sentence-1")
+        #expect(row.ownerType == "readingDocumentSentence")
+        #expect(row.ownerID == "doc-1")
+        #expect(row.ownerSubID == "sentence-1")
+        #expect(row.sentenceSourceType == "readingDocumentSentence")
+        #expect(row.readingDocumentID == "doc-1")
+        #expect(row.readingSentenceID == "sentence-1")
     }
 
     @Test("Repository maps supported TTS output formats to matching file extensions")

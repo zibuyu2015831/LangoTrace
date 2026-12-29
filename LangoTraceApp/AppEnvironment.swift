@@ -9,6 +9,9 @@ import LangoTraceUI
 import os
 import SwiftUI
 
+// Bootstrap intentionally keeps the complete production dependency graph in one place.
+// swiftlint:disable file_length
+
 private let generationLogger = Logger(subsystem: "com.zibuyu.LangoTrace", category: "generation")
 
 struct AppEnvironment {
