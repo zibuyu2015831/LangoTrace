@@ -158,17 +158,16 @@ gh run view <run-id> --web            # 在浏览器打开该 run
 
 排查提示：
 
-- Python tooling 步骤在未配置 `OPENAI_COMPATIBLE_API_KEY` secret 时**自动跳过**，不会导致 CI 失败；不要把 CI 失败误判为缺 secret。
+- Python tooling 步骤始终运行，因为它只使用 fake response 的本地单元测试，不需要 `OPENAI_COMPATIBLE_API_KEY`。真实 Provider 连通性探针仍需显式在开发机运行，不进入 CI。
 - 模拟器 `destination` 解析失败时，优先检查 `Resolve iOS Simulator destinations` 步骤日志中的 `Resolved iPhone/iPad destination`。
 - SwiftLint / SwiftFormat 在 runner 上用 `brew` 装最新版，可能比本地新而报新规则；必要时在本地对齐版本复现。
 - 某步骤长时间无进展疑似挂起时，并行 `swift test` 的块缓冲会让日志难以定位卡点。临时把该步骤改为 `script -q /dev/null swift test … --no-parallel`（macOS 无 `stdbuf` / `timeout`，用 `script` 伪终端强制实时行输出 + 串行），重跑后日志最后一条 `started` 即挂起用例；定位修复后回滚该诊断改动。可配一个轮询脚本在预算内 `gh run cancel` 以省额度。
 
 ## 7. secret 配置（可选）
 
-`Settings → Secrets and variables → Actions → New repository secret`：
+真实 Provider 探针需要时，可以在本机配置对应环境变量。CI 不需要 Provider secret。
 
-- Name：`OPENAI_COMPATIBLE_API_KEY`，Value：对应 key。
-- 不配置时 Python tooling 测试自动跳过，CI 仍可全绿。
+- `OPENAI_COMPATIBLE_API_KEY` 不再是 CI 测试门槛，也不应为了通过单元测试上传凭证。
 
 ## 8. 变更记录
 

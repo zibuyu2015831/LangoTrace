@@ -80,6 +80,9 @@ jobs:
       - name: Test LangoTraceSync
         run: swift test --package-path Packages/LangoTraceSync
 
+      - name: Test LangoTraceLearnerModel
+        run: swift test --package-path Packages/LangoTraceLearnerModel
+
       - name: Test LangoTraceUI
         run: swift test --package-path Packages/LangoTraceUI
 
@@ -159,12 +162,10 @@ jobs:
             -only-testing:LangoTraceAppTests
 
       # ── Python Tooling Tests ───────────────────────────────────────────────
-      # Requires OPENAI_COMPATIBLE_API_KEY secret configured in repo settings.
-      # Skipped automatically when secret is absent (e.g. fork PRs).
+      # These are local unit tests with fake responses. They never require a
+      # provider credential. Live provider probes remain an explicit developer
+      # command and are not part of CI.
       - name: Python tooling tests
-        if: ${{ env.OPENAI_COMPATIBLE_API_KEY != '' }}
-        env:
-          OPENAI_COMPATIBLE_API_KEY: ${{ secrets.OPENAI_COMPATIBLE_API_KEY }}
         run: python3 -m unittest discover -s Tests/Tooling -p 'test_*.py'
 
       # ── Lint ──────────────────────────────────────────────────────────────
