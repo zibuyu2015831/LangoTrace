@@ -31,6 +31,7 @@
 - `swift test --package-path Packages/LangoTraceUI --disable-sandbox` 通过，643 tests / 101 suites。
 - SwiftLint 通过，0 serious findings，仓库 warning 总数为 526。
 - 文档检查和 macOS build 作为提交收口验证执行。
+- 远程 `Build & Test` workflow run `52621668283` 已在 `2c1bf69` 上手动触发，macOS runner 排队约 15 分钟后被 GitHub 以 `cancelled` 结束，未获得 runner，也没有执行测试 job。上一轮容量失败记录保留在 `docs/review/rounds/2026-12-30-ci-runner-capacity/README.md`。
 
 ## 剩余风险
 
