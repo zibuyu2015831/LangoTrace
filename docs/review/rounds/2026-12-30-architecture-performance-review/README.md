@@ -2,7 +2,7 @@
 
 审查类型：专项审查
 日期：2026-12-30
-代码快照：待本轮文档提交后更新
+代码快照：dcfcfde1b0e69a00c5ec1f2108fd5e789808990a
 状态：Verified
 当前事实源：`docs/plans/done/2026-12-30-refactor-architecture-performance-review.md`、`docs/architecture/002-system-map.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md`
 后续覆盖记录：none
