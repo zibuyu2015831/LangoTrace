@@ -135,7 +135,10 @@ public extension GRDBReadingLibraryRepository {
             let rows = try Row.fetchAll(
                 db,
                 sql: """
-                SELECT d.*
+                SELECT d.id, d.space_id, d.title, d.source_format,
+                       d.import_status, d.library_status, d.last_opened_at,
+                       d.is_favorite, d.reading_progress_percent,
+                       d.read_completed_at, d.body_word_count
                 FROM reading_documents d
                 LEFT JOIN reading_document_search_index si ON si.document_id = d.id
                 WHERE \(conditions.joined(separator: " AND "))
@@ -143,7 +146,7 @@ public extension GRDBReadingLibraryRepository {
                 """,
                 arguments: arguments
             )
-            return try rows.map { try summary(from: $0, db: db) }
+            return try summaries(from: rows, spaceID: spaceID, db: db)
         }
     }
 
@@ -587,6 +590,76 @@ private extension GRDBReadingLibraryRepository {
             """,
             arguments: [documentID, spaceID]
         )
+        return makeSummary(
+            from: row,
+            tagNames: tagNames,
+            collectionTitles: collectionTitles,
+            diagnosticLogger: diagnosticLogger,
+            clock: clock
+        )
+    }
+
+    /// Builds all visible summaries with two relation queries instead of two
+    /// tag/collection reads per document. The list path intentionally receives
+    /// only metadata columns, so large inline reading bodies never enter the
+    /// library card projection.
+    func summaries(from rows: [Row], spaceID: String, db: Database) throws -> [ReadingLibraryDocumentSummary] {
+        guard !rows.isEmpty else { return [] }
+        let documentIDs = rows.map { $0["id"] as String }
+        let placeholders = Array(repeating: "?", count: documentIDs.count).joined(separator: ", ")
+        let relationArguments = StatementArguments([spaceID] + documentIDs)
+
+        var tagsByDocument: [String: [String]] = [:]
+        for row in try Row.fetchAll(
+            db,
+            sql: """
+            SELECT dt.document_id, t.name
+            FROM reading_document_tags dt
+            JOIN reading_tags t ON t.id = dt.tag_id
+            WHERE dt.space_id = ? AND dt.document_id IN (\(placeholders))
+            ORDER BY t.name ASC
+            """,
+            arguments: relationArguments
+        ) {
+            tagsByDocument[row["document_id"] as String, default: []].append(row["name"] as String)
+        }
+
+        var collectionsByDocument: [String: [String]] = [:]
+        for row in try Row.fetchAll(
+            db,
+            sql: """
+            SELECT dc.document_id, c.title
+            FROM reading_document_collections dc
+            JOIN reading_collections c ON c.id = dc.collection_id
+            WHERE dc.space_id = ? AND dc.document_id IN (\(placeholders))
+            ORDER BY c.title ASC
+            """,
+            arguments: relationArguments
+        ) {
+            collectionsByDocument[row["document_id"] as String, default: []].append(row["title"] as String)
+        }
+
+        return rows.map { row in
+            let documentID: String = row["id"]
+            return makeSummary(
+                from: row,
+                tagNames: tagsByDocument[documentID] ?? [],
+                collectionTitles: collectionsByDocument[documentID] ?? [],
+                diagnosticLogger: diagnosticLogger,
+                clock: clock
+            )
+        }
+    }
+
+    private func makeSummary(
+        from row: Row,
+        tagNames: [String],
+        collectionTitles: [String],
+        diagnosticLogger: any DiagnosticLogging,
+        clock: @escaping @Sendable () -> Date
+    ) -> ReadingLibraryDocumentSummary {
+        let documentID: String = row["id"]
+        let spaceID: String = row["space_id"]
         let progressState: ReadingProgressState =
             if let completedAt = (row["read_completed_at"] as Double?).map(Date.init(timeIntervalSince1970:)) {
                 .completed(at: completedAt)
@@ -595,7 +668,6 @@ private extension GRDBReadingLibraryRepository {
             } else {
                 .unstarted
             }
-
         return ReadingLibraryDocumentSummary(
             id: documentID,
             spaceID: spaceID,

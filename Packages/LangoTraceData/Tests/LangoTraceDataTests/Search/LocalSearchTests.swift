@@ -134,6 +134,27 @@ struct LocalSearchTests {
         #expect(ids == ["e1"])
     }
 
+    @Test("search applies the per-group limit before returning matches")
+    func searchAppliesPerGroupLimit() async throws {
+        let database = try makeDatabase()
+        try await database.databaseQueue.write { db in
+            for index in 0 ..< 20 {
+                try insertEntry(
+                    db,
+                    id: "e-\(index)",
+                    spaceID: "space-en",
+                    title: "Keyword \(index)",
+                    body: "keyword body \(index)"
+                )
+            }
+        }
+        let repository = GRDBLocalSearchRepository(database: database)
+        try await repository.rebuildSearchIndex(spaceID: "space-en")
+
+        let results = try await repository.search(query: "keyword", spaceID: "space-en", perGroupLimit: 3)
+        #expect(results.groups.first(where: { $0.kind == .entry })?.hits.count == 3)
+    }
+
     @Test("an empty query returns empty results")
     func emptyQueryReturnsEmpty() async throws {
         let database = try makeDatabase()

@@ -3,6 +3,11 @@ import GRDB
 import LangoTraceCore
 
 public struct AppDatabase: @unchecked Sendable {
+    /// The migration head stamped into local export manifests and diagnostics.
+    /// Keep this value alongside the newest migration registration below so
+    /// compatibility metadata cannot silently lag behind the schema.
+    public static let currentSchemaVersion = "v34"
+
     let databaseQueue: DatabaseQueue
 
     /// Minimal read-only seam for cross-package compute-on-read consumers (e.g. the
@@ -32,7 +37,7 @@ public struct AppDatabase: @unchecked Sendable {
     }
 
     public static func inMemory() throws -> AppDatabase {
-        try AppDatabase(databaseQueue: DatabaseQueue(configuration: configuration()))
+        try AppDatabase(databaseQueue: DatabaseQueue(configuration: configuration(journalMode: .default)))
     }
 
     public static func persistent(at databaseURL: URL) throws -> AppDatabase {
@@ -40,7 +45,7 @@ public struct AppDatabase: @unchecked Sendable {
             at: databaseURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        let databaseQueue = try DatabaseQueue(path: databaseURL.path, configuration: configuration())
+        let databaseQueue = try DatabaseQueue(path: databaseURL.path, configuration: configuration(journalMode: .wal))
         let database = try AppDatabase(databaseQueue: databaseQueue)
         try setFileProtectionIfAvailable(for: databaseURL)
         return database
@@ -48,10 +53,17 @@ public struct AppDatabase: @unchecked Sendable {
 }
 
 private extension AppDatabase {
-    static func configuration() -> Configuration {
+    static func configuration(
+        journalMode: Configuration.JournalModeConfiguration
+    ) -> Configuration {
         var configuration = Configuration()
+        configuration.journalMode = journalMode
+        configuration.busyMode = .timeout(5)
         configuration.prepareDatabase { db in
             try db.execute(sql: "PRAGMA foreign_keys = ON")
+            try db.execute(sql: "PRAGMA synchronous = NORMAL")
+            try db.execute(sql: "PRAGMA wal_autocheckpoint = 1000")
+            try db.execute(sql: "PRAGMA journal_size_limit = 8388608")
         }
         return configuration
     }
@@ -156,6 +168,9 @@ private extension AppDatabase {
         }
         migrator.registerMigration("v33_add_companion_rolling_summary") { db in
             try createCompanionRollingSummaryInfrastructure(db)
+        }
+        migrator.registerMigration("v34_add_hot_read_performance_indexes") { db in
+            try createHotReadPerformanceIndexes(db)
         }
         try migrator.migrate(databaseQueue)
     }

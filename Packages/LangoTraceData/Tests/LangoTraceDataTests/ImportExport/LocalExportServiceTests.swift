@@ -68,6 +68,17 @@ struct LocalExportServiceTests {
         #expect(try await GRDBMemoryItemRepository(database: target).listMemoryItems(spaceID: "space-1").count == 1)
     }
 
+    @Test("export manifest schema version follows the database migration head")
+    func manifestSchemaVersionFollowsDatabaseHead() async throws {
+        let database = try makeDatabase()
+        let data = try await GRDBLocalExportService(database: database).exportPackageData(spaceID: "space-1")
+        let decoder = JSONDecoder()
+        let package = try decoder.decode(PortableExportPackage.self, from: data)
+
+        #expect(package.manifest.schemaVersion == AppDatabase.currentSchemaVersion)
+        #expect(GRDBLocalExportService.schemaVersion == AppDatabase.currentSchemaVersion)
+    }
+
     @Test("re-importing the same package skips existing rows (same-id merge)")
     func reimportSkips() async throws {
         let source = try makeDatabase()

@@ -194,8 +194,8 @@ struct MediaArtifactRepositoryTests {
         )
 
         let artifact = try await repository.commitTTSAudioArtifact(input)
-        let row = try await database.databaseQueue.read { db -> Row? in
-            try Row.fetchOne(
+        let row = try await database.databaseQueue.read { db -> (String?, String?, String?, String?, String?, String?) in
+            let row = try Row.fetchOne(
                 db,
                 sql: """
                 SELECT media_artifacts.owner_type, media_artifacts.owner_id,
@@ -208,14 +208,22 @@ struct MediaArtifactRepositoryTests {
                 """,
                 arguments: [artifact.id]
             )
+            return (
+                row?["owner_type"] as String?,
+                row?["owner_id"] as String?,
+                row?["owner_sub_id"] as String?,
+                row?["sentence_source_type"] as String?,
+                row?["reading_document_id"] as String?,
+                row?["reading_sentence_id"] as String?
+            )
         }
 
-        #expect(row?["owner_type"] as String? == "readingDocumentSentence")
-        #expect(row?["owner_id"] as String? == "doc-1")
-        #expect(row?["owner_sub_id"] as String? == "sentence-1")
-        #expect(row?["sentence_source_type"] as String? == "readingDocumentSentence")
-        #expect(row?["reading_document_id"] as String? == "doc-1")
-        #expect(row?["reading_sentence_id"] as String? == "sentence-1")
+        #expect(row.0 == "readingDocumentSentence")
+        #expect(row.1 == "doc-1")
+        #expect(row.2 == "sentence-1")
+        #expect(row.3 == "readingDocumentSentence")
+        #expect(row.4 == "doc-1")
+        #expect(row.5 == "sentence-1")
     }
 
     @Test("Repository maps supported TTS output formats to matching file extensions")

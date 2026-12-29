@@ -13,9 +13,9 @@ import LangoTraceCore
 /// bundling layer is a separate (deferred) slice.
 public struct GRDBLocalExportService: @unchecked Sendable {
     private let databaseQueue: DatabaseQueue
-    /// Informational DB schema version stamped into the manifest. Tracks the
-    /// latest migration; bump when adding exported tables.
-    public static let schemaVersion = "v26"
+    /// Informational DB schema version stamped into the manifest. Keep this
+    /// tied to the migration head so export diagnostics cannot drift.
+    public static let schemaVersion = AppDatabase.currentSchemaVersion
 
     public init(database: AppDatabase) {
         databaseQueue = database.databaseQueue

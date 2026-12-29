@@ -45,6 +45,7 @@ final class SearchPaletteStore: ObservableObject {
     private let perGroupLimit: Int
     private let debounceMilliseconds: Int
     private var searchTask: Task<Void, Never>?
+    private var didPrepare = false
 
     init(
         spaceID: String,
@@ -82,6 +83,8 @@ final class SearchPaletteStore: ObservableObject {
 
     /// Rebuilds the index on open so the palette reflects current content.
     func prepare() async {
+        guard !didPrepare else { return }
+        didPrepare = true
         isIndexing = true
         await actions.rebuildIndex(spaceID)
         isIndexing = false

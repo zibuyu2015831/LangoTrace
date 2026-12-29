@@ -53,20 +53,35 @@ private extension GRDBLocalSearchRepository {
         if useTrigram {
             sql = """
             SELECT object_kind, object_id, space_id, reading_block_index, title, body
-            FROM search_index
-            WHERE space_id = ? AND search_index MATCH ?
-            ORDER BY rank
+            FROM (
+              SELECT object_kind, object_id, space_id, reading_block_index, title, body,
+                     rank AS match_rank,
+                     ROW_NUMBER() OVER (
+                       PARTITION BY object_kind ORDER BY rank, rowid
+                     ) AS group_rank
+              FROM search_index
+              WHERE space_id = ? AND search_index MATCH ?
+            )
+            WHERE group_rank <= ?
+            ORDER BY match_rank, object_kind
             """
-            arguments = [spaceID, trigramMatch(query)]
+            arguments = [spaceID, trigramMatch(query), perGroupLimit]
         } else {
             let like = "%\(escapeLike(query))%"
             sql = """
             SELECT object_kind, object_id, space_id, reading_block_index, title, body
-            FROM search_index
-            WHERE space_id = ? AND (title LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')
-            ORDER BY rowid
+            FROM (
+              SELECT object_kind, object_id, space_id, reading_block_index, title, body,
+                     ROW_NUMBER() OVER (
+                       PARTITION BY object_kind ORDER BY rowid
+                     ) AS group_rank
+              FROM search_index
+              WHERE space_id = ? AND (title LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')
+            )
+            WHERE group_rank <= ?
+            ORDER BY object_kind, group_rank
             """
-            arguments = [spaceID, like, like]
+            arguments = [spaceID, like, like, perGroupLimit]
         }
         var perGroupCount: [SearchObjectKind: Int] = [:]
         var hits: [SearchHit] = []
@@ -163,24 +178,32 @@ private extension GRDBLocalSearchRepository {
             sql: """
             SELECT id, title, structure_version
             FROM reading_documents
-            WHERE space_id = ? AND deleted_at IS NULL
+            WHERE space_id = ? AND library_status = 'active'
             """,
             arguments: [spaceID]
         )
+        guard !documents.isEmpty else { return }
+
+        let documentIDs = documents.map { $0["id"] as String }
+        let placeholders = Array(repeating: "?", count: documentIDs.count).joined(separator: ", ")
+        let blockRows = try Row.fetchAll(
+            db,
+            sql: """
+            SELECT document_id, structure_version, block_index, plain_text
+            FROM reading_structure_blocks
+            WHERE document_id IN (\(placeholders))
+            ORDER BY document_id, structure_version, block_index
+            """,
+            arguments: StatementArguments(documentIDs)
+        )
+        var blocksByDocument: [String: [String]] = [:]
+        for row in blockRows {
+            let documentID: String = row["document_id"]
+            blocksByDocument[documentID, default: []].append(row["plain_text"] as String)
+        }
         for document in documents {
             let documentID = document["id"] as String
-            let structureVersion = document["structure_version"] as Int
-            let blocks = try Row.fetchAll(
-                db,
-                sql: """
-                SELECT block_index, plain_text
-                FROM reading_structure_blocks
-                WHERE document_id = ? AND structure_version = ?
-                ORDER BY block_index
-                """,
-                arguments: [documentID, structureVersion]
-            )
-            let body = blocks.map { $0["plain_text"] as String }.joined(separator: "\n")
+            let body = (blocksByDocument[documentID] ?? []).joined(separator: "\n")
             try SearchIndexWriter.upsert(
                 SearchIndexRecord(
                     kind: .readingDocument,
