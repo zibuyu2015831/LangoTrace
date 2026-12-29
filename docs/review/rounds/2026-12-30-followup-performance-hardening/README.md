@@ -50,7 +50,7 @@
 - `scripts/check-docs.sh` 和 `git diff --check`。
 - 先失败后通过的 rendering cache、PhotoWriting 任务、CI contract 测试。
 
-完整 `scripts/verify.sh` 和三端 Xcode 构建仍按仓库设备策略放 GitHub Actions。本机缺少 SwiftLint 和 SwiftFormat。
+完整 `scripts/verify.sh` 和三端 Xcode 构建仍按仓库设备策略放 GitHub Actions。本机缺少 SwiftLint 和 SwiftFormat。已对当前分支手动触发两次完整 CI，运行 `52587859674`（代码快照 `775501e`）和 `52590695017`（代码快照 `e47b3a5`）都在 macOS runner 队列中等待约 15 分钟后被 GitHub 取消，job 没有执行任何 step，也没有失败日志。因此本轮没有把跨平台构建写成通过，远程 runner 可用性是当前剩余验证限制。
 
 ## 5. 分批提交与远程状态
 
@@ -66,3 +66,4 @@
 - `LearningContentStore` 仍是同步 repository seam，cache 是止血措施，完整 async / bulk projection 需要独立方案。
 - photo display action 仍返回 `Data`，缺少 thumbnail 时仍可能读较大原图，后续应增加带尺寸参数的 display API。
 - `DatabasePool` 和 streaming export 仍未实现，需要跨包设计和恢复格式验证。
+- GitHub Actions 的 macOS runner 当前无法在队列窗口内取得执行位。需要在 runner 恢复后重新运行完整 CI，才能补齐三端构建和宿主 AppTests 证据。

@@ -81,7 +81,7 @@ python3 -m unittest Tests/Tooling/test_verify_script_contract.py
 - 2026-12-30：`ba5455d` 将 LearnerModel 加入 verify.sh 与 GitHub Actions，修正 Python tooling 步骤永远跳过的条件，并更新 CI / testing 文档。
 - 2026-12-30：`528203f` 修正 macOS 下 downsampled CGImage 的 NSImage 尺寸，避免预览因零尺寸而不可见。
 - 2026-12-30：`eea64b6` 让练习录音 stop 阶段复用分块 `fileInfo` 读取，避免把完整录音文件再载入内存。
-- 2026-12-30：最终包测试通过。Core 280、Data 292、AI 254、Speech 25、Sync 6、LearnerModel 71、UI 631。Python tooling 14 tests 和 `scripts/check-docs.sh` 通过。
+- 2026-12-30：最终包测试通过。Core 280、Data 292、AI 254、Speech 25、Sync 6、LearnerModel 71、UI 631。Python tooling 14 tests 和 `scripts/check-docs.sh` 通过。随后对当前分支手动触发完整 CI 两次，运行 `52587859674` 和 `52590695017` 均在 macOS runner 队列中等待约 15 分钟后被取消，job 没有执行 step，因此未把三端构建写成通过。
 
 ## 完成标准
 
@@ -91,3 +91,4 @@ python3 -m unittest Tests/Tooling/test_verify_script_contract.py
 - media artifact fileInfo 以分块读取方式计算 hash。
 - verify.sh、CI 和测试文档覆盖所有当前 Swift Package，包括 LearnerModel，Python tooling unit tests 始终执行。
 - 提交分批推送到远程，并记录未完成的 DatabasePool、streaming export 和带尺寸 photo display seam 风险。
+- 远程 macOS runner 队列恢复后应重新运行完整 CI，补齐跨平台构建和宿主 AppTests 证据。
