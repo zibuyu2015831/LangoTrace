@@ -22,7 +22,7 @@ final class PhotoDisplayImageLoaderTests: XCTestCase {
 
     func testLoadDataDownsamplesImageToRequestedBound() throws {
         let sourceURL = temporaryDirectory.appendingPathComponent("source.jpg")
-        try makeJPEG(width: 1_000, height: 700).write(to: sourceURL)
+        try makeJPEG(width: 1000, height: 700).write(to: sourceURL)
 
         guard let data = PhotoDisplayImageLoader.loadData(from: [sourceURL], maxPixelSize: 128),
               let source = CGImageSourceCreateWithData(data as CFData, nil),

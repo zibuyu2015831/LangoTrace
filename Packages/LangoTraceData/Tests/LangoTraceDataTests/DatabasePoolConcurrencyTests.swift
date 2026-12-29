@@ -28,7 +28,7 @@ func persistentDatabasePoolSupportsConcurrentReadersAndSerializedWriters() async
     }
 
     let writer = Task {
-        for value in 1...100 {
+        for value in 1 ... 100 {
             try await database.writer.write { db in
                 try db.execute(
                     sql: "UPDATE pool_probe SET value = ? WHERE id = 1",
@@ -39,10 +39,10 @@ func persistentDatabasePoolSupportsConcurrentReadersAndSerializedWriters() async
     }
 
     let observations = try await withThrowingTaskGroup(of: [Int].self, returning: [Int].self) { group in
-        for _ in 0..<8 {
+        for _ in 0 ..< 8 {
             group.addTask {
                 var values: [Int] = []
-                for _ in 0..<100 {
+                for _ in 0 ..< 100 {
                     let value = try await database.reader.read { db in
                         try Int.fetchOne(db, sql: "SELECT value FROM pool_probe WHERE id = 1") ?? -1
                     }
@@ -62,7 +62,7 @@ func persistentDatabasePoolSupportsConcurrentReadersAndSerializedWriters() async
     try await writer.value
 
     #expect(observations.count == 800)
-    #expect(observations.allSatisfy { (0...100).contains($0) })
+    #expect(observations.allSatisfy { (0 ... 100).contains($0) })
     let finalValue = try await database.reader.read { db in
         try Int.fetchOne(db, sql: "SELECT value FROM pool_probe WHERE id = 1")
     }
@@ -81,7 +81,7 @@ func databasePoolReadersNeverObserveHalfWrittenTransaction() async throws {
     }
 
     let writer = Task {
-        for value in 1...100 {
+        for value in 1 ... 100 {
             try await database.writer.write { db in
                 try db.execute(
                     sql: "UPDATE pool_pair_probe SET value = ? WHERE id = 1",
@@ -97,7 +97,7 @@ func databasePoolReadersNeverObserveHalfWrittenTransaction() async throws {
 
     let reader = Task { () throws -> [(Int, Int)] in
         var pairs: [(Int, Int)] = []
-        for _ in 0..<400 {
+        for _ in 0 ..< 400 {
             let pair = try database.reader.read { db in
                 let values = try Int.fetchAll(
                     db,

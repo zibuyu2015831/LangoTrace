@@ -41,7 +41,7 @@ struct LearningContentStoreTests {
         let first = testLearningContentProjection(entryID: "first-entry", targetText: "First")
         let second = testLearningContentProjection(entryID: "second-entry", targetText: "Second")
         let repository = InMemoryLearningContentRepository(seedEntries: [first.entries[0], second.entries[0]])
-        let projection = LearningContentProjection(
+        let projection = try LearningContentProjection(
             entries: [first.entries[0], second.entries[0]],
             selectedEntry: first.entries[0],
             memoryItems: [],
@@ -49,8 +49,8 @@ struct LearningContentStoreTests {
             practiceReadiness: [:],
             practiceItemsByEntryID: [:],
             renderingsByEntryID: [
-                first.entries[0].id: first.renderingsByEntryID[first.entries[0].id]!,
-                second.entries[0].id: second.renderingsByEntryID[second.entries[0].id]!,
+                first.entries[0].id: #require(first.renderingsByEntryID[first.entries[0].id]),
+                second.entries[0].id: #require(second.renderingsByEntryID[second.entries[0].id]),
             ]
         )
         let store = LearningContentStore(
@@ -91,7 +91,7 @@ struct LearningContentStoreTests {
     }
 
     @Test("Store latest-wins projection loading and ignores a released stale result")
-    func storeLatestWinsProjectionLoading() async throws {
+    func storeLatestWinsProjectionLoading() async {
         let repository = InMemoryLearningContentRepository(seedEntries: [])
         let first = testLearningContentProjection(entryID: "stale-entry", targetText: "Stale")
         let second = testLearningContentProjection(entryID: "fresh-entry", targetText: "Fresh")
@@ -118,7 +118,7 @@ struct LearningContentStoreTests {
     }
 
     @Test("Store keeps the previous projection when a refresh fails")
-    func storeProjectionFailurePreservesPreviousSnapshot() async throws {
+    func storeProjectionFailurePreservesPreviousSnapshot() async {
         let repository = InMemoryLearningContentRepository(seedEntries: [])
         let projection = testLearningContentProjection(entryID: "stable-entry", targetText: "Stable")
         let sequence = ProjectionFailureSequence(projection: projection)
@@ -143,7 +143,7 @@ struct LearningContentStoreTests {
     }
 
     @Test("Store exposes a failed empty projection and retries it")
-    func storeProjectionFailureExposesRetryableState() async throws {
+    func storeProjectionFailureExposesRetryableState() async {
         let repository = InMemoryLearningContentRepository(seedEntries: [])
         let projection = testLearningContentProjection(entryID: "recovered-entry", targetText: "Recovered")
         let gate = ProjectionLoadGate(projection: projection)

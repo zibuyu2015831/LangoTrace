@@ -178,7 +178,7 @@ struct LocalExportServiceTests {
     @Test("streamed export propagates sink failures")
     func streamedExportPropagatesSinkFailure() async throws {
         struct SinkFailure: Error {}
-        let exporter = GRDBLocalExportService(database: try makeDatabase())
+        let exporter = try GRDBLocalExportService(database: makeDatabase())
 
         await #expect(throws: SinkFailure.self) {
             try await exporter.writeExportPackage(spaceID: "space-1", chunkSize: 16) { _ in
@@ -189,7 +189,7 @@ struct LocalExportServiceTests {
 
     @Test("streamed export rejects a non-positive chunk size")
     func streamedExportRejectsInvalidChunkSize() async throws {
-        let exporter = GRDBLocalExportService(database: try makeDatabase())
+        let exporter = try GRDBLocalExportService(database: makeDatabase())
 
         await #expect(throws: ExportStreamError.invalidChunkSize) {
             try await exporter.writeExportPackage(spaceID: "space-1", chunkSize: 0) { _ in }

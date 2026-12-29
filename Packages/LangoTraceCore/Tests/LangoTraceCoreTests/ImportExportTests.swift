@@ -1,6 +1,6 @@
 import Foundation
-import Testing
 @testable import LangoTraceCore
+import Testing
 
 @Suite("Import/export canonical streaming checksum")
 struct ImportExportTests {
@@ -42,7 +42,7 @@ struct ImportExportTests {
     }
 
     @Test("streaming checksum handles empty payload families")
-    func streamingChecksumHandlesEmptyPayloadFamilies() throws {
+    func streamingChecksumHandlesEmptyPayloadFamilies() {
         let hasher = LangoTraceExportPayloadHasher()
         #expect(hasher.finalize() == LangoTraceExportFormat.payloadChecksum(entries: [], memories: []))
     }

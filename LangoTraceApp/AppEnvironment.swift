@@ -67,13 +67,12 @@ struct AppEnvironment {
             database: databaseFactory.database(),
             diagnosticLogger: diagnosticLogger
         )
-        let loadLearningContentProjection: (@Sendable (String) async throws -> LearningContentProjection)?
-        if let reader = learningContentProjectionReader {
-            loadLearningContentProjection = { spaceID in
+        let loadLearningContentProjection: (@Sendable (String) async throws -> LearningContentProjection)? = if let reader = learningContentProjectionReader {
+            { spaceID in
                 try await reader.load(spaceID: spaceID)
             }
         } else {
-            loadLearningContentProjection = nil
+            nil
         }
         let ttsPreviewStore = InMemoryTTSAudioPreviewStore()
         let ttsPreviewPlaybackService = DefaultTTSAudioPreviewPlaybackService(previewStore: ttsPreviewStore)

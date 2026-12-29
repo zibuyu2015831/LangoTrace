@@ -406,13 +406,13 @@ public enum ReadingTextSegmenter {
         let nextParagraph = sentence.paragraphIndex + 1 < allParagraphs.count ? allParagraphs[sentence.paragraphIndex + 1] : nil
 
         let sentencesInParagraph = precomputedSentences ?? segmentSentences(
-                currentParagraph,
-                documentID: documentID,
-                contentRevision: contentRevision,
-                structureVersion: structureVersion,
-                blockID: sentence.blockID,
-                paragraphIndex: sentence.paragraphIndex
-            )
+            currentParagraph,
+            documentID: documentID,
+            contentRevision: contentRevision,
+            structureVersion: structureVersion,
+            blockID: sentence.blockID,
+            paragraphIndex: sentence.paragraphIndex
+        )
 
         var previousSentence: String?
         var nextSentence: String?

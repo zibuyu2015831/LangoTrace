@@ -439,7 +439,7 @@ final class LearningContentStore: ObservableObject {
         projectionGeneration &+= 1
         let generation = projectionGeneration
         projectionLoadTask?.cancel()
-        let spaceID = self.spaceID
+        let spaceID = spaceID
         projectionLoadTask = Task { [weak self, loadProjection] in
             do {
                 let projection = try await loadProjection(spaceID)

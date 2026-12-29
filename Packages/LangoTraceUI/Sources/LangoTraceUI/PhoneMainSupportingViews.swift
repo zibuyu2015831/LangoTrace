@@ -235,7 +235,7 @@ struct EntryDetailView: View {
             photoPresentation = EntryDetailPhotoPresentation.initialState(for: entry)
             guard entry.source == .photoWriting else { return }
             guard let data = await photoDisplayActions.loadPhotoData(
-                PhotoDisplayRequest(entryID: entry.id, maxPixelSize: 1_600)
+                PhotoDisplayRequest(entryID: entry.id, maxPixelSize: 1600)
             ) else {
                 photoPresentation = .unavailable
                 return

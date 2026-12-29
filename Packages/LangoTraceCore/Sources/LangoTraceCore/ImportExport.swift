@@ -177,7 +177,7 @@ public struct LangoTraceExportPayloadHasher: Sendable {
         return copy.hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    private mutating func appendCanonicalElement<T: Encodable>(_ value: T, wasStarted: Bool) throws -> Bool {
+    private mutating func appendCanonicalElement(_ value: some Encodable, wasStarted: Bool) throws -> Bool {
         if wasStarted {
             hasher.update(data: Data(",".utf8))
         }

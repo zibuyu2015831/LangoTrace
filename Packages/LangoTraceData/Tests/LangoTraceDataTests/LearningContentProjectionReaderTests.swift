@@ -40,7 +40,7 @@ struct LearningContentProjectionReaderTests {
         #expect(projection.selectedEntry?.id == "entry-active")
         #expect(projection.memoryItems.map(\.id) == ["memory-active"])
         #expect(projection.practiceItemsByEntryID["entry-active"]?.map(\.id) == ["practice-active"])
-        #expect(projection.practiceItemsByEntryID.values.flatMap { $0 }.map(\.id) == ["practice-active"])
+        #expect(projection.practiceItemsByEntryID.values.flatMap(\.self).map(\.id) == ["practice-active"])
         #expect(projection.practiceReadiness == ["entry-active": false])
         #expect(Array(projection.renderingsByEntryID.keys) == ["entry-active"])
         #expect(projection.renderingsByEntryID["entry-active"]?.sentences.map(\.id) == ["sentence-0", "sentence-1"])
@@ -69,7 +69,7 @@ struct LearningContentProjectionReaderTests {
         let database = try AppDatabase.inMemory()
         try await database.databaseQueue.write { db in
             try insertSpace(id: "space-1", db: db)
-            for index in 0 ..< 1_005 {
+            for index in 0 ..< 1005 {
                 let id = "entry-\(index)"
                 try insertEntry(id: id, spaceID: "space-1", title: id, createdAt: Double(index), db: db)
                 try insertMaterial(id: "material-\(index)", entryID: id, spaceID: "space-1", isCurrent: true, db: db)
@@ -78,8 +78,8 @@ struct LearningContentProjectionReaderTests {
 
         let projection = try await LearningContentProjectionReader(database: database).load(spaceID: "space-1")
 
-        #expect(projection.entries.count == 1_005)
-        #expect(projection.renderingsByEntryID.count == 1_005)
+        #expect(projection.entries.count == 1005)
+        #expect(projection.renderingsByEntryID.count == 1005)
     }
 
     @Test("Projection read failures emit a diagnostic event")

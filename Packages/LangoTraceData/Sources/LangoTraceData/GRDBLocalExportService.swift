@@ -224,7 +224,9 @@ private extension GRDBLocalExportService {
         let cursor = try Row.fetchCursor(db, sql: entryExportSQL(orderByID: false), arguments: arguments)
         while let row = try cursor.next() {
             try Task<Never, Never>.checkCancellation()
-            if !first { try writer.appendUTF8(",") }
+            if !first {
+                try writer.appendUTF8(",")
+            }
             first = false
             try writer.append(encodeCompact(entrySnapshot(from: row)))
         }
@@ -239,7 +241,9 @@ private extension GRDBLocalExportService {
         let cursor = try Row.fetchCursor(db, sql: memoryExportSQL(orderByID: false), arguments: arguments)
         while let row = try cursor.next() {
             try Task<Never, Never>.checkCancellation()
-            if !first { try writer.appendUTF8(",") }
+            if !first {
+                try writer.appendUTF8(",")
+            }
             first = false
             try writer.append(encodeCompact(memorySnapshot(from: row)))
         }
@@ -280,7 +284,7 @@ private extension GRDBLocalExportService {
         )
     }
 
-    static func encodeCompact<T: Encodable>(_ value: T) throws -> Data {
+    static func encodeCompact(_ value: some Encodable) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         encoder.dateEncodingStrategy = .secondsSince1970

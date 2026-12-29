@@ -64,8 +64,8 @@ func appDatabaseCurrentSchemaVersionAndPersistentPragmas() throws {
         let journalSizeLimit = try Int.fetchOne(db, sql: "PRAGMA journal_size_limit")
         #expect(journalMode == "wal")
         #expect(synchronous == 1)
-        #expect(busyTimeout == 5_000)
-        #expect(autoCheckpoint == 1_000)
+        #expect(busyTimeout == 5000)
+        #expect(autoCheckpoint == 1000)
         #expect(journalSizeLimit == 8 * 1024 * 1024)
     }
 }

@@ -1,6 +1,6 @@
+import Foundation
 @testable import LangoTraceUI
 import Testing
-import Foundation
 
 @Suite("Photo display actions")
 struct PhotoDisplayActionsTests {
@@ -35,7 +35,7 @@ struct PhotoDisplayActionsTests {
             .appendingPathComponent("Sources/LangoTraceUI/PhoneMainSupportingViews.swift")
         let source = try String(contentsOf: sourceURL, encoding: .utf8)
 
-        #expect(source.contains("PhotoDisplayRequest(entryID: entry.id, maxPixelSize: 1_600)"))
+        #expect(source.contains("PhotoDisplayRequest(entryID: entry.id, maxPixelSize: 1600)"))
         #expect(source.contains("PhotoDisplayRequest(entryID: entry.id, maxPixelSize: 256)"))
     }
 }

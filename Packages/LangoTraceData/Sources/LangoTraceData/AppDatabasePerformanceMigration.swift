@@ -9,69 +9,69 @@ extension AppDatabase {
     static func createHotReadPerformanceIndexes(_ db: Database) throws {
         if try db.tableExists("reading_documents") {
             try db.execute(sql: """
-        CREATE INDEX IF NOT EXISTS idx_perf_reading_documents_space_status_opened
-        ON reading_documents(
-          space_id, library_status, last_opened_at DESC, updated_at DESC, title ASC, id ASC
-        )
-        """)
+            CREATE INDEX IF NOT EXISTS idx_perf_reading_documents_space_status_opened
+            ON reading_documents(
+              space_id, library_status, last_opened_at DESC, updated_at DESC, title ASC, id ASC
+            )
+            """)
         }
         if try db.tableExists("practice_text_attempts") {
             try db.execute(sql: """
-        CREATE INDEX IF NOT EXISTS idx_perf_practice_text_attempts_session_status_number
-        ON practice_text_attempts(session_id, soft_deleted_at, attempt_number DESC)
-        """)
+            CREATE INDEX IF NOT EXISTS idx_perf_practice_text_attempts_session_status_number
+            ON practice_text_attempts(session_id, soft_deleted_at, attempt_number DESC)
+            """)
         }
         if try db.tableExists("ai_request_logs") {
             try db.execute(sql: """
-        CREATE INDEX IF NOT EXISTS idx_perf_ai_request_logs_created
-        ON ai_request_logs(created_at DESC, id DESC)
-        """)
+            CREATE INDEX IF NOT EXISTS idx_perf_ai_request_logs_created
+            ON ai_request_logs(created_at DESC, id DESC)
+            """)
         }
         if try db.tableExists("diagnostic_events") {
             try db.execute(sql: """
-        CREATE INDEX IF NOT EXISTS idx_perf_diagnostic_events_created
-        ON diagnostic_events(created_at DESC, id DESC)
-        """)
+            CREATE INDEX IF NOT EXISTS idx_perf_diagnostic_events_created
+            ON diagnostic_events(created_at DESC, id DESC)
+            """)
         }
         if try db.tableExists("memory_items") {
             try db.execute(sql: """
-        CREATE INDEX IF NOT EXISTS idx_perf_memory_items_space_status_created
-        ON memory_items(space_id, soft_deleted_at, created_at DESC, id DESC)
-        """)
+            CREATE INDEX IF NOT EXISTS idx_perf_memory_items_space_status_created
+            ON memory_items(space_id, soft_deleted_at, created_at DESC, id DESC)
+            """)
             try db.execute(sql: """
-        CREATE INDEX IF NOT EXISTS idx_perf_memory_items_due
-        ON memory_items(space_id, soft_deleted_at, review_state, review_due_at, created_at)
-        """)
+            CREATE INDEX IF NOT EXISTS idx_perf_memory_items_due
+            ON memory_items(space_id, soft_deleted_at, review_state, review_due_at, created_at)
+            """)
         }
         if try db.tableExists("learning_materials") {
             try db.execute(sql: """
-        CREATE INDEX IF NOT EXISTS idx_perf_learning_materials_space_current
-        ON learning_materials(space_id, is_current, entry_id)
-        """)
+            CREATE INDEX IF NOT EXISTS idx_perf_learning_materials_space_current
+            ON learning_materials(space_id, is_current, entry_id)
+            """)
         }
         if try db.tableExists("reading_source_anchors") {
             try db.execute(sql: """
-        CREATE INDEX IF NOT EXISTS idx_perf_reading_source_anchors_document_revision
-        ON reading_source_anchors(document_id, source_revision, structure_version)
-        """)
+            CREATE INDEX IF NOT EXISTS idx_perf_reading_source_anchors_document_revision
+            ON reading_source_anchors(document_id, source_revision, structure_version)
+            """)
         }
         if try db.tableExists("reading_document_lifecycle_events") {
             try db.execute(sql: """
-        CREATE INDEX IF NOT EXISTS idx_perf_reading_lifecycle_document_created
-        ON reading_document_lifecycle_events(document_id, created_at DESC)
-        """)
+            CREATE INDEX IF NOT EXISTS idx_perf_reading_lifecycle_document_created
+            ON reading_document_lifecycle_events(document_id, created_at DESC)
+            """)
         }
         if try db.tableExists("reading_ai_explanation_operations") {
             try db.execute(sql: """
-        CREATE INDEX IF NOT EXISTS idx_perf_reading_ai_operations_document_created
-        ON reading_ai_explanation_operations(document_id, created_at DESC)
-        """)
+            CREATE INDEX IF NOT EXISTS idx_perf_reading_ai_operations_document_created
+            ON reading_ai_explanation_operations(document_id, created_at DESC)
+            """)
         }
         if try db.tableExists("companion_messages") {
             try db.execute(sql: """
-        CREATE INDEX IF NOT EXISTS idx_perf_companion_messages_thread_role_created
-        ON companion_messages(thread_id, role, created_at)
-        """)
+            CREATE INDEX IF NOT EXISTS idx_perf_companion_messages_thread_role_created
+            ON companion_messages(thread_id, role, created_at)
+            """)
         }
     }
 }

@@ -38,7 +38,7 @@ struct LaunchRecoveryPresentationTests {
             "learningContent.loading.body",
             "learningContent.failed.title",
             "learningContent.failed.body",
-            "learningContent.retry"
+            "learningContent.retry",
         ] {
             let entry = try #require(strings[key] as? [String: Any], "missing catalog key \(key)")
             let localizations = try #require(entry["localizations"] as? [String: Any])
