@@ -70,4 +70,4 @@
 
 - `DatabaseQueue` 仍限制并发读写，需要独立 `DatabasePool` 方案和跨包 API 验证。
 - 学习内容列表仍有 projection / 预聚合空间，照片显示仍可能触发高分辨率解码。
-- 本机使用与 CI 相同的 SwiftFormat 0.64.8 完成 lint，结果为 0/584 文件需要格式化。SwiftLint 通过且无 serious finding，仓库 warning 总数为 527。完整跨平台构建和模拟器人工验收仍待 GitHub Actions 与设备环境完成。
+- 本机使用与 CI 相同的 SwiftFormat 0.64.8 完成 lint，结果为 0/584 文件需要格式化。SwiftLint 通过且无 serious finding，本机当前仓库 warning 总数为 530。远程 CI run `52637298465` 已完成完整跨平台构建和 macOS AppTests，仍未覆盖真实设备上的人工交互验收。

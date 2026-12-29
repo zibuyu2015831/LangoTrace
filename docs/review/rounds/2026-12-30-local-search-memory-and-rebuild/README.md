@@ -33,7 +33,7 @@
 - `swift test --package-path Packages/LangoTraceData --disable-sandbox` 通过，306 tests / 34 suites。
 - `swift test --package-path Packages/LangoTraceUI --disable-sandbox` 通过，643 tests / 101 suites。
 - macOS `xcodebuild build` 通过。
-- SwiftLint 通过，0 serious findings，仓库 warning 总数为 527。
+- SwiftLint 通过，0 serious findings，本机当前仓库 warning 总数为 530。
 - 远程 CI run `52634814369` 在 `42f2624` 上触发，因 macOS runner 容量在队列等待约 15 分钟后被平台取消，未执行代码步骤。随后 run `52637298465` 在 `6ee01a4` 上成功完成全部 Package、三端构建、macOS AppTests、SwiftLint、SwiftFormat、docs 和 whitespace 门禁。此前 run `52630316953` 暴露同一 SwiftFormat release asset 漂移，已由 `42f2624` 修复。
 - 真实长文档 / 大空间 Instruments 曲线仍未采样。
 

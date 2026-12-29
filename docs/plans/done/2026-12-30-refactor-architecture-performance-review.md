@@ -132,4 +132,4 @@ swift test --package-path Packages/LangoTraceUI
 - `DatabaseQueue` 仍然串行化所有读写，高并发场景的进一步优化需要独立 `DatabasePool` 方案和跨包验证。
 - 学习内容 projection 和媒体缩略图仍可能造成三端列表的 N+1 读取和图片解码峰值，后续应以性能 fixture 和 Instruments 再验证。
 - 本机不运行全量多模拟器验证，最终跨平台构建结果依赖 GitHub Actions。
-- 本机使用 SwiftFormat 0.64.8 通过全仓 lint，0/584 文件需要格式化。SwiftLint 通过且无 serious finding，warning 基线为 527。CI 仍需作为格式和三端构建最终门禁。
+- 本机使用 SwiftFormat 0.64.8 通过全仓 lint，0/584 文件需要格式化。SwiftLint 通过且无 serious finding，本机当前仓库 warning 基线为 530。远程 run `52637298465` 已通过格式和三端构建门禁，真实设备人工交互验收仍属于后续发布验证。
