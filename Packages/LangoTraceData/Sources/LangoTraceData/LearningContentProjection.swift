@@ -122,39 +122,27 @@ public struct LearningContentProjectionReader: @unchecked Sendable {
     public func load(spaceID: String) async throws -> LearningContentProjection {
         do {
             return try await databaseQueue.read { db in
-                let entries = try Row.fetchAll(
+                let entryCursor = try Row.fetchCursor(
                     db,
                     sql: """
-                    SELECT *
+                    SELECT id, space_id, title, body, source, scene, created_at, updated_at
                     FROM entries
                     WHERE space_id = ? AND deleted_at IS NULL
                     ORDER BY created_at DESC
                     """,
                     arguments: [spaceID]
-                ).map { row in
-                    Self.entry(from: row, diagnosticLogger: diagnosticLogger, clock: clock)
+                )
+                var entries: [LearningEntry] = []
+                while let row = try entryCursor.next() {
+                    try Self.checkCancellation()
+                    entries.append(Self.entry(from: row, diagnosticLogger: diagnosticLogger, clock: clock))
                 }
 
-                let materials = try Row.fetchAll(
+                let sentenceCursor = try Row.fetchCursor(
                     db,
                     sql: """
-                    SELECT lm.*
-                    FROM learning_materials lm
-                    JOIN entries e ON e.id = lm.entry_id
-                    WHERE lm.space_id = ?
-                      AND e.space_id = ?
-                      AND lm.is_current = 1
-                      AND lm.deleted_at IS NULL
-                      AND e.deleted_at IS NULL
-                    ORDER BY lm.created_at DESC, lm.id ASC
-                    """,
-                    arguments: [spaceID, spaceID]
-                )
-
-                let sentences = try Row.fetchAll(
-                    db,
-                    sql: """
-                    SELECT lms.*
+                    SELECT lms.id, lms.material_id, lms.native_sentence,
+                           lms.target_sentence, lms.grammar_notes_json
                     FROM learning_material_sentences lms
                     JOIN learning_materials lm ON lm.id = lms.material_id
                     JOIN entries e ON e.id = lm.entry_id
@@ -167,14 +155,30 @@ public struct LearningContentProjectionReader: @unchecked Sendable {
                     """,
                     arguments: [spaceID, spaceID]
                 )
+                var sentencesByMaterialID: [String: [RenderingSentence]] = [:]
+                while let row = try sentenceCursor.next() {
+                    try Self.appendSentence(from: row, to: &sentencesByMaterialID)
+                }
 
-                let sentencesByMaterialID = try Self.groupSentences(
-                    sentences,
-                    diagnosticLogger: diagnosticLogger,
-                    clock: clock
+                let materialCursor = try Row.fetchCursor(
+                    db,
+                    sql: """
+                    SELECT lm.id, lm.entry_id, lm.learning_text, lm.prompt_id,
+                           lm.model_name, lm.source_entry_body_hash
+                    FROM learning_materials lm
+                    JOIN entries e ON e.id = lm.entry_id
+                    WHERE lm.space_id = ?
+                      AND e.space_id = ?
+                      AND lm.is_current = 1
+                      AND lm.deleted_at IS NULL
+                      AND e.deleted_at IS NULL
+                    ORDER BY lm.created_at DESC, lm.id ASC
+                    """,
+                    arguments: [spaceID, spaceID]
                 )
                 var renderingsByEntryID: [String: LearningRendering] = [:]
-                for material in materials {
+                while let material = try materialCursor.next() {
+                    try Self.checkCancellation()
                     let materialID: String = material["id"]
                     let entryID: String = material["entry_id"]
                     renderingsByEntryID[entryID] = LearningRendering(
@@ -189,10 +193,12 @@ public struct LearningContentProjectionReader: @unchecked Sendable {
                     )
                 }
 
-                let memoryItems = try Row.fetchAll(
+                let memoryCursor = try Row.fetchCursor(
                     db,
                     sql: """
-                    SELECT memory_candidates.*
+                    SELECT memory_candidates.id, memory_candidates.space_id,
+                           memory_candidates.entry_id, memory_candidates.text,
+                           memory_candidates.explanation_native
                     FROM memory_candidates
                     JOIN entries ON entries.id = memory_candidates.entry_id
                     JOIN learning_materials ON learning_materials.id = memory_candidates.material_id
@@ -206,12 +212,19 @@ public struct LearningContentProjectionReader: @unchecked Sendable {
                     ORDER BY memory_candidates.created_at DESC
                     """,
                     arguments: [spaceID, spaceID, spaceID]
-                ).map(Self.memoryItem(from:))
+                )
+                var memoryItems: [MemoryItem] = []
+                while let row = try memoryCursor.next() {
+                    try Self.checkCancellation()
+                    memoryItems.append(Self.memoryItem(from: row))
+                }
 
-                let practiceRows = try Row.fetchAll(
+                let practiceCursor = try Row.fetchCursor(
                     db,
                     sql: """
-                    SELECT practice_candidates.*
+                    SELECT practice_candidates.id, practice_candidates.entry_id,
+                           practice_candidates.kind, practice_candidates.title,
+                           practice_candidates.prompt_text
                     FROM practice_candidates
                     JOIN entries ON entries.id = practice_candidates.entry_id
                     JOIN learning_materials ON learning_materials.id = practice_candidates.material_id
@@ -227,7 +240,8 @@ public struct LearningContentProjectionReader: @unchecked Sendable {
                     arguments: [spaceID, spaceID, spaceID]
                 )
                 var practiceItemsByEntryID: [String: [PracticeItem]] = [:]
-                for row in practiceRows {
+                while let row = try practiceCursor.next() {
+                    try Self.checkCancellation()
                     let item = Self.practiceItem(
                         from: row,
                         diagnosticLogger: diagnosticLogger,
@@ -237,7 +251,7 @@ public struct LearningContentProjectionReader: @unchecked Sendable {
                     practiceItemsByEntryID[entryID, default: []].append(item)
                 }
 
-                let readinessRows = try Row.fetchAll(
+                let readinessCursor = try Row.fetchCursor(
                     db,
                     sql: """
                     SELECT e.id AS entry_id,
@@ -256,7 +270,8 @@ public struct LearningContentProjectionReader: @unchecked Sendable {
                     arguments: [spaceID, spaceID]
                 )
                 var practiceReadiness: [String: Bool] = [:]
-                for row in readinessRows {
+                while let row = try readinessCursor.next() {
+                    try Self.checkCancellation()
                     let entryID: String = row["entry_id"]
                     practiceReadiness[entryID] = (row["has_completed_recording"] as Int) != 0
                 }
@@ -299,6 +314,12 @@ private extension LearningContentProjectionReader {
         var values: [String]
     }
 
+    static func checkCancellation() throws {
+        guard !Task.isCancelled else {
+            throw CancellationError()
+        }
+    }
+
     static func entry(
         from row: Row,
         diagnosticLogger: any DiagnosticLogging,
@@ -323,29 +344,24 @@ private extension LearningContentProjectionReader {
         )
     }
 
-    static func groupSentences(
-        _ rows: [Row],
-        diagnosticLogger _: any DiagnosticLogging,
-        clock _: @escaping @Sendable () -> Date
-    ) throws -> [String: [RenderingSentence]] {
+    static func appendSentence(
+        from row: Row,
+        to result: inout [String: [RenderingSentence]]
+    ) throws {
         let decoder = JSONDecoder()
-        var result: [String: [RenderingSentence]] = [:]
-        for row in rows {
-            let notes = try decoder.decode(
-                VersionedStringList.self,
-                from: Data((row["grammar_notes_json"] as String).utf8)
-            ).values
-            let materialID: String = row["material_id"]
-            result[materialID, default: []].append(
-                RenderingSentence(
-                    id: row["id"],
-                    translation: row["native_sentence"],
-                    targetText: row["target_sentence"],
-                    note: notes.joined(separator: "\n")
-                )
+        let notes = try decoder.decode(
+            VersionedStringList.self,
+            from: Data((row["grammar_notes_json"] as String).utf8)
+        ).values
+        let materialID: String = row["material_id"]
+        result[materialID, default: []].append(
+            RenderingSentence(
+                id: row["id"],
+                translation: row["native_sentence"],
+                targetText: row["target_sentence"],
+                note: notes.joined(separator: "\n")
             )
-        }
-        return result
+        )
     }
 
     static func memoryItem(from row: Row) -> MemoryItem {

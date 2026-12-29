@@ -6,6 +6,47 @@ import Testing
 
 @Suite("Learning content projection reader")
 struct LearningContentProjectionReaderTests {
+    @Test("Projection uses narrow column queries for every read pass")
+    func projectionUsesNarrowColumnQueries() async throws {
+        let database = try AppDatabase.inMemory()
+        try await database.databaseQueue.write { db in
+            try insertSpace(id: "space-1", db: db)
+            try insertEntry(id: "entry-1", spaceID: "space-1", title: "Entry", createdAt: 1, db: db)
+            try insertMaterial(id: "material-1", entryID: "entry-1", spaceID: "space-1", isCurrent: true, db: db)
+            try insertSentence(id: "sentence-1", materialID: "material-1", position: 0, db: db)
+            try insertMemory(id: "memory-1", entryID: "entry-1", spaceID: "space-1", materialID: "material-1", db: db)
+            try insertPracticeCandidate(
+                id: "practice-1",
+                entryID: "entry-1",
+                spaceID: "space-1",
+                materialID: "material-1",
+                db: db
+            )
+        }
+
+        let trace = SQLTraceCollector()
+        try await database.databaseQueue.writeWithoutTransaction { db in
+            db.trace { event in
+                if case let .statement(statement) = event {
+                    trace.append(statement.sql)
+                }
+            }
+        }
+
+        _ = try await LearningContentProjectionReader(database: database).load(spaceID: "space-1")
+        try await database.databaseQueue.writeWithoutTransaction { db in
+            db.trace(options: [])
+        }
+
+        let projectionSQL = trace.statements().map(Self.normalizeSQL)
+        #expect(projectionSQL.contains(where: { $0.contains("select id, space_id, title, body, source, scene, created_at, updated_at from entries") }))
+        #expect(projectionSQL.contains(where: { $0.contains("select lm.id, lm.entry_id, lm.learning_text, lm.prompt_id, lm.model_name, lm.source_entry_body_hash from learning_materials") }))
+        #expect(projectionSQL.contains(where: { $0.contains("select lms.id, lms.material_id, lms.native_sentence, lms.target_sentence, lms.grammar_notes_json from learning_material_sentences") }))
+        #expect(projectionSQL.contains(where: { $0.contains("select memory_candidates.id, memory_candidates.space_id, memory_candidates.entry_id, memory_candidates.text, memory_candidates.explanation_native from memory_candidates") }))
+        #expect(projectionSQL.contains(where: { $0.contains("select practice_candidates.id, practice_candidates.entry_id, practice_candidates.kind, practice_candidates.title, practice_candidates.prompt_text from practice_candidates") }))
+        #expect(projectionSQL.allSatisfy { !$0.contains("select *") })
+    }
+
     @Test("Projection loads one active space snapshot and excludes stale rows")
     func projectionLoadsActiveSnapshot() async throws {
         let database = try AppDatabase.inMemory()
@@ -237,4 +278,30 @@ private func insertPracticeCandidate(
         """,
         arguments: [id, spaceID, entryID, materialID]
     )
+}
+
+private final class SQLTraceCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [String] = []
+
+    func append(_ value: String) {
+        lock.lock()
+        values.append(value)
+        lock.unlock()
+    }
+
+    func statements() -> [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return values
+    }
+}
+
+private extension LearningContentProjectionReaderTests {
+    static func normalizeSQL(_ sql: String) -> String {
+        sql
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+    }
 }
