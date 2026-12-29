@@ -195,7 +195,7 @@ final class LearningContentStore: ObservableObject {
             guard let rendering = rendering(for: entryID) else {
                 return nil
             }
-            return Self.practiceSession(from: rendering)
+            return Self.practiceSession(entryID: entryID, from: rendering)
         }
         return repository.practiceSession(for: entryID)
     }
@@ -465,9 +465,9 @@ final class LearningContentStore: ObservableObject {
         projectionLoadTask = nil
     }
 
-    private static func practiceSession(from rendering: LearningRendering) -> PracticeSessionState {
+    private static func practiceSession(entryID: String, from rendering: LearningRendering) -> PracticeSessionState {
         PracticeSessionState(
-            entryID: rendering.entryID,
+            entryID: entryID,
             providerLabel: rendering.providerLabel,
             isExternalRequestRequired: true,
             steps: PracticeSessionStep.allCases,
