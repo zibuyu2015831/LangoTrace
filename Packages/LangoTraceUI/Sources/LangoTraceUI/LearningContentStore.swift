@@ -14,6 +14,8 @@ final class LearningContentStore: ObservableObject {
     private var sentenceAudioPlaybackObservationTasks: [String: Task<Void, Never>] = [:]
     private var sentenceSequence: SentenceSequencePlayback?
     private var sentenceSequenceContext: SentenceSequenceContext?
+    private var renderingCache: [String: LearningRendering] = [:]
+    private var missingRenderingIDs = Set<String>()
 
     @Published private(set) var entries: [LearningEntry] = []
     @Published private(set) var selectedEntry: LearningEntry?
@@ -96,7 +98,18 @@ final class LearningContentStore: ObservableObject {
     }
 
     func rendering(for entryID: String) -> LearningRendering? {
-        repository.rendering(for: entryID)
+        if let rendering = renderingCache[entryID] {
+            return rendering
+        }
+        if missingRenderingIDs.contains(entryID) {
+            return nil
+        }
+        guard let rendering = repository.rendering(for: entryID) else {
+            missingRenderingIDs.insert(entryID)
+            return nil
+        }
+        renderingCache[entryID] = rendering
+        return rendering
     }
 
     @discardableResult
@@ -345,6 +358,8 @@ final class LearningContentStore: ObservableObject {
     }
 
     private func reload() {
+        renderingCache.removeAll(keepingCapacity: true)
+        missingRenderingIDs.removeAll(keepingCapacity: true)
         entries = repository.entries(for: spaceID)
         selectedEntry = repository.selectedEntry(for: spaceID)
         memoryItems = repository.memoryItems(for: spaceID)

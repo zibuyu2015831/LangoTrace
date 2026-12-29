@@ -1,3 +1,5 @@
+import CoreGraphics
+import ImageIO
 import LangoTraceCore
 import PhotosUI
 import SwiftUI
@@ -16,6 +18,7 @@ struct PhotoWritingView: View {
     @State private var saveError: String?
     @State private var isSaving = false
     @State private var showAssistConfirm = false
+    @State private var photoLoadGeneration = 0
 
     init(
         languageSpace: LanguageSpacePreview,
@@ -69,21 +72,20 @@ struct PhotoWritingView: View {
             }
         }
         .presentationDetents([.large])
-        .onChange(of: selectedItem) { _, item in
-            Task {
-                selectedImageData = nil
-                selectedImage = nil
-                if let item {
-                    if let data = try? await item.loadTransferable(type: Data.self) {
-                        selectedImageData = data
-                        if let uiImage = loadImage(from: data) {
-                            selectedImage = uiImage
-                        }
-                    }
-                }
-                // A new photo invalidates any prior assist result.
-                assist.reset()
-            }
+        .onChange(of: selectedItem) { _, _ in
+            selectedImageData = nil
+            selectedImage = nil
+            photoLoadGeneration += 1
+            // A new photo invalidates any prior assist result.
+            assist.reset()
+        }
+        .task(id: photoLoadGeneration) {
+            guard let item = selectedItem else { return }
+            guard !Task.isCancelled else { return }
+            guard let data = try? await item.loadTransferable(type: Data.self) else { return }
+            guard !Task.isCancelled else { return }
+            selectedImageData = data
+            selectedImage = loadImage(from: data, maxEdge: 1024)
         }
         .confirmationDialog(
             localizedString("photoWriting.assist.confirm.title"),
@@ -294,13 +296,20 @@ struct PhotoWritingView: View {
 
     // MARK: - Helpers
 
-    private func loadImage(from data: Data) -> Image? {
+    private func loadImage(from data: Data, maxEdge: Int) -> Image? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxEdge,
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return nil
+        }
         #if os(iOS)
-            guard let uiImage = UIImage(data: data) else { return nil }
-            return Image(uiImage: uiImage)
+            return Image(uiImage: UIImage(cgImage: cgImage))
         #elseif os(macOS)
-            guard let nsImage = NSImage(data: data) else { return nil }
-            return Image(nsImage: nsImage)
+            return Image(nsImage: NSImage(cgImage: cgImage, size: .zero))
         #else
             return nil
         #endif

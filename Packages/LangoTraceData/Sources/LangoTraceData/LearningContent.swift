@@ -45,6 +45,9 @@ public final class InMemoryLearningContentRepository: LearningContentRepository 
     private var practiceItemsByEntryID: [String: [PracticeItem]]
     private var memoryItemsBySpace: [String: [MemoryItem]]
     private var nextEntryNumber: Int
+    /// Test-only observability for verifying UI projection reads. Production
+    /// repositories expose the same read seam without this counter.
+    public private(set) var renderingReadCount = 0
 
     public init(
         seedEntries: [LearningEntry],
@@ -198,7 +201,8 @@ public final class InMemoryLearningContentRepository: LearningContentRepository 
     }
 
     public func rendering(for entryID: String) -> LearningRendering? {
-        renderingsByEntryID[entryID]
+        renderingReadCount += 1
+        return renderingsByEntryID[entryID]
     }
 
     public func saveRendering(_ rendering: LearningRendering) {

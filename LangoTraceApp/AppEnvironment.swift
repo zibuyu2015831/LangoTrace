@@ -142,10 +142,12 @@ struct AppEnvironment {
             let fileStore = try LocalMediaArtifactFileStore(rootDirectory: mediaRoot)
             let attachmentRepo = GRDBEntryPhotoAttachmentRepository(database: database)
             photoDisplayActions = PhotoDisplayActions { entryID in
-                guard let relativePath = try? attachmentRepo.photoRelativePath(forEntryID: entryID),
-                      let url = try? fileStore.absoluteURLForInternalUse(relativePath: relativePath)
-                else { return nil }
-                return try? Data(contentsOf: url)
+                await Task.detached(priority: .utility) {
+                    guard let relativePath = try? attachmentRepo.photoRelativePath(forEntryID: entryID),
+                          let url = try? fileStore.absoluteURLForInternalUse(relativePath: relativePath)
+                    else { return nil }
+                    return try? Data(contentsOf: url, options: .mappedIfSafe)
+                }.value
             }
         } catch {
             photoDisplayActions = .disabled

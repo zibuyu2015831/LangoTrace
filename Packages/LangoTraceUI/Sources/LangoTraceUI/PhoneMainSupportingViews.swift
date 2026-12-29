@@ -238,6 +238,7 @@ struct EntryDetailView: View {
                 photoPresentation = .unavailable
                 return
             }
+            guard !Task.isCancelled else { return }
             #if os(iOS)
                 if let uiImage = UIImage(data: data) {
                     photoImage = Image(uiImage: uiImage)
@@ -1113,6 +1114,7 @@ struct EntryCard: View {
         .task(id: entry.id) {
             guard entry.source == .photoWriting else { return }
             guard let data = await photoDisplayActions.loadPhotoData(entry.id) else { return }
+            guard !Task.isCancelled else { return }
             #if os(iOS)
                 if let uiImage = UIImage(data: data) {
                     thumbnailImage = Image(uiImage: uiImage)

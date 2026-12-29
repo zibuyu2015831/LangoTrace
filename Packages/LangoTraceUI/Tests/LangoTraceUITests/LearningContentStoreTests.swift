@@ -8,6 +8,22 @@ import Testing
 @Suite("Learning content store")
 @MainActor
 struct LearningContentStoreTests {
+    @Test("Store memoizes repeated rendering reads until the next reload")
+    func storeMemoizesRepeatedRenderingReads() {
+        let repository = InMemoryLearningContentRepository.seeded(spaceID: "en")
+        let store = LearningContentStore(repository: repository, spaceID: "en")
+        let entry = store.entries[0]
+
+        _ = store.rendering(for: entry.id)
+        _ = store.rendering(for: entry.id)
+
+        #expect(repository.renderingReadCount == 1)
+
+        store.selectEntry(entry)
+        _ = store.rendering(for: entry.id)
+        #expect(repository.renderingReadCount == 2)
+    }
+
     @Test("Store centralizes seed, selection, creation, and derived content reads")
     func storeCentralizesRepositoryReadsAndMutations() throws {
         let repository = InMemoryLearningContentRepository(seedEntries: [])
