@@ -21,10 +21,13 @@ struct LearningContentStoreTests {
             }
         )
 
+        #expect(store.loadState == .loading)
+
         for _ in 0 ..< 50 where store.entries.isEmpty {
             try? await Task.sleep(nanoseconds: 1_000_000)
         }
 
+        #expect(store.loadState == .ready)
         let entry = try #require(store.entry(id: "projected-entry"))
         #expect(store.rendering(for: entry)?.targetText == "Projected")
         #expect(store.practiceItems(for: entry).map(\.id) == ["projected-practice"])
@@ -135,6 +138,41 @@ struct LearningContentStoreTests {
 
         #expect(store.entry(id: "stable-entry") != nil)
         #expect(store.rendering(for: "stable-entry")?.targetText == "Stable")
+        #expect(store.loadState == .ready)
+    }
+
+    @Test("Store exposes a failed empty projection and retries it")
+    func storeProjectionFailureExposesRetryableState() async throws {
+        let repository = InMemoryLearningContentRepository(seedEntries: [])
+        let projection = testLearningContentProjection(entryID: "recovered-entry", targetText: "Recovered")
+        let gate = ProjectionLoadGate(projection: projection)
+        let store = LearningContentStore(
+            repository: repository,
+            spaceID: "en",
+            loadProjection: { _ in try await gate.load() }
+        )
+
+        await gate.waitForStart(number: 1)
+        await gate.failCurrent()
+        #expect(await waitUntil { store.loadState == .failed })
+        #expect(store.entries.isEmpty)
+
+        store.retryLoading()
+        #expect(store.loadState == .loading)
+        await gate.waitForStart(number: 2)
+        await gate.succeedCurrent()
+        #expect(await waitUntil { store.loadState == .ready })
+        #expect(store.entry(id: "recovered-entry") != nil)
+    }
+
+    @Test("Synchronous fallback stores start in ready state")
+    func synchronousFallbackStartsReady() {
+        let store = LearningContentStore(
+            repository: InMemoryLearningContentRepository(seedEntries: []),
+            spaceID: "en"
+        )
+
+        #expect(store.loadState == .ready)
     }
 
     @Test("Store memoizes repeated rendering reads until the next reload")
@@ -653,6 +691,49 @@ private actor ProjectionFailureSequence {
         while !secondAttempted {
             await Task.yield()
         }
+    }
+}
+
+private enum ProjectionLoadGateError: Error {
+    case failed
+}
+
+private actor ProjectionLoadGate {
+    private let projection: LearningContentProjection
+    private var startedCount = 0
+    private var startContinuations: [Int: [CheckedContinuation<Void, Never>]] = [:]
+    private var resultContinuations: [CheckedContinuation<Result<LearningContentProjection, Error>, Never>] = []
+
+    init(projection: LearningContentProjection) {
+        self.projection = projection
+    }
+
+    func load() async throws -> LearningContentProjection {
+        startedCount += 1
+        let currentCount = startedCount
+        startContinuations[currentCount, default: []].forEach { $0.resume() }
+        startContinuations[currentCount] = nil
+        let result = await withCheckedContinuation { continuation in
+            resultContinuations.append(continuation)
+        }
+        return try result.get()
+    }
+
+    func waitForStart(number: Int) async {
+        guard startedCount < number else { return }
+        await withCheckedContinuation { continuation in
+            startContinuations[number, default: []].append(continuation)
+        }
+    }
+
+    func failCurrent() {
+        guard !resultContinuations.isEmpty else { return }
+        resultContinuations.removeFirst().resume(returning: .failure(ProjectionLoadGateError.failed))
+    }
+
+    func succeedCurrent() {
+        guard !resultContinuations.isEmpty else { return }
+        resultContinuations.removeFirst().resume(returning: .success(projection))
     }
 }
 

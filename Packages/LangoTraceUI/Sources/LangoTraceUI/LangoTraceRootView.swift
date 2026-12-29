@@ -321,10 +321,51 @@ private struct PlatformMainView: View {
     }
 
     var body: some View {
-        Group {
-            #if os(iOS)
-                if UIDevice.current.userInterfaceIdiom == .pad {
-                    PadMainView(
+        ZStack {
+            Group {
+                #if os(iOS)
+                    if UIDevice.current.userInterfaceIdiom == .pad {
+                        PadMainView(
+                            languageSpace: languageSpace,
+                            languageSpaces: languageSpaces,
+                            contentStore: contentStore,
+                            readingLibraryStore: readingLibraryStore,
+                            readingExplanationAction: readingExplanationAction,
+                            readingTTSAction: readingTTSAction,
+                            readingCacheStorage: readingCacheStorage,
+                            practiceActions: practiceActions,
+                            interfaceLanguagePreference: interfaceLanguagePreference,
+                            appearancePreference: appearancePreference,
+                            onAddLanguageSpace: onAddLanguageSpace,
+                            onSelectLanguageSpace: onSelectLanguageSpace,
+                            onUpdateLanguageSpace: onUpdateLanguageSpace,
+                            onDeleteLanguageSpace: onDeleteLanguageSpace,
+                            onInterfaceLanguagePreferenceChange: onInterfaceLanguagePreferenceChange,
+                            onAppearancePreferenceChange: onAppearancePreferenceChange
+                        )
+                    } else {
+                        PhoneMainView(
+                            languageSpace: languageSpace,
+                            languageSpaces: languageSpaces,
+                            contentStore: contentStore,
+                            readingLibraryStore: readingLibraryStore,
+                            readingExplanationAction: readingExplanationAction,
+                            readingTTSAction: readingTTSAction,
+                            readingCacheStorage: readingCacheStorage,
+                            practiceActions: practiceActions,
+                            photoWritingActions: photoWritingActions,
+                            interfaceLanguagePreference: interfaceLanguagePreference,
+                            appearancePreference: appearancePreference,
+                            onAddLanguageSpace: onAddLanguageSpace,
+                            onSelectLanguageSpace: onSelectLanguageSpace,
+                            onUpdateLanguageSpace: onUpdateLanguageSpace,
+                            onDeleteLanguageSpace: onDeleteLanguageSpace,
+                            onInterfaceLanguagePreferenceChange: onInterfaceLanguagePreferenceChange,
+                            onAppearancePreferenceChange: onAppearancePreferenceChange
+                        )
+                    }
+                #elseif os(macOS)
+                    MacMainView(
                         languageSpace: languageSpace,
                         languageSpaces: languageSpaces,
                         contentStore: contentStore,
@@ -342,50 +383,67 @@ private struct PlatformMainView: View {
                         onInterfaceLanguagePreferenceChange: onInterfaceLanguagePreferenceChange,
                         onAppearancePreferenceChange: onAppearancePreferenceChange
                     )
-                } else {
-                    PhoneMainView(
-                        languageSpace: languageSpace,
-                        languageSpaces: languageSpaces,
-                        contentStore: contentStore,
-                        readingLibraryStore: readingLibraryStore,
-                        readingExplanationAction: readingExplanationAction,
-                        readingTTSAction: readingTTSAction,
-                        readingCacheStorage: readingCacheStorage,
-                        practiceActions: practiceActions,
-                        photoWritingActions: photoWritingActions,
-                        interfaceLanguagePreference: interfaceLanguagePreference,
-                        appearancePreference: appearancePreference,
-                        onAddLanguageSpace: onAddLanguageSpace,
-                        onSelectLanguageSpace: onSelectLanguageSpace,
-                        onUpdateLanguageSpace: onUpdateLanguageSpace,
-                        onDeleteLanguageSpace: onDeleteLanguageSpace,
-                        onInterfaceLanguagePreferenceChange: onInterfaceLanguagePreferenceChange,
-                        onAppearancePreferenceChange: onAppearancePreferenceChange
-                    )
+                #endif
+            }
+            if contentStore.entries.isEmpty {
+                switch contentStore.loadState {
+                case .loading:
+                    LearningContentLoadOverlay(state: .loading, retry: nil)
+                case .failed:
+                    LearningContentLoadOverlay(state: .failed, retry: contentStore.retryLoading)
+                case .ready:
+                    EmptyView()
                 }
-            #elseif os(macOS)
-                MacMainView(
-                    languageSpace: languageSpace,
-                    languageSpaces: languageSpaces,
-                    contentStore: contentStore,
-                    readingLibraryStore: readingLibraryStore,
-                    readingExplanationAction: readingExplanationAction,
-                    readingTTSAction: readingTTSAction,
-                    readingCacheStorage: readingCacheStorage,
-                    practiceActions: practiceActions,
-                    interfaceLanguagePreference: interfaceLanguagePreference,
-                    appearancePreference: appearancePreference,
-                    onAddLanguageSpace: onAddLanguageSpace,
-                    onSelectLanguageSpace: onSelectLanguageSpace,
-                    onUpdateLanguageSpace: onUpdateLanguageSpace,
-                    onDeleteLanguageSpace: onDeleteLanguageSpace,
-                    onInterfaceLanguagePreferenceChange: onInterfaceLanguagePreferenceChange,
-                    onAppearancePreferenceChange: onAppearancePreferenceChange
-                )
-            #endif
+            }
         }
         .onChange(of: languageSpace) { _, updatedLanguageSpace in
             readingLibraryStore.replaceLanguageSpace(updatedLanguageSpace)
         }
+    }
+}
+
+private struct LearningContentLoadOverlay: View {
+    let state: LearningContentLoadState
+    let retry: (() -> Void)?
+
+    var body: some View {
+        ZStack {
+            LangoTraceDesign.ColorToken.surfaceBase.opacity(0.94)
+                .ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 14) {
+                Image(systemName: state == .loading ? "arrow.triangle.2.circlepath" : "exclamationmark.triangle")
+                    .font(.title2)
+                    .foregroundStyle(LangoTraceDesign.ColorToken.accent)
+                    .frame(width: 42, height: 42)
+                    .background(LangoTraceDesign.ColorToken.surfaceAccentMuted)
+                    .clipShape(Circle())
+                if state == .loading {
+                    ProgressView()
+                        .controlSize(.small)
+                    LocalizedText("learningContent.loading.title")
+                        .font(.headline)
+                    LocalizedText("learningContent.loading.body")
+                        .font(.callout)
+                        .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
+                } else {
+                    LocalizedText("learningContent.failed.title")
+                        .font(.headline)
+                    LocalizedText("learningContent.failed.body")
+                        .font(.callout)
+                        .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
+                    if let retry {
+                        SecondaryActionChip(
+                            titleKey: "learningContent.retry",
+                            systemImage: "arrow.clockwise",
+                            action: retry
+                        )
+                    }
+                }
+            }
+            .frame(maxWidth: 360, alignment: .leading)
+            .langoPanel(padding: 20)
+            .padding(24)
+        }
+        .accessibilityElement(children: .contain)
     }
 }

@@ -29,6 +29,37 @@ struct LaunchRecoveryPresentationTests {
         }
     }
 
+    @Test("Learning content load states are localized for all interface languages")
+    func learningContentLoadStateCopyIsLocalized() throws {
+        let strings = try catalogStrings()
+
+        for key in [
+            "learningContent.loading.title",
+            "learningContent.loading.body",
+            "learningContent.failed.title",
+            "learningContent.failed.body",
+            "learningContent.retry"
+        ] {
+            let entry = try #require(strings[key] as? [String: Any], "missing catalog key \(key)")
+            let localizations = try #require(entry["localizations"] as? [String: Any])
+            #expect(
+                Set(localizations.keys) == requiredLanguages,
+                "\(key) must be localized for all interface languages"
+            )
+        }
+    }
+
+    @Test("Root view wires retryable learning content loading states")
+    func rootViewWiresLearningContentLoadStates() throws {
+        let source = try String(contentsOf: sourceFileURL(named: "LangoTraceRootView.swift"), encoding: .utf8)
+
+        #expect(source.contains("LearningContentLoadOverlay(state: .loading, retry: nil)"))
+        #expect(source.contains("LearningContentLoadOverlay(state: .failed, retry: contentStore.retryLoading)"))
+        #expect(source.contains("LocalizedText(\"learningContent.loading.title\")"))
+        #expect(source.contains("LocalizedText(\"learningContent.failed.title\")"))
+        #expect(source.contains("titleKey: \"learningContent.retry\""))
+    }
+
     @Test("Root view wires the failure panel and retry action into the welcome phase")
     func rootViewWiresFailurePanelIntoWelcomePhase() throws {
         let source = try String(contentsOf: sourceFileURL(named: "LangoTraceRootView.swift"), encoding: .utf8)

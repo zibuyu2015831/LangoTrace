@@ -3,6 +3,12 @@ import Foundation
 import LangoTraceCore
 import LangoTraceData
 
+enum LearningContentLoadState: Equatable, Sendable {
+    case loading
+    case ready
+    case failed
+}
+
 @MainActor
 final class LearningContentStore: ObservableObject {
     private let repository: any LearningContentRepository
@@ -35,6 +41,7 @@ final class LearningContentStore: ObservableObject {
     /// E12 settings row values (AI / sync / local data). Defaults to the truthful fresh state
     /// until `refreshSettingsStatus()` runs off the main thread when a settings surface appears.
     @Published private(set) var settingsStatus = SettingsStatusProjection()
+    @Published private(set) var loadState: LearningContentLoadState
 
     init(
         repository: any LearningContentRepository,
@@ -50,6 +57,7 @@ final class LearningContentStore: ObservableObject {
         self.sentenceAudioPlaybackActions = sentenceAudioPlaybackActions
         self.loadSettingsStatus = loadSettingsStatus
         self.loadProjection = loadProjection
+        loadState = loadProjection == nil ? .ready : .loading
         reload()
     }
 
@@ -71,6 +79,10 @@ final class LearningContentStore: ObservableObject {
 
     func ensureSeeded() {
         repository.ensureSeeded(spaceID: spaceID)
+        reload()
+    }
+
+    func retryLoading() {
         reload()
     }
 
@@ -419,6 +431,9 @@ final class LearningContentStore: ObservableObject {
             return
         }
 
+        if entries.isEmpty {
+            loadState = .loading
+        }
         projectionGeneration &+= 1
         let generation = projectionGeneration
         projectionLoadTask?.cancel()
@@ -444,6 +459,7 @@ final class LearningContentStore: ObservableObject {
         memoryItems = repository.memoryItems(for: spaceID)
         settingsCapabilities = repository.settingsCapabilities(for: spaceID)
         practiceReadiness = repository.learningPracticeReadiness(for: spaceID)
+        loadState = .ready
     }
 
     private func apply(_ projection: LearningContentProjection, generation: Int) {
@@ -457,11 +473,13 @@ final class LearningContentStore: ObservableObject {
         practiceItemsByEntryID = projection.practiceItemsByEntryID
         renderingCache = projection.renderingsByEntryID
         missingRenderingIDs.removeAll(keepingCapacity: true)
+        loadState = .ready
         projectionLoadTask = nil
     }
 
     private func projectionLoadFailed(generation: Int) {
         guard generation == projectionGeneration else { return }
+        loadState = entries.isEmpty ? .failed : .ready
         projectionLoadTask = nil
     }
 
