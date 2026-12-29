@@ -32,7 +32,7 @@
 - `swiftlint lint --config .swiftlint.yml`，0 个 serious violation，剩余 warning 是既有基线问题。
 - `scripts/check-docs.sh` 和 `git diff --check` 在收口前后分别通过。
 
-远程 `Build & Test` 运行 `52610230367` 已通过所有包测试、XcodeGen、iPhone / iPad / macOS 构建和宿主 AppTests，随后只在 SwiftLint serious 阶段失败。局部 lint 收口后重新触发的 `52613290736` 仍受 macOS runner 容量限制排队，未把它写成通过。
+远程 `Build & Test` 运行 `52610230367` 已通过所有包测试、XcodeGen、iPhone / iPad / macOS 构建和宿主 AppTests，随后只在 SwiftLint serious 阶段失败。局部 lint 收口后重新触发的 `52613290736` 在等待约 15 分钟后因 macOS runner 容量限制未获取 runner 而结束，未把它写成通过。
 
 ## 4. 剩余风险
 
