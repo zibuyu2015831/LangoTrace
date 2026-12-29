@@ -234,7 +234,9 @@ struct EntryDetailView: View {
             photoImage = nil
             photoPresentation = EntryDetailPhotoPresentation.initialState(for: entry)
             guard entry.source == .photoWriting else { return }
-            guard let data = await photoDisplayActions.loadPhotoData(entry.id) else {
+            guard let data = await photoDisplayActions.loadPhotoData(
+                PhotoDisplayRequest(entryID: entry.id, maxPixelSize: 1_600)
+            ) else {
                 photoPresentation = .unavailable
                 return
             }
@@ -1113,7 +1115,9 @@ struct EntryCard: View {
         .accessibilityLabel(localizedString("entryCard.openDetail.label", entry.title))
         .task(id: entry.id) {
             guard entry.source == .photoWriting else { return }
-            guard let data = await photoDisplayActions.loadPhotoData(entry.id) else { return }
+            guard let data = await photoDisplayActions.loadPhotoData(
+                PhotoDisplayRequest(entryID: entry.id, maxPixelSize: 256)
+            ) else { return }
             guard !Task.isCancelled else { return }
             #if os(iOS)
                 if let uiImage = UIImage(data: data) {

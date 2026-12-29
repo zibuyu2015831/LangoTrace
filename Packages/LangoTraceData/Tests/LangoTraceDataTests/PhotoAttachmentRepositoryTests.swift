@@ -140,6 +140,75 @@ struct PhotoAttachmentRepositoryTests {
         #expect(fetched[0].thumbnailArtifactID == nil)
     }
 
+    @Test("display paths prefer the ready thumbnail and retain original fallback")
+    func displayPathsPreferThumbnailAndRetainOriginalFallback() throws {
+        let db = try makeDatabase()
+        try seedPrerequisites(in: db)
+        try db.databaseQueue.write { db in
+            try db.execute(sql: """
+            INSERT INTO media_artifacts (
+                id, language_space_id, owner_type, owner_id, owner_sub_id,
+                artifact_type, derivation_kind, derivation_key_hash, relative_file_path,
+                mime_type, byte_size, duration_seconds, content_hash, created_at,
+                last_accessed_at, invalidated_at, delete_after, backup_policy,
+                file_state, sync_policy, export_policy
+            ) VALUES ('thumb-1', 'space-1', 'entry', 'entry-1', NULL,
+                      'entryPhotoThumbnail', 'photoImage', 'key-hash-thumb-1',
+                      'entryPhotoThumbnail/space-1/thumb-1.jpg', 'image/jpeg',
+                      1024, NULL, 'content-hash-thumb-1', 1.0, 1.0,
+                      NULL, NULL, 'excludedFromSystemBackup', 'ready', 'localOnly', 'excludedByDefault')
+            """)
+        }
+        let repo = makeRepository(database: db, idGenerator: { "attach-1" })
+        _ = try repo.insertAttachment(
+            entryID: "entry-1",
+            spaceID: "space-1",
+            originalArtifactID: "orig-1",
+            width: 1920,
+            height: 1080
+        )
+        try repo.updateThumbnailArtifact(attachmentID: "attach-1", thumbnailArtifactID: "thumb-1")
+
+        #expect(try repo.photoRelativePaths(forEntryID: "entry-1") == [
+            "entryPhotoThumbnail/space-1/thumb-1.jpg",
+            "entryPhotoOriginal/space-1/orig-1.jpg",
+        ])
+    }
+
+    @Test("display paths exclude an invalidated thumbnail but keep original fallback")
+    func displayPathsExcludeInvalidatedThumbnail() throws {
+        let db = try makeDatabase()
+        try seedPrerequisites(in: db)
+        try db.databaseQueue.write { db in
+            try db.execute(sql: """
+            INSERT INTO media_artifacts (
+                id, language_space_id, owner_type, owner_id, owner_sub_id,
+                artifact_type, derivation_kind, derivation_key_hash, relative_file_path,
+                mime_type, byte_size, duration_seconds, content_hash, created_at,
+                last_accessed_at, invalidated_at, delete_after, backup_policy,
+                file_state, sync_policy, export_policy
+            ) VALUES ('thumb-invalid', 'space-1', 'entry', 'entry-1', NULL,
+                      'entryPhotoThumbnail', 'photoImage', 'key-hash-thumb-invalid',
+                      'entryPhotoThumbnail/space-1/thumb-invalid.jpg', 'image/jpeg',
+                      1024, NULL, 'content-hash-thumb-invalid', 1.0, 1.0,
+                      2.0, NULL, 'excludedFromSystemBackup', 'ready', 'localOnly', 'excludedByDefault')
+            """)
+        }
+        let repo = makeRepository(database: db, idGenerator: { "attach-1" })
+        _ = try repo.insertAttachment(
+            entryID: "entry-1",
+            spaceID: "space-1",
+            originalArtifactID: "orig-1",
+            width: 1920,
+            height: 1080
+        )
+        try repo.updateThumbnailArtifact(attachmentID: "attach-1", thumbnailArtifactID: "thumb-invalid")
+
+        #expect(try repo.photoRelativePaths(forEntryID: "entry-1") == [
+            "entryPhotoOriginal/space-1/orig-1.jpg",
+        ])
+    }
+
     // MARK: - Deletion propagation
 
     @Test("deleting entry cascades to attachment deletion")

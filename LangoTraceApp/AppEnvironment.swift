@@ -154,12 +154,18 @@ struct AppEnvironment {
             let mediaRoot = try SentenceAudioPlaybackAssembly.defaultMediaArtifactsRoot()
             let fileStore = try LocalMediaArtifactFileStore(rootDirectory: mediaRoot)
             let attachmentRepo = GRDBEntryPhotoAttachmentRepository(database: database)
-            photoDisplayActions = PhotoDisplayActions { entryID in
+            photoDisplayActions = PhotoDisplayActions { request in
                 await Task.detached(priority: .utility) {
-                    guard let relativePath = try? attachmentRepo.photoRelativePath(forEntryID: entryID),
-                          let url = try? fileStore.absoluteURLForInternalUse(relativePath: relativePath)
-                    else { return nil }
-                    return try? Data(contentsOf: url, options: .mappedIfSafe)
+                    guard let relativePaths = try? attachmentRepo.photoRelativePaths(forEntryID: request.entryID) else {
+                        return nil
+                    }
+                    let urls = relativePaths.compactMap {
+                        try? fileStore.absoluteURLForInternalUse(relativePath: $0)
+                    }
+                    return PhotoDisplayImageLoader.loadData(
+                        from: urls,
+                        maxPixelSize: request.maxPixelSize
+                    )
                 }.value
             }
         } catch {
