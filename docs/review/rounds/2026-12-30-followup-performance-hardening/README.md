@@ -2,7 +2,7 @@
 
 审查类型：专项审查
 日期：2026-12-30
-代码快照：528203fbaae7ed7dca1b06098cb0159c71b4eb8d
+代码快照：eea64b6f3ce8ff92247dd24c14d789b3e4bb05dc
 状态：Verified
 当前事实源：`docs/plans/done/2026-12-30-refactor-followup-performance-hardening.md`、`docs/architecture/002-system-map.md`、`docs/spec/009-testing-and-verification.md`
 后续覆盖记录：none
@@ -33,6 +33,7 @@
 | HARDEN-03 | P1 | Entry photo display action 在调用任务中同步读文件，旧任务完成后缺少取消检查 | 已转 utility detached task，使用 mapped file 读取，并在两处显示任务完成后检查取消 |
 | HARDEN-04 | P2 | media artifact fileInfo 读取完整文件计算 hash | 已用 FileHandle 1 MiB 分块和 CryptoKit incremental SHA-256 |
 | HARDEN-05 | P1 | CI 漏掉 LearnerModel，Python tooling 步骤条件引用未注入的同一步 env | 已加入 package 测试，Python unit tests 始终运行，真实 Provider probe 保持显式开发命令 |
+| HARDEN-06 | P2 | 练习录音 stop 阶段再次把完整音频载入内存计算 hash | 已复用分块 `fileInfo`，复用同一 metadata seam |
 
 ## 4. 验证结果
 
@@ -53,8 +54,9 @@
 - `e0b157d` `perf(ui): harden rendering and photo loading paths`
 - `ba5455d` `chore(ci): close verification coverage gaps`
 - `528203f` `fix(ui): preserve downsampled photo dimensions`
+- `eea64b6` `perf(app): stream practice recording metadata`
 
-三个提交已推送到 `origin/arch/performance-review`。
+四个提交已推送到 `origin/arch/performance-review`。
 
 ## 6. 剩余风险
 
