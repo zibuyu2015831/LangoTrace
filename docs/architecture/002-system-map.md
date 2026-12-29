@@ -2,7 +2,7 @@
 
 状态：Accepted
 最后核对：2026-12-30
-代码快照：ba5455d7c2e01f98acdbafc8ddf6c7383fdb20b3
+代码快照：528203fbaae7ed7dca1b06098cb0159c71b4eb8d
 
 本文档是当前工程结构的快速地图，吸收 VMark `dev-docs/architecture.md` 的短路径系统视图，但不替代 ADR、spec、任务方案或代码。本文档只描述当前代码和已明确标记的未来能力；如果代码继续演进，必须更新 `最后核对` 和 `代码快照`。
 

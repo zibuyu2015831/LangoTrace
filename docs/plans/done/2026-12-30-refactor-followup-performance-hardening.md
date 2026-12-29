@@ -79,6 +79,7 @@ python3 -m unittest Tests/Tooling/test_verify_script_contract.py
 - 2026-12-30：先更新并运行失败的 `LearningContentStoreTests`、`PhoneIOSConvergenceTests` 和 `test_verify_script_contract.py`，确认 rendering cache、照片任务和 CI 覆盖缺口均能被测试捕获。
 - 2026-12-30：`e0b157d` 完成 rendering cache、照片任务取消与 ImageIO 下采样、Entry photo detached display action、媒体文件分块 hash。聚焦 UI / Data 测试通过。
 - 2026-12-30：`ba5455d` 将 LearnerModel 加入 verify.sh 与 GitHub Actions，修正 Python tooling 步骤永远跳过的条件，并更新 CI / testing 文档。
+- 2026-12-30：`528203f` 修正 macOS 下 downsampled CGImage 的 NSImage 尺寸，避免预览因零尺寸而不可见。
 - 2026-12-30：最终聚焦包测试通过。Core 280、Data 292、LearnerModel 71、UI 631。Python tooling 14 tests 和 `scripts/check-docs.sh` 通过。
 
 ## 完成标准

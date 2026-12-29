@@ -2,7 +2,7 @@
 
 审查类型：专项审查
 日期：2026-12-30
-代码快照：ba5455d7c2e01f98acdbafc8ddf6c7383fdb20b3
+代码快照：528203fbaae7ed7dca1b06098cb0159c71b4eb8d
 状态：Verified
 当前事实源：`docs/plans/done/2026-12-30-refactor-followup-performance-hardening.md`、`docs/architecture/002-system-map.md`、`docs/spec/009-testing-and-verification.md`
 后续覆盖记录：none
@@ -52,8 +52,9 @@
 
 - `e0b157d` `perf(ui): harden rendering and photo loading paths`
 - `ba5455d` `chore(ci): close verification coverage gaps`
+- `528203f` `fix(ui): preserve downsampled photo dimensions`
 
-两个提交已推送到 `origin/arch/performance-review`。
+三个提交已推送到 `origin/arch/performance-review`。
 
 ## 6. 剩余风险
 
