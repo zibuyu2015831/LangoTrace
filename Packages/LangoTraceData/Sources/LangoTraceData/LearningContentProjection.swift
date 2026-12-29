@@ -105,7 +105,7 @@ public struct LearningContentProjection: Equatable, Sendable {
 /// safe to call from an async task without crossing GRDB.Row values between
 /// actors.
 public struct LearningContentProjectionReader: @unchecked Sendable {
-    private let databaseQueue: any DatabaseWriter
+    private let databaseQueue: any DatabaseReader
     private let diagnosticLogger: any DiagnosticLogging
     private let clock: @Sendable () -> Date
 
@@ -114,7 +114,7 @@ public struct LearningContentProjectionReader: @unchecked Sendable {
         diagnosticLogger: any DiagnosticLogging = DisabledDiagnosticLogger(),
         clock: @escaping @Sendable () -> Date = Date.init
     ) {
-        databaseQueue = database.databaseQueue
+        databaseQueue = database.reader
         self.diagnosticLogger = diagnosticLogger
         self.clock = clock
     }

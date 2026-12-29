@@ -49,7 +49,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 - `AppEnvironment`：App 层依赖装配中心；负责把 Data、AI、Speech、Sync 的实现组合为 UI 可调用 action，不把 SQLite、Keychain 或网络细节直接暴露给 SwiftUI 页面。
 - `AppSessionState`：启动和语言空间 session 状态；负责恢复当前语言空间、新增、切换、重命名、删除 fallback，并维护 `welcome` / `onboarding` / `main` 路由。
 - `LaunchRoute`：无语言空间时回到 onboarding，有语言空间时进入 main。
-- `AppDatabase`：SQLite / GRDB 数据库边界；统一 migration 和 repository 访问。持久化文件由 `DatabasePool` 提供 writer + bounded reader pool，内存数据库保留 `DatabaseQueue` 以维持 `:memory:` 共享语义。生产 Data repository 依赖 `any DatabaseWriter`，不绑定具体连接实现。
+- `AppDatabase`：SQLite / GRDB 数据库边界；统一 migration 和 repository 访问。持久化文件由 `DatabasePool` 提供 writer + bounded reader pool，内存数据库保留 `DatabaseQueue` 以维持 `:memory:` 共享语义。写入型 Data repository 依赖 `any DatabaseWriter`，只读 projection 依赖 `any DatabaseReader`，不绑定具体连接实现。
 - `GRDBLanguageSpaceRepository`、`GRDBLearningContentRepository`、`GRDBAIProviderConfigurationRepository`、`GRDBMediaArtifactRepository`、`GRDBTTSProviderSettingsRepository`：当前主要本地持久化 repository。
 - `AIProviderConfigurationService`：Provider 配置保存、credential reference、probe 和 TTS 设置服务。
 - `KeychainAIProviderCredentialStore`：API Key 等敏感配置存储边界；数据库只保存 Keychain reference 和非敏感元数据。

@@ -17,7 +17,7 @@
 ## 目标
 
 - `AppDatabase.persistent(at:)` 使用 `DatabasePool`，配置保持 WAL、busy timeout、外键、synchronous、checkpoint 和 journal size 约束。
-- `AppDatabase` 对外暴露 `DatabaseWriter` 兼容 seam，repository 依赖 `DatabaseWriter`，不再要求具体 `DatabaseQueue`。
+- `AppDatabase` 对外暴露 `DatabaseWriter` 兼容 seam，写入型 repository 依赖 `DatabaseWriter`，只读 projection 依赖 `DatabaseReader`，不再要求具体 `DatabaseQueue`。
 - `AppDatabase.inMemory()` 保留 `DatabaseQueue`，避免 SQLite `:memory:` 多连接不共享状态，同时通过相同 writer seam 覆盖 tests。
 - 迁移器使用 `DatabaseWriter`，让 migration 在 queue 和 pool 两种 fixture 上保持同一行为。
 - 通过并发 fixture 验证多 reader 可以并行读取、writer 事务仍保持原子性、foreign key 和 migration 正常。

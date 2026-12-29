@@ -17,7 +17,7 @@
 | 编号 | 严重度 | 发现 | 处理 |
 | --- | --- | --- | --- |
 | DBPOOL-01 | P1 | 持久化数据库的读路径被单一 DatabaseQueue 串行化 | `AppDatabase.persistent(at:)` 改为 `DatabasePool`，保留 WAL 和现有 SQLite tuning |
-| DBPOOL-02 | P1 | repository 与 projection 直接依赖具体 DatabaseQueue，无法承接 pool | 生产 Data 类型改为 `any DatabaseWriter`，保留 `databaseQueue:` initializer 标签和内存 queue fixture |
+| DBPOOL-02 | P1 | repository 与 projection 直接依赖具体 DatabaseQueue，无法承接 pool | 写入型 Data 类型改为 `any DatabaseWriter`，只读 projection 改为 `any DatabaseReader`，保留 `databaseQueue:` initializer 标签和内存 queue fixture |
 | DBPOOL-03 | P1 | 直接替换成 DatabasePool 会破坏 SQLite `:memory:` fixture 的共享语义 | `AppDatabase.inMemory()` 继续创建 DatabaseQueue，并通过同一 writer seam 运行 migration |
 | DBPOOL-04 | P2 | 并发迁移可能改变事务边界或暴露半写入状态 | 新增固定数量 reader / writer task 测试，验证持久 pool migration、并发 workload 和成对写入的原子可见性 |
 | DBPOOL-05 | P2 | pool readonly connection 的 busy timeout 与 writer 配置不同，容易被测试误判 | pragma 测试改为通过 writer 检查应用的五秒 busy policy，并在计划中记录 GRDB reader 的独立默认策略 |
