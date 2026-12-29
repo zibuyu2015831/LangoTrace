@@ -41,6 +41,9 @@
 
 - `swift test --package-path Packages/LangoTraceCore --disable-sandbox`，280 tests。
 - `swift test --package-path Packages/LangoTraceData --disable-sandbox`，292 tests。
+- `swift test --package-path Packages/LangoTraceAI --disable-sandbox`，254 tests。
+- `swift test --package-path Packages/LangoTraceSpeech --disable-sandbox`，25 tests。
+- `swift test --package-path Packages/LangoTraceSync --disable-sandbox`，6 tests。
 - `swift test --package-path Packages/LangoTraceLearnerModel --disable-sandbox`，71 tests。
 - `swift test --package-path Packages/LangoTraceUI --disable-sandbox`，631 tests。
 - `python3 -m unittest discover -s Tests/Tooling -p 'test_*.py'`，14 tests。

@@ -81,7 +81,7 @@ python3 -m unittest Tests/Tooling/test_verify_script_contract.py
 - 2026-12-30：`ba5455d` 将 LearnerModel 加入 verify.sh 与 GitHub Actions，修正 Python tooling 步骤永远跳过的条件，并更新 CI / testing 文档。
 - 2026-12-30：`528203f` 修正 macOS 下 downsampled CGImage 的 NSImage 尺寸，避免预览因零尺寸而不可见。
 - 2026-12-30：`eea64b6` 让练习录音 stop 阶段复用分块 `fileInfo` 读取，避免把完整录音文件再载入内存。
-- 2026-12-30：最终聚焦包测试通过。Core 280、Data 292、LearnerModel 71、UI 631。Python tooling 14 tests 和 `scripts/check-docs.sh` 通过。
+- 2026-12-30：最终包测试通过。Core 280、Data 292、AI 254、Speech 25、Sync 6、LearnerModel 71、UI 631。Python tooling 14 tests 和 `scripts/check-docs.sh` 通过。
 
 ## 完成标准
 
