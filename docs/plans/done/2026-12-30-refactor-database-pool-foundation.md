@@ -1,6 +1,6 @@
 # 任务方案：DatabasePool 本地数据库并发基础设施
 
-状态：User Approved
+状态：Done
 自审核状态：Reviewed
 类型：refactor
 创建日期：2026-12-30
@@ -73,3 +73,11 @@ git diff --check
 - in-memory tests 仍使用 `DatabaseQueue`，不能证明生产 persistent pool 在所有平台的连接回收行为。
 - `DatabasePool` 仍是单个本地文件的 writer + bounded reader pool。GRDB 对 pool readonly connection 使用独立的默认十秒 busy timeout，当前测试明确检查 writer 的五秒应用策略，不把 reader timeout 误当作 writer 配置。该池不会解决跨进程同步或文件系统损坏恢复。
 - GitHub Actions 三端 build 仍需 runner 可用后补充。
+
+## 完成记录
+
+- 实现提交：`6f00dd4`。
+- `swift test --package-path Packages/LangoTraceData --disable-sandbox --filter DatabasePoolConcurrencyTests`：4 tests passed。
+- `swift test --package-path Packages/LangoTraceData --disable-sandbox`：302 tests / 34 suites passed。
+- `swift build --package-path Packages/LangoTraceData --disable-sandbox`：Build complete。
+- `scripts/check-docs.sh`、macOS build 和跨平台 CI 留给父任务在共享 worktree 收口时统一验证，避免重复占用本机资源。
