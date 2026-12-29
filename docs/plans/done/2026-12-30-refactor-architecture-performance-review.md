@@ -117,7 +117,7 @@ swift test --package-path Packages/LangoTraceUI
 - 2026-12-30：`dcfcfde` 修复阅读搜索重建错误纳入历史 structure version 的风险，改为 SQL 连接当前版本并新增对抗式回归测试。最终 Core 280、Data 292、LearnerModel 71、UI 629 个测试通过，全部提交已推送 `origin/arch/performance-review`。
 - 2026-12-30：完成 architecture system map、spec/007、README、技术路线和专项 review round 文档同步。完整 `scripts/verify.sh` 与三端构建按仓库约束留给 GitHub Actions。
 - 2026-12-30：后续审查完成 DatabasePool 运行时、学习内容 projection、照片展示、bounded export、阅读句子分段复用和本地 memory FTS cursor 重建优化，分别以独立提交推送。系统地图快照更新为 `42f2624`。
-- 2026-12-30：发现 workflow 声明的 SwiftFormat 0.62.1 release asset 实际返回 0.64.8。`42f2624` 固定为 0.64.8，加入 zip SHA-256 与版本断言，统一格式化 41 个文件，并修正受格式化影响的源码契约测试。run `52626332623` 与 `52630316953` 的格式门失败已定位并修复。run `52634814369` 因 macOS runner 容量排队约 15 分钟后取消，未执行代码步骤。
+- 2026-12-30：发现 workflow 声明的 SwiftFormat 0.62.1 release asset 实际返回 0.64.8。`42f2624` 固定为 0.64.8，加入 zip SHA-256 与版本断言，统一格式化 41 个文件，并修正受格式化影响的源码契约测试。run `52626332623` 与 `52630316953` 的格式门失败已定位并修复。run `52634814369` 因 macOS runner 容量排队约 15 分钟后取消，随后 run `52637298465` 在 `6ee01a4` 上完整通过。
 
 ## 完成标准
 

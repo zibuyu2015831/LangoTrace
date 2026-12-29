@@ -355,6 +355,17 @@
 | 原因 | `macos-15` runner 容量不足，排队约 15 分钟后平台取消，未执行任何代码步骤 |
 | 处理 | 不把此次取消视为代码结果，推送文档记录后重新触发完整 run |
 
+### Run 52637298465
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52637298465](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52637298465) |
+| 触发 commit | `6ee01a4` |
+| 结论 | ✅ success |
+| Job 总耗时 | 9m59s |
+| 覆盖内容 | Core / Data / AI / Speech / Sync / LearnerModel / UI 全量测试，XcodeGen，iPhone / iPad / macOS 构建，macOS AppTests，Python tooling，SwiftLint，SwiftFormat，docs 与 whitespace |
+| 结果 | 所有步骤通过。SwiftFormat 0.64.8 的 zip 校验与版本断言也通过 |
+
 ## 4. 维护约定
 
 - 每次 CI `success` 后，将 run 数据追加到「成功记录」，并用新数据更新「步骤耗时基线」均值。

@@ -47,7 +47,7 @@
 - `git diff --check`。
 - 对抗式阅读结构版本回归测试，确认历史 block 不会重新进入搜索索引。
 
-本机没有运行 `scripts/verify.sh` 或三端 `xcodebuild`。仓库规范要求这类重验证放 GitHub Actions，本机磁盘剩余约 24 GiB，已在本地单元测试结束后清理各 Package 的 `.build`。远程 CI run `52634814369` 在等待 macOS runner 约 15 分钟后被平台取消，未执行代码步骤，已记入 CI 历史。
+本机没有运行 `scripts/verify.sh` 或三端 `xcodebuild`。仓库规范要求这类重验证放 GitHub Actions，本机磁盘剩余约 24 GiB，已在本地单元测试结束后清理各 Package 的 `.build`。远程 CI run `52634814369` 曾因 runner 容量排队取消，随后 run `52637298465` 在 `6ee01a4` 上成功完成全部 Package、三端构建、macOS AppTests、SwiftLint、SwiftFormat、docs 和 whitespace 门禁。
 
 ## 5. 分批提交与远程状态
 
