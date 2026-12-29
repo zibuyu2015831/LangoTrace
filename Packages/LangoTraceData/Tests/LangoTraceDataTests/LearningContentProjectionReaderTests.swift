@@ -15,22 +15,32 @@ struct LearningContentProjectionReaderTests {
             try insertEntry(id: "entry-active", spaceID: "space-1", title: "Active", createdAt: 3, db: db)
             try insertEntry(id: "entry-deleted", spaceID: "space-1", title: "Deleted", createdAt: 2, deletedAt: 4, db: db)
             try insertEntry(id: "entry-other", spaceID: "space-2", title: "Other", createdAt: 1, db: db)
+            try insertEntry(id: "entry-material-mismatch", spaceID: "space-1", title: "Mismatch", createdAt: 0, db: db)
+            try insertEntry(id: "entry-other-active", spaceID: "space-1", title: "Other active", createdAt: -1, deletedAt: 2, db: db)
             try insertMaterial(id: "material-current", entryID: "entry-active", spaceID: "space-1", isCurrent: true, db: db)
             try insertMaterial(id: "material-old", entryID: "entry-active", spaceID: "space-1", isCurrent: false, db: db)
+            try insertMaterial(id: "material-cross-space", entryID: "entry-other", spaceID: "space-1", isCurrent: true, db: db)
+            try insertMaterial(id: "material-space-mismatch", entryID: "entry-material-mismatch", spaceID: "space-2", isCurrent: true, db: db)
+            try insertMaterial(id: "material-other-entry", entryID: "entry-other-active", spaceID: "space-1", isCurrent: true, db: db)
             try insertSentence(id: "sentence-1", materialID: "material-current", position: 1, db: db)
             try insertSentence(id: "sentence-0", materialID: "material-current", position: 0, db: db)
             try insertMemory(id: "memory-active", entryID: "entry-active", spaceID: "space-1", materialID: "material-current", db: db)
+            try insertMemory(id: "memory-material-mismatch", entryID: "entry-active", spaceID: "space-1", materialID: "material-space-mismatch", db: db)
+            try insertMemory(id: "memory-other-entry", entryID: "entry-active", spaceID: "space-1", materialID: "material-other-entry", db: db)
             try insertPracticeCandidate(id: "practice-active", entryID: "entry-active", spaceID: "space-1", materialID: "material-current", db: db)
+            try insertPracticeCandidate(id: "practice-material-mismatch", entryID: "entry-active", spaceID: "space-1", materialID: "material-space-mismatch", db: db)
+            try insertPracticeCandidate(id: "practice-other-entry", entryID: "entry-active", spaceID: "space-1", materialID: "material-other-entry", db: db)
             try insertMemory(id: "memory-other", entryID: "entry-other", spaceID: "space-2", materialID: "material-current", db: db)
         }
 
         let reader = LearningContentProjectionReader(database: database)
         let projection = try await reader.load(spaceID: "space-1")
 
-        #expect(projection.entries.map(\.id) == ["entry-active"])
+        #expect(projection.entries.map(\.id) == ["entry-active", "entry-material-mismatch"])
         #expect(projection.selectedEntry?.id == "entry-active")
         #expect(projection.memoryItems.map(\.id) == ["memory-active"])
         #expect(projection.practiceItemsByEntryID["entry-active"]?.map(\.id) == ["practice-active"])
+        #expect(projection.practiceItemsByEntryID.values.flatMap { $0 }.map(\.id) == ["practice-active"])
         #expect(projection.practiceReadiness == ["entry-active": false])
         #expect(Array(projection.renderingsByEntryID.keys) == ["entry-active"])
         #expect(projection.renderingsByEntryID["entry-active"]?.sentences.map(\.id) == ["sentence-0", "sentence-1"])
@@ -52,6 +62,62 @@ struct LearningContentProjectionReaderTests {
         #expect(projection.memoryItems.isEmpty)
         #expect(projection.practiceItemsByEntryID.isEmpty)
         #expect(projection.practiceReadiness.isEmpty)
+    }
+
+    @Test("Projection handles more than SQLite's usual bind parameter limit")
+    func projectionDoesNotUseMaterialBindList() async throws {
+        let database = try AppDatabase.inMemory()
+        try await database.databaseQueue.write { db in
+            try insertSpace(id: "space-1", db: db)
+            for index in 0 ..< 1_005 {
+                let id = "entry-\(index)"
+                try insertEntry(id: id, spaceID: "space-1", title: id, createdAt: Double(index), db: db)
+                try insertMaterial(id: "material-\(index)", entryID: id, spaceID: "space-1", isCurrent: true, db: db)
+            }
+        }
+
+        let projection = try await LearningContentProjectionReader(database: database).load(spaceID: "space-1")
+
+        #expect(projection.entries.count == 1_005)
+        #expect(projection.renderingsByEntryID.count == 1_005)
+    }
+
+    @Test("Projection read failures emit a diagnostic event")
+    func projectionReadFailureEmitsDiagnosticEvent() async throws {
+        let database = try AppDatabase.inMemory()
+        try await database.databaseQueue.write { db in
+            try insertSpace(id: "space-1", db: db)
+            try insertEntry(id: "entry-1", spaceID: "space-1", title: "Broken", createdAt: 1, db: db)
+            try insertMaterial(id: "material-1", entryID: "entry-1", spaceID: "space-1", isCurrent: true, db: db)
+            try db.execute(
+                sql: """
+                INSERT INTO learning_material_sentences (
+                    id, material_id, position, native_sentence, target_sentence,
+                    literal_translation, natural_translation, grammar_notes_json,
+                    key_points_json, created_at, updated_at
+                ) VALUES ('sentence-broken', 'material-1', 0, 'Native', 'Target',
+                          'Literal', 'Natural', '{broken', '{broken', 1, 1)
+                """
+            )
+        }
+        let logger = InMemoryDiagnosticLogger()
+        let reader = LearningContentProjectionReader(
+            database: database,
+            diagnosticLogger: logger,
+            clock: { Date(timeIntervalSince1970: 100) }
+        )
+
+        await #expect(throws: (any Error).self) {
+            try await reader.load(spaceID: "space-1")
+        }
+
+        let events = await logger.events()
+        #expect(events.count == 1)
+        let event = try #require(events.first)
+        #expect(event.name == .learningContentRepositoryReadFailed)
+        #expect(event.createdAt == Date(timeIntervalSince1970: 100))
+        let operation = event.attributes.first { $0.key == "repository_read_operation" }
+        #expect(operation?.valueDescription == "learningContentProjection")
     }
 }
 

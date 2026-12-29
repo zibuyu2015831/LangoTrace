@@ -78,8 +78,11 @@ final class LearningContentStore: ObservableObject {
         guard entry.spaceID == spaceID else {
             return
         }
+        guard entries.contains(where: { $0.id == entry.id }) else {
+            return
+        }
 
-        selectedEntry = entry
+        selectedEntry = entries.first(where: { $0.id == entry.id }) ?? entry
         if loadProjection == nil {
             repository.selectEntry(id: entry.id, spaceID: spaceID)
         }
@@ -94,6 +97,8 @@ final class LearningContentStore: ObservableObject {
             body: body,
             source: source
         )
+        entries = ([entry] + entries.filter { $0.id != entry.id })
+            .sorted { $0.createdAt > $1.createdAt }
         selectedEntry = entry
         reload()
         return entry
@@ -101,8 +106,13 @@ final class LearningContentStore: ObservableObject {
 
     func deleteEntry(id: String) throws {
         try repository.deleteEntry(id: id)
+        entries.removeAll { $0.id == id }
+        renderingCache[id] = nil
+        missingRenderingIDs.insert(id)
+        practiceItemsByEntryID[id] = nil
+        practiceReadiness[id] = nil
         if selectedEntry?.id == id {
-            selectedEntry = nil
+            selectedEntry = entries.first
         }
         reload()
     }
@@ -177,11 +187,17 @@ final class LearningContentStore: ObservableObject {
     }
 
     func practiceSession(for entry: LearningEntry) -> PracticeSessionState? {
-        repository.practiceSession(for: entry.id)
+        practiceSession(for: entry.id)
     }
 
     func practiceSession(for entryID: String) -> PracticeSessionState? {
-        repository.practiceSession(for: entryID)
+        if loadProjection != nil {
+            guard let rendering = rendering(for: entryID) else {
+                return nil
+            }
+            return Self.practiceSession(from: rendering)
+        }
+        return repository.practiceSession(for: entryID)
     }
 
     func memoryItems(for entry: LearningEntry) -> [MemoryItem] {
@@ -447,6 +463,16 @@ final class LearningContentStore: ObservableObject {
     private func projectionLoadFailed(generation: Int) {
         guard generation == projectionGeneration else { return }
         projectionLoadTask = nil
+    }
+
+    private static func practiceSession(from rendering: LearningRendering) -> PracticeSessionState {
+        PracticeSessionState(
+            entryID: rendering.entryID,
+            providerLabel: rendering.providerLabel,
+            isExternalRequestRequired: true,
+            steps: PracticeSessionStep.allCases,
+            targetText: rendering.targetText
+        )
     }
 
     private func recordBlockedOperation(

@@ -120,148 +120,175 @@ public struct LearningContentProjectionReader: @unchecked Sendable {
     }
 
     public func load(spaceID: String) async throws -> LearningContentProjection {
-        try await databaseQueue.read { db in
-            let entries = try Row.fetchAll(
-                db,
-                sql: """
-                SELECT *
-                FROM entries
-                WHERE space_id = ? AND deleted_at IS NULL
-                ORDER BY created_at DESC
-                """,
-                arguments: [spaceID]
-            ).map { row in
-                Self.entry(from: row, diagnosticLogger: diagnosticLogger, clock: clock)
-            }
-
-            let materials = try Row.fetchAll(
-                db,
-                sql: """
-                SELECT lm.*
-                FROM learning_materials lm
-                JOIN entries e ON e.id = lm.entry_id
-                WHERE lm.space_id = ?
-                  AND lm.is_current = 1
-                  AND lm.deleted_at IS NULL
-                  AND e.deleted_at IS NULL
-                ORDER BY lm.created_at DESC, lm.id ASC
-                """,
-                arguments: [spaceID]
-            )
-
-            let materialIDs = materials.map { $0["id"] as String }
-            let sentences: [Row]
-            if materialIDs.isEmpty {
-                sentences = []
-            } else {
-                sentences = try Row.fetchAll(
+        do {
+            return try await databaseQueue.read { db in
+                let entries = try Row.fetchAll(
                     db,
                     sql: """
                     SELECT *
-                    FROM learning_material_sentences
-                    WHERE material_id IN (\(materialIDs.map { _ in "?" }.joined(separator: ",")))
-                    ORDER BY material_id ASC, position ASC
+                    FROM entries
+                    WHERE space_id = ? AND deleted_at IS NULL
+                    ORDER BY created_at DESC
                     """,
-                    arguments: StatementArguments(materialIDs)
+                    arguments: [spaceID]
+                ).map { row in
+                    Self.entry(from: row, diagnosticLogger: diagnosticLogger, clock: clock)
+                }
+
+                let materials = try Row.fetchAll(
+                    db,
+                    sql: """
+                    SELECT lm.*
+                    FROM learning_materials lm
+                    JOIN entries e ON e.id = lm.entry_id
+                    WHERE lm.space_id = ?
+                      AND e.space_id = ?
+                      AND lm.is_current = 1
+                      AND lm.deleted_at IS NULL
+                      AND e.deleted_at IS NULL
+                    ORDER BY lm.created_at DESC, lm.id ASC
+                    """,
+                    arguments: [spaceID, spaceID]
                 )
-            }
 
-            let sentencesByMaterialID = try Self.groupSentences(
-                sentences,
-                diagnosticLogger: diagnosticLogger,
-                clock: clock
-            )
-            var renderingsByEntryID: [String: LearningRendering] = [:]
-            for material in materials {
-                let materialID: String = material["id"]
-                let entryID: String = material["entry_id"]
-                renderingsByEntryID[entryID] = LearningRendering(
-                    id: materialID,
-                    entryID: entryID,
-                    targetText: material["learning_text"],
-                    promptLabel: material["prompt_id"],
-                    providerLabel: material["model_name"],
-                    isMock: false,
-                    sourceEntryBodyHash: material["source_entry_body_hash"],
-                    sentences: sentencesByMaterialID[materialID, default: []]
+                let sentences = try Row.fetchAll(
+                    db,
+                    sql: """
+                    SELECT lms.*
+                    FROM learning_material_sentences lms
+                    JOIN learning_materials lm ON lm.id = lms.material_id
+                    JOIN entries e ON e.id = lm.entry_id
+                    WHERE lm.space_id = ?
+                      AND e.space_id = ?
+                      AND lm.is_current = 1
+                      AND lm.deleted_at IS NULL
+                      AND e.deleted_at IS NULL
+                    ORDER BY lms.material_id ASC, lms.position ASC
+                    """,
+                    arguments: [spaceID, spaceID]
                 )
-            }
 
-            let memoryItems = try Row.fetchAll(
-                db,
-                sql: """
-                SELECT memory_candidates.*
-                FROM memory_candidates
-                JOIN entries ON entries.id = memory_candidates.entry_id
-                JOIN learning_materials ON learning_materials.id = memory_candidates.material_id
-                WHERE memory_candidates.space_id = ?
-                  AND entries.deleted_at IS NULL
-                  AND learning_materials.deleted_at IS NULL
-                  AND learning_materials.is_current = 1
-                ORDER BY memory_candidates.created_at DESC
-                """,
-                arguments: [spaceID]
-            ).map(Self.memoryItem(from:))
-
-            let practiceRows = try Row.fetchAll(
-                db,
-                sql: """
-                SELECT practice_candidates.*
-                FROM practice_candidates
-                JOIN entries ON entries.id = practice_candidates.entry_id
-                JOIN learning_materials ON learning_materials.id = practice_candidates.material_id
-                WHERE practice_candidates.space_id = ?
-                  AND entries.deleted_at IS NULL
-                  AND learning_materials.deleted_at IS NULL
-                  AND learning_materials.is_current = 1
-                ORDER BY practice_candidates.entry_id ASC, practice_candidates.created_at DESC
-                """,
-                arguments: [spaceID]
-            )
-            var practiceItemsByEntryID: [String: [PracticeItem]] = [:]
-            for row in practiceRows {
-                let item = Self.practiceItem(
-                    from: row,
+                let sentencesByMaterialID = try Self.groupSentences(
+                    sentences,
                     diagnosticLogger: diagnosticLogger,
                     clock: clock
                 )
-                let entryID: String = row["entry_id"]
-                practiceItemsByEntryID[entryID, default: []].append(item)
-            }
+                var renderingsByEntryID: [String: LearningRendering] = [:]
+                for material in materials {
+                    let materialID: String = material["id"]
+                    let entryID: String = material["entry_id"]
+                    renderingsByEntryID[entryID] = LearningRendering(
+                        id: materialID,
+                        entryID: entryID,
+                        targetText: material["learning_text"],
+                        promptLabel: material["prompt_id"],
+                        providerLabel: material["model_name"],
+                        isMock: false,
+                        sourceEntryBodyHash: material["source_entry_body_hash"],
+                        sentences: sentencesByMaterialID[materialID, default: []]
+                    )
+                }
 
-            let readinessRows = try Row.fetchAll(
-                db,
-                sql: """
-                SELECT e.id AS entry_id,
-                       EXISTS(
-                           SELECT 1 FROM practice_sessions ps
-                           WHERE ps.entry_id = e.id
-                             AND ps.completed_recording_id IS NOT NULL
-                       ) AS has_completed_recording
-                FROM entries e
-                JOIN learning_materials lm ON lm.entry_id = e.id
-                    AND lm.deleted_at IS NULL
-                    AND lm.is_current = 1
-                WHERE e.space_id = ? AND e.deleted_at IS NULL
-                """,
-                arguments: [spaceID]
-            )
-            var practiceReadiness: [String: Bool] = [:]
-            for row in readinessRows {
-                let entryID: String = row["entry_id"]
-                practiceReadiness[entryID] = (row["has_completed_recording"] as Int) != 0
-            }
+                let memoryItems = try Row.fetchAll(
+                    db,
+                    sql: """
+                    SELECT memory_candidates.*
+                    FROM memory_candidates
+                    JOIN entries ON entries.id = memory_candidates.entry_id
+                    JOIN learning_materials ON learning_materials.id = memory_candidates.material_id
+                    WHERE memory_candidates.space_id = ?
+                      AND entries.space_id = ?
+                      AND learning_materials.space_id = ?
+                      AND learning_materials.entry_id = entries.id
+                      AND entries.deleted_at IS NULL
+                      AND learning_materials.deleted_at IS NULL
+                      AND learning_materials.is_current = 1
+                    ORDER BY memory_candidates.created_at DESC
+                    """,
+                    arguments: [spaceID, spaceID, spaceID]
+                ).map(Self.memoryItem(from:))
 
-            let selectedEntry = entries.first
-            return LearningContentProjection(
-                entries: entries,
-                selectedEntry: selectedEntry,
-                memoryItems: memoryItems,
-                settingsCapabilities: LearningContentProjection.defaultSettingsCapabilities,
-                practiceReadiness: practiceReadiness,
-                practiceItemsByEntryID: practiceItemsByEntryID,
-                renderingsByEntryID: renderingsByEntryID
+                let practiceRows = try Row.fetchAll(
+                    db,
+                    sql: """
+                    SELECT practice_candidates.*
+                    FROM practice_candidates
+                    JOIN entries ON entries.id = practice_candidates.entry_id
+                    JOIN learning_materials ON learning_materials.id = practice_candidates.material_id
+                    WHERE practice_candidates.space_id = ?
+                      AND entries.space_id = ?
+                      AND learning_materials.space_id = ?
+                      AND learning_materials.entry_id = entries.id
+                      AND entries.deleted_at IS NULL
+                      AND learning_materials.deleted_at IS NULL
+                      AND learning_materials.is_current = 1
+                    ORDER BY practice_candidates.entry_id ASC, practice_candidates.created_at DESC
+                    """,
+                    arguments: [spaceID, spaceID, spaceID]
+                )
+                var practiceItemsByEntryID: [String: [PracticeItem]] = [:]
+                for row in practiceRows {
+                    let item = Self.practiceItem(
+                        from: row,
+                        diagnosticLogger: diagnosticLogger,
+                        clock: clock
+                    )
+                    let entryID: String = row["entry_id"]
+                    practiceItemsByEntryID[entryID, default: []].append(item)
+                }
+
+                let readinessRows = try Row.fetchAll(
+                    db,
+                    sql: """
+                    SELECT e.id AS entry_id,
+                           EXISTS(
+                               SELECT 1 FROM practice_sessions ps
+                               WHERE ps.entry_id = e.id
+                                 AND ps.completed_recording_id IS NOT NULL
+                           ) AS has_completed_recording
+                    FROM entries e
+                    JOIN learning_materials lm ON lm.entry_id = e.id
+                        AND lm.deleted_at IS NULL
+                        AND lm.is_current = 1
+                        AND lm.space_id = ?
+                    WHERE e.space_id = ? AND e.deleted_at IS NULL
+                    """,
+                    arguments: [spaceID, spaceID]
+                )
+                var practiceReadiness: [String: Bool] = [:]
+                for row in readinessRows {
+                    let entryID: String = row["entry_id"]
+                    practiceReadiness[entryID] = (row["has_completed_recording"] as Int) != 0
+                }
+
+                let selectedEntry = entries.first
+                return LearningContentProjection(
+                    entries: entries,
+                    selectedEntry: selectedEntry,
+                    memoryItems: memoryItems,
+                    settingsCapabilities: LearningContentProjection.defaultSettingsCapabilities,
+                    practiceReadiness: practiceReadiness,
+                    practiceItemsByEntryID: practiceItemsByEntryID,
+                    renderingsByEntryID: renderingsByEntryID
+                )
+            }
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            let event = DiagnosticEvent(
+                id: UUID().uuidString,
+                name: .learningContentRepositoryReadFailed,
+                domain: .dataStorage,
+                level: .warning,
+                outcome: .failed,
+                attributes: [
+                    .repositoryReadOperation("learningContentProjection"),
+                    .errorCategory(String(describing: error)),
+                ],
+                createdAt: clock()
             )
+            await diagnosticLogger.record(event)
+            throw error
         }
     }
 }

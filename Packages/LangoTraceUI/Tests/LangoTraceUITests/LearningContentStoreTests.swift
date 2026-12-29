@@ -29,6 +29,61 @@ struct LearningContentStoreTests {
         #expect(store.rendering(for: entry)?.targetText == "Projected")
         #expect(store.practiceItems(for: entry).map(\.id) == ["projected-practice"])
         #expect(store.practiceReadiness[entry.id] == true)
+        #expect(store.practiceSession(for: entry)?.targetText == "Projected")
+    }
+
+    @Test("Store keeps explicit selection through a projection refresh")
+    func storeProjectionSelectionPersistsThroughRepositorySeam() async throws {
+        let first = testLearningContentProjection(entryID: "first-entry", targetText: "First")
+        let second = testLearningContentProjection(entryID: "second-entry", targetText: "Second")
+        let repository = InMemoryLearningContentRepository(seedEntries: [first.entries[0], second.entries[0]])
+        let projection = LearningContentProjection(
+            entries: [first.entries[0], second.entries[0]],
+            selectedEntry: first.entries[0],
+            memoryItems: [],
+            settingsCapabilities: LearningContentProjection.defaultSettingsCapabilities,
+            practiceReadiness: [:],
+            practiceItemsByEntryID: [:],
+            renderingsByEntryID: [
+                first.entries[0].id: first.renderingsByEntryID[first.entries[0].id]!,
+                second.entries[0].id: second.renderingsByEntryID[second.entries[0].id]!,
+            ]
+        )
+        let store = LearningContentStore(
+            repository: repository,
+            spaceID: "en",
+            loadProjection: { _ in projection }
+        )
+
+        for _ in 0 ..< 50 where store.entries.count < 2 {
+            try? await Task.sleep(nanoseconds: 1_000_000)
+        }
+        let secondEntry = try #require(store.entry(id: "second-entry"))
+
+        store.selectEntry(secondEntry)
+
+        #expect(store.selectedEntry?.id == "second-entry")
+    }
+
+    @Test("Projection mode keeps entry mutations visible if the follow-up read fails")
+    func storeProjectionMutationFallbackKeepsLocalSnapshot() async throws {
+        let repository = InMemoryLearningContentRepository(seedEntries: [])
+        let sequence = ProjectionFailureSequence(
+            projection: testLearningContentProjection(entryID: "initial-entry", targetText: "Initial")
+        )
+        let store = LearningContentStore(
+            repository: repository,
+            spaceID: "en",
+            loadProjection: { _ in try await sequence.load() }
+        )
+
+        await sequence.waitForFirstLoad()
+        let created = try store.createEntry(title: "Created", body: "Body", source: .typedText)
+        await sequence.waitForFailure()
+
+        #expect(store.entry(id: created.id)?.title == "Created")
+        try store.deleteEntry(id: created.id)
+        #expect(store.entry(id: created.id) == nil)
     }
 
     @Test("Store latest-wins projection loading and ignores a released stale result")
@@ -152,6 +207,19 @@ struct LearningContentStoreTests {
         )
 
         store.selectEntry(foreignEntry)
+
+        #expect(store.selectedEntry?.id == originalSelection)
+
+        let staleSameSpaceEntry = LearningEntry(
+            id: "stale-entry",
+            spaceID: "en",
+            title: "Stale",
+            body: "Stale",
+            source: .typedText,
+            scene: "Fixture",
+            createdAt: Date(timeIntervalSince1970: 0)
+        )
+        store.selectEntry(staleSameSpaceEntry)
 
         #expect(store.selectedEntry?.id == originalSelection)
     }
