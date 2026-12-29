@@ -15,7 +15,10 @@ public struct PortableEntrySnapshot: Codable, Equatable, Sendable {
     public var createdAt: Date
     public var updatedAt: Date
 
-    public init(id: String, spaceID: String, title: String, body: String, source: String, scene: String, createdAt: Date, updatedAt: Date) {
+    public init(
+        id: String, spaceID: String, title: String, body: String, source: String, scene: String,
+        createdAt: Date, updatedAt: Date
+    ) {
         self.id = id
         self.spaceID = spaceID
         self.title = title
@@ -40,7 +43,10 @@ public struct PortableMemorySnapshot: Codable, Equatable, Sendable {
     public var difficulty: String
     public var createdAt: Date
 
-    public init(id: String, spaceID: String, entryID: String?, kind: String, text: String, note: String, exampleTarget: String, exampleNative: String, difficulty: String, createdAt: Date) {
+    public init(
+        id: String, spaceID: String, entryID: String?, kind: String, text: String, note: String,
+        exampleTarget: String, exampleNative: String, difficulty: String, createdAt: Date
+    ) {
         self.id = id
         self.spaceID = spaceID
         self.entryID = entryID
@@ -65,7 +71,10 @@ public struct ExportManifest: Codable, Equatable, Sendable {
     public var memoryCount: Int
     public var payloadChecksum: String
 
-    public init(formatVersion: Int, schemaVersion: String, spaceID: String, entryCount: Int, memoryCount: Int, payloadChecksum: String) {
+    public init(
+        formatVersion: Int, schemaVersion: String, spaceID: String, entryCount: Int, memoryCount: Int,
+        payloadChecksum: String
+    ) {
         self.formatVersion = formatVersion
         self.schemaVersion = schemaVersion
         self.spaceID = spaceID

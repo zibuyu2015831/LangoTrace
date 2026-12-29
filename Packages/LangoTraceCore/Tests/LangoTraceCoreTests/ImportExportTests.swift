@@ -8,7 +8,8 @@ struct ImportExportTests {
     func streamingChecksumMatchesArrayChecksum() throws {
         let entries = [
             PortableEntrySnapshot(
-                id: "entry-b", spaceID: "space-1", title: "B \"quote\"", body: "body-b\n二", source: "typedText", scene: "life",
+                id: "entry-b", spaceID: "space-1", title: "B \"quote\"", body: "body-b\n二",
+                source: "typedText", scene: "life",
                 createdAt: Date(timeIntervalSince1970: 2), updatedAt: Date(timeIntervalSince1970: 2)
             ),
             PortableEntrySnapshot(

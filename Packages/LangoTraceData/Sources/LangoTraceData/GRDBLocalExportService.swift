@@ -106,80 +106,21 @@ public struct GRDBLocalExportService: @unchecked Sendable {
         guard chunkSize > 0 else { throw ExportStreamError.invalidChunkSize }
 
         return try await databaseQueue.read { db in
-            var payloadHasher = LangoTraceExportPayloadHasher()
-            let entryArguments: StatementArguments = [spaceID]
-            let memoryArguments: StatementArguments = [spaceID]
-            var entryCount = 0
-            var memoryCount = 0
-
-            let entryChecksumCursor = try Row.fetchCursor(
-                db,
-                sql: Self.entryExportSQL(orderByID: true),
-                arguments: entryArguments
-            )
-            while let row = try entryChecksumCursor.next() {
-                try Task<Never, Never>.checkCancellation()
-                try payloadHasher.appendEntry(Self.entrySnapshot(from: row))
-                entryCount += 1
-            }
-
-            let memoryChecksumCursor = try Row.fetchCursor(
-                db,
-                sql: Self.memoryExportSQL(orderByID: true),
-                arguments: memoryArguments
-            )
-            while let row = try memoryChecksumCursor.next() {
-                try Task<Never, Never>.checkCancellation()
-                try payloadHasher.appendMemory(Self.memorySnapshot(from: row))
-                memoryCount += 1
-            }
-
+            let scan = try Self.scanExportPayload(in: db, spaceID: spaceID)
             let manifest = ExportManifest(
                 formatVersion: LangoTraceExportFormat.currentFormatVersion,
                 schemaVersion: Self.schemaVersion,
                 spaceID: spaceID,
-                entryCount: entryCount,
-                memoryCount: memoryCount,
-                payloadChecksum: payloadHasher.finalize()
+                entryCount: scan.entryCount,
+                memoryCount: scan.memoryCount,
+                payloadChecksum: scan.payloadChecksum
             )
             var writer = ExportChunkWriter(chunkSize: chunkSize, write: write)
-            try writer.appendUTF8("{\"entries\":[")
-
-            var firstEntry = true
-            let entryCursor = try Row.fetchCursor(
-                db,
-                sql: Self.entryExportSQL(orderByID: false),
-                arguments: entryArguments
-            )
-            while let row = try entryCursor.next() {
-                try Task<Never, Never>.checkCancellation()
-                if !firstEntry { try writer.appendUTF8(",") }
-                firstEntry = false
-                try writer.append(Self.encodeCompact(Self.entrySnapshot(from: row)))
-            }
-
-            try writer.appendUTF8("],\"manifest\":")
-            try writer.append(Self.encodeCompact(manifest))
-            try writer.appendUTF8(",\"memories\":[")
-
-            var firstMemory = true
-            let memoryCursor = try Row.fetchCursor(
-                db,
-                sql: Self.memoryExportSQL(orderByID: false),
-                arguments: memoryArguments
-            )
-            while let row = try memoryCursor.next() {
-                try Task<Never, Never>.checkCancellation()
-                if !firstMemory { try writer.appendUTF8(",") }
-                firstMemory = false
-                try writer.append(Self.encodeCompact(Self.memorySnapshot(from: row)))
-            }
-
-            try writer.appendUTF8("]}")
+            try Self.writeExportPayload(in: db, spaceID: spaceID, manifest: manifest, to: &writer)
             try writer.finish()
             return ExportStreamResult(
-                entryCount: entryCount,
-                memoryCount: memoryCount,
+                entryCount: scan.entryCount,
+                memoryCount: scan.memoryCount,
                 payloadChecksum: manifest.payloadChecksum,
                 byteCount: writer.byteCount
             )
@@ -231,6 +172,79 @@ public struct GRDBLocalExportService: @unchecked Sendable {
 }
 
 private extension GRDBLocalExportService {
+    static func scanExportPayload(in db: Database, spaceID: String) throws -> ExportScanResult {
+        var payloadHasher = LangoTraceExportPayloadHasher()
+        let arguments: StatementArguments = [spaceID]
+        var entryCount = 0
+        var memoryCount = 0
+
+        let entryCursor = try Row.fetchCursor(db, sql: entryExportSQL(orderByID: true), arguments: arguments)
+        while let row = try entryCursor.next() {
+            try Task<Never, Never>.checkCancellation()
+            try payloadHasher.appendEntry(entrySnapshot(from: row))
+            entryCount += 1
+        }
+
+        let memoryCursor = try Row.fetchCursor(db, sql: memoryExportSQL(orderByID: true), arguments: arguments)
+        while let row = try memoryCursor.next() {
+            try Task<Never, Never>.checkCancellation()
+            try payloadHasher.appendMemory(memorySnapshot(from: row))
+            memoryCount += 1
+        }
+
+        return ExportScanResult(
+            entryCount: entryCount,
+            memoryCount: memoryCount,
+            payloadChecksum: payloadHasher.finalize()
+        )
+    }
+
+    static func writeExportPayload(
+        in db: Database,
+        spaceID: String,
+        manifest: ExportManifest,
+        to writer: inout ExportChunkWriter
+    ) throws {
+        let arguments: StatementArguments = [spaceID]
+        try writer.appendUTF8("{\"entries\":[")
+        try appendEntries(in: db, arguments: arguments, to: &writer)
+        try writer.appendUTF8("],\"manifest\":")
+        try writer.append(encodeCompact(manifest))
+        try writer.appendUTF8(",\"memories\":[")
+        try appendMemories(in: db, arguments: arguments, to: &writer)
+        try writer.appendUTF8("]}")
+    }
+
+    static func appendEntries(
+        in db: Database,
+        arguments: StatementArguments,
+        to writer: inout ExportChunkWriter
+    ) throws {
+        var first = true
+        let cursor = try Row.fetchCursor(db, sql: entryExportSQL(orderByID: false), arguments: arguments)
+        while let row = try cursor.next() {
+            try Task<Never, Never>.checkCancellation()
+            if !first { try writer.appendUTF8(",") }
+            first = false
+            try writer.append(encodeCompact(entrySnapshot(from: row)))
+        }
+    }
+
+    static func appendMemories(
+        in db: Database,
+        arguments: StatementArguments,
+        to writer: inout ExportChunkWriter
+    ) throws {
+        var first = true
+        let cursor = try Row.fetchCursor(db, sql: memoryExportSQL(orderByID: false), arguments: arguments)
+        while let row = try cursor.next() {
+            try Task<Never, Never>.checkCancellation()
+            if !first { try writer.appendUTF8(",") }
+            first = false
+            try writer.append(encodeCompact(memorySnapshot(from: row)))
+        }
+    }
+
     static func entryExportSQL(orderByID: Bool) -> String {
         """
         SELECT id, space_id, title, body, source, scene, created_at, updated_at
@@ -241,7 +255,8 @@ private extension GRDBLocalExportService {
 
     static func memoryExportSQL(orderByID: Bool) -> String {
         """
-        SELECT id, space_id, entry_id, kind, text, note, example_target, example_native, difficulty, created_at
+        SELECT id, space_id, entry_id, kind, text, note, example_target, example_native,
+               difficulty, created_at
         FROM memory_items WHERE space_id = ? AND soft_deleted_at IS NULL
         ORDER BY \(orderByID ? "id ASC" : "created_at ASC, id ASC")
         """
@@ -319,6 +334,12 @@ private extension GRDBLocalExportService {
         )
         return db.changesCount > 0
     }
+}
+
+private struct ExportScanResult {
+    let entryCount: Int
+    let memoryCount: Int
+    let payloadChecksum: String
 }
 
 private struct ExportChunkWriter {

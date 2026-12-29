@@ -15,7 +15,8 @@ struct LocalExportServiceTests {
             try db.execute(
                 sql: """
                 INSERT INTO language_spaces
-                (id, native_language_code, target_language_code, level, display_name, display_name_normalized, created_at, updated_at)
+                (id, native_language_code, target_language_code, level, display_name,
+                 display_name_normalized, created_at, updated_at)
                 VALUES (?, 'zh-Hans', 'en', 'b1', 's', 's', 0, 0)
                 """,
                 arguments: [space]
@@ -98,7 +99,7 @@ struct LocalExportServiceTests {
         try await source.databaseQueue.write { db in try seedEntry(db, id: "e1") }
         let data = try await GRDBLocalExportService(database: source).exportPackageData(spaceID: "space-1")
         // Tamper the entry title in the JSON payload, leaving the manifest checksum stale.
-        var text = String(decoding: data, as: UTF8.self)
+        var text = String(bytes: data, encoding: .utf8) ?? ""
         text = text.replacingOccurrences(of: "Title e1", with: "Tampered")
         let tampered = Data(text.utf8)
 
@@ -142,7 +143,7 @@ struct LocalExportServiceTests {
         let source = try makeDatabase()
         try await source.databaseQueue.write { db in try seedEntry(db, id: "e1") }
         let data = try await GRDBLocalExportService(database: source).exportPackageData(spaceID: "space-1")
-        let text = String(decoding: data, as: UTF8.self).lowercased()
+        let text = (String(bytes: data, encoding: .utf8) ?? "").lowercased()
         #expect(!text.contains("keychain"))
         #expect(!text.contains("secret"))
         #expect(!text.contains("api_key"))
@@ -183,6 +184,15 @@ struct LocalExportServiceTests {
             try await exporter.writeExportPackage(spaceID: "space-1", chunkSize: 16) { _ in
                 throw SinkFailure()
             }
+        }
+    }
+
+    @Test("streamed export rejects a non-positive chunk size")
+    func streamedExportRejectsInvalidChunkSize() async throws {
+        let exporter = GRDBLocalExportService(database: try makeDatabase())
+
+        await #expect(throws: ExportStreamError.invalidChunkSize) {
+            try await exporter.writeExportPackage(spaceID: "space-1", chunkSize: 0) { _ in }
         }
     }
 }
