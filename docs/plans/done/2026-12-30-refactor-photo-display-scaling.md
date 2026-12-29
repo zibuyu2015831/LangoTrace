@@ -85,7 +85,7 @@ git diff --check
 - `swift test --package-path Packages/LangoTraceData --filter PhotoAttachmentRepositoryTests`：7 tests passed。
 - `swift test --package-path Packages/LangoTraceUI --filter PhotoDisplayActionsTests`：3 tests passed。
 - `xcodebuild test ... -only-testing:LangoTraceAppTests/PhotoDisplayImageLoaderTests`：3 XCTest passed。
-- `scripts/check-docs.sh` 和 `git diff --check`：待文档提交完成后运行。
+- `scripts/check-docs.sh` 和 `git diff --check`：已通过。
 
 ## 文档影响检查
 

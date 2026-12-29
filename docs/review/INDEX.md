@@ -4,7 +4,7 @@
 
 ## 最新状态摘要
 
-- 最近审查轮次：`2026-12-30-database-pool-foundation`。
+- 最近审查轮次：`2026-12-30-photo-display-scaling`。
 - 最近完成时间：2026-12-30。
 - 待用户澄清的问题数：0。
 - 延后项：6。
@@ -13,6 +13,8 @@
 
 | 轮次 ID | 类型 | 启动时间 | 完成时间 | 状态 | 当前事实源 | 后续覆盖记录 | 可作为依据 | 链接 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `2026-12-30-photo-display-scaling` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-photo-display-scaling.md`、`docs/architecture/002-system-map.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md` | none | Yes | [README](rounds/2026-12-30-photo-display-scaling/README.md) |
+| `2026-12-30-learning-content-load-state` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-feature-learning-content-load-state.md`、`docs/architecture/002-system-map.md`、`docs/spec/004-swiftui-architecture.md` | none | Yes | [README](rounds/2026-12-30-learning-content-load-state/README.md) |
 | `2026-12-30-database-pool-foundation` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-database-pool-foundation.md`、`docs/architecture/002-system-map.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md` | none | Yes | [README](rounds/2026-12-30-database-pool-foundation/README.md) |
 | `2026-12-30-learning-content-projection-hardening` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-bug-learning-content-projection-hardening.md`、`docs/architecture/002-system-map.md`、`docs/spec/004-swiftui-architecture.md` | none | Yes | [README](rounds/2026-12-30-learning-content-projection-hardening/README.md) |
 | `2026-12-30-learning-content-projection` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-learning-content-projection.md`、`docs/architecture/002-system-map.md`、`docs/spec/004-swiftui-architecture.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md` | none | Yes | [README](rounds/2026-12-30-learning-content-projection/README.md) |
@@ -49,6 +51,8 @@
 
 | 日期 | 触发原因 | 触发的轮次 | 涉及文档 |
 | --- | --- | --- | --- |
+| 2026-12-30 | 照片展示仍有无尺寸 Data 读取和单一路径 thumbnail fallback，完成 request-bound ImageIO 下采样与候选回退后同步照片、附件和性能事实 | `2026-12-30-photo-display-scaling` | `docs/plans/done/2026-12-30-refactor-photo-display-scaling.md`、`docs/architecture/002-system-map.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md` |
+| 2026-12-30 | 异步 learning content projection 首屏无法区分 loading、failed 和真实 empty，新增 Store 状态、重试 action 和三端共享 overlay | `2026-12-30-learning-content-load-state` | `docs/plans/done/2026-12-30-feature-learning-content-load-state.md`、`docs/architecture/002-system-map.md`、`docs/spec/004-swiftui-architecture.md` |
 | 2026-12-30 | 持久化 AppDatabase 从 DatabaseQueue 迁移至 DatabasePool，生产 Data repository 抽象为 DatabaseWriter，并新增并发 / migration regression matrix | `2026-12-30-database-pool-foundation` | `docs/plans/done/2026-12-30-refactor-database-pool-foundation.md`、`docs/architecture/002-system-map.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md` |
 | 2026-12-30 | projection 对抗式审查发现 selection、旁路同步读取、bind-limit、跨空间脏关联、失败诊断和写后 refresh 一致性边界，需要立即硬化 | `2026-12-30-learning-content-projection-hardening` | `docs/plans/done/2026-12-30-bug-learning-content-projection-hardening.md`、`docs/architecture/002-system-map.md`、`docs/spec/004-swiftui-architecture.md` |
 | 2026-12-30 | 学习内容首屏仍有主 actor 多次同步读取和 rendering / practice N+1，新增批量 projection 与异步 Store loader 后需要同步 Data read boundary 和系统地图 | `2026-12-30-learning-content-projection` | `docs/plans/done/2026-12-30-refactor-learning-content-projection.md`、`docs/architecture/002-system-map.md`、`docs/spec/004-swiftui-architecture.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md` |
