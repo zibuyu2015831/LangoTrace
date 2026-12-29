@@ -84,7 +84,11 @@ func databasePoolReadersNeverObserveHalfWrittenTransaction() async throws {
         for value in 1...100 {
             try await database.writer.write { db in
                 try db.execute(
-                    sql: "UPDATE pool_pair_probe SET value = ? WHERE id IN (1, 2)",
+                    sql: "UPDATE pool_pair_probe SET value = ? WHERE id = 1",
+                    arguments: [value]
+                )
+                try db.execute(
+                    sql: "UPDATE pool_pair_probe SET value = ? WHERE id = 2",
                     arguments: [value]
                 )
             }
