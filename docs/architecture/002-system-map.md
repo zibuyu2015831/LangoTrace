@@ -1,8 +1,8 @@
 # LangoTrace 系统地图
 
 状态：Accepted
-最后核对：2026-05-26
-代码快照：94919d3bc7823f127979e6c455dbc2f8165fd5f9
+最后核对：2026-12-30
+代码快照：dcfcfde1b0e69a00c5ec1f2108fd5e789808990a
 
 本文档是当前工程结构的快速地图，吸收 VMark `dev-docs/architecture.md` 的短路径系统视图，但不替代 ADR、spec、任务方案或代码。本文档只描述当前代码和已明确标记的未来能力；如果代码继续演进，必须更新 `最后核对` 和 `代码快照`。
 
@@ -24,7 +24,8 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 当前真实能力边界：
 
 - 已实现：首次启动路由、语言空间 SQLite / GRDB 持久化、AI Provider 本地配置和 Keychain secret 分离、AI Provider 合成 probe、learning content GRDB 主路径、TTS 配置和逐句播放 coordinator、local media artifact / TTS audio cache、单句跟读 practice session / recording metadata 和前台麦克风录音保存。
-- 未完成：完整生活记录时间线、照片 / 音频附件主数据、FTS、导出、真实同步、Photos / Camera / Speech Recognition / OCR 权限接入、StoreKit、发布材料、发音评分、听写、回译和完整 Prompt Preset 执行链路。
+- 已实现但仍在扩展：本地 FTS5 搜索基础设施、非敏感记录和沉淀记忆导出 / 导入引擎。
+- 未完成：完整生活记录时间线、照片 / 音频附件主数据、可恢复备份、真实同步、Photos / Camera / Speech Recognition / OCR 权限接入、StoreKit、发布材料、发音评分、听写、回译和完整 Prompt Preset 执行链路。
 
 ## 2. App 和 Package 入口点
 
@@ -350,6 +351,19 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 - **band 红线隔离**：摘要只读 `companion_messages.content`，**不碰 band derive() / 不读 AI 难度 / learning_text**；守卫 `CompanionRollingSummaryBandGuardTests`（摘要专属源级 grep 无禁词 + 插入对话 + 摘要后 band 不变）。
 - **测试入口**：`CompanionRollingSummaryRepositoryTests`（v33 + 一致性六态，Data）、`CompanionConversationEngineTests`（shouldSummarize 四态 / summarize 缓冲·失败·scrub / conversationMemory 注入，AI）、`CompanionSummarizationTests`（prompt directive + 披露，AI）、`CompanionRollingSummaryBandGuardTests`（红线，LearnerModel）。
 - **范围外**：对话小结（S3b-2）；成本软提示 UI（§6.8 defer）；摘要经 `LearnerContextProvider` 统一取用（§3.11 v2 generalize，本片 companion-owned + repo 方法封装预留迁移点 + architecture note）；fingerprint 增量免重算（v2）；per-conversation 摘要开关（defer，「关语伴」已是整体 opt-out）。
+
+## 4.17 架构与性能收敛（2026-12-30）
+
+本轮审查在不改变本地优先和 Provider 隐私边界的前提下，完成以下低风险收敛：
+
+- `AppDatabase.currentSchemaVersion` 统一作为导出 manifest 的 schema 事实源，当前迁移头为 `v34`。持久数据库启用 WAL、5 秒 busy timeout、外键、`synchronous=NORMAL`、有界 WAL checkpoint 和 journal size，内存数据库保持独立配置。
+- 新增 guarded hot-read indexes，覆盖阅读文档列表、练习文本尝试、AI 日志、诊断事件、memory 列表 / due、当前 learning material、阅读 source anchor、生命周期、AI operation 和语伴消息。
+- 阅读文档列表改用元数据窄投影，标签和合集改为按文档集合批量预取。全文正文不会在列表查询中载入。
+- FTS / LIKE 搜索在 SQL 内按 `object_kind` 应用 `perGroupLimit`，重建时批量读取当前 active 文档结构，并排除历史 `structure_version`。搜索面板对同一 store 只准备一次索引。
+- 阅读页面 reload 同时发起 active / deleted 查询，搜索输入只刷新 active 列表。长文档 Markdown parse / render 转移到 detached user-initiated task，并通过 generation token 丢弃过期结果。
+- 同一语言空间的母语、目标语言或水平更新会刷新阅读文档上下文、清理解释缓存和选择状态；同步 key 包含这些字段，避免依赖切换空间 ID 才更新。
+
+本轮明确延后的高影响工作包括 `DatabasePool` 读写并发化、学习内容 projection、媒体缩略图 / 下采样服务和流式导出。它们需要独立方案、性能 fixture 和跨包验证，当前实现不得把这些能力描述为已完成。
 
 ## 5. 模块依赖方向
 

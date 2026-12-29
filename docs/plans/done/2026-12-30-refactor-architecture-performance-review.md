@@ -1,7 +1,7 @@
 # 任务方案：架构与性能综合优化
 
-状态：User Approved
-自审核状态：Reviewed
+状态：Done
+自审核状态：Verified
 类型：refactor
 创建日期：2026-12-30
 最后更新日期：2026-12-30
@@ -18,7 +18,7 @@
 - `GRDBReadingLibraryRepository.listDocuments` 使用 `SELECT d.*` 并对每篇文档额外执行标签和合集查询，造成全文载入和 2N+1 查询。
 - 阅读列表排序缺少匹配的组合索引。
 - 搜索面板每次打开都会全量重建索引，搜索查询先加载全部命中行再在 Swift 中截断。
-- `GRDBLocalExportService.schemaVersion` 仍写死为 `v26`，数据库迁移已经到 v33。
+- `GRDBLocalExportService.schemaVersion` 仍写死为 `v26`，数据库迁移已经到 v34。
 - `AppDatabase` 只设置外键，未设置适合本地应用的 WAL、忙等待和有界 WAL 检查点参数。
 - `LearningContentStore`、阅读列表和三端视图存在重复查询、主线程解析和状态上下文陈旧风险。审查发现还包括同一语言空间改名、目标语言或等级更新后阅读 store 没有同步，以及长文档 Markdown 解析在主 actor 执行。
 
@@ -112,7 +112,10 @@ swift test --package-path Packages/LangoTraceUI
 ## 实施记录
 
 - 2026-12-30：完成基线、静态审计和只读架构/UI 子代理审查，确认 Data 包基线编译失败和多项 P1 性能问题。
-- 待补：Phase 1 实现、聚焦测试、分批 commit 和远程推送。
+- 2026-12-30：`8b7892c` 完成 Data 基础优化。修复 Swift 6 测试 Sendable 编译错误，加入 v34 性能 migration、数据库运行参数、窄投影、批量标签 / 合集预取、数据库侧搜索分组上限、搜索重建去重和导出 schema 单一事实源。Data 通过 291 个测试后又新增搜索回归测试。
+- 2026-12-30：`c645a86` 完成 UI 读取路径优化。阅读 reload 并发读取 active / deleted，搜索刷新只读 active，长文档 parse/render 移出主 actor，阅读上下文支持同空间元数据变化，新增上下文刷新测试。UI 全套通过 629 个测试。
+- 2026-12-30：`dcfcfde` 修复阅读搜索重建错误纳入历史 structure version 的风险，改为 SQL 连接当前版本并新增对抗式回归测试。最终 Core 280、Data 292、LearnerModel 71、UI 629 个测试通过，全部提交已推送 `origin/arch/performance-review`。
+- 2026-12-30：完成 architecture system map、spec/007、README、技术路线和专项 review round 文档同步。完整 `scripts/verify.sh` 与三端构建按仓库约束留给 GitHub Actions。
 
 ## 完成标准
 
@@ -127,3 +130,4 @@ swift test --package-path Packages/LangoTraceUI
 - `DatabaseQueue` 仍然串行化所有读写，高并发场景的进一步优化需要独立 `DatabasePool` 方案和跨包验证。
 - 学习内容 projection 和媒体缩略图仍可能造成三端列表的 N+1 读取和图片解码峰值，后续应以性能 fixture 和 Instruments 再验证。
 - 本机不运行全量多模拟器验证，最终跨平台构建结果依赖 GitHub Actions。
+- 本机没有可用的 SwiftFormat / SwiftLint 可执行文件，因此未在本机运行 lint / format。代码已执行 `git diff --check`，CI 仍需作为格式和三端构建最终门禁。
