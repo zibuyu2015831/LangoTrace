@@ -2,7 +2,7 @@
 
 状态：Accepted
 最后核对：2026-12-30
-代码快照：daf0b32
+代码快照：4cfdca7
 
 本文档是当前工程结构的快速地图，吸收 VMark `dev-docs/architecture.md` 的短路径系统视图，但不替代 ADR、spec、任务方案或代码。本文档只描述当前代码和已明确标记的未来能力；如果代码继续演进，必须更新 `最后核对` 和 `代码快照`。
 
@@ -24,7 +24,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 当前真实能力边界：
 
 - 已实现：首次启动路由、语言空间 SQLite / GRDB 持久化、AI Provider 本地配置和 Keychain secret 分离、AI Provider 合成 probe、learning content GRDB 主路径、TTS 配置和逐句播放 coordinator、local media artifact / TTS audio cache、单句跟读 practice session / recording metadata 和前台麦克风录音保存。
-- 已实现但仍在扩展：本地 FTS5 搜索基础设施、非敏感记录和沉淀记忆导出 / 导入引擎。
+- 已实现但仍在扩展：本地 FTS5 搜索基础设施、非敏感记录和沉淀记忆导出 / 导入引擎。导出已提供 bounded byte sink 基础设施，文件面板、附件打包和可恢复备份仍在后续切片。
 - 未完成：完整生活记录时间线、照片 / 音频附件主数据、可恢复备份、真实同步、Photos / Camera / Speech Recognition / OCR 权限接入、StoreKit、发布材料、发音评分、听写、回译和完整 Prompt Preset 执行链路。
 
 ## 2. App 和 Package 入口点
@@ -372,7 +372,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 - 学习内容首屏通过 `LearningContentStore.loadState` 区分 `loading`、`ready` 和 `failed`。`LangoTraceRootView` 仅在没有旧 snapshot 时显示共享 loading / failed overlay，失败提供 Store retry action，后台刷新失败继续保留旧内容。
 - `scripts/verify.sh` 和 CI 当前覆盖 Core、Data、AI、Speech、Sync、LearnerModel、UI 以及 Python tooling unit tests。真实 Provider probe 仍是显式开发动作。
 
-本轮明确延后的高影响工作包括流式导出。`DatabasePool` 持久化读写并发基础设施和照片展示下采样 / 缩略图回退已分别完成并通过专项测试。学习内容仍有少数 practice session 和写后即时读取使用同步兼容 seam，后续可在独立方案中继续收敛。
+本轮已完成流式导出基础设施。`GRDBLocalExportService.writeExportPackage` 在单个 `DatabaseReader.read` 快照内执行 checksum / count cursor pass 和 JSON cursor pass，通过 bounded byte sink 写出，保留旧 `exportPackageData`、导入 API 与 v1 checksum 语义。macOS file panel、附件打包、加密备份、其余主数据表和流式 import 仍属于后续 deferred slices。`DatabasePool` 持久化读写并发基础设施和照片展示下采样 / 缩略图回退已分别完成并通过专项测试。学习内容仍有少数 practice session 和写后即时读取使用同步兼容 seam，后续可在独立方案中继续收敛。
 
 ## 5. 模块依赖方向
 

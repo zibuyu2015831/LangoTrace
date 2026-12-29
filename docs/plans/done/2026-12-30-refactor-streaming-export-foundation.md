@@ -1,7 +1,7 @@
 # 任务方案：本地导出流式写入基础设施
 
-状态：User Approved
-自审核状态：Reviewed
+状态：Done
+自审核状态：Verified
 类型：refactor
 创建日期：2026-12-30
 最后更新日期：2026-12-30
@@ -78,7 +78,7 @@ git diff --check
 
 - `LangoTraceExportPayloadHasher` 保持 v1 checksum canonical bytes，并通过 Core 回归测试。
 - `writeExportPackage` 在一个 read snapshot 内完成 checksum/count pass 和 bounded chunk write pass。
-- Data 导出测试覆盖 decode-equivalence、chunk 上限和 sink failure。
+- Data 导出测试覆盖 decode-equivalence、chunk 上限和 sink failure。Core focused、Data focused 与 Data 全量测试均通过。
 
 ## 文档影响检查
 

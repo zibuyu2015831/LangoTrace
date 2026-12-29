@@ -18,3 +18,17 @@ E10 在批量 run 中按切片落地。**Slice 1 已实现并 CI 绿**：Core `I
 4. **其余主数据表导出**：learning_materials(+sentences/revision_notes)、reading 域主表、practice_sessions/practice_text_attempts、entry_photo_attachments 元数据。Slice 1 引擎格式（manifest + snapshot 家族 + checksum + 同 id skip）已证明，扩展为机械添加 snapshot 类型 + 读/写 SQL。
 
 **永久排除**（非 deferred）：keychain 列 / secret_presence / provider+TTS 配置、ai_request_logs 与各 operation 摘要（诊断/运行期）、memory_candidates/practice_candidates/search_index/reading_document_search_index/reading_explanation_cache/tts_audio_artifacts（可重建派生，决策 12）、app_state（设备本地）。
+
+
+## 2026-12-30：流式导出 foundation 已落地
+
+在保留 Slice 1 格式和隐私边界的前提下，新增了可复用的流式写入基础设施：
+
+- Core `LangoTraceExportPayloadHasher` 逐条生成 v1 canonical payload checksum，和原有数组 checksum 保持字节兼容。
+- Data `GRDBLocalExportService.writeExportPackage` 在一个 `DatabaseReader.read` 快照内执行两次 cursor pass，第一遍统计并校验，第二遍通过 bounded byte sink 输出 JSON。调用方可控制 chunk 上限，sink 失败和任务取消会传播，旧 `exportPackageData` 与 import API 保持不变。
+- 本轮没有接入 macOS `fileExporter` / `fileImporter`，没有把照片或练习录音打进包，也没有实现加密备份、其余主数据导出或流式 import。这些边界继续由后续 Slice 方案负责。
+
+对应任务方案和审查记录：
+
+- `docs/plans/done/2026-12-30-refactor-streaming-export-foundation.md`
+- `docs/review/rounds/2026-12-30-streaming-export-foundation/README.md`
