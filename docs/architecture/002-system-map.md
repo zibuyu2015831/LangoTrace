@@ -365,7 +365,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 - 新增 guarded hot-read indexes，覆盖阅读文档列表、练习文本尝试、AI 日志、诊断事件、memory 列表 / due、当前 learning material、阅读 source anchor、生命周期、AI operation 和语伴消息。
 - 阅读文档列表改用元数据窄投影，标签和合集改为按文档集合批量预取。全文正文不会在列表查询中载入。
 - FTS / LIKE 搜索在 SQL 内按 `object_kind` 应用 `perGroupLimit`，重建时批量读取当前 active 文档结构，并排除历史 `structure_version`。搜索面板对同一 store 只准备一次索引。
-- 阅读页面 reload 同时发起 active / deleted 查询，搜索输入只刷新 active 列表。长文档 Markdown parse / render 转移到 detached user-initiated task，并通过 generation token 丢弃过期结果。
+- 阅读页面 reload 同时发起 active / deleted 查询，搜索输入只刷新 active 列表。长文档 Markdown parse / render 转移到 detached user-initiated task，并通过 generation token 丢弃过期结果。Markdown renderer 对每个 block 只分割一次句子，选择上下文复用同一批 `ReadingSentenceSegment`，避免按句子重复扫描段落。
 - 同一语言空间的母语、目标语言或水平更新会刷新阅读文档上下文、清理解释缓存和选择状态；同步 key 包含这些字段，避免依赖切换空间 ID 才更新。
 - 学习内容生产路径通过 `LearningContentProjectionReader` 在一个 SQLite read transaction 内批量读取 active entries、current material rendering、句子、memory、practice 和 readiness。`LearningContentStore` 以 generation token、取消检查和 latest-wins 规则应用异步结果，失败时保留上一份快照。rendering 和 practice items 由 projection cache 提供，兼容测试路径仍保留同步 repository fallback。
 - PhotoWriting 使用 generation token 管理 PhotosPicker task，预览通过 ImageIO thumbnail 下采样。Entry photo display 通过 `PhotoDisplayRequest` 传递页面像素上限，在 utility detached task 中按 thumbnail → original 候选顺序用 ImageIO 从 URL 下采样，并在 UI task 中丢弃取消或过期结果。媒体 artifact hash 和练习录音 stop metadata 都以 1 MiB 分块读取。
