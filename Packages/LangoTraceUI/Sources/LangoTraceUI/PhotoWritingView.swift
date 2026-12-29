@@ -309,7 +309,12 @@ struct PhotoWritingView: View {
         #if os(iOS)
             return Image(uiImage: UIImage(cgImage: cgImage))
         #elseif os(macOS)
-            return Image(nsImage: NSImage(cgImage: cgImage, size: .zero))
+            return Image(
+                nsImage: NSImage(
+                    cgImage: cgImage,
+                    size: CGSize(width: cgImage.width, height: cgImage.height)
+                )
+            )
         #else
             return nil
         #endif
