@@ -147,4 +147,59 @@ struct LocalExportServiceTests {
         #expect(!text.contains("secret"))
         #expect(!text.contains("api_key"))
     }
+
+    @Test("streamed export preserves the v1 package and bounds chunk size")
+    func streamedExportPreservesPackageAndBoundsChunkSize() async throws {
+        let source = try makeDatabase()
+        try await source.databaseQueue.write { db in
+            for index in 0 ..< 12 {
+                try seedEntry(db, id: "e\(index)")
+            }
+        }
+        let exporter = GRDBLocalExportService(database: source)
+        let collector = ChunkCollector()
+        let result = try await exporter.writeExportPackage(spaceID: "space-1", chunkSize: 32) { chunk in
+            collector.append(chunk)
+        }
+        let chunks = collector.values()
+        let streamedData = chunks.reduce(into: Data()) { $0.append($1) }
+        let streamed = try JSONDecoder().decode(PortableExportPackage.self, from: streamedData)
+        let regularData = try await exporter.exportPackageData(spaceID: "space-1")
+        let regular = try JSONDecoder().decode(PortableExportPackage.self, from: regularData)
+
+        #expect(streamed == regular)
+        #expect(result.entryCount == 12)
+        #expect(result.memoryCount == 0)
+        #expect(result.byteCount == streamedData.count)
+        #expect(chunks.allSatisfy { $0.count <= 32 })
+    }
+
+    @Test("streamed export propagates sink failures")
+    func streamedExportPropagatesSinkFailure() async throws {
+        struct SinkFailure: Error {}
+        let exporter = GRDBLocalExportService(database: try makeDatabase())
+
+        await #expect(throws: SinkFailure.self) {
+            try await exporter.writeExportPackage(spaceID: "space-1", chunkSize: 16) { _ in
+                throw SinkFailure()
+            }
+        }
+    }
+}
+
+private final class ChunkCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var chunks: [Data] = []
+
+    func append(_ chunk: Data) {
+        lock.lock()
+        chunks.append(chunk)
+        lock.unlock()
+    }
+
+    func values() -> [Data] {
+        lock.lock()
+        defer { lock.unlock() }
+        return chunks
+    }
 }

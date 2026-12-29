@@ -125,6 +125,62 @@ public struct ImportResult: Equatable, Sendable {
     }
 }
 
+public enum LangoTraceExportChecksumError: Error, Equatable, Sendable {
+    case entriesAfterMemories
+}
+
+/// Incremental v1 payload checksum writer.
+///
+/// The checksum format is intentionally identical to `payloadChecksum` below.
+/// It hashes the canonical JSON array of entries followed immediately by the
+/// canonical JSON array of memories, while keeping only one encoded snapshot in
+/// memory at a time.
+public struct LangoTraceExportPayloadHasher: Sendable {
+    private var hasher = SHA256()
+    private var entryStarted = false
+    private var memoryStarted = false
+    private var entriesClosed = false
+
+    public init() {
+        hasher.update(data: Data("[".utf8))
+    }
+
+    public mutating func appendEntry(_ entry: PortableEntrySnapshot) throws {
+        guard !entriesClosed else { throw LangoTraceExportChecksumError.entriesAfterMemories }
+        entryStarted = try appendCanonicalElement(entry, wasStarted: entryStarted)
+    }
+
+    public mutating func appendMemory(_ memory: PortableMemorySnapshot) throws {
+        if !entriesClosed {
+            hasher.update(data: Data("][".utf8))
+            entriesClosed = true
+        }
+        memoryStarted = try appendCanonicalElement(memory, wasStarted: memoryStarted)
+    }
+
+    public func finalize() -> String {
+        var copy = self
+        if !copy.entriesClosed {
+            copy.hasher.update(data: Data("][".utf8))
+            copy.entriesClosed = true
+        }
+        copy.hasher.update(data: Data("]".utf8))
+        return copy.hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    private mutating func appendCanonicalElement<T: Encodable>(_ value: T, wasStarted: Bool) throws -> Bool {
+        if wasStarted {
+            hasher.update(data: Data(",".utf8))
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        encoder.dateEncodingStrategy = .secondsSince1970
+        let wrapped = try encoder.encode([value])
+        hasher.update(data: Data(wrapped.dropFirst().dropLast()))
+        return true
+    }
+}
+
 /// Shared export-format constants + canonical checksum (used by writer + reader).
 public enum LangoTraceExportFormat {
     /// Bumped only on incompatible package layout changes. Import rejects higher.

@@ -2,6 +2,24 @@ import Foundation
 import GRDB
 import LangoTraceCore
 
+public struct ExportStreamResult: Equatable, Sendable {
+    public let entryCount: Int
+    public let memoryCount: Int
+    public let payloadChecksum: String
+    public let byteCount: Int
+
+    public init(entryCount: Int, memoryCount: Int, payloadChecksum: String, byteCount: Int) {
+        self.entryCount = entryCount
+        self.memoryCount = memoryCount
+        self.payloadChecksum = payloadChecksum
+        self.byteCount = byteCount
+    }
+}
+
+public enum ExportStreamError: Error, Equatable, Sendable {
+    case invalidChunkSize
+}
+
 /// Local, non-sensitive export/import engine (E10 Slice 1).
 ///
 /// Exports the user's own main data (entries + deposited memory) as a plain
@@ -75,6 +93,99 @@ public struct GRDBLocalExportService: @unchecked Sendable {
         return try encoder.encode(package)
     }
 
+    /// Writes the existing v1 package layout through a bounded byte sink.
+    ///
+    /// Both cursor passes run inside one database read snapshot. The first pass
+    /// computes the legacy canonical checksum and counts, while the second pass
+    /// emits the user-facing order without retaining all snapshots in memory.
+    public func writeExportPackage(
+        spaceID: String,
+        chunkSize: Int = 64 * 1024,
+        write: @escaping @Sendable (Data) throws -> Void
+    ) async throws -> ExportStreamResult {
+        guard chunkSize > 0 else { throw ExportStreamError.invalidChunkSize }
+
+        return try await databaseQueue.read { db in
+            var payloadHasher = LangoTraceExportPayloadHasher()
+            let entryArguments: StatementArguments = [spaceID]
+            let memoryArguments: StatementArguments = [spaceID]
+            var entryCount = 0
+            var memoryCount = 0
+
+            let entryChecksumCursor = try Row.fetchCursor(
+                db,
+                sql: Self.entryExportSQL(orderByID: true),
+                arguments: entryArguments
+            )
+            while let row = try entryChecksumCursor.next() {
+                try Task<Never, Never>.checkCancellation()
+                try payloadHasher.appendEntry(Self.entrySnapshot(from: row))
+                entryCount += 1
+            }
+
+            let memoryChecksumCursor = try Row.fetchCursor(
+                db,
+                sql: Self.memoryExportSQL(orderByID: true),
+                arguments: memoryArguments
+            )
+            while let row = try memoryChecksumCursor.next() {
+                try Task<Never, Never>.checkCancellation()
+                try payloadHasher.appendMemory(Self.memorySnapshot(from: row))
+                memoryCount += 1
+            }
+
+            let manifest = ExportManifest(
+                formatVersion: LangoTraceExportFormat.currentFormatVersion,
+                schemaVersion: Self.schemaVersion,
+                spaceID: spaceID,
+                entryCount: entryCount,
+                memoryCount: memoryCount,
+                payloadChecksum: payloadHasher.finalize()
+            )
+            var writer = ExportChunkWriter(chunkSize: chunkSize, write: write)
+            try writer.appendUTF8("{\"entries\":[")
+
+            var firstEntry = true
+            let entryCursor = try Row.fetchCursor(
+                db,
+                sql: Self.entryExportSQL(orderByID: false),
+                arguments: entryArguments
+            )
+            while let row = try entryCursor.next() {
+                try Task<Never, Never>.checkCancellation()
+                if !firstEntry { try writer.appendUTF8(",") }
+                firstEntry = false
+                try writer.append(Self.encodeCompact(Self.entrySnapshot(from: row)))
+            }
+
+            try writer.appendUTF8("],\"manifest\":")
+            try writer.append(Self.encodeCompact(manifest))
+            try writer.appendUTF8(",\"memories\":[")
+
+            var firstMemory = true
+            let memoryCursor = try Row.fetchCursor(
+                db,
+                sql: Self.memoryExportSQL(orderByID: false),
+                arguments: memoryArguments
+            )
+            while let row = try memoryCursor.next() {
+                try Task<Never, Never>.checkCancellation()
+                if !firstMemory { try writer.appendUTF8(",") }
+                firstMemory = false
+                try writer.append(Self.encodeCompact(Self.memorySnapshot(from: row)))
+            }
+
+            try writer.appendUTF8("]}")
+            try writer.finish()
+            return ExportStreamResult(
+                entryCount: entryCount,
+                memoryCount: memoryCount,
+                payloadChecksum: manifest.payloadChecksum,
+                byteCount: writer.byteCount
+            )
+        }
+    }
+
     /// Parses + verifies a package (format version, checksum) without writing.
     public func preview(packageData: Data) throws -> ImportPreview {
         let package = try Self.decodeAndVerify(packageData)
@@ -120,6 +231,47 @@ public struct GRDBLocalExportService: @unchecked Sendable {
 }
 
 private extension GRDBLocalExportService {
+    static func entryExportSQL(orderByID: Bool) -> String {
+        """
+        SELECT id, space_id, title, body, source, scene, created_at, updated_at
+        FROM entries WHERE space_id = ? AND deleted_at IS NULL
+        ORDER BY \(orderByID ? "id ASC" : "created_at ASC, id ASC")
+        """
+    }
+
+    static func memoryExportSQL(orderByID: Bool) -> String {
+        """
+        SELECT id, space_id, entry_id, kind, text, note, example_target, example_native, difficulty, created_at
+        FROM memory_items WHERE space_id = ? AND soft_deleted_at IS NULL
+        ORDER BY \(orderByID ? "id ASC" : "created_at ASC, id ASC")
+        """
+    }
+
+    static func entrySnapshot(from row: Row) -> PortableEntrySnapshot {
+        PortableEntrySnapshot(
+            id: row["id"], spaceID: row["space_id"], title: row["title"], body: row["body"],
+            source: row["source"], scene: row["scene"],
+            createdAt: Date(timeIntervalSince1970: row["created_at"]),
+            updatedAt: Date(timeIntervalSince1970: row["updated_at"])
+        )
+    }
+
+    static func memorySnapshot(from row: Row) -> PortableMemorySnapshot {
+        PortableMemorySnapshot(
+            id: row["id"], spaceID: row["space_id"], entryID: row["entry_id"], kind: row["kind"],
+            text: row["text"], note: row["note"], exampleTarget: row["example_target"],
+            exampleNative: row["example_native"], difficulty: row["difficulty"],
+            createdAt: Date(timeIntervalSince1970: row["created_at"])
+        )
+    }
+
+    static func encodeCompact<T: Encodable>(_ value: T) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        encoder.dateEncodingStrategy = .secondsSince1970
+        return try encoder.encode(value)
+    }
+
     static func decodeAndVerify(_ data: Data) throws -> PortableExportPackage {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .secondsSince1970
@@ -166,6 +318,50 @@ private extension GRDBLocalExportService {
             ]
         )
         return db.changesCount > 0
+    }
+}
+
+private struct ExportChunkWriter {
+    private let chunkSize: Int
+    private let write: @Sendable (Data) throws -> Void
+    private var buffer = Data()
+    private(set) var byteCount = 0
+
+    init(chunkSize: Int, write: @escaping @Sendable (Data) throws -> Void) {
+        self.chunkSize = chunkSize
+        self.write = write
+        buffer.reserveCapacity(chunkSize)
+    }
+
+    mutating func appendUTF8(_ value: String) throws {
+        try append(Data(value.utf8))
+    }
+
+    mutating func append(_ data: Data) throws {
+        var offset = 0
+        while offset < data.count {
+            let available = chunkSize - buffer.count
+            let length = min(available, data.count - offset)
+            buffer.append(data.subdata(in: offset ..< offset + length))
+            offset += length
+            if buffer.count == chunkSize {
+                try flush()
+            }
+        }
+    }
+
+    mutating func finish() throws {
+        if !buffer.isEmpty {
+            try flush()
+        }
+    }
+
+    private mutating func flush() throws {
+        guard !buffer.isEmpty else { return }
+        let chunk = buffer
+        buffer.removeAll(keepingCapacity: true)
+        try write(chunk)
+        byteCount += chunk.count
     }
 }
 
