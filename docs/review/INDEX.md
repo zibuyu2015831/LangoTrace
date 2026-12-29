@@ -4,15 +4,16 @@
 
 ## 最新状态摘要
 
-- 最近审查轮次：`2026-12-30-followup-performance-hardening`。
+- 最近审查轮次：`2026-12-30-learning-content-projection`。
 - 最近完成时间：2026-12-30。
 - 待用户澄清的问题数：0。
-- 延后项：4。
+- 延后项：5。
 
 ## 轮次索引
 
 | 轮次 ID | 类型 | 启动时间 | 完成时间 | 状态 | 当前事实源 | 后续覆盖记录 | 可作为依据 | 链接 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `2026-12-30-learning-content-projection` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-learning-content-projection.md`、`docs/architecture/002-system-map.md`、`docs/spec/004-swiftui-architecture.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md` | none | Yes | [README](rounds/2026-12-30-learning-content-projection/README.md) |
 | `2026-12-30-followup-performance-hardening` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-followup-performance-hardening.md`、`docs/architecture/002-system-map.md`、`docs/spec/009-testing-and-verification.md` | none | Yes | [README](rounds/2026-12-30-followup-performance-hardening/README.md) |
 | `2026-12-30-architecture-performance-review` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-architecture-performance-review.md`、`docs/architecture/002-system-map.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md` | none | Yes | [README](rounds/2026-12-30-architecture-performance-review/README.md) |
 | `2026-06-03-reading-lifecycle-governance` | 专项审查 | 2026-06-03 | 2026-06-03 | Verified | `docs/spec/007-data-storage-migration-export-and-attachments.md`、`docs/spec/012-reading-learning-domain.md`、`docs/workflows/add-platform-screen.md`、`docs/platform-page-inventory.md` | `docs/plans/done/2026-06-03-docs-reading-lifecycle-and-crud-governance.md` | Yes | [README](rounds/2026-06-03-reading-lifecycle-governance/README.md) |
@@ -46,6 +47,7 @@
 
 | 日期 | 触发原因 | 触发的轮次 | 涉及文档 |
 | --- | --- | --- | --- |
+| 2026-12-30 | 学习内容首屏仍有主 actor 多次同步读取和 rendering / practice N+1，新增批量 projection 与异步 Store loader 后需要同步 Data read boundary 和系统地图 | `2026-12-30-learning-content-projection` | `docs/plans/done/2026-12-30-refactor-learning-content-projection.md`、`docs/architecture/002-system-map.md`、`docs/spec/004-swiftui-architecture.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md` |
 | 2026-12-30 | 二次性能审计发现 rendering 重复查询、照片旧任务覆盖、媒体 hash 峰值和 CI 覆盖缺口，需要继续同步当前事实 | `2026-12-30-followup-performance-hardening` | `docs/plans/done/2026-12-30-refactor-followup-performance-hardening.md`、`docs/spec/009-testing-and-verification.md`、`docs/development/002-ci-and-branch-workflow.md` |
 | 2026-12-30 | 架构与性能综合优化涉及数据库 migration、搜索索引、阅读 UI 状态同步、包测试和架构快照，需要同步当前事实并记录剩余风险 | `2026-12-30-architecture-performance-review` | `docs/plans/done/2026-12-30-refactor-architecture-performance-review.md`、`docs/architecture/002-system-map.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md`、`docs/spec/009-testing-and-verification.md` |
 | 2026-06-03 | 阅读纵向切片已完成且三端阅读 UI 重构后，文档体系仍缺少用户主数据默认生命周期规则，且阅读主方案仍残留在 `active/`；需要 focused review 修正文档漂移并沉淀 CRUD 分层规范 | `2026-06-03-reading-lifecycle-governance` | `docs/plans/done/2026-06-01-feature-reading-ai-tts-vertical-slice.md`、`docs/reference/research/2026-06-01-reading-integration-assessment.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md`、`docs/spec/012-reading-learning-domain.md`、`docs/workflows/add-platform-screen.md` |

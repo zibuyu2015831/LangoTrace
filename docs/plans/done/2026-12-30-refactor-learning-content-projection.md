@@ -1,6 +1,6 @@
 # 任务方案：学习内容批量投影与异步读取
 
-状态：User Approved
+状态：Completed
 自审核状态：Reviewed
 类型：refactor
 创建日期：2026-12-30
@@ -106,3 +106,18 @@ git diff --check
 - 同一语言空间的 rendering 和 practice items 在 body 重绘中只读取内存 cache。
 - 旧空间、旧 reload、取消和失败结果不会覆盖当前 snapshot。
 - Data / UI 聚焦测试和完整 package 测试通过，文档检查通过，分批提交并推送远程。
+
+## 实施记录
+
+- 已新增 `LearningContentProjection` 和 `LearningContentProjectionReader`，在单个 `DatabaseQueue.read` transaction 内批量组装学习内容首屏快照。
+- 已将生产 AppEnvironment / RootView / PlatformMainView / Store 链路接入异步 projection loader，保留无 loader 的同步兼容 fallback。
+- 已加入 latest-wins、取消检查、失败保留旧快照、rendering / practice cache 和 settings capability 单一事实源。
+- 已通过 `swift test --package-path Packages/LangoTraceData --disable-sandbox`，294 tests。
+- 已通过 `swift test --package-path Packages/LangoTraceUI --disable-sandbox`，634 tests。
+- 已通过 `xcodebuild -scheme LangoTrace-macOS -destination 'platform=macOS,arch=arm64' build`。
+- 已通过 `scripts/check-docs.sh` 和 `git diff --check`。
+- 代码提交 `693603614e2cbd92051f4c7ae3e40429331b2bae` 已推送到 `origin/arch/performance-review`。
+
+## 结果与后续
+
+生产学习内容 reload 已不再在主 actor 上顺序执行 entries、memory、readiness、rendering 和 practice item 的多次同步读取。同一 reload 由 projection reader 完成一次批量只读 transaction。`practiceSession(for:)` 和少数写后即时读取仍保留同步 repository seam，DatabasePool 并发化、媒体 display thumbnail API 和流式导出继续由独立方案承接。

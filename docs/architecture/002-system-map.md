@@ -2,7 +2,7 @@
 
 状态：Accepted
 最后核对：2026-12-30
-代码快照：eea64b6f3ce8ff92247dd24c14d789b3e4bb05dc
+代码快照：693603614e2cbd92051f4c7ae3e40429331b2bae
 
 本文档是当前工程结构的快速地图，吸收 VMark `dev-docs/architecture.md` 的短路径系统视图，但不替代 ADR、spec、任务方案或代码。本文档只描述当前代码和已明确标记的未来能力；如果代码继续演进，必须更新 `最后核对` 和 `代码快照`。
 
@@ -56,6 +56,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 - `LearningMaterialGenerationService`：用户显式触发的学习材料生成 / 重新分析服务；仍不是后台自动 AI 请求。
 - `SentenceAudioPlaybackCoordinator`：逐句 TTS 生成、artifact cache、播放和取消的协调器。
 - `LearningContentStore`：UI 层学习内容状态和生成 / 重新分析 / 逐句音频 action 编排。
+- `LearningContentProjectionReader`：Data 层按语言空间在一个 SQLite read transaction 内批量读取 active entries、current material rendering、memory、practice 和 readiness，向 UI 提供可跨异步边界传递的 `LearningContentProjection`。
 - `GRDBPracticeRepository`：单句跟读 session、句子快照、录音 attempt、完成态和问题标记的本地 repository。
 - `PracticeRecordingService`：练习录音生命周期 actor，负责 start / stop、权限错误映射、录音时长和文件大小边界，不负责业务完成态。
 - `AppPracticeRecordingEngine`：App target 内的 AVFoundation 录音实现，处理 iOS / macOS 麦克风权限、audio session / capture authorization、staging 文件和录音结果。
@@ -109,14 +110,17 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 
 1. 三端 UI 通过共享 entry editor / detail action 写入文本记录。
 2. `GRDBLearningContentRepository` 持久化 Entry、LearningMaterial、句子分析、修改说明、practice candidate、memory candidate 和 operation summary。
-3. 用户显式点击生成或重新分析后，`LearningContentStore` 调用 `LearningMaterialGenerationActions`。
-4. App 层读取已保存 Provider 配置和 Keychain secret，构造固定 Prompt Registry 请求。
-5. 成功结果写回 repository；失败或取消写入稳定 operation 状态。
+3. AppEnvironment 将 `LearningContentProjectionReader` 注入 `LearningContentStore`。Store 的生产 reload 通过一个异步 projection read transaction 批量获取页面快照，按 generation token 采用 latest-wins 应用结果，并在等待期间保留旧快照。
+4. rendering 和 practice items 在 Store 的 projection cache 中按 entry 读取，页面 body 重绘不会重新触发逐条 repository 查询。
+5. 用户显式点击生成或重新分析后，`LearningContentStore` 调用 `LearningMaterialGenerationActions`。
+6. App 层读取已保存 Provider 配置和 Keychain secret，构造固定 Prompt Registry 请求。
+7. 成功结果写回 repository；失败或取消写入稳定 operation 状态，随后触发新的 projection refresh。
 
 关键文件：
 
 - `LangoTraceApp/AppEnvironment.swift`
 - `Packages/LangoTraceData/Sources/LangoTraceData/GRDBLearningContentRepository.swift`
+- `Packages/LangoTraceData/Sources/LangoTraceData/LearningContentProjection.swift`
 - `Packages/LangoTraceAI/Sources/LangoTraceAI/LearningMaterialGenerationService.swift`
 - `Packages/LangoTraceAI/Sources/LangoTraceAI/LearningMaterialPromptRegistry.swift`
 - `Packages/LangoTraceUI/Sources/LangoTraceUI/LearningContentStore.swift`
@@ -124,6 +128,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 测试入口：
 
 - `Packages/LangoTraceData/Tests/LangoTraceDataTests/GRDBLearningContentRepositoryTests.swift`
+- `Packages/LangoTraceData/Tests/LangoTraceDataTests/LearningContentProjectionReaderTests.swift`
 - `Packages/LangoTraceAI/Tests/LangoTraceAITests/LearningMaterialGenerationServiceTests.swift`
 - `Packages/LangoTraceUI/Tests/LangoTraceUITests/LearningContentStoreTests.swift`
 - `Packages/LangoTraceUI/Tests/LangoTraceUITests/LearningContentStoreCancellationTests.swift`
@@ -362,11 +367,11 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 - FTS / LIKE 搜索在 SQL 内按 `object_kind` 应用 `perGroupLimit`，重建时批量读取当前 active 文档结构，并排除历史 `structure_version`。搜索面板对同一 store 只准备一次索引。
 - 阅读页面 reload 同时发起 active / deleted 查询，搜索输入只刷新 active 列表。长文档 Markdown parse / render 转移到 detached user-initiated task，并通过 generation token 丢弃过期结果。
 - 同一语言空间的母语、目标语言或水平更新会刷新阅读文档上下文、清理解释缓存和选择状态；同步 key 包含这些字段，避免依赖切换空间 ID 才更新。
-- 学习内容 store 对 rendering 采用 per-entry cache，reload、写入、删除和重新选择时失效，避免三端 body 重绘重复进入 repository。该 cache 是止血措施，完整 async / bulk projection 仍未完成。
+- 学习内容生产路径通过 `LearningContentProjectionReader` 在一个 SQLite read transaction 内批量读取 active entries、current material rendering、句子、memory、practice 和 readiness。`LearningContentStore` 以 generation token、取消检查和 latest-wins 规则应用异步结果，失败时保留上一份快照。rendering 和 practice items 由 projection cache 提供，兼容测试路径仍保留同步 repository fallback。
 - PhotoWriting 使用 generation token 管理 PhotosPicker task，预览通过 ImageIO thumbnail 下采样。Entry photo display I/O 在 utility detached task 中执行并使用 mapped file，媒体 artifact hash 和练习录音 stop metadata 都以 1 MiB 分块读取。
 - `scripts/verify.sh` 和 CI 当前覆盖 Core、Data、AI、Speech、Sync、LearnerModel、UI 以及 Python tooling unit tests。真实 Provider probe 仍是显式开发动作。
 
-本轮明确延后的高影响工作包括 `DatabasePool` 读写并发化、学习内容 projection、媒体缩略图 / 下采样服务和流式导出。它们需要独立方案、性能 fixture 和跨包验证，当前实现不得把这些能力描述为已完成。
+本轮明确延后的高影响工作包括 `DatabasePool` 读写并发化、媒体缩略图 / 下采样服务和流式导出。它们需要独立方案、性能 fixture 和跨包验证，当前实现不得把这些能力描述为已完成。学习内容仍有少数 practice session 和写后即时读取使用同步兼容 seam，后续可在独立方案中继续收敛。
 
 ## 5. 模块依赖方向
 
