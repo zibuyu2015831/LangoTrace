@@ -12,7 +12,7 @@ import LangoTraceCore
 /// fully testable without file panels; the macOS file-panel + attachment
 /// bundling layer is a separate (deferred) slice.
 public struct GRDBLocalExportService: @unchecked Sendable {
-    private let databaseQueue: DatabaseQueue
+    private let databaseQueue: any DatabaseWriter
     /// Informational DB schema version stamped into the manifest. Keep this
     /// tied to the migration head so export diagnostics cannot drift.
     public static let schemaVersion = AppDatabase.currentSchemaVersion

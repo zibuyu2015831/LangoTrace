@@ -3,7 +3,7 @@ import GRDB
 import LangoTraceCore
 
 public struct GRDBDiagnosticEventRepository: DiagnosticEventRepository, @unchecked Sendable {
-    private let databaseQueue: DatabaseQueue
+    private let databaseQueue: any DatabaseWriter
     private let retentionPolicy: DiagnosticRetentionPolicy
     private let clock: @Sendable () -> Date
     private let diagnosticLogger: any DiagnosticLogging

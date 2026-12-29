@@ -6,7 +6,7 @@ import LangoTraceCore
 /// candidate (the partial unique index plus an existence check), so a double-tap
 /// "加入记忆" returns the existing item rather than duplicating.
 public struct GRDBMemoryItemRepository: MemoryItemRepository, @unchecked Sendable {
-    private let databaseQueue: DatabaseQueue
+    private let databaseQueue: any DatabaseWriter
     private let clock: @Sendable () -> Date
     private let makeID: @Sendable () -> String
 

@@ -8,25 +8,30 @@ public struct AppDatabase: @unchecked Sendable {
     /// compatibility metadata cannot silently lag behind the schema.
     public static let currentSchemaVersion = "v34"
 
-    let databaseQueue: DatabaseQueue
+    /// The backing writer is a queue for ephemeral in-memory databases and a
+    /// pool for the persistent application database. Keeping this as the GRDB
+    /// protocol lets repositories share one abstraction while preserving the
+    /// cheaper queue semantics needed by SQLite's private `:memory:` database.
+    let databaseQueue: any DatabaseWriter
 
     /// Minimal read-only seam for cross-package compute-on-read consumers (e.g. the
-    /// Learner Model's ability coverage). Exposes the queue as a `DatabaseReader` so
-    /// callers can run read transactions without reaching the writable queue.
-    public var reader: DatabaseReader {
+    /// Learner Model's ability coverage). Exposes the backing writer as a
+    /// `DatabaseReader` so callers can run read transactions without reaching the
+    /// writable implementation.
+    public var reader: any DatabaseReader {
         databaseQueue
     }
 
     /// Write seam for cross-package repositories that own their own writes (e.g.
     /// the Learner Model's system-level Memory facts). Exposes the queue as a
-    /// `DatabaseWriter` (the same `DatabaseQueue` already serialises all writes),
-    /// so a caller can run write transactions without reaching the concrete queue.
+    /// `DatabaseWriter`, so a caller can run write transactions without
+    /// reaching the concrete queue or pool.
     /// (LM01 §20 预告的一次性增量。)
-    public var writer: DatabaseWriter {
+    public var writer: any DatabaseWriter {
         databaseQueue
     }
 
-    public init(databaseQueue: DatabaseQueue) throws {
+    public init(databaseQueue: any DatabaseWriter) throws {
         self.databaseQueue = databaseQueue
         // `PRAGMA foreign_keys` is a no-op inside a transaction, so it must run
         // outside `write {}` to take effect for externally provided queues.
@@ -45,8 +50,8 @@ public struct AppDatabase: @unchecked Sendable {
             at: databaseURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        let databaseQueue = try DatabaseQueue(path: databaseURL.path, configuration: configuration(journalMode: .wal))
-        let database = try AppDatabase(databaseQueue: databaseQueue)
+        let databasePool = try DatabasePool(path: databaseURL.path, configuration: configuration(journalMode: .wal))
+        let database = try AppDatabase(databaseQueue: databasePool)
         try setFileProtectionIfAvailable(for: databaseURL)
         return database
     }
@@ -68,7 +73,7 @@ private extension AppDatabase {
         return configuration
     }
 
-    static func migrate(_ databaseQueue: DatabaseQueue) throws {
+    static func migrate(_ databaseQueue: any DatabaseWriter) throws {
         var migrator = DatabaseMigrator()
         migrator.registerMigration("v1_create_language_space_infrastructure") { db in
             try createLanguageSpaceInfrastructure(db)

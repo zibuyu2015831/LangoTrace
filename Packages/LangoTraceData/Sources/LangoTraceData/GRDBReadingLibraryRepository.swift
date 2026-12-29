@@ -9,7 +9,7 @@ public enum ReadingLibraryRepositoryError: Error, Equatable, Sendable {
 }
 
 public struct GRDBReadingLibraryRepository: @unchecked Sendable {
-    private let databaseQueue: DatabaseQueue
+    private let databaseQueue: any DatabaseWriter
     private let diagnosticLogger: any DiagnosticLogging
     private let clock: @Sendable () -> Date
     private let idGenerator: @Sendable () -> String

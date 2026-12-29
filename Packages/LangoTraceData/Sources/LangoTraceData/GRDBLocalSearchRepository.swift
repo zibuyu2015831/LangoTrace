@@ -11,7 +11,7 @@ import LangoTraceCore
 /// `LIKE` scan for shorter queries (trigram needs ≥ 3 chars). Search is fully
 /// local — no Provider/network dependency.
 public struct GRDBLocalSearchRepository: LocalSearchRepository, @unchecked Sendable {
-    private let databaseQueue: DatabaseQueue
+    private let databaseQueue: any DatabaseWriter
     /// Queries shorter than this (in characters) use the LIKE fallback.
     private let minimumTrigramLength = 3
 

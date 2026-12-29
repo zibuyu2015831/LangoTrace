@@ -53,7 +53,10 @@ func appDatabaseCurrentSchemaVersionAndPersistentPragmas() throws {
     let database = try AppDatabase.persistent(at: databaseURL)
 
     #expect(AppDatabase.currentSchemaVersion == "v34")
-    try database.databaseQueue.read { db in
+    // DatabasePool uses a separate readonly connection for `reader`. Inspect
+    // the writer here so this assertion continues to cover the application's
+    // configured five-second busy policy instead of GRDB's reader fallback.
+    try database.writer.write { db in
         let journalMode = try String.fetchOne(db, sql: "PRAGMA journal_mode")?.lowercased()
         let synchronous = try Int.fetchOne(db, sql: "PRAGMA synchronous")
         let busyTimeout = try Int.fetchOne(db, sql: "PRAGMA busy_timeout")

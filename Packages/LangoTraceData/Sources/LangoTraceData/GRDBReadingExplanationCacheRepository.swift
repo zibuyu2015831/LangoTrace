@@ -3,7 +3,7 @@ import GRDB
 import LangoTraceCore
 
 public struct GRDBReadingExplanationCacheRepository: ReadingExplanationCacheRepositoryProtocol, @unchecked Sendable {
-    private let databaseQueue: DatabaseQueue
+    private let databaseQueue: any DatabaseWriter
     private let clock: @Sendable () -> Date
     private let idGenerator: @Sendable () -> String
 

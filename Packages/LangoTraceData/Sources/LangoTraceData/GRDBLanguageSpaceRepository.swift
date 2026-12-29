@@ -3,7 +3,7 @@ import GRDB
 import LangoTraceCore
 
 public struct GRDBLanguageSpaceRepository: LanguageSpaceRepository, @unchecked Sendable {
-    private let databaseQueue: DatabaseQueue
+    private let databaseQueue: any DatabaseWriter
     private let diagnosticLogger: any DiagnosticLogging
     private let clock: @Sendable () -> Date
     private let idGenerator: @Sendable () -> String
@@ -21,7 +21,7 @@ public struct GRDBLanguageSpaceRepository: LanguageSpaceRepository, @unchecked S
     }
 
     public init(
-        databaseQueue: DatabaseQueue,
+        databaseQueue: any DatabaseWriter,
         diagnosticLogger: any DiagnosticLogging = DisabledDiagnosticLogger(),
         clock: @escaping @Sendable () -> Date = Date.init,
         idGenerator: @escaping @Sendable () -> String = { UUID().uuidString }

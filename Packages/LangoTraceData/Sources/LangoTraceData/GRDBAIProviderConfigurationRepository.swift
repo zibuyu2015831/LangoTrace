@@ -3,7 +3,7 @@ import GRDB
 import LangoTraceCore
 
 public struct GRDBAIProviderConfigurationRepository: AIProviderConfigurationRepository, @unchecked Sendable {
-    private let databaseQueue: DatabaseQueue
+    private let databaseQueue: any DatabaseWriter
     private let diagnosticLogger: any DiagnosticLogging
     private let clock: @Sendable () -> Date
 

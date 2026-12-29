@@ -7,7 +7,7 @@ public enum TTSProviderSettingsRepositoryError: Error, Equatable, Sendable {
 }
 
 public struct GRDBTTSProviderSettingsRepository: @unchecked Sendable {
-    private let databaseQueue: DatabaseQueue
+    private let databaseQueue: any DatabaseWriter
     private let clock: @Sendable () -> Date
     private let diagnosticLogger: any DiagnosticLogging
     private let encoder = JSONEncoder()
@@ -24,7 +24,7 @@ public struct GRDBTTSProviderSettingsRepository: @unchecked Sendable {
     }
 
     init(
-        databaseQueue: DatabaseQueue,
+        databaseQueue: any DatabaseWriter,
         clock: @escaping @Sendable () -> Date = Date.init,
         diagnosticLogger: any DiagnosticLogging = DisabledDiagnosticLogger()
     ) {
