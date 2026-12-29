@@ -184,17 +184,18 @@ private extension GRDBLocalSearchRepository {
         )
         guard !documents.isEmpty else { return }
 
-        let documentIDs = documents.map { $0["id"] as String }
-        let placeholders = Array(repeating: "?", count: documentIDs.count).joined(separator: ", ")
         let blockRows = try Row.fetchAll(
             db,
             sql: """
-            SELECT document_id, structure_version, block_index, plain_text
-            FROM reading_structure_blocks
-            WHERE document_id IN (\(placeholders))
-            ORDER BY document_id, structure_version, block_index
+            SELECT blocks.document_id, blocks.structure_version, blocks.block_index, blocks.plain_text
+            FROM reading_structure_blocks AS blocks
+            JOIN reading_documents AS documents
+              ON documents.id = blocks.document_id
+             AND documents.structure_version = blocks.structure_version
+            WHERE documents.space_id = ? AND documents.library_status = 'active'
+            ORDER BY blocks.document_id, blocks.block_index
             """,
-            arguments: StatementArguments(documentIDs)
+            arguments: [spaceID]
         )
         var blocksByDocument: [String: [String]] = [:]
         for row in blockRows {

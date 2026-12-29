@@ -179,4 +179,46 @@ struct LocalSearchTests {
         try await repository.rebuildSearchIndex(spaceID: "space-en")
         #expect(try await repository.search(query: "alpha", spaceID: "space-en", perGroupLimit: 5).isEmpty)
     }
+
+    @Test("rebuild indexes only the current reading document structure")
+    func rebuildIndexesOnlyCurrentReadingStructure() async throws {
+        let database = try makeDatabase()
+        try await database.databaseQueue.write { db in
+            try db.execute(
+                sql: """
+                INSERT INTO reading_documents (
+                    id, space_id, title, source_kind, source_format, adapter_id,
+                    adapter_version, body_storage_kind, body, managed_body_artifact_id,
+                    source_metadata_json, original_filename, original_file_extension,
+                    original_mime_type, original_uti, original_byte_size, body_hash,
+                    content_revision, structure_version, target_language_code,
+                    import_status, library_status, created_at, updated_at,
+                    imported_at, deleted_at, restored_at, last_opened_at
+                ) VALUES (
+                    'doc-current', 'space-en', 'Current', 'pastedText', 'pastedText',
+                    'builtin.pasted_text', 1, 'inline', 'Body', NULL, NULL, NULL, NULL,
+                    'text/plain', 'public.plain-text', 4, 'hash', 2, 2, 'en',
+                    'ready', 'active', 1, 1, 1, NULL, NULL, NULL
+                )
+                """
+            )
+            for (version, text) in [(1, "stale structure token"), (2, "fresh structure token")] {
+                try db.execute(
+                    sql: """
+                    INSERT INTO reading_structure_blocks (
+                        id, document_id, space_id, structure_version, block_index,
+                        block_kind, source_start_offset, source_length, plain_text, metadata_json
+                    ) VALUES (?, 'doc-current', 'space-en', ?, 0, 'paragraph', 0, ?, ?, NULL)
+                    """,
+                    arguments: ["block-\(version)", version, text.count, text]
+                )
+            }
+        }
+
+        let repository = GRDBLocalSearchRepository(database: database)
+        try await repository.rebuildSearchIndex(spaceID: "space-en")
+
+        #expect(try await repository.search(query: "stale", spaceID: "space-en", perGroupLimit: 5).isEmpty)
+        #expect(try await repository.search(query: "fresh", spaceID: "space-en", perGroupLimit: 5).isEmpty == false)
+    }
 }
