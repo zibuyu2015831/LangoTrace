@@ -2,7 +2,7 @@
 
 审查类型：专项审查
 日期：2026-12-30
-代码快照：7917174
+代码快照：daf0b32
 状态：Verified
 当前事实源：`docs/plans/done/2026-12-30-feature-learning-content-load-state.md`、`docs/architecture/002-system-map.md`、`docs/spec/004-swiftui-architecture.md`
 后续覆盖记录：none
