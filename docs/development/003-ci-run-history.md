@@ -321,6 +321,40 @@
 
 ---
 
+## 3. 近期验证记录（2026-12-30 架构性能审查）
+
+### Run 52626332623
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52626332623](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52626332623) |
+| 触发 commit | `438570b` |
+| 结论 | ❌ failure |
+| 失败步骤 | SwiftFormat |
+| 原因 | workflow 声明 0.62.1，但 GitHub release asset 实际返回 0.64.8，41 项新规则未在本地旧二进制复现 |
+| 修复 | 下载并校验实际资产，统一 formatter 版本后提交 `42f2624` |
+
+### Run 52630316953
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52630316953](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52630316953) |
+| 触发 commit | `5649124` |
+| 结论 | ❌ failure |
+| 失败步骤 | SwiftFormat |
+| 原因 | CI 仍从 0.62.1 标签下载到实际 0.64.8，发现 41 个文件需要按新规则重排 |
+| 修复 | `42f2624` 固定 0.64.8、加入 zip SHA-256 和版本断言，并更新 41 个文件 |
+
+### Run 52634814369
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52634814369](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52634814369) |
+| 触发 commit | `42f2624` |
+| 结论 | ⏹ cancelled |
+| 原因 | `macos-15` runner 容量不足，排队约 15 分钟后平台取消，未执行任何代码步骤 |
+| 处理 | 不把此次取消视为代码结果，推送文档记录后重新触发完整 run |
+
 ## 4. 维护约定
 
 - 每次 CI `success` 后，将 run 数据追加到「成功记录」，并用新数据更新「步骤耗时基线」均值。

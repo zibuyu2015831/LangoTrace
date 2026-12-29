@@ -2,7 +2,7 @@
 
 审查类型：专项审查
 日期：2026-12-30
-代码快照：dcfcfde1b0e69a00c5ec1f2108fd5e789808990a
+代码快照：42f262462deba8fd744ea5790ec45ce82fcf7cc1
 状态：Verified
 当前事实源：`docs/plans/done/2026-12-30-refactor-architecture-performance-review.md`、`docs/architecture/002-system-map.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md`
 后续覆盖记录：none
@@ -47,7 +47,7 @@
 - `git diff --check`。
 - 对抗式阅读结构版本回归测试，确认历史 block 不会重新进入搜索索引。
 
-本机没有运行 `scripts/verify.sh` 或三端 `xcodebuild`。仓库规范要求这类重验证放 GitHub Actions，本机磁盘剩余约 22 GiB，避免继续堆积多端 DerivedData。
+本机没有运行 `scripts/verify.sh` 或三端 `xcodebuild`。仓库规范要求这类重验证放 GitHub Actions，本机磁盘剩余约 24 GiB，已在本地单元测试结束后清理各 Package 的 `.build`。远程 CI run `52634814369` 在等待 macOS runner 约 15 分钟后被平台取消，未执行代码步骤，已记入 CI 历史。
 
 ## 5. 分批提交与远程状态
 
@@ -57,8 +57,17 @@
 
 三个提交均已推送到 `origin/arch/performance-review`。
 
+本轮后续收口提交：
+
+- `349d379` `perf(search): index memory and stream rebuild`
+- `438570b` `docs: record local search memory review`
+- `5649124` `style: align SwiftFormat with CI`
+- `42f2624` `chore(ci): pin SwiftFormat release asset`
+
+后续提交均已推送到 `origin/arch/performance-review`。SwiftFormat 0.62.1 的 GitHub release asset 实际返回 0.64.8，已改为 0.64.8、加入 zip SHA-256 校验和版本断言，并以同版本格式化 41 个文件。
+
 ## 6. 剩余风险
 
 - `DatabaseQueue` 仍限制并发读写，需要独立 `DatabasePool` 方案和跨包 API 验证。
 - 学习内容列表仍有 projection / 预聚合空间，照片显示仍可能触发高分辨率解码。
-- 完整跨平台构建、SwiftLint、SwiftFormat 和模拟器人工验收尚待 GitHub Actions 与设备环境完成。
+- 本机使用与 CI 相同的 SwiftFormat 0.64.8 完成 lint，结果为 0/584 文件需要格式化。SwiftLint 通过且无 serious finding，仓库 warning 总数为 527。完整跨平台构建和模拟器人工验收仍待 GitHub Actions 与设备环境完成。

@@ -4,7 +4,7 @@
 - 启动时间：2026-12-30
 - 完成时间：2026-12-30
 - 状态：Verified
-- 代码快照：`349d379`
+- 代码快照：`42f2624`
 - 触发原因：`SearchObjectKind` 已包含 `memoryItem`，E7 `memory_items` 也已落地，但 E9 rebuild 仍跳过记忆。entries、reading documents 和 blocks 的 rebuild 还会一次性 `fetchAll`，造成空间级内存峰值。
 
 ## 当前事实源
@@ -33,7 +33,8 @@
 - `swift test --package-path Packages/LangoTraceData --disable-sandbox` 通过，306 tests / 34 suites。
 - `swift test --package-path Packages/LangoTraceUI --disable-sandbox` 通过，643 tests / 101 suites。
 - macOS `xcodebuild build` 通过。
-- SwiftLint 通过，0 serious findings，仓库 warning 总数为 526。
+- SwiftLint 通过，0 serious findings，仓库 warning 总数为 527。
+- 远程 CI run `52634814369` 在 `42f2624` 上触发，因 macOS runner 容量在队列等待约 15 分钟后被平台取消，未执行代码步骤。此前 run `52630316953` 暴露同一 SwiftFormat release asset 漂移，已由 `42f2624` 修复。
 - 真实长文档 / 大空间 Instruments 曲线仍未采样。
 
 ## 剩余风险

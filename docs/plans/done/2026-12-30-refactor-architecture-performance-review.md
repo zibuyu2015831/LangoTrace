@@ -116,6 +116,8 @@ swift test --package-path Packages/LangoTraceUI
 - 2026-12-30：`c645a86` 完成 UI 读取路径优化。阅读 reload 并发读取 active / deleted，搜索刷新只读 active，长文档 parse/render 移出主 actor，阅读上下文支持同空间元数据变化，新增上下文刷新测试。UI 全套通过 629 个测试。
 - 2026-12-30：`dcfcfde` 修复阅读搜索重建错误纳入历史 structure version 的风险，改为 SQL 连接当前版本并新增对抗式回归测试。最终 Core 280、Data 292、LearnerModel 71、UI 629 个测试通过，全部提交已推送 `origin/arch/performance-review`。
 - 2026-12-30：完成 architecture system map、spec/007、README、技术路线和专项 review round 文档同步。完整 `scripts/verify.sh` 与三端构建按仓库约束留给 GitHub Actions。
+- 2026-12-30：后续审查完成 DatabasePool 运行时、学习内容 projection、照片展示、bounded export、阅读句子分段复用和本地 memory FTS cursor 重建优化，分别以独立提交推送。系统地图快照更新为 `42f2624`。
+- 2026-12-30：发现 workflow 声明的 SwiftFormat 0.62.1 release asset 实际返回 0.64.8。`42f2624` 固定为 0.64.8，加入 zip SHA-256 与版本断言，统一格式化 41 个文件，并修正受格式化影响的源码契约测试。run `52626332623` 与 `52630316953` 的格式门失败已定位并修复。run `52634814369` 因 macOS runner 容量排队约 15 分钟后取消，未执行代码步骤。
 
 ## 完成标准
 
@@ -130,4 +132,4 @@ swift test --package-path Packages/LangoTraceUI
 - `DatabaseQueue` 仍然串行化所有读写，高并发场景的进一步优化需要独立 `DatabasePool` 方案和跨包验证。
 - 学习内容 projection 和媒体缩略图仍可能造成三端列表的 N+1 读取和图片解码峰值，后续应以性能 fixture 和 Instruments 再验证。
 - 本机不运行全量多模拟器验证，最终跨平台构建结果依赖 GitHub Actions。
-- 本机没有可用的 SwiftFormat / SwiftLint 可执行文件，因此未在本机运行 lint / format。代码已执行 `git diff --check`，CI 仍需作为格式和三端构建最终门禁。
+- 本机使用 SwiftFormat 0.64.8 通过全仓 lint，0/584 文件需要格式化。SwiftLint 通过且无 serious finding，warning 基线为 527。CI 仍需作为格式和三端构建最终门禁。
