@@ -183,8 +183,16 @@ E9 落地本地 FTS5 全文搜索基础设施，作为**本地可重建派生数
 - migration `v25_create_local_search_index`：`search_index` 为 FTS5 `tokenize='trigram'` 虚表（`object_kind`/`object_id`/`space_id`/`reading_block_index` 为 UNINDEXED 元数据列，`title`/`body` 为索引列），trigram 对 CJK 与拉丁文本统一支持子串匹配；附 `search_index_meta` 单行版本表记录 `index_schema_version`。
 - 维护策略（决策 12.1）：应用层集中写入 `SearchIndexWriter`（upsert/remove，同事务），v1 以 `GRDBLocalSearchRepository.rebuildSearchIndex(spaceID:)` 从主数据（entries + 当前 learning_text、reading_documents 当前结构版本的 blocks）全量重建为索引维护路径（搜索浮层打开时 rebuild，保证新鲜）；按写路径增量 upsert 列为后续优化。
 - 查询：`GRDBLocalSearchRepository.search(query:spaceID:perGroupLimit:)` 分组（记录/阅读/记忆）、按 `space_id` 隔离、trigram MATCH（查询 ≥3 字符）/ `LIKE` 降级（<3 字符）、FTS rank 排序、每组截断；高亮区间用 Core `SearchHighlighting`（UTF-safe grapheme 偏移）。
-- 边界：FTS 索引**不同步、导出非必需、可全量重建**；搜索全链路只依赖 GRDB，不接触任何 Provider/网络（约束 1/2）。记忆分组在 E7（`memory_items`）落地前以零态降级。
+- 边界：FTS 索引**不同步、导出非必需、可全量重建**；搜索全链路只依赖 GRDB，不接触任何 Provider/网络（约束 1/2）。记忆分组在 E7（`memory_items`）落地前以零态降级，E7 落地后由 rebuild 路径索引 active `memory_items`。
 - tokenizer 可用性：部署目标 iOS 18 / macOS 15 的系统 SQLite 含 FTS5 + trigram；availability 已由 `LocalSearchTests` 在 CI macOS runner 上确认（创建 trigram 虚表 + MATCH 查询成功）。
+
+## 变更记录补充：记忆沉淀进入本地搜索（E9，2026-12-30）
+
+E7 的 `memory_items` 已成为当前语言空间的用户主数据，搜索重建不再把 memory group 当作零态：
+
+- `GRDBLocalSearchRepository.rebuildSearchIndex` 逐 cursor 读取 active `memory_items`，以 text 作为标题，note 和示例文本作为可搜索正文，soft-deleted rows 不进入索引。
+- entries、memory items 和 reading documents 的重建路径都在单一 write transaction 内工作，entries 与 blocks 不再通过 `Row.fetchAll` 同时 materialize 整个空间。
+- Mac 选中 memory hit 后进入 Memory workspace，iPad 选中后返回 workspace，避免搜索结果显示后点击无反馈。
 
 ## 变更记录补充：记忆沉淀主数据落地（E7，2026-06-18）
 
@@ -194,7 +202,7 @@ E7 落地 `memory_items` 作为用户主数据（§3.1.1），归属语言空间
 - 主数据 vs 派生：沉淀项是**快照**（text/note/example 从候选拷贝），与 `memory_candidates`（派生、reanalysis 时 CASCADE 删除）解耦——候选重生成不影响已沉淀记忆。候选 5 kind→沉淀 2 kind 映射：word/phrase→wordPhrase、sentencePattern/grammarPoint/errorPattern→sentence。
 - `MemoryItemRepository`（Core 协议）+ `GRDBMemoryItemRepository`：幂等 `depositCandidate`（同候选二次沉淀返回既有项）、`listMemoryItems`、`depositedCandidateIDs`/`depositedEntryIDs`、`softDelete`。
 - UI：iPhone/iPad/macOS 记忆面展示只读沉淀列表；iPhone 候选行提供显式「加入记忆/已加入」动作；`EntryTimelineFilter.settled` 由 `depositedEntryIDs` 真实判定（Phone/Pad 时间线与侧栏计数已接线）。
-- 同步/导出：沉淀记忆是主数据，同步（E11）/导出（E10）留对应方案；本切片不含同步/导出。E8 复习队列复用本表 review 列、不新增 migration。E9 记忆搜索组待消费本表（当前仍零态，按写路径接入索引为后续）。
+- 同步/导出：沉淀记忆是主数据，同步（E11）/导出（E10）留对应方案；本切片不含同步/导出。E8 复习队列复用本表 review 列、不新增 migration。E9 已消费本表进入本地搜索重建，索引维护仍采用 rebuild-on-open，增量写路径列为后续优化。
 
 ## 变更记录补充：记忆复习队列落地（E8，2026-06-18）
 

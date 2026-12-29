@@ -4,7 +4,7 @@
 
 ## 最新状态摘要
 
-- 最近审查轮次：`2026-12-30-reading-sentence-selection-cache`。
+- 最近审查轮次：`2026-12-30-local-search-memory-and-rebuild`。
 - 最近完成时间：2026-12-30。
 - 待用户澄清的问题数：0。
 - 延后项：6。
@@ -16,6 +16,7 @@
 | `2026-12-30-photo-display-scaling` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-photo-display-scaling.md`、`docs/architecture/002-system-map.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md` | none | Yes | [README](rounds/2026-12-30-photo-display-scaling/README.md) |
 | `2026-12-30-streaming-export-foundation` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-streaming-export-foundation.md`、`docs/architecture/002-system-map.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md`、`docs/architecture/notes/2026-06-18-export-backup-deferred-slices.md` | none | Yes | [README](rounds/2026-12-30-streaming-export-foundation/README.md) |
 | `2026-12-30-reading-sentence-selection-cache` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-reading-sentence-selection-cache.md`、`docs/architecture/002-system-map.md` | none | Yes | [README](rounds/2026-12-30-reading-sentence-selection-cache/README.md) |
+| `2026-12-30-local-search-memory-and-rebuild` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-local-search-memory-and-rebuild.md`、`docs/architecture/002-system-map.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md` | none | Yes | [README](rounds/2026-12-30-local-search-memory-and-rebuild/README.md) |
 | `2026-12-30-learning-content-load-state` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-feature-learning-content-load-state.md`、`docs/architecture/002-system-map.md`、`docs/spec/004-swiftui-architecture.md` | none | Yes | [README](rounds/2026-12-30-learning-content-load-state/README.md) |
 | `2026-12-30-database-pool-foundation` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-database-pool-foundation.md`、`docs/architecture/002-system-map.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md` | none | Yes | [README](rounds/2026-12-30-database-pool-foundation/README.md) |
 | `2026-12-30-learning-content-projection-hardening` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-bug-learning-content-projection-hardening.md`、`docs/architecture/002-system-map.md`、`docs/spec/004-swiftui-architecture.md` | none | Yes | [README](rounds/2026-12-30-learning-content-projection-hardening/README.md) |
@@ -53,6 +54,7 @@
 
 | 日期 | 触发原因 | 触发的轮次 | 涉及文档 |
 | --- | --- | --- | --- |
+| 2026-12-30 | E7 memory_items 已落地但 E9 rebuild 仍跳过记忆，且重建通过多个 fetchAll materialize 空间内容，改为 active memory cursor 与逐文档 cursor 后同步搜索事实和导航行为 | `2026-12-30-local-search-memory-and-rebuild` | `docs/plans/done/2026-12-30-refactor-local-search-memory-and-rebuild.md`、`docs/architecture/002-system-map.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md` |
 | 2026-12-30 | 阅读 renderer 对同一 block 的每个句子重复执行 `segmentSentences`，改为同一 render 中复用已生成句子数组后同步阅读架构和性能事实 | `2026-12-30-reading-sentence-selection-cache` | `docs/plans/done/2026-12-30-refactor-reading-sentence-selection-cache.md`、`docs/architecture/002-system-map.md` |
 | 2026-12-30 | E10 导出路径仍一次性 materialize 快照、checksum 和 JSON Data，完成同一 read snapshot 内的 cursor pass 与 bounded byte sink 后同步导出、备份和 deferred slice 事实 | `2026-12-30-streaming-export-foundation` | `docs/plans/done/2026-12-30-refactor-streaming-export-foundation.md`、`docs/architecture/002-system-map.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md`、`docs/architecture/notes/2026-06-18-export-backup-deferred-slices.md` |
 | 2026-12-30 | 照片展示仍有无尺寸 Data 读取和单一路径 thumbnail fallback，完成 request-bound ImageIO 下采样与候选回退后同步照片、附件和性能事实 | `2026-12-30-photo-display-scaling` | `docs/plans/done/2026-12-30-refactor-photo-display-scaling.md`、`docs/architecture/002-system-map.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md` |
