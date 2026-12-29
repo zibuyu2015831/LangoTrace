@@ -49,16 +49,23 @@ final class ReadingLibraryStore: ObservableObject {
         invalidateInFlightWork()
     }
 
-    func reload() async {
+    func reload(includeDeleted: Bool = true) async {
         loadState = .loading
         let token = nextListToken()
         let spaceID = languageSpace.id
         let query = ReadingLibrarySearchQuery(rawValue: searchText)
         do {
-            async let active = actions.listDocuments(spaceID, false, query)
-            async let deleted = actions.listDocuments(spaceID, true, nil)
-            let loadedActive = try await active
-            let loadedDeleted = try await deleted.filter { $0.libraryStatus == .softDeleted }
+            let loadedActive: [ReadingLibraryDocumentSummary]
+            let loadedDeleted: [ReadingLibraryDocumentSummary]
+            if includeDeleted {
+                async let active = actions.listDocuments(spaceID, false, query)
+                async let deleted = actions.listDocuments(spaceID, true, nil)
+                loadedActive = try await active
+                loadedDeleted = try await deleted.filter { $0.libraryStatus == .softDeleted }
+            } else {
+                loadedActive = try await actions.listDocuments(spaceID, false, query)
+                loadedDeleted = deletedDocuments
+            }
             guard isCurrentList(token: token, spaceID: spaceID) else { return }
             documents = loadedActive
             deletedDocuments = loadedDeleted
@@ -85,7 +92,7 @@ final class ReadingLibraryStore: ObservableObject {
             guard !Task.isCancelled else {
                 return
             }
-            await self?.reload()
+            await self?.reload(includeDeleted: false)
         }
     }
 
@@ -247,16 +254,7 @@ final class ReadingLibraryStore: ObservableObject {
                 selectedPresentation = nil
                 return
             }
-            let presentation = ReadingMarkdownBlockRenderer.render(
-                document: ReadingMarkdownParser.parse(document.body, sourceFormat: document.sourceFormat),
-                appearance: .default,
-                platform: platform,
-                identity: ReadingDocumentRenderIdentity(
-                    documentID: document.id,
-                    contentRevision: document.contentRevision,
-                    structureVersion: document.structureVersion
-                )
-            )
+            let presentation = await Self.renderPresentation(document: document, platform: platform)
             guard isCurrentDocument(token: token, spaceID: spaceID) else { return }
             selectedDocument = document
             selectedPresentation = presentation
@@ -272,17 +270,9 @@ final class ReadingLibraryStore: ObservableObject {
         platform: ReadingPlatformRole
     ) async throws -> ReadingLibraryDocumentContent {
         let updated = try await actions.updateDocument(input)
+        let presentation = await Self.renderPresentation(document: updated, platform: platform)
         selectedDocument = updated
-        selectedPresentation = ReadingMarkdownBlockRenderer.render(
-            document: ReadingMarkdownParser.parse(updated.body, sourceFormat: updated.sourceFormat),
-            appearance: .default,
-            platform: platform,
-            identity: ReadingDocumentRenderIdentity(
-                documentID: updated.id,
-                contentRevision: updated.contentRevision,
-                structureVersion: updated.structureVersion
-            )
-        )
+        selectedPresentation = presentation
         await reload()
         return updated
     }
@@ -333,6 +323,24 @@ final class ReadingLibraryStore: ObservableObject {
 
     private func isCurrentDocument(token: Int, spaceID: String) -> Bool {
         token == documentGeneration && languageSpace.id == spaceID
+    }
+
+    private static func renderPresentation(
+        document: ReadingLibraryDocumentContent,
+        platform: ReadingPlatformRole
+    ) async -> ReadingDocumentPresentation {
+        await Task.detached(priority: .userInitiated) {
+            ReadingMarkdownBlockRenderer.render(
+                document: ReadingMarkdownParser.parse(document.body, sourceFormat: document.sourceFormat),
+                appearance: .default,
+                platform: platform,
+                identity: ReadingDocumentRenderIdentity(
+                    documentID: document.id,
+                    contentRevision: document.contentRevision,
+                    structureVersion: document.structureVersion
+                )
+            )
+        }.value
     }
 
     private func normalizedFilter(_ value: String?) -> String? {

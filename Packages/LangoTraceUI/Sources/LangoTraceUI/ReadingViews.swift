@@ -66,6 +66,7 @@ struct ReadingLibraryView: View {
             documentStore.reconnectLookupCapture(readingLookupCaptureAction)
             documentStore.reconnectBandSource(readingBandLevelSource)
             await documentStore.evaluateBandForDocumentOpen()
+            await store.reload()
         }
         .sheet(isPresented: $isImportSheetPresented) {
             ReadingImportSheetView(
@@ -96,9 +97,6 @@ struct ReadingLibraryView: View {
         ) { result in
             guard case let .success(urls) = result, let url = urls.first else { return }
             Task { try? await store.importFile(url: url) }
-        }
-        .task {
-            await store.reload()
         }
         .task(id: documentStoreSyncKey) {
             syncDocumentStore()
@@ -364,7 +362,8 @@ struct ReadingLibraryView: View {
     private var documentStoreSyncKey: String {
         let selectedID = store.selectedDocument?.id ?? "none"
         let revision = store.selectedDocument?.contentRevision ?? 0
-        return "\(store.languageSpace.id)|\(selectedID)|\(revision)"
+        let space = store.languageSpace
+        return "\(space.id)|\(space.nativeLanguageCode)|\(space.targetLanguageCode)|\(space.level.rawValue)|\(selectedID)|\(revision)"
     }
 
     private var editorPresentedBinding: Binding<Bool> {
@@ -393,6 +392,12 @@ struct ReadingLibraryView: View {
     }
 
     private func syncDocumentStore() {
+        documentStore.updateLanguageContext(
+            spaceID: store.languageSpace.id,
+            nativeLanguageCode: store.languageSpace.nativeLanguageCode,
+            targetLanguageCode: store.languageSpace.targetLanguageCode,
+            proficiencyLevelCode: store.languageSpace.level.rawValue
+        )
         if let document = store.selectedDocument {
             documentStore.replaceDocument(
                 documentID: document.id,
@@ -595,7 +600,8 @@ struct ReadingDocumentDetailView: View {
 
     private var detailDocumentSyncKey: String {
         let revision = activeDocument?.contentRevision ?? 0
-        return "\(store.languageSpace.id)|\(documentID)|\(revision)"
+        let space = store.languageSpace
+        return "\(space.id)|\(space.nativeLanguageCode)|\(space.targetLanguageCode)|\(space.level.rawValue)|\(documentID)|\(revision)"
     }
 
     private var editorPresentedBinding: Binding<Bool> {
@@ -624,6 +630,12 @@ struct ReadingDocumentDetailView: View {
     }
 
     private func syncDetailDocumentStore() {
+        documentStore.updateLanguageContext(
+            spaceID: store.languageSpace.id,
+            nativeLanguageCode: store.languageSpace.nativeLanguageCode,
+            targetLanguageCode: store.languageSpace.targetLanguageCode,
+            proficiencyLevelCode: store.languageSpace.level.rawValue
+        )
         if let document = activeDocument {
             documentStore.replaceDocument(
                 documentID: document.id,

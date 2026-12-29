@@ -313,9 +313,50 @@ private struct PlatformMainView: View {
     }
 
     var body: some View {
-        #if os(iOS)
-            if UIDevice.current.userInterfaceIdiom == .pad {
-                PadMainView(
+        Group {
+            #if os(iOS)
+                if UIDevice.current.userInterfaceIdiom == .pad {
+                    PadMainView(
+                        languageSpace: languageSpace,
+                        languageSpaces: languageSpaces,
+                        contentStore: contentStore,
+                        readingLibraryStore: readingLibraryStore,
+                        readingExplanationAction: readingExplanationAction,
+                        readingTTSAction: readingTTSAction,
+                        readingCacheStorage: readingCacheStorage,
+                        practiceActions: practiceActions,
+                        interfaceLanguagePreference: interfaceLanguagePreference,
+                        appearancePreference: appearancePreference,
+                        onAddLanguageSpace: onAddLanguageSpace,
+                        onSelectLanguageSpace: onSelectLanguageSpace,
+                        onUpdateLanguageSpace: onUpdateLanguageSpace,
+                        onDeleteLanguageSpace: onDeleteLanguageSpace,
+                        onInterfaceLanguagePreferenceChange: onInterfaceLanguagePreferenceChange,
+                        onAppearancePreferenceChange: onAppearancePreferenceChange
+                    )
+                } else {
+                    PhoneMainView(
+                        languageSpace: languageSpace,
+                        languageSpaces: languageSpaces,
+                        contentStore: contentStore,
+                        readingLibraryStore: readingLibraryStore,
+                        readingExplanationAction: readingExplanationAction,
+                        readingTTSAction: readingTTSAction,
+                        readingCacheStorage: readingCacheStorage,
+                        practiceActions: practiceActions,
+                        photoWritingActions: photoWritingActions,
+                        interfaceLanguagePreference: interfaceLanguagePreference,
+                        appearancePreference: appearancePreference,
+                        onAddLanguageSpace: onAddLanguageSpace,
+                        onSelectLanguageSpace: onSelectLanguageSpace,
+                        onUpdateLanguageSpace: onUpdateLanguageSpace,
+                        onDeleteLanguageSpace: onDeleteLanguageSpace,
+                        onInterfaceLanguagePreferenceChange: onInterfaceLanguagePreferenceChange,
+                        onAppearancePreferenceChange: onAppearancePreferenceChange
+                    )
+                }
+            #elseif os(macOS)
+                MacMainView(
                     languageSpace: languageSpace,
                     languageSpaces: languageSpaces,
                     contentStore: contentStore,
@@ -333,46 +374,10 @@ private struct PlatformMainView: View {
                     onInterfaceLanguagePreferenceChange: onInterfaceLanguagePreferenceChange,
                     onAppearancePreferenceChange: onAppearancePreferenceChange
                 )
-            } else {
-                PhoneMainView(
-                    languageSpace: languageSpace,
-                    languageSpaces: languageSpaces,
-                    contentStore: contentStore,
-                    readingLibraryStore: readingLibraryStore,
-                    readingExplanationAction: readingExplanationAction,
-                    readingTTSAction: readingTTSAction,
-                    readingCacheStorage: readingCacheStorage,
-                    practiceActions: practiceActions,
-                    photoWritingActions: photoWritingActions,
-                    interfaceLanguagePreference: interfaceLanguagePreference,
-                    appearancePreference: appearancePreference,
-                    onAddLanguageSpace: onAddLanguageSpace,
-                    onSelectLanguageSpace: onSelectLanguageSpace,
-                    onUpdateLanguageSpace: onUpdateLanguageSpace,
-                    onDeleteLanguageSpace: onDeleteLanguageSpace,
-                    onInterfaceLanguagePreferenceChange: onInterfaceLanguagePreferenceChange,
-                    onAppearancePreferenceChange: onAppearancePreferenceChange
-                )
-            }
-        #elseif os(macOS)
-            MacMainView(
-                languageSpace: languageSpace,
-                languageSpaces: languageSpaces,
-                contentStore: contentStore,
-                readingLibraryStore: readingLibraryStore,
-                readingExplanationAction: readingExplanationAction,
-                readingTTSAction: readingTTSAction,
-                readingCacheStorage: readingCacheStorage,
-                practiceActions: practiceActions,
-                interfaceLanguagePreference: interfaceLanguagePreference,
-                appearancePreference: appearancePreference,
-                onAddLanguageSpace: onAddLanguageSpace,
-                onSelectLanguageSpace: onSelectLanguageSpace,
-                onUpdateLanguageSpace: onUpdateLanguageSpace,
-                onDeleteLanguageSpace: onDeleteLanguageSpace,
-                onInterfaceLanguagePreferenceChange: onInterfaceLanguagePreferenceChange,
-                onAppearancePreferenceChange: onAppearancePreferenceChange
-            )
-        #endif
+            #endif
+        }
+        .onChange(of: languageSpace) { _, updatedLanguageSpace in
+            readingLibraryStore.replaceLanguageSpace(updatedLanguageSpace)
+        }
     }
 }

@@ -33,9 +33,9 @@ public final class ReadingDocumentStore: ObservableObject {
     /// after construction (the store is a `StateObject` built before the
     /// environment is available).
     private(set) var lookupCaptureAction: ReadingLookupCaptureAction?
-    let nativeLanguageCode: String
-    let targetLanguageCode: String
-    let proficiencyLevelCode: String
+    private(set) var nativeLanguageCode: String
+    private(set) var targetLanguageCode: String
+    private(set) var proficiencyLevelCode: String
     @Published public internal(set) var currentExplanationMode: ExplanationLanguageMode
 
     /// LM02-S4b: band-driven derive() source. Given the target language + seed
@@ -52,6 +52,7 @@ public final class ReadingDocumentStore: ObservableObject {
     var explanationTask: Task<Void, Never>?
     var ttsTask: Task<Void, Never>?
     var explanationCache: [String: ReadingExplanationCacheEntry] = [:]
+    private var cacheLoadTask: Task<Void, Never>?
     let cacheStorage: (any ExplanationCacheStorage)?
 
     public init(
@@ -161,6 +162,35 @@ public final class ReadingDocumentStore: ObservableObject {
         bandLevelSource = source
     }
 
+    /// Updates the language-space context without requiring SwiftUI to rebuild
+    /// the surrounding navigation tree. A same-ID space can change its native
+    /// language, target language or level from Settings, so the request context
+    /// must be refreshed explicitly and all derived explanation state reset.
+    public func updateLanguageContext(
+        spaceID: String,
+        nativeLanguageCode: String,
+        targetLanguageCode: String,
+        proficiencyLevelCode: String
+    ) {
+        let changed = self.spaceID != spaceID
+            || self.nativeLanguageCode != nativeLanguageCode
+            || self.targetLanguageCode != targetLanguageCode
+            || self.proficiencyLevelCode != proficiencyLevelCode
+        guard changed else { return }
+
+        self.spaceID = spaceID
+        self.nativeLanguageCode = nativeLanguageCode
+        self.targetLanguageCode = targetLanguageCode
+        self.proficiencyLevelCode = proficiencyLevelCode
+        bandHysteresis = BandHysteresis(seed: LanguageLevel(rawValue: proficiencyLevelCode) ?? .b1)
+        currentExplanationMode = ExplanationLanguageMode.derive(from: proficiencyLevelCode)
+        userDidOverrideMode = false
+        explanationCache = [:]
+        explainedSentenceIDs = []
+        clearSelection()
+        cacheLoadTask?.cancel()
+    }
+
     /// LM02-S4b: one document-open band evaluation. Feeds the band level through
     /// the hysteresis state machine and updates the explanation tier **for new
     /// content only** — already-rendered explanations (cached per anchor+mode) are
@@ -194,7 +224,10 @@ public final class ReadingDocumentStore: ObservableObject {
         // LM02-S4b: a new document clears the per-document manual override; the
         // band hysteresis state persists (per-language continuity).
         userDidOverrideMode = false
-        Task { await loadCacheForDocument() }
+        cacheLoadTask?.cancel()
+        cacheLoadTask = Task { [weak self] in
+            await self?.loadCacheForDocument()
+        }
     }
 
     public func clearSelection() {
