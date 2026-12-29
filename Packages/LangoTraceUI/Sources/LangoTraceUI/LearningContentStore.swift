@@ -10,10 +10,14 @@ final class LearningContentStore: ObservableObject {
     private let generationActions: LearningMaterialGenerationActions
     private let sentenceAudioPlaybackActions: SentenceAudioPlaybackActions
     private let loadSettingsStatus: @Sendable () async -> SettingsStatusProjection
+    private let loadProjection: (@Sendable (String) async throws -> LearningContentProjection)?
     private var runningOperationsByEntryID: [String: RunningLearningMaterialOperation] = [:]
     private var sentenceAudioPlaybackObservationTasks: [String: Task<Void, Never>] = [:]
     private var sentenceSequence: SentenceSequencePlayback?
     private var sentenceSequenceContext: SentenceSequenceContext?
+    private var projectionLoadTask: Task<Void, Never>?
+    private var projectionGeneration = 0
+    private var practiceItemsByEntryID: [String: [PracticeItem]] = [:]
     private var renderingCache: [String: LearningRendering] = [:]
     private var missingRenderingIDs = Set<String>()
 
@@ -37,13 +41,15 @@ final class LearningContentStore: ObservableObject {
         spaceID: String,
         generationActions: LearningMaterialGenerationActions = .disabled,
         sentenceAudioPlaybackActions: SentenceAudioPlaybackActions = .disabled,
-        loadSettingsStatus: @escaping @Sendable () async -> SettingsStatusProjection = { SettingsStatusProjection() }
+        loadSettingsStatus: @escaping @Sendable () async -> SettingsStatusProjection = { SettingsStatusProjection() },
+        loadProjection: (@Sendable (String) async throws -> LearningContentProjection)? = nil
     ) {
         self.repository = repository
         self.spaceID = spaceID
         self.generationActions = generationActions
         self.sentenceAudioPlaybackActions = sentenceAudioPlaybackActions
         self.loadSettingsStatus = loadSettingsStatus
+        self.loadProjection = loadProjection
         reload()
     }
 
@@ -54,6 +60,7 @@ final class LearningContentStore: ObservableObject {
     }
 
     deinit {
+        projectionLoadTask?.cancel()
         for runningOperation in runningOperationsByEntryID.values {
             runningOperation.task.cancel()
         }
@@ -72,7 +79,10 @@ final class LearningContentStore: ObservableObject {
             return
         }
 
-        repository.selectEntry(id: entry.id, spaceID: spaceID)
+        selectedEntry = entry
+        if loadProjection == nil {
+            repository.selectEntry(id: entry.id, spaceID: spaceID)
+        }
         reload()
     }
 
@@ -84,12 +94,16 @@ final class LearningContentStore: ObservableObject {
             body: body,
             source: source
         )
+        selectedEntry = entry
         reload()
         return entry
     }
 
     func deleteEntry(id: String) throws {
         try repository.deleteEntry(id: id)
+        if selectedEntry?.id == id {
+            selectedEntry = nil
+        }
         reload()
     }
 
@@ -104,6 +118,9 @@ final class LearningContentStore: ObservableObject {
         if missingRenderingIDs.contains(entryID) {
             return nil
         }
+        if loadProjection != nil {
+            return nil
+        }
         guard let rendering = repository.rendering(for: entryID) else {
             missingRenderingIDs.insert(entryID)
             return nil
@@ -115,6 +132,10 @@ final class LearningContentStore: ObservableObject {
     @discardableResult
     func updateEntryBody(entryID: String, body: String) throws -> LearningEntry {
         let entry = try repository.updateEntryBody(entryID: entryID, spaceID: spaceID, body: body)
+        if let index = entries.firstIndex(where: { $0.id == entry.id }) {
+            entries[index] = entry
+        }
+        selectedEntry = entry
         reload()
         return entry
     }
@@ -133,16 +154,26 @@ final class LearningContentStore: ObservableObject {
         }
 
         let rendering = repository.generateLocalPreview(for: entry.id, spaceID: spaceID)
+        if let rendering {
+            renderingCache[entry.id] = rendering
+            missingRenderingIDs.remove(entry.id)
+        }
         reload()
         return rendering
     }
 
     func practiceItems(for entry: LearningEntry) -> [PracticeItem] {
-        repository.practiceItems(for: entry.id)
+        if loadProjection != nil {
+            return practiceItemsByEntryID[entry.id, default: []]
+        }
+        return repository.practiceItems(for: entry.id)
     }
 
     func practiceItems(for entryID: String) -> [PracticeItem] {
-        repository.practiceItems(for: entryID)
+        if loadProjection != nil {
+            return practiceItemsByEntryID[entryID, default: []]
+        }
+        return repository.practiceItems(for: entryID)
     }
 
     func practiceSession(for entry: LearningEntry) -> PracticeSessionState? {
@@ -226,7 +257,10 @@ final class LearningContentStore: ObservableObject {
         runningOperationsByEntryID[entry.id] = nil
         switch result {
         case let .generated(material):
-            repository.saveRendering(Self.rendering(from: material))
+            let rendering = Self.rendering(from: material)
+            repository.saveRendering(rendering)
+            renderingCache[entry.id] = rendering
+            missingRenderingIDs.remove(entry.id)
             generationStates[entry.id] = state(for: material)
             reload()
         case let .failed(category):
@@ -250,7 +284,10 @@ final class LearningContentStore: ObservableObject {
         }
         switch result {
         case let .generated(material):
-            repository.saveRendering(Self.rendering(from: material))
+            let rendering = Self.rendering(from: material)
+            repository.saveRendering(rendering)
+            renderingCache[entryID] = rendering
+            missingRenderingIDs.remove(entryID)
             generationStates[entryID] = state(for: material)
             reload()
         case let .failed(category):
@@ -316,7 +353,10 @@ final class LearningContentStore: ObservableObject {
         runningOperationsByEntryID[entry.id] = nil
         switch result {
         case let .generated(material):
-            repository.saveRendering(Self.rendering(from: material))
+            let rendering = Self.rendering(from: material)
+            repository.saveRendering(rendering)
+            renderingCache[entry.id] = rendering
+            missingRenderingIDs.remove(entry.id)
             generationStates[entry.id] = state(for: material)
             reload()
         case let .failed(category):
@@ -358,13 +398,55 @@ final class LearningContentStore: ObservableObject {
     }
 
     private func reload() {
+        guard let loadProjection else {
+            reloadSynchronously()
+            return
+        }
+
+        projectionGeneration &+= 1
+        let generation = projectionGeneration
+        projectionLoadTask?.cancel()
+        let spaceID = self.spaceID
+        projectionLoadTask = Task { [weak self, loadProjection] in
+            do {
+                let projection = try await loadProjection(spaceID)
+                guard !Task.isCancelled else { return }
+                self?.apply(projection, generation: generation)
+            } catch {
+                guard !Task.isCancelled else { return }
+                self?.projectionLoadFailed(generation: generation)
+            }
+        }
+    }
+
+    private func reloadSynchronously() {
         renderingCache.removeAll(keepingCapacity: true)
         missingRenderingIDs.removeAll(keepingCapacity: true)
+        practiceItemsByEntryID.removeAll(keepingCapacity: true)
         entries = repository.entries(for: spaceID)
         selectedEntry = repository.selectedEntry(for: spaceID)
         memoryItems = repository.memoryItems(for: spaceID)
         settingsCapabilities = repository.settingsCapabilities(for: spaceID)
         practiceReadiness = repository.learningPracticeReadiness(for: spaceID)
+    }
+
+    private func apply(_ projection: LearningContentProjection, generation: Int) {
+        guard generation == projectionGeneration else { return }
+        let preferredSelection = selectedEntry?.id ?? projection.selectedEntry?.id
+        entries = projection.entries
+        selectedEntry = entries.first(where: { $0.id == preferredSelection }) ?? projection.selectedEntry ?? entries.first
+        memoryItems = projection.memoryItems
+        settingsCapabilities = projection.settingsCapabilities
+        practiceReadiness = projection.practiceReadiness
+        practiceItemsByEntryID = projection.practiceItemsByEntryID
+        renderingCache = projection.renderingsByEntryID
+        missingRenderingIDs.removeAll(keepingCapacity: true)
+        projectionLoadTask = nil
+    }
+
+    private func projectionLoadFailed(generation: Int) {
+        guard generation == projectionGeneration else { return }
+        projectionLoadTask = nil
     }
 
     private func recordBlockedOperation(

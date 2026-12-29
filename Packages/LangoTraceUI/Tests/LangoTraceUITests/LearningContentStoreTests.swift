@@ -8,6 +8,80 @@ import Testing
 @Suite("Learning content store")
 @MainActor
 struct LearningContentStoreTests {
+    @Test("Store applies one async projection snapshot to rendering and practice caches")
+    func storeAppliesAsyncProjectionSnapshot() async throws {
+        let repository = InMemoryLearningContentRepository(seedEntries: [])
+        let projection = testLearningContentProjection(entryID: "projected-entry", targetText: "Projected")
+        let store = LearningContentStore(
+            repository: repository,
+            spaceID: "en",
+            loadProjection: { _ in
+                try await Task.sleep(nanoseconds: 5_000_000)
+                return projection
+            }
+        )
+
+        for _ in 0 ..< 50 where store.entries.isEmpty {
+            try? await Task.sleep(nanoseconds: 1_000_000)
+        }
+
+        let entry = try #require(store.entry(id: "projected-entry"))
+        #expect(store.rendering(for: entry)?.targetText == "Projected")
+        #expect(store.practiceItems(for: entry).map(\.id) == ["projected-practice"])
+        #expect(store.practiceReadiness[entry.id] == true)
+    }
+
+    @Test("Store latest-wins projection loading and ignores a released stale result")
+    func storeLatestWinsProjectionLoading() async throws {
+        let repository = InMemoryLearningContentRepository(seedEntries: [])
+        let first = testLearningContentProjection(entryID: "stale-entry", targetText: "Stale")
+        let second = testLearningContentProjection(entryID: "fresh-entry", targetText: "Fresh")
+        let sequence = ProjectionSequence(first: first, second: second)
+        let store = LearningContentStore(
+            repository: repository,
+            spaceID: "en",
+            loadProjection: { _ in await sequence.load() }
+        )
+
+        await sequence.waitForFirstStart()
+        store.ensureSeeded()
+        for _ in 0 ..< 100 where store.entry(id: "fresh-entry") == nil {
+            await Task.yield()
+        }
+        #expect(store.entry(id: "fresh-entry") != nil)
+
+        await sequence.releaseFirst()
+        for _ in 0 ..< 50 {
+            await Task.yield()
+        }
+        #expect(store.entry(id: "stale-entry") == nil)
+        #expect(store.entry(id: "fresh-entry") != nil)
+    }
+
+    @Test("Store keeps the previous projection when a refresh fails")
+    func storeProjectionFailurePreservesPreviousSnapshot() async throws {
+        let repository = InMemoryLearningContentRepository(seedEntries: [])
+        let projection = testLearningContentProjection(entryID: "stable-entry", targetText: "Stable")
+        let sequence = ProjectionFailureSequence(projection: projection)
+        let store = LearningContentStore(
+            repository: repository,
+            spaceID: "en",
+            loadProjection: { _ in try await sequence.load() }
+        )
+
+        await sequence.waitForFirstLoad()
+        #expect(store.entry(id: "stable-entry") != nil)
+
+        store.ensureSeeded()
+        await sequence.waitForFailure()
+        for _ in 0 ..< 20 {
+            await Task.yield()
+        }
+
+        #expect(store.entry(id: "stable-entry") != nil)
+        #expect(store.rendering(for: "stable-entry")?.targetText == "Stable")
+    }
+
     @Test("Store memoizes repeated rendering reads until the next reload")
     func storeMemoizesRepeatedRenderingReads() {
         let repository = InMemoryLearningContentRepository.seeded(spaceID: "en")
@@ -399,6 +473,118 @@ struct LearningContentStoreTests {
             targetLanguageCode: "en",
             level: .b1
         )
+    }
+}
+
+private func testLearningContentProjection(entryID: String, targetText: String) -> LearningContentProjection {
+    let entry = LearningEntry(
+        id: entryID,
+        spaceID: "en",
+        title: entryID,
+        body: "Source",
+        source: .typedText,
+        scene: "Scene",
+        createdAt: Date(timeIntervalSince1970: 1)
+    )
+    let rendering = LearningRendering(
+        id: "material-\(entryID)",
+        entryID: entryID,
+        targetText: targetText,
+        promptLabel: "prompt",
+        providerLabel: "provider",
+        isMock: false,
+        sourceEntryBodyHash: LearningMaterialTextHash.sha256(for: entry.body),
+        sentences: [
+            RenderingSentence(id: "sentence-\(entryID)", translation: "Native", targetText: targetText, note: "Note"),
+        ]
+    )
+    let practice = PracticeItem(
+        id: "projected-practice",
+        entryID: entryID,
+        title: "Practice",
+        kind: .shadowing,
+        summary: "Prompt"
+    )
+    return LearningContentProjection(
+        entries: [entry],
+        selectedEntry: entry,
+        memoryItems: [],
+        settingsCapabilities: LearningContentProjection.defaultSettingsCapabilities,
+        practiceReadiness: [entryID: true],
+        practiceItemsByEntryID: [entryID: [practice]],
+        renderingsByEntryID: [entryID: rendering]
+    )
+}
+
+private actor ProjectionSequence {
+    private let first: LearningContentProjection
+    private let second: LearningContentProjection
+    private var callCount = 0
+    private var firstStarted = false
+    private var firstReleased = false
+
+    init(first: LearningContentProjection, second: LearningContentProjection) {
+        self.first = first
+        self.second = second
+    }
+
+    func load() async -> LearningContentProjection {
+        callCount += 1
+        if callCount == 1 {
+            firstStarted = true
+            while !firstReleased {
+                await Task.yield()
+            }
+            return first
+        }
+        return second
+    }
+
+    func waitForFirstStart() async {
+        while !firstStarted {
+            await Task.yield()
+        }
+    }
+
+    func releaseFirst() {
+        firstReleased = true
+    }
+}
+
+private enum ProjectionFailureSequenceError: Error {
+    case failed
+}
+
+private actor ProjectionFailureSequence {
+    private let projection: LearningContentProjection
+    private var callCount = 0
+    private var firstLoaded = false
+    private var secondAttempted = false
+
+    init(projection: LearningContentProjection) {
+        self.projection = projection
+    }
+
+    func load() throws -> LearningContentProjection {
+        callCount += 1
+        if callCount == 1 {
+            firstLoaded = true
+            return projection
+        }
+        secondAttempted = true
+        throw ProjectionFailureSequenceError.failed
+    }
+
+    func waitForFirstLoad() async {
+        while !firstLoaded {
+            await Task.yield()
+        }
+    }
+
+    func waitForFailure() async {
+        while !secondAttempted {
+            await Task.yield()
+        }
     }
 }
 

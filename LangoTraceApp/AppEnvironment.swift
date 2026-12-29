@@ -48,6 +48,7 @@ struct AppEnvironment {
     // E12: recomputes settings row values (AI provider / sync / local data) off the main
     // thread from non-sensitive snapshots only — never Keychain plaintext, never a probe.
     let loadSettingsStatus: @Sendable () async -> SettingsStatusProjection
+    let loadLearningContentProjection: (@Sendable (String) async throws -> LearningContentProjection)?
 
     // AppEnvironment assembles the cross-package production graph in one place.
     // swiftlint:disable:next function_body_length cyclomatic_complexity
@@ -59,6 +60,18 @@ struct AppEnvironment {
             databaseFactory: databaseFactory,
             diagnosticLogger: diagnosticLogger
         )
+        let learningContentProjectionReader: LearningContentProjectionReader? = try? LearningContentProjectionReader(
+            database: databaseFactory.database(),
+            diagnosticLogger: diagnosticLogger
+        )
+        let loadLearningContentProjection: (@Sendable (String) async throws -> LearningContentProjection)?
+        if let reader = learningContentProjectionReader {
+            loadLearningContentProjection = { spaceID in
+                try await reader.load(spaceID: spaceID)
+            }
+        } else {
+            loadLearningContentProjection = nil
+        }
         let ttsPreviewStore = InMemoryTTSAudioPreviewStore()
         let ttsPreviewPlaybackService = DefaultTTSAudioPreviewPlaybackService(previewStore: ttsPreviewStore)
         let sentenceAudioPlaybackCoordinatorBox = SentenceAudioPlaybackCoordinatorBox {
@@ -401,7 +414,8 @@ struct AppEnvironment {
             learnerStyleProvider: learnerStyleProvider,
             readingLookupCaptureAction: readingLookupCaptureAction,
             readingBandLevelSource: readingBandLevelSource,
-            loadSettingsStatus: loadSettingsStatus
+            loadSettingsStatus: loadSettingsStatus,
+            loadLearningContentProjection: loadLearningContentProjection
         )
     }
 }

@@ -26,6 +26,7 @@ public struct LangoTraceRootView: View {
     private let practiceActions: PracticeActions
     private let photoWritingActions: PhotoWritingActions
     private let loadSettingsStatus: @Sendable () async -> SettingsStatusProjection
+    private let loadLearningContentProjection: (@Sendable (String) async throws -> LearningContentProjection)?
     private let interfaceLanguagePreference: InterfaceLanguagePreference
     private let appearancePreference: AppearancePreference
     private let launchRecoveryFailed: Bool
@@ -56,6 +57,7 @@ public struct LangoTraceRootView: View {
         practiceActions: PracticeActions = .disabled,
         photoWritingActions: PhotoWritingActions = .disabled,
         loadSettingsStatus: @escaping @Sendable () async -> SettingsStatusProjection = { SettingsStatusProjection() },
+        loadLearningContentProjection: (@Sendable (String) async throws -> LearningContentProjection)? = nil,
         interfaceLanguagePreference: InterfaceLanguagePreference = .system,
         appearancePreference: AppearancePreference = .system,
         launchRecoveryFailed: Bool = false,
@@ -83,6 +85,7 @@ public struct LangoTraceRootView: View {
         self.practiceActions = practiceActions
         self.photoWritingActions = photoWritingActions
         self.loadSettingsStatus = loadSettingsStatus
+        self.loadLearningContentProjection = loadLearningContentProjection
         self.interfaceLanguagePreference = interfaceLanguagePreference
         self.appearancePreference = appearancePreference
         self.launchRecoveryFailed = launchRecoveryFailed
@@ -131,6 +134,7 @@ public struct LangoTraceRootView: View {
                         practiceActions: practiceActions,
                         photoWritingActions: photoWritingActions,
                         loadSettingsStatus: loadSettingsStatus,
+                        loadLearningContentProjection: loadLearningContentProjection,
                         interfaceLanguagePreference: interfaceLanguagePreference,
                         appearancePreference: appearancePreference,
                         onAddLanguageSpace: onAddLanguageSpace,
@@ -243,6 +247,7 @@ private struct PlatformMainView: View {
     let practiceActions: PracticeActions
     let photoWritingActions: PhotoWritingActions
     let loadSettingsStatus: @Sendable () async -> SettingsStatusProjection
+    let loadLearningContentProjection: (@Sendable (String) async throws -> LearningContentProjection)?
     let interfaceLanguagePreference: InterfaceLanguagePreference
     let appearancePreference: AppearancePreference
     let onAddLanguageSpace: (CreateLanguageSpaceInput) -> Void
@@ -267,6 +272,7 @@ private struct PlatformMainView: View {
         practiceActions: PracticeActions,
         photoWritingActions: PhotoWritingActions,
         loadSettingsStatus: @escaping @Sendable () async -> SettingsStatusProjection,
+        loadLearningContentProjection: (@Sendable (String) async throws -> LearningContentProjection)?,
         interfaceLanguagePreference: InterfaceLanguagePreference,
         appearancePreference: AppearancePreference,
         onAddLanguageSpace: @escaping (CreateLanguageSpaceInput) -> Void,
@@ -287,6 +293,7 @@ private struct PlatformMainView: View {
         self.practiceActions = practiceActions
         self.photoWritingActions = photoWritingActions
         self.loadSettingsStatus = loadSettingsStatus
+        self.loadLearningContentProjection = loadLearningContentProjection
         self.interfaceLanguagePreference = interfaceLanguagePreference
         self.appearancePreference = appearancePreference
         self.onAddLanguageSpace = onAddLanguageSpace
@@ -301,7 +308,8 @@ private struct PlatformMainView: View {
                 spaceID: languageSpace.id,
                 generationActions: learningMaterialGenerationActions,
                 sentenceAudioPlaybackActions: sentenceAudioPlaybackActions,
-                loadSettingsStatus: loadSettingsStatus
+                loadSettingsStatus: loadSettingsStatus,
+                loadProjection: loadLearningContentProjection
             )
         )
         _readingLibraryStore = StateObject(
