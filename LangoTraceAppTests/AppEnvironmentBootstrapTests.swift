@@ -104,4 +104,139 @@ final class AppEnvironmentBootstrapTests: XCTestCase {
             XCTAssertEqual(failure.category, .missingCredential)
         }
     }
+
+    func testCompanionCredentialResolutionFailureDoesNotProduceSecret() async {
+        let credentialID = "companion-credential-\(UUID().uuidString)"
+        let profileID = "companion-profile-\(UUID().uuidString)"
+        let endpoint = companionEndpoint(profileID: profileID, credentialID: credentialID)
+        let profile = companionProfile(profileID: profileID, credentialID: credentialID)
+
+        let resolution = await resolveCompanionSecret(
+            endpoint: endpoint,
+            profile: profile,
+            credentialStore: InMemoryAIProviderCredentialStore()
+        )
+
+        XCTAssertEqual(resolution, .unavailable)
+    }
+
+    func testCompanionWithoutCredentialResolvesAsValidNilSecret() async {
+        let profileID = "companion-profile-\(UUID().uuidString)"
+        let endpoint = companionEndpoint(profileID: profileID, credentialID: nil)
+        let profile = companionProfile(profileID: profileID, credentialID: nil)
+
+        let resolution = await resolveCompanionSecret(
+            endpoint: endpoint,
+            profile: profile,
+            credentialStore: InMemoryAIProviderCredentialStore()
+        )
+
+        XCTAssertEqual(resolution, .available(nil))
+    }
+
+    func testCompanionMutationGateSerializesClearAndLateAppend() async {
+        let gate = CompanionMutationGate()
+        let probe = CompanionMutationGateProbe()
+
+        let append = Task {
+            await gate.withExclusive {
+                await probe.record("append-start")
+                await probe.markEntered()
+                await probe.waitUntilReleased()
+                await probe.record("append-end")
+            }
+        }
+        await probe.waitUntilEntered()
+
+        let clear = Task {
+            await gate.withExclusive {
+                await probe.record("clear")
+            }
+        }
+
+        await Task.yield()
+        let eventsBeforeRelease = await probe.events
+        XCTAssertEqual(eventsBeforeRelease, ["append-start"])
+
+        await probe.release()
+        await append.value
+        await clear.value
+
+        let eventsAfterRelease = await probe.events
+        XCTAssertEqual(eventsAfterRelease, ["append-start", "append-end", "clear"])
+    }
+
+    private func companionEndpoint(profileID: String, credentialID: String?) -> AIProviderEndpointInput {
+        AIProviderEndpointInput(
+            id: "companion-endpoint",
+            profileID: profileID,
+            purpose: .textGeneration,
+            isEnabled: true,
+            providerPresetID: "openai",
+            adapterKind: .openAICompatibleChat,
+            baseURL: "https://api.openai.com/v1",
+            modelName: "gpt-4.1-mini",
+            credentialID: credentialID,
+            supportsImageInput: false,
+            imageInputEnabled: false
+        )
+    }
+
+    private func companionProfile(profileID: String, credentialID: String?) -> AIProviderConfigurationProfile {
+        let credentials = credentialID.map {
+            AIProviderCredentialMetadata(
+                id: $0,
+                profileID: profileID,
+                providerPresetID: "openai",
+                kind: .apiKey,
+                label: "Companion key",
+                createdAt: Date(timeIntervalSince1970: 0),
+                updatedAt: Date(timeIntervalSince1970: 0)
+            )
+        }
+        return AIProviderConfigurationProfile(
+            id: profileID,
+            displayName: "Companion",
+            isDefault: true,
+            status: .draft,
+            createdAt: Date(timeIntervalSince1970: 0),
+            updatedAt: Date(timeIntervalSince1970: 0),
+            credentials: credentials.map { [$0] } ?? []
+        )
+    }
+}
+
+private actor CompanionMutationGateProbe {
+    private(set) var events: [String] = []
+    private var entered = false
+    private var enteredContinuation: CheckedContinuation<Void, Never>?
+    private var releaseContinuation: CheckedContinuation<Void, Never>?
+
+    func record(_ event: String) {
+        events.append(event)
+    }
+
+    func waitUntilEntered() async {
+        if entered { return }
+        await withCheckedContinuation { continuation in
+            enteredContinuation = continuation
+        }
+    }
+
+    func waitUntilReleased() async {
+        await withCheckedContinuation { continuation in
+            releaseContinuation = continuation
+        }
+    }
+
+    func release() {
+        releaseContinuation?.resume()
+        releaseContinuation = nil
+    }
+
+    func markEntered() {
+        entered = true
+        enteredContinuation?.resume()
+        enteredContinuation = nil
+    }
 }
