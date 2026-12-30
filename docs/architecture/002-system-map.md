@@ -2,7 +2,7 @@
 
 状态：Accepted
 最后核对：2026-12-30
-代码快照：1ab0117
+代码快照：c2b5a5c
 
 本文档是当前工程结构的快速地图，吸收 VMark `dev-docs/architecture.md` 的短路径系统视图，但不替代 ADR、spec、任务方案或代码。本文档只描述当前代码和已明确标记的未来能力；如果代码继续演进，必须更新 `最后核对` 和 `代码快照`。
 
@@ -70,9 +70,9 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 2. `AppBootstrapState` 在 utility detached task 中打开默认数据库位置并执行 v1–v35 migration，只把已打开的 `AppDatabase` 返回给 MainActor。
 3. MainActor 使用 preopened database 组装完整 `AppEnvironment`，所有 repository / action 复用同一个 `DatabasePool`，随后原子发布 environment 和 `AppSessionState`。
 4. `AppSessionState.restoreLanguageSpaceAsync()` 在 ready graph 上继续以 utility detached task 读取当前语言空间和 active list，成功后提交 snapshot。
-5. `LaunchRoute.route(hasLanguageSpace:)` 决定进入 onboarding 或 main。数据库打开、migration 或恢复失败时，bootstrap / recovery 状态提供 retry，旧 generation 不能覆盖新尝试。
+5. `LaunchRoute.route(hasLanguageSpace:)` 决定进入 onboarding 或 main。数据库打开、migration 或恢复失败时，bootstrap / recovery 状态提供 retry，旧 generation 不能覆盖新尝试。数据库 opener task 会被保存、取消并串行等待，重复 retry 通过 request ID 合并，避免同一 SQLite 出现重叠 open / migration。
 
-当前边界：production App 的首次数据库打开和 migration 已移出 App 初始化主线程路径。完整 action graph 组装仍在 MainActor，旧 `AppEnvironment.bootstrap(databaseURL:)` 保留为同步测试 / 兼容入口，后续可继续做 graph assembly 分段和启动耗时观测。
+当前边界：production App 的首次数据库打开和 migration 已移出 App 初始化主线程路径。完整 action graph 组装仍在 MainActor，旧 `AppEnvironment.bootstrap(databaseURL:)` 保留为同步测试 / 兼容入口。底层打开无法取消时，retry 会等待旧操作结束；后续可继续做 graph assembly 分段和启动耗时观测。
 
 关键文件：
 

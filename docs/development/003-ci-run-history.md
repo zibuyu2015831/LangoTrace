@@ -611,6 +611,18 @@
 | 失败原因 | `AppEnvironment.swift` 两处 `self.startRequestID` 触发 pinned SwiftFormat `redundantSelf`。其余 package 测试、三端构建、macOS AppTests、SwiftLint 和 docs 尚未发现失败步骤。 |
 | 修复 | 当前批次移除两处冗余 `self`，随后重新运行 CI。 |
 
+### Run 52701556323
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52701556323](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52701556323) |
+| 触发时间 | 2026-12-30 15:16 CST |
+| 触发 commit | `c2b5a5c` |
+| 覆盖内容 | 启动取消与 retry 串行化、SwiftFormat 修复后的完整 Build & Test |
+| Job 总耗时 | 9m39s（排队约 5m06s） |
+| 结论 | ✅ success |
+| 结果 | 所有 Package 测试、XcodeGen、iPhone / iPad / macOS 构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、docs 和 whitespace 全部通过。 |
+
 ## 4. 维护约定
 
 - 每次 CI `success` 后，将 run 数据追加到「成功记录」，并用新数据更新「步骤耗时基线」均值。

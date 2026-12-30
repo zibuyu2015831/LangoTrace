@@ -1,6 +1,6 @@
 # 任务方案：启动取消与重试的数据库打开串行化
 
-状态：User Approved
+状态：Verified
 自审核状态：Reviewed
 类型：bug
 创建日期：2026-12-30
@@ -89,9 +89,17 @@ xcodebuild -project LangoTrace.xcodeproj -scheme LangoTrace-macOS -destination '
 4. 运行先失败测试、聚焦测试、AppTests 和静态检查。
 5. 更新 active plan、架构备忘录、system map、review index 与专项 round，提交并推送。
 
+## 实施记录
+
+- TDD red：加入 `testCancelThenRetrySerializesDatabaseOpeners` 后，旧实现出现两个 opener 同时进入 gate，`startedBeforeRelease` 和 `maximumActiveCount` 均为 2。
+- 代码提交：`b1edc28 fix(app): serialize canceled bootstrap retries`，SwiftFormat 修复：`c2b5a5c fix(app): satisfy bootstrap SwiftFormat lint [ci]`。
+- 聚焦测试：`xcodebuild -project LangoTrace.xcodeproj -scheme LangoTrace-macOS -destination 'platform=macOS' -only-testing:LangoTraceAppTests/AppBootstrapStateTests -only-testing:LangoTraceAppTests/AppEnvironmentBootstrapTests test CODE_SIGNING_ALLOWED=NO`，11 tests 通过。
+- 本地静态检查：`scripts/check-docs.sh` 和 `git diff --check` 通过。
+- 远程 Build & Test：`52694246044`、`52696349315` 均因 macOS runner 排队约 15 分钟未执行步骤而取消，`52698521776` 暴露两处 SwiftFormat `redundantSelf`，由 `c2b5a5c` 修复。`52701556323` 对 `c2b5a5c` 全绿，覆盖全部 Package 测试、XcodeGen、iPhone / iPad / macOS 构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、docs 和 whitespace。
+
 ## 文档影响检查
 
-需要检查 `docs/architecture/notes/2026-12-30-launch-bootstrap-main-actor-notes.md`、`docs/architecture/002-system-map.md`、`docs/spec/004-swiftui-architecture.md`、`docs/review/INDEX.md`、`docs/development/003-ci-run-history.md` 和新增专项 review round。
+已检查并更新 `docs/architecture/notes/2026-12-30-launch-bootstrap-main-actor-notes.md`、`docs/architecture/002-system-map.md`、`docs/spec/004-swiftui-architecture.md`、`docs/review/INDEX.md`、`docs/development/003-ci-run-history.md` 和新增专项 review round。
 
 ## 完成标准
 
