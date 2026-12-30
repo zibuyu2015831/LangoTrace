@@ -1,6 +1,6 @@
 # 任务方案：记忆复习与学习者资料写入失败状态
 
-状态：Implemented
+状态：Verified
 自审核状态：Reviewed
 类型：bug
 创建日期：2026-12-30
@@ -140,4 +140,4 @@ swift test --package-path Packages/LangoTraceUI --filter MemoryReviewSessionTest
 - 2026-12-30：Memory review actions 改为 `async throws`，Store 增加 load / save failure state、pending mutation、retry 和 mutation busy barrier。失败时保留当前卡片，成功后才推进。
 - 2026-12-30：Learner Profile actions 改为 `async throws`，Store 增加 load / save failure state、pending mutation、retry、load generation 和 context update。失败时保留 draft 或原 presentation，成功后才刷新。
 - 2026-12-30：`LearnerProfileView` 以 space / target language / level 作为 task identity，空间上下文变化会刷新 Store；三端 memory/profile 写入路径均不再将 repository error 伪装成成功。
-- 2026-12-30：聚焦测试 `swift test --package-path Packages/LangoTraceUI --filter MemoryReviewSessionTests --filter LearnerProfileStoreTests`，15 tests passed；完整 UI package 测试在同一代码阶段通过 673 tests / 103 suites。
+- 2026-12-30：聚焦测试 `swift test --package-path Packages/LangoTraceUI --filter MemoryReviewSessionTests --filter LearnerProfileStoreTests`，15 tests passed；完整 UI package 测试通过 673 tests / 103 suites；远程 CI `52743658611` 全部通过。

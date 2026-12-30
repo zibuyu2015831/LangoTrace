@@ -3,12 +3,13 @@
 - 审查类型：专项审查
 - 启动时间：2026-12-30
 - 完成时间：2026-12-30
-- 状态：Implemented
+- 状态：Verified
+- 代码快照：`8c157db`
 - 触发原因：运行期对抗式审查发现 Memory review 与 Learner Profile 在 repository 写入失败后仍推进 UI，且 Learner Profile context 只在初始化时固定。
 
 ## 当前事实源
 
-- `docs/plans/active/2026-12-30-bug-memory-and-profile-write-failure-states.md`
+- `docs/plans/done/2026-12-30-bug-memory-and-profile-write-failure-states.md`
 - `docs/architecture/002-system-map.md`
 - `Packages/LangoTraceUI/Sources/LangoTraceUI/MemoryReviewActions.swift`
 - `Packages/LangoTraceUI/Sources/LangoTraceUI/LearnerProfileStore.swift`
@@ -31,7 +32,8 @@
 - 聚焦测试：`swift test --package-path Packages/LangoTraceUI --filter MemoryReviewSessionTests --filter LearnerProfileStoreTests`，15 tests 通过。
 - UI package：`swift test --package-path Packages/LangoTraceUI`，673 tests / 103 suites 通过。
 - changed-path SwiftLint 通过，保留既有 inclusive-language、multiple-closures 和 line-length warning。
-- pinned SwiftFormat 0.64.8 全仓检查需在本批次收口时再次运行。
+- pinned SwiftFormat 0.64.8 全仓检查通过。
+- 远程 CI run `52743658611`：所有 Package tests、XcodeGen、iPhone / iPad / macOS 构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、docs 和 whitespace 全部通过。
 
 ## 剩余风险
 

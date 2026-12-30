@@ -758,3 +758,15 @@
 | 覆盖内容 | pinned SwiftFormat scope spacing 修复后的完整 Build & Test |
 | 结论 | ⚠️ cancelled |
 | 取消原因 | macOS runner 排队约 15 分钟后未执行任何 job step 即取消，属于平台容量问题，不作为代码结论。pinned SwiftFormat 0.64.8 本机全仓 lint 已通过。 |
+
+### Run 52743658611
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52743658611](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52743658611) |
+| 触发时间 | 2026-12-30 19:48 CST |
+| 触发 commit | `8c157db` |
+| 覆盖内容 | Memory review / Learner Profile async throws、failure state、retry、busy barrier、profile context generation |
+| Job 总耗时 | 11m52s（排队约 5m05s） |
+| 结论 | ✅ success |
+| 结果 | 所有 Package tests、XcodeGen、iPhone / iPad / macOS 构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、docs 和 whitespace 全部通过。 |

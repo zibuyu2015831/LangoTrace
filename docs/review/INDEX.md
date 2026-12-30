@@ -13,7 +13,7 @@
 
 | 轮次 ID | 类型 | 启动时间 | 完成时间 | 状态 | 当前事实源 | 后续覆盖记录 | 可作为依据 | 链接 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `2026-12-30-memory-profile-failure-states` | 专项审查 | 2026-12-30 | 2026-12-30 | Implemented | `docs/plans/active/2026-12-30-bug-memory-and-profile-write-failure-states.md`、`docs/architecture/002-system-map.md` | none | No | [README](rounds/2026-12-30-memory-profile-failure-states/README.md) |
+| `2026-12-30-memory-profile-failure-states` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-bug-memory-and-profile-write-failure-states.md`、`docs/architecture/002-system-map.md` | none | Yes | [README](rounds/2026-12-30-memory-profile-failure-states/README.md) |
 | `2026-12-30-reading-cache-consistency` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-bug-reading-cache-order-and-band-staleness.md`、`docs/architecture/002-system-map.md` | none | Yes | [README](rounds/2026-12-30-reading-cache-consistency/README.md) |
 | `2026-12-30-local-search-freshness` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-local-search-freshness.md`、`docs/architecture/002-system-map.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md` | none | Yes | [README](rounds/2026-12-30-local-search-freshness/README.md) |
 | `2026-12-30-companion-operation-consistency` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-bug-companion-operation-consistency-and-extraction-privacy.md`、`docs/architecture/002-system-map.md`、`docs/spec/005-ai-provider-prompt-and-privacy.md` | none | Yes | [README](rounds/2026-12-30-companion-operation-consistency/README.md) |
