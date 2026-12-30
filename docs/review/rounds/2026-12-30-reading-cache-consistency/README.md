@@ -4,7 +4,7 @@
 - 启动时间：2026-12-30
 - 完成时间：2026-12-30
 - 状态：Implemented
-- 代码快照：`d65133f`
+- 代码快照：`d15137a`
 - 触发原因：对抗式审查发现阅读解释缓存存在旧写入晚于删除、慢速回填清空 fresh explanation，以及 band 评估跨文档回写三个并发一致性问题。
 
 ## 当前事实源
@@ -32,7 +32,7 @@
 - UI package：`swift test --package-path Packages/LangoTraceUI`，667 tests / 103 suites 通过。
 - SwiftLint changed-path 检查通过，保留一个既有的长类型名称 warning。
 - `git diff --check` 通过。
-- 远程 CI run `52731074531` 在 Package 测试、三端构建、macOS AppTests、Python tooling 和 SwiftLint 均通过后，SwiftFormat 发现两处新规则问题。已由 `d65133f` 修正并重新触发 run `52732657535`，当前等待最终结论。
+- 远程 CI run `52731074531` 在 Package 测试、三端构建、macOS AppTests、Python tooling 和 SwiftLint 均通过后，SwiftFormat 发现两处新规则问题。已由 `d15137a` 修正并重新触发 run `52732657535`，当前等待最终结论。
 
 ## 剩余风险
 
