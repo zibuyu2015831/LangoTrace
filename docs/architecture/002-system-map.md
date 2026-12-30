@@ -2,7 +2,7 @@
 
 状态：Accepted
 最后核对：2026-12-30
-代码快照：2c00b1d
+代码快照：7cb363c
 
 本文档是当前工程结构的快速地图，吸收 VMark `dev-docs/architecture.md` 的短路径系统视图，但不替代 ADR、spec、任务方案或代码。本文档只描述当前代码和已明确标记的未来能力；如果代码继续演进，必须更新 `最后核对` 和 `代码快照`。
 
@@ -374,7 +374,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 - 语伴发送路径先读取 thread 消息计数和 rolling summary 水位。没有待折叠摘要时只从 `GRDBCompanionRepository.recentMessages(limit: 20)` 读取 provider 上下文，只有需要生成滚动摘要时才读取完整历史。`loadThread` 和 extraction 仍保留完整历史语义。
 - `CompanionChatStore.load()` 为重复加载维护 monotonic generation，在 `loadThread` 和 `depositedCandidateIDs` 两个异步边界丢弃旧结果。清空、删除和页面重连不会再让旧 thread 或旧 deposited IDs 覆盖最新状态。
 - 同一语言空间的母语、目标语言或水平更新会刷新阅读文档上下文、清理解释缓存和选择状态；同步 key 包含这些字段，避免依赖切换空间 ID 才更新。
-- 学习内容生产路径通过 `LearningContentProjectionReader` 在一个 SQLite read transaction 内批量读取 active entries、current material rendering、句子、memory、practice 和 readiness。六组查询使用窄列 `Row.fetchCursor`，句子、memory、practice 和 readiness 在 cursor 内直接组装最终值，避免保存纯中间 `Row` 数组。`LearningContentStore` 以 generation token、取消检查和 latest-wins 规则应用异步结果，失败时保留上一份快照。rendering 和 practice items 由 projection cache 提供，兼容测试路径仍保留同步 repository fallback。
+- 学习内容生产路径通过 `LearningContentProjectionReader` 在一个 SQLite read transaction 内批量读取 active entries、current material rendering、句子、memory、practice 和 readiness。六组查询使用窄列 `Row.fetchCursor`，句子、memory、practice 和 readiness 在 cursor 内直接组装最终值，避免保存纯中间 `Row` 数组。`LearningContentStore` 以 generation token、取消检查和 latest-wins 规则应用异步结果，失败时保留上一份快照。rendering 和 practice items 由 projection cache 提供，兼容测试路径仍保留同步 repository fallback。 三端主界面不再在 `.onAppear` 重复调用 `ensureSeeded`，避免页面重现时取消并重启完整 read transaction。
 - PhotoWriting 使用 generation token 管理 PhotosPicker task，预览通过 ImageIO thumbnail 下采样。Entry photo display 通过 `PhotoDisplayRequest` 传递页面像素上限，在 utility detached task 中按 thumbnail → original 候选顺序用 ImageIO 从 URL 下采样，并在 UI task 中丢弃取消或过期结果。媒体 artifact hash 和练习录音 stop metadata 都以 1 MiB 分块读取。
 - 学习内容首屏通过 `LearningContentStore.loadState` 区分 `loading`、`ready` 和 `failed`。`LangoTraceRootView` 仅在没有旧 snapshot 时显示共享 loading / failed overlay，失败提供 Store retry action，后台刷新失败继续保留旧内容。
 - `scripts/verify.sh` 和 CI 当前覆盖 Core、Data、AI、Speech、Sync、LearnerModel、UI 以及 Python tooling unit tests。真实 Provider probe 仍是显式开发动作。

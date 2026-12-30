@@ -1,6 +1,6 @@
 # 任务方案：学习内容 projection 重复读取收敛
 
-状态：User Approved
+状态：Verified
 自审核状态：Reviewed
 类型：refactor
 创建日期：2026-12-30
@@ -76,3 +76,12 @@ swift test --package-path Packages/LangoTraceUI --filter LearningContentStoreTes
 - 真实设备上的首屏事务耗时和滚动帧率仍需 Instruments 或人工验证。
 - projection action 仍由 `LearningContentStore` 负责写后 reload，创建、删除、编辑等 mutation 不在本轮移除刷新。
 - `AppEnvironment.bootstrap()` 的同步数据库打开仍需独立方案。
+
+## 实施记录
+
+- TDD red：新增 projection loader counter 测试后，旧 `ensureSeeded` 和 `selectEntry` 均产生第二次 loader 调用。
+- 代码提交：`7cb363c perf(ui): avoid duplicate learning projection loads`。
+- 聚焦测试：`swift test --package-path Packages/LangoTraceUI --filter LearningContentStoreTests`，24 tests 通过。
+- UI package 全量：659 tests / 102 suites 通过。
+- 固定 SwiftFormat 0.64.8 lint 和 `git diff --check` 通过。
+- GitHub Actions `52685539605` 全绿，覆盖全部 Package 测试、XcodeGen、iPhone / iPad / macOS 构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、docs 和 whitespace。

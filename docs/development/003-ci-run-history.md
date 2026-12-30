@@ -528,6 +528,30 @@
 | 失败原因 | active plan 在代码 commit 时仍保留未完成的实施记录，`scripts/check-docs.sh` 按预期拒绝提交。代码相关步骤全部通过。 |
 | 修复 | 本次文档收口补齐实施记录、spec、system map、review round 和 CI history，再重新 dispatch。 |
 
+### Run 52684241181
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52684241181](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52684241181) |
+| 触发时间 | 2026-12-30 13:07 CST |
+| 触发 commit | `eec01cb` |
+| 覆盖内容 | 回收站分页文档收口后的完整 Build & Test |
+| Job 总耗时 | 8m37s |
+| 结论 | ✅ success |
+| 结果 | 所有 Package 测试、XcodeGen、三端构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、docs 和 whitespace 通过。 |
+
+### Run 52685539605
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52685539605](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52685539605) |
+| 触发时间 | 2026-12-30 13:17 CST |
+| 触发 commit | `7cb363c` |
+| 覆盖内容 | 学习内容 projection 重复读取收敛，完整 Build & Test |
+| Job 总耗时 | 7m45s |
+| 结论 | ✅ success |
+| 结果 | 所有 Package 测试、XcodeGen、iPhone / iPad / macOS 构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、docs 和 whitespace 通过。 |
+
 ## 4. 维护约定
 
 - 每次 CI `success` 后，将 run 数据追加到「成功记录」，并用新数据更新「步骤耗时基线」均值。

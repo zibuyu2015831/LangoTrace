@@ -23,6 +23,7 @@
 - App Shell 负责根路由、依赖装配和平台入口，不承载业务细节。
 - 示例数据、内存 Repository、Mock Provider 必须能被真实实现替换。
 - 异步任务不能散落在 View 中长期运行，必须有取消、错误和加载状态边界。
+- 生产 `LearningContentStore` 已由异步 projection loader 在初始化时启动首屏读取。Phone、iPad 和 macOS 主界面不得在 `.onAppear` 通过 `ensureSeeded()` 重复触发 projection reload；`ensureSeeded()` 只保留同步 / InMemory fallback 的 seed 语义。projection 模式下 `selectEntry` 只更新已加载 snapshot 的本地 selection，不为一次点击重新读取完整 projection。创建、删除、编辑和显式 retry 仍按 Store 的写后刷新契约运行。
 - 业务错误不能只用 `print` 或临时文本处理，必须通过可测试的状态或结果返回到 UI。
 - **App target 文件注册**：向 `LangoTraceApp/` 直接添加 `.swift` 文件后，必须立即运行 `xcodegen generate`。`project.yml` 使用目录级通配符，新文件不会自动注册进 `LangoTrace.xcodeproj`，不重新生成会导致类型 / 函数在其他文件中找不到。
 - **跨 Package import 完整性**：`LangoTraceApp/` 中的文件使用来自某个 Package 的类型时，必须显式 `import` 每一个提供该类型的 Package（如 `LangoTraceCore`、`LangoTraceData`、`LangoTraceAI`、`LangoTraceSpeech` 等）。App target 即使依赖所有 Package，单个 `.swift` 文件仍需独立声明 import；缺少 import 会导致「Cannot find type in scope」报错，且只有在整体 build 时才暴露，局部只读代码阶段不会报错。
