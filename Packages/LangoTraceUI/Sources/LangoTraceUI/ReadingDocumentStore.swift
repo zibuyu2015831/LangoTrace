@@ -53,6 +53,7 @@ public final class ReadingDocumentStore: ObservableObject {
     var ttsTask: Task<Void, Never>?
     var explanationCache: [String: ReadingExplanationCacheEntry] = [:]
     private var cacheLoadTask: Task<Void, Never>?
+    private var cachePersistenceTask: Task<Void, Never>?
     let cacheStorage: (any ExplanationCacheStorage)?
 
     public init(
@@ -79,6 +80,11 @@ public final class ReadingDocumentStore: ObservableObject {
         self.ttsAction = ttsAction
         self.lookupCaptureAction = lookupCaptureAction
         self.cacheStorage = cacheStorage
+    }
+
+    deinit {
+        cacheLoadTask?.cancel()
+        cachePersistenceTask?.cancel()
     }
 
     /// Swaps in the environment-injected lookup-capture action (the store is built
@@ -197,8 +203,18 @@ public final class ReadingDocumentStore: ObservableObject {
     /// never re-rendered. Suppressed when the user has manually overridden the mode.
     public func evaluateBandForDocumentOpen() async {
         guard !userDidOverrideMode, let bandLevelSource else { return }
+        let token = generation
+        let expectedDocumentID = documentID
+        let expectedSpaceID = spaceID
+        let expectedTargetLanguageCode = targetLanguageCode
+        let expectedProficiencyLevelCode = proficiencyLevelCode
         let seedLevel = LanguageLevel(rawValue: proficiencyLevelCode) ?? .b1
         guard let bandLevel = await bandLevelSource(targetLanguageCode, seedLevel) else { return }
+        guard isCurrent(token: token, documentID: expectedDocumentID, spaceID: expectedSpaceID),
+              targetLanguageCode == expectedTargetLanguageCode,
+              proficiencyLevelCode == expectedProficiencyLevelCode,
+              !userDidOverrideMode
+        else { return }
         let effective = bandHysteresis.evaluate(bandLevel: bandLevel)
         let newMode = ExplanationLanguageMode.derive(from: effective.rawValue)
         // Update the tier for subsequent selections; do NOT re-issue existing ones.
@@ -313,8 +329,20 @@ public final class ReadingDocumentStore: ObservableObject {
         explanationCache[cacheKey] = entry
         explainedSentenceIDs.insert(selection.sentenceID)
 
-        let repo = cacheStorage
-        Task { try? await repo?.insert(entry) }
+        if let repo = cacheStorage {
+            enqueueCachePersistence {
+                try? await repo.insert(entry)
+            }
+        }
+    }
+
+    func enqueueCachePersistence(_ operation: @escaping @Sendable () async -> Void) {
+        let predecessor = cachePersistenceTask
+        cachePersistenceTask = Task { [predecessor] in
+            _ = await predecessor?.value
+            guard !Task.isCancelled else { return }
+            await operation()
+        }
     }
 
     func failExplanation(token: Int, request: ReadingExplanationRequest) {

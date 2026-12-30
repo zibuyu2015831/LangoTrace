@@ -99,8 +99,7 @@ struct ReadingDocumentStoreExplanationCacheTests {
 
         // Repository insert is dispatched as a fire-and-forget Task in
         // ReadingDocumentStore (`Task { try? await repo?.insert(...) }`) and is
-        // not awaited before explanationState flips to .idle, so poll until it
-        // lands instead of reading once and racing the detached task.
+        // not awaited before explanationState flips to .idle, so poll until it lands.
         var insertCount = await mockRepo.insertCount
         var insertSpins = 0
         while insertCount == 0, insertSpins < 1000 {
@@ -421,7 +420,7 @@ private extension ReadingSelectionExplanationResult {
     }
 }
 
-private actor ControlledCacheExplanationAction {
+actor ControlledCacheExplanationAction {
     private(set) var requests: [ReadingExplanationRequest] = []
     private var continuation: CheckedContinuation<ReadingSelectionExplanationResult, Error>?
     private var pendingResult: Result<ReadingSelectionExplanationResult, Error>?
@@ -452,6 +451,7 @@ private actor ControlledCacheExplanationAction {
     func requestCount() -> Int {
         requests.count
     }
+
 }
 
 private actor CallCounter {
@@ -462,7 +462,7 @@ private actor CallCounter {
     }
 }
 
-private actor GatedReadingExplanationCacheRepository: ReadingExplanationCacheRepositoryProtocol {
+actor GatedReadingExplanationCacheRepository: ReadingExplanationCacheRepositoryProtocol {
     private let explainedSentenceIDsByDocumentID: [String: Set<String>]
     private let entriesBySentenceID: [String: ReadingExplanationCacheEntry]
     private var pendingLoads: [(documentID: String, continuation: CheckedContinuation<Void, Never>)] = []

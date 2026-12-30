@@ -18,8 +18,7 @@ public extension ReadingDocumentStore {
                 // The document changed while loading; discard the stale backfill.
                 return
             }
-            explainedSentenceIDs = ids
-            explanationCache = [:]
+            explainedSentenceIDs.formUnion(ids)
         } catch {
             // cache load failure is non-blocking
         }
@@ -69,8 +68,11 @@ public extension ReadingDocumentStore {
 
         if let existing = explanationCache[cacheKey] {
             explanationCache.removeValue(forKey: cacheKey)
-            let repo = cacheStorage
-            Task { try? await repo?.delete(id: existing.id) }
+            if let repo = cacheStorage {
+                enqueueCachePersistence {
+                    try? await repo.delete(id: existing.id)
+                }
+            }
         }
 
         explanationResult = nil

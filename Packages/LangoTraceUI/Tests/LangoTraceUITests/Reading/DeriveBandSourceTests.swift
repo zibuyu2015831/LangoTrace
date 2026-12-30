@@ -90,4 +90,50 @@ struct DeriveBandSourceTests {
         // ...but :95 proficiencyLevelCode is still the static seed (band never flows here).
         #expect(request?.proficiencyLevelCode == "B1")
     }
+
+    @Test("stale band result is discarded after document replacement")
+    func staleBandResultIsDiscardedAfterDocumentReplacement() async {
+        let source = GatedBandSource(level: .a2)
+        let store = makeStore(bandLevel: nil)
+        store.reconnectBandSource { _, _ in
+            await source.waitAndReturn()
+        }
+
+        let evaluation = Task { await store.evaluateBandForDocumentOpen() }
+        await source.waitForRequest()
+        store.replaceDocument(documentID: "doc-2", spaceID: "space-1")
+        await source.release()
+        await evaluation.value
+
+        #expect(store.documentID == "doc-2")
+        #expect(store.currentExplanationMode == .bilingualBridge)
+    }
+}
+
+private actor GatedBandSource {
+    private let level: LanguageLevel
+    private var requested = false
+    private var continuation: CheckedContinuation<LanguageLevel, Never>?
+
+    init(level: LanguageLevel) {
+        self.level = level
+    }
+
+    func waitAndReturn() async -> LanguageLevel {
+        requested = true
+        return await withCheckedContinuation { continuation in
+            self.continuation = continuation
+        }
+    }
+
+    func waitForRequest() async {
+        while !requested {
+            await Task.yield()
+        }
+    }
+
+    func release() {
+        continuation?.resume(returning: level)
+        continuation = nil
+    }
 }
