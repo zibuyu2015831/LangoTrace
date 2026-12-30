@@ -142,6 +142,7 @@ private actor RebuildCounter {
     func increment() {
         value += 1
     }
+
     func incrementAndReturn() -> Int {
         value += 1
         return value

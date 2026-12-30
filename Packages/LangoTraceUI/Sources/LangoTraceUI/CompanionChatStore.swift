@@ -264,7 +264,7 @@ final class CompanionChatStore: ObservableObject {
         activeCancellation = cancellation
         isExtracting = true
         extractionFailure = nil
-        let outcome = await actions.extractWithCancellation(threadID, { cancellation.isCancelled })
+        let outcome = await actions.extractWithCancellation(threadID) { cancellation.isCancelled }
         guard generation == operationGeneration, !cancellation.isCancelled else {
             isExtracting = false
             return
