@@ -172,7 +172,7 @@ struct GRDBReadingLibraryRepositoryTests {
         let matches = try repository.listDocuments(spaceID: "space-1", filter: .favoritesOnly)
 
         #expect(matches.map(\.id) == [favorite.id])
-        #expect(matches.allSatisfy(\.isFavorite))
+        #expect(matches.allSatisfy { $0.isFavorite })
     }
 
     @Test("search escapes SQL LIKE wildcards in the query")
