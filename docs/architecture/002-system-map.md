@@ -2,7 +2,7 @@
 
 状态：Accepted
 最后核对：2026-12-30
-代码快照：7cb363c
+代码快照：1ab0117
 
 本文档是当前工程结构的快速地图，吸收 VMark `dev-docs/architecture.md` 的短路径系统视图，但不替代 ADR、spec、任务方案或代码。本文档只描述当前代码和已明确标记的未来能力；如果代码继续演进，必须更新 `最后核对` 和 `代码快照`。
 
@@ -66,13 +66,13 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 
 ### 4.1 App 启动和语言空间恢复
 
-1. SwiftUI App 启动并创建 `AppEnvironment`。
-2. `AppEnvironment.bootstrap()` 打开默认数据库位置并创建 repository factory。
-3. `AppSessionState.restoreLanguageSpaceAsync()` 在 utility detached task 中读取当前语言空间和 active list，成功后回到 MainActor 提交 snapshot。同步恢复 API 仍为编辑动作和兼容测试保留。
-4. `LaunchRoute.route(hasLanguageSpace:)` 决定进入 onboarding 或 main。
-5. 如果 repository 或读取失败，`recoveryState` 记录失败，当前语言空间置空，路由回到 onboarding。
+1. SwiftUI App 先创建 `AppBootstrapState`，WindowGroup 和 macOS Settings 只显示轻量 loading / failed gate，不创建半初始化 environment 或 session。
+2. `AppBootstrapState` 在 utility detached task 中打开默认数据库位置并执行 v1–v35 migration，只把已打开的 `AppDatabase` 返回给 MainActor。
+3. MainActor 使用 preopened database 组装完整 `AppEnvironment`，所有 repository / action 复用同一个 `DatabasePool`，随后原子发布 environment 和 `AppSessionState`。
+4. `AppSessionState.restoreLanguageSpaceAsync()` 在 ready graph 上继续以 utility detached task 读取当前语言空间和 active list，成功后提交 snapshot。
+5. `LaunchRoute.route(hasLanguageSpace:)` 决定进入 onboarding 或 main。数据库打开、migration 或恢复失败时，bootstrap / recovery 状态提供 retry，旧 generation 不能覆盖新尝试。
 
-当前边界：`AppEnvironment.bootstrap()` 的首次数据库打开和 v1–v35 migration 仍发生在 App 初始化的同步路径。完整异步 environment graph 尚未实现，后续设计入口见 `docs/architecture/notes/2026-12-30-launch-bootstrap-main-actor-notes.md`。
+当前边界：production App 的首次数据库打开和 migration 已移出 App 初始化主线程路径。完整 action graph 组装仍在 MainActor，旧 `AppEnvironment.bootstrap(databaseURL:)` 保留为同步测试 / 兼容入口，后续可继续做 graph assembly 分段和启动耗时观测。
 
 关键文件：
 

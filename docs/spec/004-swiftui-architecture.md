@@ -21,6 +21,7 @@
 - UI 不直接知道 API Key、base URL、对象存储密钥或加密密钥。
 - 平台差异不能大量堆在单个巨型 View 中。
 - App Shell 负责根路由、依赖装配和平台入口，不承载业务细节。
+- production App 的 SQLite 打开和 migration 必须由 `AppBootstrapState` 在 utility detached task 中执行。完整 `AppEnvironment` 不跨 actor 传递，MainActor 只接收已打开的 `AppDatabase` 并组装 graph。WindowGroup 与 macOS Settings 必须共享同一个 ready environment / session，并在 loading、failed、retry 状态下阻止半初始化依赖进入页面。
 - 示例数据、内存 Repository、Mock Provider 必须能被真实实现替换。
 - 异步任务不能散落在 View 中长期运行，必须有取消、错误和加载状态边界。
 - 生产 `LearningContentStore` 已由异步 projection loader 在初始化时启动首屏读取。Phone、iPad 和 macOS 主界面不得在 `.onAppear` 通过 `ensureSeeded()` 重复触发 projection reload；`ensureSeeded()` 只保留同步 / InMemory fallback 的 seed 语义。projection 模式下 `selectEntry` 只更新已加载 snapshot 的本地 selection，不为一次点击重新读取完整 projection。创建、删除、编辑和显式 retry 仍按 Store 的写后刷新契约运行。

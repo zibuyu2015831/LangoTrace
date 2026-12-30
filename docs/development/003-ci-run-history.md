@@ -552,6 +552,29 @@
 | 结论 | ✅ success |
 | 结果 | 所有 Package 测试、XcodeGen、iPhone / iPad / macOS 构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、docs 和 whitespace 通过。 |
 
+### Run 52688049827（已取消）
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52688049827](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52688049827) |
+| 触发时间 | 2026-12-30 13:36 CST |
+| 触发 commit | `1ab0117` |
+| 结论 | ⚠️ cancelled |
+| 取消原因 | macOS runner 排队约 15 分钟后未执行任何 job step 即取消，属于平台容量问题，不作为代码结论。 |
+| 后续 | 重新 dispatch `52690331280`。 |
+
+### Run 52690331280
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52690331280](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52690331280) |
+| 触发时间 | 2026-12-30 13:54 CST |
+| 触发 commit | `1ab0117` |
+| 覆盖内容 | 异步 AppEnvironment bootstrap、detached database open、preopened pool reuse、loading / failed / retry gate，完整 Build & Test |
+| Job 总耗时 | 9m39s |
+| 结论 | ✅ success |
+| 结果 | 所有 Package 测试、XcodeGen、iPhone / iPad / macOS 构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、docs 和 whitespace 通过。 |
+
 ## 4. 维护约定
 
 - 每次 CI `success` 后，将 run 数据追加到「成功记录」，并用新数据更新「步骤耗时基线」均值。

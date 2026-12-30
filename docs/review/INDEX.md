@@ -4,7 +4,7 @@
 
 ## 最新状态摘要
 
-- 最近审查轮次：`2026-12-30-learning-content-projection-duplicate-loads`、`2026-12-30-reading-trash-pagination`、`2026-12-30-reading-library-cursor-pagination`。
+- 最近审查轮次：`2026-12-30-async-app-bootstrap`、`2026-12-30-learning-content-projection-duplicate-loads`、`2026-12-30-reading-trash-pagination`。
 - 最近完成时间：2026-12-30。
 - 待用户澄清的问题数：0。
 - 延后项：6。
@@ -13,6 +13,7 @@
 
 | 轮次 ID | 类型 | 启动时间 | 完成时间 | 状态 | 当前事实源 | 后续覆盖记录 | 可作为依据 | 链接 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `2026-12-30-async-app-bootstrap` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-async-app-bootstrap.md`、`docs/architecture/002-system-map.md`、`docs/architecture/notes/2026-12-30-launch-bootstrap-main-actor-notes.md`、`docs/spec/004-swiftui-architecture.md` | none | Yes | [README](rounds/2026-12-30-async-app-bootstrap/README.md) |
 | `2026-12-30-learning-content-projection-duplicate-loads` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-learning-content-projection-duplicate-loads.md`、`docs/spec/004-swiftui-architecture.md`、`docs/architecture/002-system-map.md` | none | Yes | [README](rounds/2026-12-30-learning-content-projection-duplicate-loads/README.md) |
 | `2026-12-30-reading-trash-pagination` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-reading-trash-pagination.md`、`docs/spec/012-reading-learning-domain.md`、`docs/architecture/002-system-map.md` | none | Yes | [README](rounds/2026-12-30-reading-trash-pagination/README.md) |
 | `2026-12-30-reading-library-cursor-pagination` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-reading-library-cursor-pagination.md`、`docs/spec/012-reading-learning-domain.md`、`docs/architecture/002-system-map.md` | none | Yes | [README](rounds/2026-12-30-reading-library-cursor-pagination/README.md) |
@@ -65,6 +66,7 @@
 
 | 日期 | 触发原因 | 触发的轮次 | 涉及文档 |
 | --- | --- | --- | --- |
+| 2026-12-30 | App 首次数据库打开和 v1–v35 migration 阻塞 App 初始化，完成 `AppBootstrapState`、detached database open、preopened pool reuse、loading / failed / retry gate 后同步启动架构事实 | `2026-12-30-async-app-bootstrap` | `docs/plans/done/2026-12-30-refactor-async-app-bootstrap.md`、`docs/architecture/002-system-map.md`、`docs/architecture/notes/2026-12-30-launch-bootstrap-main-actor-notes.md` |
 | 2026-12-30 | 三端学习内容页面重复触发 projection reload，完成 production `ensureSeeded` / selection 本地化和页面触发点清理后同步 UI 架构事实 | `2026-12-30-learning-content-projection-duplicate-loads` | `docs/plans/done/2026-12-30-refactor-learning-content-projection-duplicate-loads.md`、`docs/spec/004-swiftui-architecture.md`、`docs/architecture/002-system-map.md` |
 | 2026-12-30 | 回收站仍一次性物化 soft-deleted 文档，完成独立 deleted cursor、v35 排序索引和三端 load-more 后同步阅读数据与 UI 性能事实 | `2026-12-30-reading-trash-pagination` | `docs/plans/done/2026-12-30-refactor-reading-trash-pagination.md`、`docs/spec/012-reading-learning-domain.md`、`docs/architecture/002-system-map.md` |
 | 2026-12-30 | 阅读库删除列表重复读取 active 文档，关系预取使用文档 ID `IN` 列表存在 bind-limit 风险，完成 deleted-only seam、visible_documents CTE 和 cursor relation 读取后同步阅读事实 | `2026-12-30-reading-library-query-bounds` | `docs/plans/done/2026-12-30-refactor-reading-library-query-bounds.md`、`docs/architecture/002-system-map.md` |

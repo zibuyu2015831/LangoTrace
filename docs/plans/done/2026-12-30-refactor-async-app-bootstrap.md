@@ -1,6 +1,6 @@
 # 任务方案：异步 AppEnvironment 启动与数据库打开
 
-状态：User Approved
+状态：Verified
 自审核状态：Reviewed
 类型：refactor
 创建日期：2026-12-30
@@ -74,3 +74,13 @@
 - graph assembly 仍在 MainActor，数据库打开和 migration 的主阻塞会移出，但 action graph 构造耗时需要后续 Instruments 评估。
 - `AppEnvironment.bootstrap(databaseURL:)` 兼容入口仍是同步 API，未来测试可逐步迁移到 async 入口。
 - 真实设备冷启动、磁盘损坏和 migration 失败的人机文案仍需人工验证。
+
+## 实施记录
+
+- TDD red：新增 `AppBootstrapStateTests` 后，旧代码无法找到 bootstrap state，确认测试先行。
+- 代码提交：`1ab0117 perf(app): move database bootstrap off main actor`。
+- 聚焦测试：`xcodebuild -project LangoTrace.xcodeproj -scheme LangoTrace-macOS -destination 'platform=macOS' -only-testing:LangoTraceAppTests/AppBootstrapStateTests test CODE_SIGNING_ALLOWED=NO`，3 tests 通过。
+- AppTests 全量：35 tests 通过。
+- 固定 SwiftFormat 0.64.8 lint、`git diff --check` 和 `scripts/check-docs.sh` 通过。
+- GitHub Actions `52690331280` 全绿，覆盖全部 Package 测试、XcodeGen、iPhone / iPad / macOS 构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、docs 和 whitespace。
+- GitHub Actions `52688049827` 在 macOS runner 排队约 15 分钟后未执行步骤即取消，记录为平台容量事件，不作为代码结论。
