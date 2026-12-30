@@ -1,3 +1,4 @@
+import Foundation
 import LangoTraceCore
 @testable import LangoTraceUI
 import Testing
@@ -278,6 +279,68 @@ struct ReadingDocumentStoreExplanationCacheTests {
         #expect(store.explainedSentenceIDs.isEmpty)
     }
 
+    @Test("selection switch mid cache lookup discards stale result")
+    func selectionSwitchMidCacheLookupDiscardsStaleResult() async {
+        let firstSelection = ReadingSelectionContext.cacheTestSample(
+            selectedText: "first",
+            sentenceID: "sentence-1",
+            documentID: "doc-1",
+            contentRevision: 1,
+            selectionScope: .textFragment
+        )
+        let cachedEntry = ReadingExplanationCacheEntry(
+            id: "cache-1",
+            documentID: "doc-1",
+            spaceID: "space-1",
+            contentRevision: 1,
+            structureVersion: 0,
+            selectionScope: firstSelection.selectionScope,
+            sourceAnchorID: firstSelection.sourceAnchorID,
+            explanationLanguageMode: .bilingualBridge,
+            sentenceID: firstSelection.sentenceID,
+            blockID: firstSelection.blockID,
+            charOffset: firstSelection.characterOffset,
+            charLength: firstSelection.characterLength,
+            selectedText: firstSelection.selectedText,
+            selectedTextHash: firstSelection.selectedTextHash,
+            result: .sample(selection: "first"),
+            createdAt: Date(timeIntervalSince1970: 1),
+            updatedAt: Date(timeIntervalSince1970: 1)
+        )
+        let repo = GatedReadingExplanationCacheRepository(
+            explainedSentenceIDsByDocumentID: ["doc-1": ["sentence-1", "sentence-2"]],
+            entriesBySentenceID: ["sentence-1": cachedEntry]
+        )
+        let store = ReadingDocumentStore(
+            documentID: "doc-1",
+            spaceID: "space-1",
+            explanationAction: { _ in .sample(selection: "fresh") },
+            ttsAction: { _ in .cancelled },
+            cacheStorage: repo
+        )
+
+        store.explainedSentenceIDs = ["sentence-1", "sentence-2"]
+        store.selectSelection(firstSelection)
+        store.showOverlappingExplainedSentenceResult()
+        await repo.waitForLookupCount(1)
+
+        store.selectSelection(.cacheTestSample(
+            selectedText: "second",
+            sentenceID: "sentence-2",
+            documentID: "doc-1",
+            contentRevision: 1,
+            selectionScope: .textFragment
+        ))
+        await repo.releaseLookup(sentenceID: "sentence-1")
+        for _ in 0 ..< 20 {
+            await Task.yield()
+        }
+
+        #expect(store.selectedSelection?.sentenceID == "sentence-2")
+        #expect(store.explanationResult == nil)
+        #expect(store.explanationCache.isEmpty)
+    }
+
     // MARK: - clearSelection resets explanationSource
 
     @Test("clearSelection resets explanationSource")
@@ -311,7 +374,8 @@ private extension ReadingSelectionContext {
         selectedText: String,
         sentenceID: String,
         documentID: String,
-        contentRevision: Int
+        contentRevision: Int,
+        selectionScope: ReadingSelectionScope = .sentence
     ) -> ReadingSelectionContext {
         let hash = StableHashing.sha256Hex(selectedText)
         let anchorID = ReadingTextSegmenter.sourceAnchorID(
@@ -328,7 +392,7 @@ private extension ReadingSelectionContext {
             sourceAnchorID: anchorID,
             blockID: sentenceID,
             sentenceID: sentenceID,
-            selectionScope: .sentence,
+            selectionScope: selectionScope,
             selectedText: selectedText,
             selectedTextHash: hash,
             characterOffset: 0,
@@ -400,11 +464,21 @@ private actor CallCounter {
 
 private actor GatedReadingExplanationCacheRepository: ReadingExplanationCacheRepositoryProtocol {
     private let explainedSentenceIDsByDocumentID: [String: Set<String>]
+    private let entriesBySentenceID: [String: ReadingExplanationCacheEntry]
     private var pendingLoads: [(documentID: String, continuation: CheckedContinuation<Void, Never>)] = []
+    private var pendingLookups: [(
+        sentenceID: String,
+        continuation: CheckedContinuation<ReadingExplanationCacheEntry?, Never>
+    )] = []
     private var loadCount = 0
+    private var lookupCount = 0
 
-    init(explainedSentenceIDsByDocumentID: [String: Set<String>]) {
+    init(
+        explainedSentenceIDsByDocumentID: [String: Set<String>],
+        entriesBySentenceID: [String: ReadingExplanationCacheEntry] = [:]
+    ) {
         self.explainedSentenceIDsByDocumentID = explainedSentenceIDsByDocumentID
+        self.entriesBySentenceID = entriesBySentenceID
     }
 
     func insert(_: ReadingExplanationCacheEntry) async throws {}
@@ -420,9 +494,13 @@ private actor GatedReadingExplanationCacheRepository: ReadingExplanationCacheRep
     func lookupBySentenceID(
         documentID _: String,
         contentRevision _: Int,
-        sentenceID _: String
+        sentenceID: String
     ) async throws -> ReadingExplanationCacheEntry? {
-        nil
+        guard entriesBySentenceID[sentenceID] != nil else { return nil }
+        lookupCount += 1
+        return await withCheckedContinuation { continuation in
+            pendingLookups.append((sentenceID: sentenceID, continuation: continuation))
+        }
     }
 
     func loadExplainedSentenceIDs(
@@ -450,6 +528,18 @@ private actor GatedReadingExplanationCacheRepository: ReadingExplanationCacheRep
         while loadCount < count {
             await Task.yield()
         }
+    }
+
+    func waitForLookupCount(_ count: Int) async {
+        while lookupCount < count {
+            await Task.yield()
+        }
+    }
+
+    func releaseLookup(sentenceID: String) {
+        guard let index = pendingLookups.firstIndex(where: { $0.sentenceID == sentenceID }) else { return }
+        let pending = pendingLookups.remove(at: index)
+        pending.continuation.resume(returning: entriesBySentenceID[sentenceID])
     }
 }
 

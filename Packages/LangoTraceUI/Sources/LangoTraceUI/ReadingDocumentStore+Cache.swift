@@ -41,14 +41,16 @@ public extension ReadingDocumentStore {
         guard let sentenceID = overlappingExplainedSentenceID else { return }
         let repo = cacheStorage
         let docID = documentID
+        let spaceID = spaceID
         let rev = contentRevision
+        let token = generation
         Task { @MainActor in
             guard let entry = try? await repo?.lookupBySentenceID(
                 documentID: docID,
                 contentRevision: rev,
                 sentenceID: sentenceID
             ) else { return }
-            guard documentID == docID, contentRevision == rev else {
+            guard isCurrent(token: token, documentID: docID, spaceID: spaceID), contentRevision == rev else {
                 // The document changed while looking up; discard the stale result.
                 return
             }
