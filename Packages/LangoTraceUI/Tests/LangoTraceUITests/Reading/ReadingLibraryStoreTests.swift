@@ -65,6 +65,93 @@ struct ReadingLibraryStoreTests {
         #expect(imported?.body == "# Heading\n\nBody")
     }
 
+    @Test("imports markdown files off the main actor")
+    func importsMarkdownFilesOffMainActor() async throws {
+        let actions = FakeReadingLibraryActions()
+        let probe = ReadingFileImportThreadProbe()
+        let store = ReadingLibraryStore(
+            languageSpace: .preview(id: "space-a", targetLanguageCode: "en"),
+            actions: actions.actions,
+            fileImportLoader: { _, filename, limits in
+                probe.record()
+                return ReadingImportPreflight.decodeTextData(
+                    Data("# Heading\n\nBody".utf8),
+                    filename: filename,
+                    limits: limits
+                )
+            }
+        )
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ReadingStore-" + UUID().uuidString)
+            .appendingPathExtension("md")
+        try Data("unused".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        try await store.importFile(url: url)
+
+        #expect(probe.wasMainThread == false)
+        #expect(await (actions.importedInputs.first)?.body == "# Heading\n\nBody")
+    }
+
+    @Test("rejects unsupported files before invoking the body loader")
+    func rejectsUnsupportedFilesBeforeReadingBody() async throws {
+        let actions = FakeReadingLibraryActions()
+        let probe = ReadingFileImportThreadProbe()
+        let store = ReadingLibraryStore(
+            languageSpace: .preview(id: "space-a", targetLanguageCode: "en"),
+            actions: actions.actions,
+            fileImportLoader: { _, _, _ in
+                probe.record()
+                return ReadingImportPreflightResult(decision: .accept, text: "unexpected")
+            }
+        )
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ReadingStore-" + UUID().uuidString)
+            .appendingPathExtension("pdf")
+        try Data("unsupported".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        do {
+            try await store.importFile(url: url)
+            Issue.record("unsupported file unexpectedly imported")
+        } catch let error as ReadingLibraryStoreError {
+            #expect(error == .preflightRejected)
+        } catch {
+            Issue.record("unexpected file import error: \(error)")
+        }
+
+        #expect(probe.wasMainThread == nil)
+        #expect(await actions.importedInputs.isEmpty)
+    }
+
+    @Test("cancelling a file import prevents repository writes")
+    func cancellingFileImportPreventsRepositoryWrites() async throws {
+        let actions = FakeReadingLibraryActions()
+        let store = ReadingLibraryStore(
+            languageSpace: .preview(id: "space-a", targetLanguageCode: "en"),
+            actions: actions.actions
+        )
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ReadingStore-" + UUID().uuidString)
+            .appendingPathExtension("md")
+        try Data("# Heading".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let task = Task { try await store.importFile(url: url) }
+        task.cancel()
+
+        do {
+            try await task.value
+            Issue.record("cancelled file import unexpectedly succeeded")
+        } catch is CancellationError {
+            // expected
+        } catch {
+            Issue.record("unexpected file import error: \(error)")
+        }
+
+        #expect(await actions.importedInputs.isEmpty)
+    }
+
     @Test("search uses normalized query and active document scope")
     func searchUsesNormalizedQuery() async {
         let actions = FakeReadingLibraryActions(
@@ -547,6 +634,23 @@ private extension LanguageSpacePreview {
             targetLanguageCode: targetLanguageCode,
             level: .a2
         )
+    }
+}
+
+private final class ReadingFileImportThreadProbe: @unchecked Sendable {
+    private let lock = NSLock()
+    private var recordedMainThread: Bool?
+
+    func record() {
+        lock.lock()
+        recordedMainThread = Thread.isMainThread
+        lock.unlock()
+    }
+
+    var wasMainThread: Bool? {
+        lock.lock()
+        defer { lock.unlock() }
+        return recordedMainThread
     }
 }
 

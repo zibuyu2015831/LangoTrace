@@ -2,10 +2,17 @@ import Combine
 import Foundation
 import LangoTraceCore
 
+typealias ReadingFileImportLoader = @Sendable (
+    URL,
+    String,
+    ReadingImportPreflightLimits
+) throws -> ReadingImportPreflightResult
+
 @MainActor
 final class ReadingLibraryStore: ObservableObject {
     private let actions: ReadingLibraryActions
     private let searchReloadDebounce: Duration
+    private let fileImportLoader: ReadingFileImportLoader
     private var listGeneration = 0
     private var documentGeneration = 0
     private var searchReloadTask: Task<Void, Never>?
@@ -25,11 +32,16 @@ final class ReadingLibraryStore: ObservableObject {
     init(
         languageSpace: LanguageSpacePreview,
         actions: ReadingLibraryActions = .disabled,
-        searchReloadDebounce: Duration = .milliseconds(250)
+        searchReloadDebounce: Duration = .milliseconds(250),
+        fileImportLoader: @escaping ReadingFileImportLoader = { url, filename, limits in
+            let data = try Data(contentsOf: url, options: [.mappedIfSafe])
+            return ReadingImportPreflight.decodeTextData(data, filename: filename, limits: limits)
+        }
     ) {
         self.languageSpace = languageSpace
         self.actions = actions
         self.searchReloadDebounce = searchReloadDebounce
+        self.fileImportLoader = fileImportLoader
     }
 
     func replaceLanguageSpace(_ languageSpace: LanguageSpacePreview) {
@@ -124,6 +136,7 @@ final class ReadingLibraryStore: ObservableObject {
             originalByteSize: Data(body.utf8).count
         )
         do {
+            try Task.checkCancellation()
             _ = try await actions.importPastedText(input)
             importState = .idle
             await reload()
@@ -154,12 +167,13 @@ final class ReadingLibraryStore: ObservableObject {
             throw ReadingLibraryStoreError.preflightRejected
         }
 
-        let data = try Data(contentsOf: url)
-        let decoded = ReadingImportPreflight.decodeTextData(
-            data,
+        try Task.checkCancellation()
+        let decoded = try await loadFileImport(
+            url: url,
             filename: filename,
             limits: .verticalSliceDefaults
         )
+        try Task.checkCancellation()
         guard decoded.decision == .accept, let body = decoded.text else {
             importState = .failed
             throw ReadingLibraryStoreError.preflightRejected
@@ -171,7 +185,7 @@ final class ReadingLibraryStore: ObservableObject {
             filename: filename,
             typeIdentifier: values.typeIdentifier,
             body: body,
-            byteSize: data.count
+            byteSize: decoded.byteSize ?? byteSize
         )
         do {
             _ = try await actions.importPastedText(input)
@@ -374,6 +388,28 @@ final class ReadingLibraryStore: ObservableObject {
             originalUTI: typeIdentifier ?? fallbackUTI,
             originalByteSize: byteSize
         )
+    }
+
+    private func loadFileImport(
+        url: URL,
+        filename: String,
+        limits: ReadingImportPreflightLimits
+    ) async throws -> ReadingImportPreflightResult {
+        try Task.checkCancellation()
+        let loader = fileImportLoader
+        let task = Task.detached(priority: .utility) {
+            try Task.checkCancellation()
+            let result = try loader(url, filename, limits)
+            try Task.checkCancellation()
+            return result
+        }
+        let result = try await withTaskCancellationHandler(operation: {
+            try await task.value
+        }, onCancel: {
+            task.cancel()
+        })
+        try Task.checkCancellation()
+        return result
     }
 }
 
