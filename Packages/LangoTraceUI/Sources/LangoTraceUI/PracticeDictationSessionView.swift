@@ -204,7 +204,6 @@ struct PracticeDictationSessionView: View {
 }
 
 private extension View {
-    @ViewBuilder
     func langoDictationInputAutocorrectionDisabled() -> some View {
         #if os(iOS)
             autocorrectionDisabled(true)

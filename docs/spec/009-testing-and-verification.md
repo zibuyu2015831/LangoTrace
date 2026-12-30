@@ -31,7 +31,7 @@
 - 任何完成声明前必须有本轮新运行的验证证据。
 - 文档任务至少运行入口文档列出的四个文档检查命令。
 - 涉及 Swift 工程状态的任务，收尾优先运行 `scripts/verify.sh`；无法运行时必须说明原因和剩余风险。
-- `scripts/verify.sh` 是 Swift 工程收尾门禁，至少覆盖 XcodeGen、Xcode project list、Core/Data/AI/Speech/Sync/UI package 测试、Python tooling tests、iPhone build、iPad build、macOS build、SwiftLint、SwiftFormat 和文档占位扫描。
+- `scripts/verify.sh` 是 Swift 工程收尾门禁，至少覆盖 XcodeGen、Xcode project list、Core/Data/AI/Speech/Sync/LearnerModel/UI package 测试、Python tooling tests、iPhone build、iPad build、macOS build、SwiftLint、SwiftFormat 和文档占位扫描。
 - `.github/workflows/ci.yml` 是 `scripts/verify.sh` 的远程镜像，跑同一套 package 测试、三端构建、lint 和 `scripts/check-docs.sh`。`scripts/verify.sh` 仍是验证内容的权威定义。
 - **测试场所策略（设备感知）**：本机开发设备是 MacBook Air M4（被动散热，长时间编译易发烫/超时），因此**重测试一律放 GitHub Actions**——全量验证、三端 `xcodebuild` 构建、跨多包测试、长时间套件都在 macOS runner 上跑；**本机只做轻量动作**——单个改动包的 `swift test --package-path`、`swiftformat .` / `swiftlint --no-cache` 自查、文档检查，不在本机跑全量 `verify.sh` 或三端构建。详见 [002 Runbook §1.1](../development/002-ci-and-branch-workflow.md)。
 - **仓库可见性约定**：public 仓库 Actions 免费无上限，private 仓库 macOS 额度紧（10× 倍率，约 200 分钟/月）。仓库平时可保持 private，**需要跑 CI 前临时设为 public**（`Settings → Danger Zone → Change visibility`），跑完可设回 private；AI 在触发 CI 前应主动提醒用户切到 public。

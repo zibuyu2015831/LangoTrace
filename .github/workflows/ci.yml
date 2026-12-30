@@ -40,21 +40,21 @@ jobs:
         run: brew install xcodegen swiftlint ripgrep
 
       # Pin SwiftFormat to a fixed release instead of `brew install swiftformat`
-      # (which always pulls latest). Homebrew silently bumping the formatter
-      # turns lint rules stricter across a release boundary and reddens CI on
-      # code that was green before — decouple the lint gate from Homebrew's
-      # release cadence. Bump this version deliberately, together with a
-      # `swiftformat .` reformat pass, never implicitly.
+      # (which always pulls latest). Bump this version deliberately, together
+      # with a `swiftformat .` reformat pass. The checksum also detects a
+      # mutable or mismatched GitHub release asset before linting begins.
       - name: Install SwiftFormat (pinned)
         env:
-          SWIFTFORMAT_VERSION: "0.62.1"
+          SWIFTFORMAT_VERSION: "0.64.8"
+          SWIFTFORMAT_ZIP_SHA256: "0e72c4bbd35c795723fcb1d9baf672eecac1a9569fed1bd8afc2f79f0c0ce67b"
         run: |
           curl -fsSL -o /tmp/swiftformat.zip \
             "https://github.com/nicklockwood/SwiftFormat/releases/download/${SWIFTFORMAT_VERSION}/swiftformat.zip"
+          printf '%s  %s\n' "$SWIFTFORMAT_ZIP_SHA256" /tmp/swiftformat.zip | shasum -a 256 -c -
           unzip -o -j /tmp/swiftformat.zip swiftformat -d /tmp/swiftformat-bin
           chmod +x /tmp/swiftformat-bin/swiftformat
           sudo mv /tmp/swiftformat-bin/swiftformat /usr/local/bin/swiftformat
-          swiftformat --version
+          test "$(swiftformat --version)" = "$SWIFTFORMAT_VERSION"
 
       - name: Cache Swift package builds
         uses: actions/cache@v4
@@ -79,6 +79,9 @@ jobs:
 
       - name: Test LangoTraceSync
         run: swift test --package-path Packages/LangoTraceSync
+
+      - name: Test LangoTraceLearnerModel
+        run: swift test --package-path Packages/LangoTraceLearnerModel
 
       - name: Test LangoTraceUI
         run: swift test --package-path Packages/LangoTraceUI
@@ -159,12 +162,10 @@ jobs:
             -only-testing:LangoTraceAppTests
 
       # ── Python Tooling Tests ───────────────────────────────────────────────
-      # Requires OPENAI_COMPATIBLE_API_KEY secret configured in repo settings.
-      # Skipped automatically when secret is absent (e.g. fork PRs).
+      # These are local unit tests with fake responses. They never require a
+      # provider credential. Live provider probes remain an explicit developer
+      # command and are not part of CI.
       - name: Python tooling tests
-        if: ${{ env.OPENAI_COMPATIBLE_API_KEY != '' }}
-        env:
-          OPENAI_COMPATIBLE_API_KEY: ${{ secrets.OPENAI_COMPATIBLE_API_KEY }}
         run: python3 -m unittest discover -s Tests/Tooling -p 'test_*.py'
 
       # ── Lint ──────────────────────────────────────────────────────────────

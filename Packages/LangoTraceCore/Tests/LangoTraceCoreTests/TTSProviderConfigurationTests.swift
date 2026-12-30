@@ -106,7 +106,7 @@ func voiceProfileFingerprintIgnoresProviderParameterInsertionOrder() throws {
 }
 
 @Test("Provider parameter allowlist rejects unknown keys")
-func providerParameterAllowlistRejectsUnknownKeys() throws {
+func providerParameterAllowlistRejectsUnknownKeys() {
     #expect(throws: TTSProviderConfigurationError.unsupportedProviderParameter("unknown")) {
         _ = try TTSVoiceProfile.make(
             id: "voice-en",

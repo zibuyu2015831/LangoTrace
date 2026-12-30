@@ -9,6 +9,9 @@ import LangoTraceUI
 import os
 import SwiftUI
 
+// Bootstrap intentionally keeps the complete production dependency graph in one place.
+// swiftlint:disable file_length
+
 private let generationLogger = Logger(subsystem: "com.zibuyu.LangoTrace", category: "generation")
 
 struct AppEnvironment {
@@ -48,17 +51,48 @@ struct AppEnvironment {
     // E12: recomputes settings row values (AI provider / sync / local data) off the main
     // thread from non-sensitive snapshots only — never Keychain plaintext, never a probe.
     let loadSettingsStatus: @Sendable () async -> SettingsStatusProjection
+    let loadLearningContentProjection: (@Sendable (String) async throws -> LearningContentProjection)?
 
     // AppEnvironment assembles the cross-package production graph in one place.
     // swiftlint:disable:next function_body_length cyclomatic_complexity
     static func bootstrap(databaseURL: URL? = nil) -> AppEnvironment {
-        let databaseFactory = SharedAppDatabaseFactory(databaseURL: databaseURL)
+        bootstrap(
+            databaseFactory: SharedAppDatabaseFactory(databaseURL: databaseURL),
+            databaseURL: databaseURL
+        )
+    }
+
+    static func bootstrap(preopenedDatabase: AppDatabase, databaseURL: URL? = nil) -> AppEnvironment {
+        bootstrap(
+            databaseFactory: SharedAppDatabaseFactory(preopenedDatabase: preopenedDatabase),
+            databaseURL: databaseURL
+        )
+    }
+
+    // The database factory is injected so async startup can open SQLite and run
+    // migrations off the main actor, then assemble the graph against that same pool.
+    // swiftlint:disable:next function_body_length cyclomatic_complexity
+    private static func bootstrap(
+        databaseFactory: SharedAppDatabaseFactory,
+        databaseURL: URL?
+    ) -> AppEnvironment {
         let credentialStore = KeychainAIProviderCredentialStore()
         let diagnosticLogger = makeDiagnosticLogger(databaseFactory: databaseFactory)
         let learningContentRepository = makeLearningContentRepository(
             databaseFactory: databaseFactory,
             diagnosticLogger: diagnosticLogger
         )
+        let learningContentProjectionReader: LearningContentProjectionReader? = try? LearningContentProjectionReader(
+            database: databaseFactory.database(),
+            diagnosticLogger: diagnosticLogger
+        )
+        let loadLearningContentProjection: (@Sendable (String) async throws -> LearningContentProjection)? = if let reader = learningContentProjectionReader {
+            { spaceID in
+                try await reader.load(spaceID: spaceID)
+            }
+        } else {
+            nil
+        }
         let ttsPreviewStore = InMemoryTTSAudioPreviewStore()
         let ttsPreviewPlaybackService = DefaultTTSAudioPreviewPlaybackService(previewStore: ttsPreviewStore)
         let sentenceAudioPlaybackCoordinatorBox = SentenceAudioPlaybackCoordinatorBox {
@@ -141,11 +175,19 @@ struct AppEnvironment {
             let mediaRoot = try SentenceAudioPlaybackAssembly.defaultMediaArtifactsRoot()
             let fileStore = try LocalMediaArtifactFileStore(rootDirectory: mediaRoot)
             let attachmentRepo = GRDBEntryPhotoAttachmentRepository(database: database)
-            photoDisplayActions = PhotoDisplayActions { entryID in
-                guard let relativePath = try? attachmentRepo.photoRelativePath(forEntryID: entryID),
-                      let url = try? fileStore.absoluteURLForInternalUse(relativePath: relativePath)
-                else { return nil }
-                return try? Data(contentsOf: url)
+            photoDisplayActions = PhotoDisplayActions { request in
+                await Task.detached(priority: .utility) {
+                    guard let relativePaths = try? attachmentRepo.photoRelativePaths(forEntryID: request.entryID) else {
+                        return nil
+                    }
+                    let urls = relativePaths.compactMap {
+                        try? fileStore.absoluteURLForInternalUse(relativePath: $0)
+                    }
+                    return PhotoDisplayImageLoader.loadData(
+                        from: urls,
+                        maxPixelSize: request.maxPixelSize
+                    )
+                }.value
             }
         } catch {
             photoDisplayActions = .disabled
@@ -181,18 +223,20 @@ struct AppEnvironment {
             return await (try? repository.recentAll(limit: 100)) ?? []
         }
 
-        // E9: local FTS search (rebuildable derived data; rebuild-on-open).
+        // E9: local FTS search (rebuildable derived data; source-revision freshness gate).
         let localSearchRepository: (any LocalSearchRepository)? =
             (try? databaseFactory.database()).map { GRDBLocalSearchRepository(database: $0) }
         let localSearchActions = LocalSearchActions(
-            search: { query, spaceID in
+            search: { query, spaceID, perGroupLimit in
                 guard let localSearchRepository else { return .empty(query: query) }
-                return await (try? localSearchRepository.search(query: query, spaceID: spaceID, perGroupLimit: 5))
+                return await (try? localSearchRepository.search(query: query, spaceID: spaceID, perGroupLimit: perGroupLimit))
                     ?? .empty(query: query)
             },
             rebuildIndex: { spaceID in
-                guard let localSearchRepository else { return }
-                try? await localSearchRepository.rebuildSearchIndex(spaceID: spaceID)
+                guard let localSearchRepository else {
+                    throw NSError(domain: "LangoTrace.LocalSearch", code: 1)
+                }
+                try await localSearchRepository.ensureSearchIndex(spaceID: spaceID)
             }
         )
 
@@ -399,8 +443,137 @@ struct AppEnvironment {
             learnerStyleProvider: learnerStyleProvider,
             readingLookupCaptureAction: readingLookupCaptureAction,
             readingBandLevelSource: readingBandLevelSource,
-            loadSettingsStatus: loadSettingsStatus
+            loadSettingsStatus: loadSettingsStatus,
+            loadLearningContentProjection: loadLearningContentProjection
         )
+    }
+}
+
+enum AppBootstrapPhase: Equatable {
+    case idle
+    case loading
+    case ready
+    case failed
+}
+
+@MainActor
+final class AppBootstrapState: ObservableObject {
+    @Published private(set) var phase: AppBootstrapPhase = .idle
+    @Published private(set) var environment: AppEnvironment?
+    @Published private(set) var session: AppSessionState?
+
+    private let databaseURL: URL?
+    private let openDatabase: @Sendable (URL?) async throws -> AppDatabase
+    private var bootstrapTask: Task<Void, Never>?
+    private var databaseOpenTask: Task<AppDatabase, Error>?
+    private var generation = 0
+    private var startRequestID = 0
+
+    init(
+        databaseURL: URL? = nil,
+        openDatabase: @escaping @Sendable (URL?) async throws -> AppDatabase = { databaseURL in
+            try SharedAppDatabaseFactory(databaseURL: databaseURL).database()
+        }
+    ) {
+        self.databaseURL = databaseURL
+        self.openDatabase = openDatabase
+    }
+
+    deinit {
+        bootstrapTask?.cancel()
+        databaseOpenTask?.cancel()
+    }
+
+    func start() async {
+        guard phase != .loading, phase != .ready else { return }
+        startRequestID &+= 1
+        let requestID = startRequestID
+
+        // MainActor methods can re-enter while awaiting a canceled opener. Keep
+        // the previous task as a serialization barrier so repeated retry taps
+        // cannot create overlapping SQLite open / migration operations.
+        if let previousTask = bootstrapTask {
+            previousTask.cancel()
+            databaseOpenTask?.cancel()
+            await previousTask.value
+            guard requestID == startRequestID else { return }
+            bootstrapTask = nil
+            databaseOpenTask = nil
+            guard phase != .ready else { return }
+        }
+
+        generation &+= 1
+        let generation = generation
+        environment = nil
+        session = nil
+        phase = .loading
+
+        let databaseURL = databaseURL
+        let openDatabase = openDatabase
+        let databaseTask = Task.detached(priority: .userInitiated) {
+            try await openDatabase(databaseURL)
+        }
+        databaseOpenTask = databaseTask
+        let task = Task { [weak self] in
+            do {
+                let database = try await databaseTask.value
+                try Task.checkCancellation()
+                guard self?.generation == generation else { return }
+
+                let environment = AppEnvironment.bootstrap(
+                    preopenedDatabase: database,
+                    databaseURL: databaseURL
+                )
+                let session = AppSessionState(
+                    languageSpaceRepositoryFactory: environment.makeLanguageSpaceRepository
+                )
+                guard self?.publish(
+                    environment: environment,
+                    session: session,
+                    generation: generation
+                ) == true else { return }
+                await session.restoreLanguageSpaceAsync()
+            } catch is CancellationError {
+                guard let self, self.generation == generation else { return }
+                phase = .idle
+            } catch {
+                guard let self, self.generation == generation else { return }
+                environment = nil
+                session = nil
+                phase = .failed
+            }
+        }
+        bootstrapTask = task
+        await task.value
+        if requestID == startRequestID {
+            bootstrapTask = nil
+            databaseOpenTask = nil
+        }
+    }
+
+    func retry() async {
+        await start()
+    }
+
+    func cancel() {
+        generation &+= 1
+        bootstrapTask?.cancel()
+        databaseOpenTask?.cancel()
+        environment = nil
+        session = nil
+        phase = .idle
+    }
+
+    private func publish(
+        environment: AppEnvironment,
+        session: AppSessionState,
+        generation: Int
+    ) -> Bool {
+        guard self.generation == generation else { return false }
+        self.environment = environment
+        self.session = session
+        phase = .ready
+        return true
     }
 }
 
@@ -524,13 +697,26 @@ private func makeReadingLibraryActions(
     databaseFactory: SharedAppDatabaseFactory
 ) -> ReadingLibraryActions {
     ReadingLibraryActions(
-        listDocuments: { spaceID, includeDeleted, query in
+        listDocuments: { spaceID, includeDeleted, filter, query in
             let repository = try GRDBReadingLibraryRepository(database: databaseFactory.database())
             return try repository.listDocuments(
                 spaceID: spaceID,
                 includeDeleted: includeDeleted,
+                filter: filter,
                 search: query
             )
+        },
+        listDocumentsPage: { spaceID, request in
+            let repository = try GRDBReadingLibraryRepository(database: databaseFactory.database())
+            return try repository.listDocumentsPage(spaceID: spaceID, request: request)
+        },
+        listDeletedDocuments: { spaceID in
+            let repository = try GRDBReadingLibraryRepository(database: databaseFactory.database())
+            return try repository.listDeletedDocuments(spaceID: spaceID)
+        },
+        listDeletedDocumentsPage: { spaceID, request in
+            let repository = try GRDBReadingLibraryRepository(database: databaseFactory.database())
+            return try repository.listDeletedDocumentsPage(spaceID: spaceID, request: request)
         },
         importPastedText: { input in
             let repository = try GRDBReadingLibraryRepository(database: databaseFactory.database())
@@ -1159,6 +1345,7 @@ final class AppSessionState: ObservableObject {
 
     private let languageSpaceRepositoryFactory: @Sendable () throws -> any LanguageSpaceRepository
     private var languageSpaceRepository: (any LanguageSpaceRepository)?
+    private var restoreGeneration = 0
 
     init(
         languageSpaceRepositoryFactory: @escaping @Sendable () throws -> any LanguageSpaceRepository = {
@@ -1175,6 +1362,7 @@ final class AppSessionState: ObservableObject {
         guard recoveryState != .restoring else {
             return
         }
+        restoreGeneration &+= 1
 
         recoveryState = .restoring
         do {
@@ -1185,6 +1373,53 @@ final class AppSessionState: ObservableObject {
             currentLanguageSpace = current?.preview
             recoveryState = .restored
         } catch {
+            recoveryState = .failed
+            currentLanguageSpace = nil
+            languageSpaces = []
+        }
+    }
+
+    /// Restores the persisted language spaces without performing database reads
+    /// on the MainActor. The repository remains cached on the MainActor after a
+    /// successful snapshot is committed so subsequent edits keep their existing
+    /// synchronous semantics.
+    func restoreLanguageSpaceAsync() async {
+        guard recoveryState != .restoring else {
+            return
+        }
+        restoreGeneration &+= 1
+        let generation = restoreGeneration
+
+        recoveryState = .restoring
+        let factory = languageSpaceRepositoryFactory
+        do {
+            let snapshot = try await Task.detached(priority: .utility) {
+                let repository = try factory()
+                let current = try repository.currentLanguageSpace()
+                let spaces = try repository.listActiveLanguageSpaces()
+                return LanguageSpaceRestoreSnapshot(
+                    repository: repository,
+                    current: current,
+                    spaces: spaces
+                )
+            }.value
+            try Task.checkCancellation()
+            guard generation == restoreGeneration else {
+                return
+            }
+            languageSpaceRepository = snapshot.repository
+            languageSpaces = snapshot.spaces
+            currentLanguageSpace = snapshot.current?.preview
+            recoveryState = .restored
+        } catch is CancellationError {
+            guard generation == restoreGeneration else {
+                return
+            }
+            recoveryState = .idle
+        } catch {
+            guard generation == restoreGeneration else {
+                return
+            }
             recoveryState = .failed
             currentLanguageSpace = nil
             languageSpaces = []
@@ -1210,6 +1445,7 @@ final class AppSessionState: ObservableObject {
     }
 
     func addLanguageSpace(_ input: CreateLanguageSpaceInput) {
+        restoreGeneration &+= 1
         do {
             let created = try repository().createLanguageSpace(input: input)
             try refreshLanguageSpaces(selecting: created)
@@ -1219,6 +1455,7 @@ final class AppSessionState: ObservableObject {
     }
 
     func selectLanguageSpace(id: String) {
+        restoreGeneration &+= 1
         do {
             let selected = try repository().selectCurrentLanguageSpace(id: id)
             try refreshLanguageSpaces(selecting: selected)
@@ -1228,6 +1465,7 @@ final class AppSessionState: ObservableObject {
     }
 
     func updateLanguageSpace(id: String, input: UpdateLanguageSpaceInput) {
+        restoreGeneration &+= 1
         do {
             let updated = try repository().updateLanguageSpace(id: id, input: input)
             try refreshLanguageSpaces(selecting: updated.id == currentLanguageSpace?.id ? updated : nil)
@@ -1237,6 +1475,7 @@ final class AppSessionState: ObservableObject {
     }
 
     func deleteLanguageSpace(id: String) {
+        restoreGeneration &+= 1
         do {
             let result = try repository().deleteLanguageSpace(id: id)
             try refreshLanguageSpaces(selecting: result.fallbackCurrentSpace)
@@ -1267,6 +1506,12 @@ final class AppSessionState: ObservableObject {
         }
         recoveryState = .restored
     }
+}
+
+private struct LanguageSpaceRestoreSnapshot: Sendable {
+    let repository: any LanguageSpaceRepository
+    let current: LanguageSpace?
+    let spaces: [LanguageSpace]
 }
 
 enum LanguageSpaceRecoveryState: Equatable {

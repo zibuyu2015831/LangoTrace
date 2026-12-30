@@ -493,10 +493,8 @@ private extension LearningMaterialGenerationService {
     }
 
     func materialAnalysis(from response: AnalysisResponse) throws -> LearningMaterialAnalysis {
-        guard response.analysisBasis == "learningText" else {
-            throw LearningMaterialGenerationServiceError(category: .invalidStructuredResponse)
-        }
-        guard !response.sentences.isEmpty,
+        guard response.analysisBasis == "learningText",
+              !response.sentences.isEmpty,
               response.sentences.count <= ResponseLimit.maximumSentences,
               response.memoryCandidates.count <= ResponseLimit.maximumMemoryCandidates,
               response.practiceCandidates.count <= ResponseLimit.maximumPracticeCandidates

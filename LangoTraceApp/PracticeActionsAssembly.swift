@@ -413,11 +413,11 @@ enum PracticeActionsAssembly {
 
     private static func platformName() -> String {
         #if os(iOS)
-            return "iOS"
+            "iOS"
         #elseif os(macOS)
-            return "macOS"
+            "macOS"
         #else
-            return "unknown"
+            "unknown"
         #endif
     }
 }

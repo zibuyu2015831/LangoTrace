@@ -45,6 +45,49 @@ func appDatabasePersistentFactoryCreatesParentDirectory() throws {
     #expect(isDirectory.boolValue)
 }
 
+@Test("AppDatabase exposes the current schema version and tuned persistent pragmas")
+func appDatabaseCurrentSchemaVersionAndPersistentPragmas() throws {
+    let databaseURL = FileManager.default.temporaryDirectory
+        .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        .appendingPathComponent("LangoTrace.sqlite")
+    let database = try AppDatabase.persistent(at: databaseURL)
+
+    #expect(AppDatabase.currentSchemaVersion == "v36")
+    // DatabasePool uses a separate readonly connection for `reader`. Inspect
+    // the writer here so this assertion continues to cover the application's
+    // configured five-second busy policy instead of GRDB's reader fallback.
+    try database.writer.write { db in
+        let journalMode = try String.fetchOne(db, sql: "PRAGMA journal_mode")?.lowercased()
+        let synchronous = try Int.fetchOne(db, sql: "PRAGMA synchronous")
+        let busyTimeout = try Int.fetchOne(db, sql: "PRAGMA busy_timeout")
+        let autoCheckpoint = try Int.fetchOne(db, sql: "PRAGMA wal_autocheckpoint")
+        let journalSizeLimit = try Int.fetchOne(db, sql: "PRAGMA journal_size_limit")
+        #expect(journalMode == "wal")
+        #expect(synchronous == 1)
+        #expect(busyTimeout == 5000)
+        #expect(autoCheckpoint == 1000)
+        #expect(journalSizeLimit == 8 * 1024 * 1024)
+    }
+}
+
+@Test("AppDatabase creates the composite indexes used by hot local reads")
+func appDatabaseCreatesPerformanceIndexes() throws {
+    let database = try AppDatabase.inMemory()
+    let indexNames = try database.databaseQueue.read { db in
+        try String.fetchAll(
+            db,
+            sql: "SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx_perf_%'"
+        )
+    }
+
+    #expect(indexNames.contains("idx_perf_reading_documents_space_status_opened"))
+    #expect(indexNames.contains("idx_perf_reading_documents_space_deleted_order"))
+    #expect(indexNames.contains("idx_perf_practice_text_attempts_session_status_number"))
+    #expect(indexNames.contains("idx_perf_ai_request_logs_created"))
+    #expect(indexNames.contains("idx_perf_diagnostic_events_created"))
+    #expect(indexNames.contains("idx_perf_memory_items_space_status_created"))
+}
+
 @Test("AppDatabase enforces foreign keys for externally provided database queues")
 func appDatabaseEnforcesForeignKeysForExternallyProvidedDatabaseQueues() throws {
     let database = try AppDatabase(databaseQueue: DatabaseQueue())

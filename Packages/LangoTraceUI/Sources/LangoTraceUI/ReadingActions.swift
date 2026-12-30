@@ -127,8 +127,12 @@ public extension EnvironmentValues {
 }
 
 public struct ReadingLibraryActions: Sendable {
-    public var listDocuments: @Sendable (String, Bool, ReadingLibrarySearchQuery?) async throws
+    public var listDocuments: @Sendable (String, Bool, ReadingLibraryFilter, ReadingLibrarySearchQuery?) async throws
         -> [ReadingLibraryDocumentSummary]
+    public var listDocumentsPage: @Sendable (String, ReadingLibraryPageRequest) async throws -> ReadingLibraryPage
+    public var listDeletedDocuments: @Sendable (String) async throws -> [ReadingLibraryDocumentSummary]
+    public var listDeletedDocumentsPage: @Sendable (String, ReadingDeletedLibraryPageRequest) async throws
+        -> ReadingDeletedLibraryPage
     public var importPastedText: @Sendable (ReadingInlineDocumentImportInput) async throws
         -> ReadingLibraryDocumentSummary
     public var loadDocument: @Sendable (String, String) async throws -> ReadingLibraryDocumentContent?
@@ -142,8 +146,12 @@ public struct ReadingLibraryActions: Sendable {
     public var updateReadingProgress: @Sendable (String, String, Int, Int, Int, Int, Int, Date?) async throws -> Void
 
     public init(
-        listDocuments: @escaping @Sendable (String, Bool, ReadingLibrarySearchQuery?) async throws
+        listDocuments: @escaping @Sendable (String, Bool, ReadingLibraryFilter, ReadingLibrarySearchQuery?) async throws
             -> [ReadingLibraryDocumentSummary],
+        listDocumentsPage: (@Sendable (String, ReadingLibraryPageRequest) async throws -> ReadingLibraryPage)? = nil,
+        listDeletedDocuments: (@Sendable (String) async throws -> [ReadingLibraryDocumentSummary])? = nil,
+        listDeletedDocumentsPage: (@Sendable (String, ReadingDeletedLibraryPageRequest) async throws
+            -> ReadingDeletedLibraryPage)? = nil,
         importPastedText: @escaping @Sendable (ReadingInlineDocumentImportInput) async throws
             -> ReadingLibraryDocumentSummary,
         loadDocument: @escaping @Sendable (String, String) async throws -> ReadingLibraryDocumentContent?,
@@ -159,6 +167,30 @@ public struct ReadingLibraryActions: Sendable {
             -> Void = { _, _, _, _, _, _, _, _ in }
     ) {
         self.listDocuments = listDocuments
+        self.listDocumentsPage = listDocumentsPage ?? { spaceID, request in
+            let allDocuments = try await listDocuments(spaceID, false, request.filter, request.search)
+            let filteredDocuments = allDocuments.filter { document in
+                let collectionMatches = request.collectionTitle.map { document.collectionTitles.contains($0) } ?? true
+                let tagMatches = request.tagName.map { document.tagNames.contains($0) } ?? true
+                return collectionMatches && tagMatches
+            }
+            let pageDocuments = Array(filteredDocuments.prefix(request.limit))
+            return ReadingLibraryPage(
+                documents: pageDocuments,
+                nextCursor: nil,
+                availableCollectionFilters: Array(Set(allDocuments.flatMap(\.collectionTitles))).sorted(),
+                availableTagFilters: Array(Set(allDocuments.flatMap(\.tagNames))).sorted()
+            )
+        }
+        let resolvedListDeletedDocuments = listDeletedDocuments ?? { spaceID in
+            try await listDocuments(spaceID, true, .all, nil).filter { $0.libraryStatus == .softDeleted }
+        }
+        self.listDeletedDocuments = resolvedListDeletedDocuments
+        self.listDeletedDocumentsPage = listDeletedDocumentsPage ?? { spaceID, request in
+            let allDocuments = try await resolvedListDeletedDocuments(spaceID)
+            let pageDocuments = Array(allDocuments.prefix(request.limit))
+            return ReadingDeletedLibraryPage(documents: pageDocuments, nextCursor: nil)
+        }
         self.importPastedText = importPastedText
         self.loadDocument = loadDocument
         self.updateDocument = updateDocument
@@ -172,7 +204,11 @@ public struct ReadingLibraryActions: Sendable {
     }
 
     public static let disabled = ReadingLibraryActions(
-        listDocuments: { _, _, _ in [] },
+        listDocuments: { _, _, _, _ in [] },
+        listDeletedDocuments: { _ in [] },
+        listDeletedDocumentsPage: { _, _ in
+            ReadingDeletedLibraryPage(documents: [], nextCursor: nil)
+        },
         importPastedText: { _ in
             throw ReadingLibraryActionError.unavailable
         },

@@ -40,7 +40,6 @@ struct PhoneMainView: View {
                     onSelectEntry: showEntryDetail
                 )
                 .phoneNavigationDestinations(for: .entries, context: self)
-                .onAppear { contentStore.ensureSeeded() }
             }
             .tabItem {
                 Label {
@@ -317,7 +316,6 @@ struct PhoneMainView: View {
 }
 
 private extension View {
-    @ViewBuilder
     func phoneTabBarBackground() -> some View {
         #if os(iOS)
             toolbarBackground(LangoTraceDesign.ColorToken.surfaceBase, for: .tabBar)

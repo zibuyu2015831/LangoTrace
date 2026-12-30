@@ -129,9 +129,9 @@ private var shouldSetAccessibleAttribute: Bool {
     #if os(macOS)
         // The macOS Debug app currently uses the traditional login keychain.
         // Data Protection Keychain requires entitlements that ad-hoc local builds do not have.
-        return false
+        false
     #else
-        return true
+        true
     #endif
 }
 

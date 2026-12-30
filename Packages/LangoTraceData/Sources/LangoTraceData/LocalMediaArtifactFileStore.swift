@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import LangoTraceCore
 
@@ -92,8 +93,16 @@ public struct LocalMediaArtifactFileStore: TTSAudioStagingWriting, @unchecked Se
         guard fileManager.fileExists(atPath: url.path) else {
             return nil
         }
-        let data = try Data(contentsOf: url)
-        return LocalMediaArtifactFileInfo(byteSize: Int64(data.count), contentHash: StableHashing.sha256Hex(data))
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        var byteSize: Int64 = 0
+        while let chunk = try handle.read(upToCount: 1024 * 1024), !chunk.isEmpty {
+            hasher.update(data: chunk)
+            byteSize += Int64(chunk.count)
+        }
+        let contentHash = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        return LocalMediaArtifactFileInfo(byteSize: byteSize, contentHash: contentHash)
     }
 
     public func fileByteSize(relativePath: String) throws -> Int64? {

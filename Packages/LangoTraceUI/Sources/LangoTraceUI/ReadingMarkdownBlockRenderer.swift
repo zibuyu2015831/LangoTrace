@@ -72,7 +72,8 @@ public enum ReadingMarkdownBlockRenderer {
                 contentRevision: context.identity.contentRevision,
                 structureVersion: context.identity.structureVersion,
                 paragraphs: context.paragraphChunks,
-                fullDocumentText: context.fullDocumentText
+                fullDocumentText: context.fullDocumentText,
+                precomputedSentences: sentences
             )
             return ReadingSentencePresentation(
                 id: sentence.id,

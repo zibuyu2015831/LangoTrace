@@ -14,6 +14,8 @@
 
 当前代码已有 SQLite / GRDB 语言空间基础设施，用于持久化 `language_spaces`、本地 `app_state.current_language_space_id`、启动恢复和语言空间管理。Entry、LearningMaterial、句子分析、修改说明、memory candidate、practice candidate 和 learning material operation 摘要已经通过 `GRDBLearningContentRepository` 进入真实本地持久化路径；`InMemoryLearningContentRepository` 只作为测试替身和开发期 seed preview，不再是 App Shell 的真实 learning content 主路径。Reading domain 已落地 `reading_documents`、collection / tag membership、search index、import batch / item、lifecycle event、position、source anchor 和 AI operation summary 扩展表，当前纵向切片通过 `GRDBReadingLibraryRepository` 支持当前语言空间资料列表、搜索、粘贴导入、`.txt` / `.md` 文件导入、collection / tag 赋值、打开、软删除 / 恢复和 reading AI explanation 非敏感 operation summary 写入。媒体派生资产基础设施已经落地 `media_artifacts` / `tts_audio_artifacts` / `practice_recording_artifacts` metadata、`GRDBMediaArtifactRepository`、`LocalMediaArtifactFileStore`、`LocalMediaArtifactStore` facade、Speech TTS 文件校验 seam 和练习录音本地保存 seam；当前实现地图见 `docs/spec/media-artifacts/impl.md`。后续附件、FTS、导出和同步仍应沿用 SQLite / GRDB 主存储路线；SwiftData 只能作为备选或局部原型方案。
 
+持久化 `AppDatabase` 当前使用 GRDB `DatabasePool`，在 WAL 下为生产读取提供 bounded reader pool，所有 repository 通过 `any DatabaseWriter` seam 访问。`AppDatabase.inMemory()` 有意继续使用 `DatabaseQueue`，因为 SQLite 私有 `:memory:` 数据库不能在多个连接之间共享状态。migration、foreign key 和 writer pragma 通过同一 `DatabaseWriter` 边界执行，避免持久库和测试 fixture 形成两套行为。
+
 ## 3. 数据分层
 
 - 主数据：Language Space、Entry、ReadingDocument、LearningMaterial / Rendering、PracticeSession、MemoryItem、PromptPreset、ProviderConfig、SyncConfig、PurchaseState。
@@ -179,10 +181,18 @@
 E9 落地本地 FTS5 全文搜索基础设施，作为**本地可重建派生数据**（沿用 §FTS/索引边界与核心决策 12）：
 
 - migration `v25_create_local_search_index`：`search_index` 为 FTS5 `tokenize='trigram'` 虚表（`object_kind`/`object_id`/`space_id`/`reading_block_index` 为 UNINDEXED 元数据列，`title`/`body` 为索引列），trigram 对 CJK 与拉丁文本统一支持子串匹配；附 `search_index_meta` 单行版本表记录 `index_schema_version`。
-- 维护策略（决策 12.1）：应用层集中写入 `SearchIndexWriter`（upsert/remove，同事务），v1 以 `GRDBLocalSearchRepository.rebuildSearchIndex(spaceID:)` 从主数据（entries + 当前 learning_text、reading_documents 当前结构版本的 blocks）全量重建为索引维护路径（搜索浮层打开时 rebuild，保证新鲜）；按写路径增量 upsert 列为后续优化。
+- 维护策略（决策 12.1）：应用层集中写入 `SearchIndexWriter`（upsert/remove，同事务）。`GRDBLocalSearchRepository` 通过 `search_index_space_state` 记录每个语言空间的来源 revision 和已索引 revision，搜索浮层打开时调用 `ensureSearchIndex(spaceID:)`，来源未变化时只做状态检查，来源变化或状态缺失时才从 entries、当前 learning_text、active deposited memory 和 reading_documents 当前结构版本的 blocks 全量重建。`rebuildSearchIndex(spaceID:)` 仍保留为显式 repair/backfill 入口，按写路径增量 upsert 仍列为后续优化。
 - 查询：`GRDBLocalSearchRepository.search(query:spaceID:perGroupLimit:)` 分组（记录/阅读/记忆）、按 `space_id` 隔离、trigram MATCH（查询 ≥3 字符）/ `LIKE` 降级（<3 字符）、FTS rank 排序、每组截断；高亮区间用 Core `SearchHighlighting`（UTF-safe grapheme 偏移）。
-- 边界：FTS 索引**不同步、导出非必需、可全量重建**；搜索全链路只依赖 GRDB，不接触任何 Provider/网络（约束 1/2）。记忆分组在 E7（`memory_items`）落地前以零态降级。
+- 边界：FTS 索引**不同步、导出非必需、可全量重建**；搜索全链路只依赖 GRDB，不接触任何 Provider/网络（约束 1/2）。记忆分组在 E7（`memory_items`）落地前以零态降级，E7 落地后由 rebuild 路径索引 active `memory_items`。
 - tokenizer 可用性：部署目标 iOS 18 / macOS 15 的系统 SQLite 含 FTS5 + trigram；availability 已由 `LocalSearchTests` 在 CI macOS runner 上确认（创建 trigram 虚表 + MATCH 查询成功）。
+
+## 变更记录补充：记忆沉淀进入本地搜索（E9，2026-12-30）
+
+E7 的 `memory_items` 已成为当前语言空间的用户主数据，搜索重建不再把 memory group 当作零态：
+
+- `GRDBLocalSearchRepository.rebuildSearchIndex` 逐 cursor 读取 active `memory_items`，以 text 作为标题，note 和示例文本作为可搜索正文，soft-deleted rows 不进入索引。
+- entries、memory items 和 reading documents 的重建路径都在单一 write transaction 内工作，entries 与 blocks 不再通过 `Row.fetchAll` 同时 materialize 整个空间。
+- Mac 选中 memory hit 后进入 Memory workspace，iPad 选中后返回 workspace，避免搜索结果显示后点击无反馈。
 
 ## 变更记录补充：记忆沉淀主数据落地（E7，2026-06-18）
 
@@ -192,7 +202,16 @@ E7 落地 `memory_items` 作为用户主数据（§3.1.1），归属语言空间
 - 主数据 vs 派生：沉淀项是**快照**（text/note/example 从候选拷贝），与 `memory_candidates`（派生、reanalysis 时 CASCADE 删除）解耦——候选重生成不影响已沉淀记忆。候选 5 kind→沉淀 2 kind 映射：word/phrase→wordPhrase、sentencePattern/grammarPoint/errorPattern→sentence。
 - `MemoryItemRepository`（Core 协议）+ `GRDBMemoryItemRepository`：幂等 `depositCandidate`（同候选二次沉淀返回既有项）、`listMemoryItems`、`depositedCandidateIDs`/`depositedEntryIDs`、`softDelete`。
 - UI：iPhone/iPad/macOS 记忆面展示只读沉淀列表；iPhone 候选行提供显式「加入记忆/已加入」动作；`EntryTimelineFilter.settled` 由 `depositedEntryIDs` 真实判定（Phone/Pad 时间线与侧栏计数已接线）。
-- 同步/导出：沉淀记忆是主数据，同步（E11）/导出（E10）留对应方案；本切片不含同步/导出。E8 复习队列复用本表 review 列、不新增 migration。E9 记忆搜索组待消费本表（当前仍零态，按写路径接入索引为后续）。
+- 同步/导出：沉淀记忆是主数据，同步（E11）/导出（E10）留对应方案；本切片不含同步/导出。E8 复习队列复用本表 review 列、不新增 migration。E9 已消费本表进入本地搜索重建，索引维护由 v36 的来源 revision freshness gate 负责，显式 rebuild 仍作为 repair 入口，增量写路径列为后续优化。
+
+## 变更记录补充：本地搜索索引新鲜度收敛（E9，2026-12-30）
+
+本地搜索仍是可重建派生数据，但不再在每次打开搜索面板时无条件执行全量写事务：
+
+- migration `v36_add_search_index_freshness` 新增 `search_index_space_state`，按 `space_id` 保存 `source_revision`、`indexed_source_revision`、`index_schema_version` 和 `updated_at`。SQLite triggers 覆盖 entries、learning_materials、memory_items、reading_documents 和 reading_structure_blocks 的可搜索内容变更，避免通过扫描长文本或长度指纹判断来源是否变化。
+- `ensureSearchIndex(spaceID:)` 在 source revision 与已索引 revision、索引 schema 均一致时跳过 rebuild。首次建立、来源变更或状态缺失时，在同一写事务内清理并 cursor 重建 FTS，成功后同步状态。显式 `rebuildSearchIndex(spaceID:)` 始终执行，作为 repair/backfill seam。
+- rebuild 在 `removeAll` 后使用 insert-only writer，避免对同一空间的每一行重复执行 FTS DELETE。FTS 仍不同步、非导出必需，主数据表和 source revision 状态是事实源。
+- SearchPaletteStore 只在 ensure 成功后标记 ready。准备失败保留可见错误和 Retry 操作，重复 prepare 在进行中时不会启动第二个写任务。
 
 ## 变更记录补充：记忆复习队列落地（E8，2026-06-18）
 
@@ -208,9 +227,10 @@ E8 在 E7 `memory_items`（v26）的 review 列上落地本地固定间隔复习
 E10 Slice 1 落地本地非敏感导出/导入引擎（无新 migration，导出只读、导入走 INSERT OR IGNORE 同 id skip）：
 
 - Core `ImportExport`：`PortableEntrySnapshot`/`PortableMemorySnapshot`/`ExportManifest`/`PortableExportPackage` + 确定性 SHA-256 payload checksum（按 id 排序，与行序无关）+ `formatVersion` 兼容门。
-- Data `GRDBLocalExportService`：`exportPackage(spaceID:)`/`exportPackageData` 导出 entries + deposited memory_items（用户主数据）；`preview`/`importPackage` verify-before-write（先校验 formatVersion ≤ 当前 + checksum，再同 id skip 合并）。明文开放格式，**无加密**——secrets 是排除而非保护（核心决策 9）；manifest schemaVersion 记 `v26`（informational）。
+- Data `GRDBLocalExportService`：`exportPackage(spaceID:)`/`exportPackageData` 导出 entries + deposited memory_items（用户主数据）；`preview`/`importPackage` verify-before-write（先校验 formatVersion ≤ 当前 + checksum，再同 id skip 合并）。明文开放格式，**无加密**——secrets 是排除而非保护（核心决策 9）；manifest `schemaVersion` 自动读取 `AppDatabase.currentSchemaVersion`，当前为 `v36`（informational），不会再与迁移头漂移。
 - 排除保证（有测试断言导出 JSON 不含 keychain/secret/api_key）：凭证/Keychain 列、provider/TTS 配置、ai_request_logs 与 operation 摘要、search_index/向量/cache/tts artifacts 派生、app_state 设备本地。
-- **deferred**（见 `docs/architecture/notes/2026-06-18-export-backup-deferred-slices.md`）：Slice 2（macOS `fileExporter`/`fileImporter` + entitlement + 附件文件打包，需 macOS runner 验证）、加密/口令备份包（依赖不存在的 KDF/安全存储）、其余主数据表（learning materials/reading/practice）导出。引擎格式已证明，扩展为机械工作。
+- **已落地的性能基础**：`GRDBLocalExportService.writeExportPackage` 在一个 `DatabaseReader.read` 快照内完成 checksum/count cursor pass 和 bounded JSON byte sink pass，保持 v1 checksum、manifest 和旧 Data API 兼容。
+- **deferred**（见 `docs/architecture/notes/2026-06-18-export-backup-deferred-slices.md`）：Slice 2（macOS `fileExporter`/`fileImporter` + entitlement + 附件文件打包，需 macOS runner 验证）、加密/口令备份包（依赖不存在的 KDF/安全存储）、其余主数据表（learning materials/reading/practice）导出和流式 import。
 
 ## 变更记录补充：学习者模型 Memory 层落地（LM02 Slice 1，2026-06-25）
 

@@ -1,5 +1,4 @@
 import AVFoundation
-import CryptoKit
 import Foundation
 import LangoTraceCore
 import LangoTraceData
@@ -79,17 +78,18 @@ actor AppPracticeRecordingEngine: PracticeRecordingEngine {
         #if os(iOS)
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         #endif
-        let data = try Data(contentsOf: activeURL)
-        let contentHash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        guard let fileInfo = try fileStore.fileInfo(relativePath: activeRequest.stagingRelativePath) else {
+            throw PracticeRecordingFailure.stopFailed
+        }
         return PracticeRecordingEngineStopResult(
             stagedFile: MediaArtifactStagedFileReference(
                 relativeStagingPath: activeRequest.stagingRelativePath,
-                byteSize: Int64(data.count),
-                contentHash: contentHash
+                byteSize: fileInfo.byteSize,
+                contentHash: fileInfo.contentHash
             ),
             durationSeconds: durationSeconds,
-            byteSize: Int64(data.count),
-            contentHash: contentHash
+            byteSize: fileInfo.byteSize,
+            contentHash: fileInfo.contentHash
         )
     }
 

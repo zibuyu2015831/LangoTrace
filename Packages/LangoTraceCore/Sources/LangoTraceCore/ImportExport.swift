@@ -15,7 +15,10 @@ public struct PortableEntrySnapshot: Codable, Equatable, Sendable {
     public var createdAt: Date
     public var updatedAt: Date
 
-    public init(id: String, spaceID: String, title: String, body: String, source: String, scene: String, createdAt: Date, updatedAt: Date) {
+    public init(
+        id: String, spaceID: String, title: String, body: String, source: String, scene: String,
+        createdAt: Date, updatedAt: Date
+    ) {
         self.id = id
         self.spaceID = spaceID
         self.title = title
@@ -40,7 +43,10 @@ public struct PortableMemorySnapshot: Codable, Equatable, Sendable {
     public var difficulty: String
     public var createdAt: Date
 
-    public init(id: String, spaceID: String, entryID: String?, kind: String, text: String, note: String, exampleTarget: String, exampleNative: String, difficulty: String, createdAt: Date) {
+    public init(
+        id: String, spaceID: String, entryID: String?, kind: String, text: String, note: String,
+        exampleTarget: String, exampleNative: String, difficulty: String, createdAt: Date
+    ) {
         self.id = id
         self.spaceID = spaceID
         self.entryID = entryID
@@ -65,7 +71,10 @@ public struct ExportManifest: Codable, Equatable, Sendable {
     public var memoryCount: Int
     public var payloadChecksum: String
 
-    public init(formatVersion: Int, schemaVersion: String, spaceID: String, entryCount: Int, memoryCount: Int, payloadChecksum: String) {
+    public init(
+        formatVersion: Int, schemaVersion: String, spaceID: String, entryCount: Int, memoryCount: Int,
+        payloadChecksum: String
+    ) {
         self.formatVersion = formatVersion
         self.schemaVersion = schemaVersion
         self.spaceID = spaceID
@@ -122,6 +131,62 @@ public struct ImportResult: Equatable, Sendable {
         self.skippedEntries = skippedEntries
         self.importedMemories = importedMemories
         self.skippedMemories = skippedMemories
+    }
+}
+
+public enum LangoTraceExportChecksumError: Error, Equatable, Sendable {
+    case entriesAfterMemories
+}
+
+/// Incremental v1 payload checksum writer.
+///
+/// The checksum format is intentionally identical to `payloadChecksum` below.
+/// It hashes the canonical JSON array of entries followed immediately by the
+/// canonical JSON array of memories, while keeping only one encoded snapshot in
+/// memory at a time.
+public struct LangoTraceExportPayloadHasher: Sendable {
+    private var hasher = SHA256()
+    private var entryStarted = false
+    private var memoryStarted = false
+    private var entriesClosed = false
+
+    public init() {
+        hasher.update(data: Data("[".utf8))
+    }
+
+    public mutating func appendEntry(_ entry: PortableEntrySnapshot) throws {
+        guard !entriesClosed else { throw LangoTraceExportChecksumError.entriesAfterMemories }
+        entryStarted = try appendCanonicalElement(entry, wasStarted: entryStarted)
+    }
+
+    public mutating func appendMemory(_ memory: PortableMemorySnapshot) throws {
+        if !entriesClosed {
+            hasher.update(data: Data("][".utf8))
+            entriesClosed = true
+        }
+        memoryStarted = try appendCanonicalElement(memory, wasStarted: memoryStarted)
+    }
+
+    public func finalize() -> String {
+        var copy = self
+        if !copy.entriesClosed {
+            copy.hasher.update(data: Data("][".utf8))
+            copy.entriesClosed = true
+        }
+        copy.hasher.update(data: Data("]".utf8))
+        return copy.hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    private mutating func appendCanonicalElement(_ value: some Encodable, wasStarted: Bool) throws -> Bool {
+        if wasStarted {
+            hasher.update(data: Data(",".utf8))
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        encoder.dateEncodingStrategy = .secondsSince1970
+        let wrapped = try encoder.encode([value])
+        hasher.update(data: Data(wrapped.dropFirst().dropLast()))
+        return true
     }
 }
 

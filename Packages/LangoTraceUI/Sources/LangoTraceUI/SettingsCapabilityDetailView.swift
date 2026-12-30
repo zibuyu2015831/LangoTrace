@@ -340,7 +340,6 @@ private extension SettingsCapability {
 }
 
 private extension View {
-    @ViewBuilder
     func langoInlineNavigationTitle() -> some View {
         #if os(iOS)
             navigationBarTitleDisplayMode(.inline)

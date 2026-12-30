@@ -27,14 +27,16 @@ func makeLearnerProfileActions(
     }
     return LearnerProfileActions(
         loadSnapshot: { spaceID, languageCode, seedLevel in
-            guard let learnerContextProvider, let memoryItemRepository else { return nil }
+            guard let learnerContextProvider, let memoryItemRepository else {
+                throw LearnerProfileActionError.unavailable
+            }
             let builder = LearnerProfileSnapshotBuilder(
                 provider: learnerContextProvider,
                 memoryItemRepository: memoryItemRepository,
                 blindSpotProvider: blindSpotProvider,
                 bandProvider: bandProvider
             )
-            return try? await builder.snapshot(
+            return try await builder.snapshot(
                 spaceID: spaceID,
                 languageCode: languageCode,
                 seedLevel: seedLevel,
@@ -42,18 +44,18 @@ func makeLearnerProfileActions(
             )
         },
         addFact: { kind, text in
-            guard let learnerMemoryRepository else { return }
-            try? learnerMemoryRepository.save(
+            guard let learnerMemoryRepository else { throw LearnerProfileActionError.unavailable }
+            try learnerMemoryRepository.save(
                 MemoryFact(id: UUID().uuidString, kind: kind, text: text, createdAt: Date())
             )
         },
         deleteFact: { id in
-            guard let learnerMemoryRepository else { return }
-            try? learnerMemoryRepository.softDelete(id: id)
+            guard let learnerMemoryRepository else { throw LearnerProfileActionError.unavailable }
+            try learnerMemoryRepository.softDelete(id: id)
         },
         resetAllFacts: {
-            guard let learnerMemoryRepository else { return }
-            try? learnerMemoryRepository.resetAll()
+            guard let learnerMemoryRepository else { throw LearnerProfileActionError.unavailable }
+            try learnerMemoryRepository.resetAll()
         }
     )
 }

@@ -529,7 +529,6 @@ struct PracticeSentenceNavigationBarPresentation: Equatable {
 }
 
 extension View {
-    @ViewBuilder
     func langoPracticeInlineNavigationTitle() -> some View {
         #if os(iOS)
             navigationBarTitleDisplayMode(.inline)

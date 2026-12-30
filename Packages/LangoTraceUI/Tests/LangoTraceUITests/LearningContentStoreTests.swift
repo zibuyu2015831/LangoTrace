@@ -7,7 +7,256 @@ import Testing
 
 @Suite("Learning content store")
 @MainActor
+// swiftlint:disable:next type_body_length
 struct LearningContentStoreTests {
+    @Test("Store applies one async projection snapshot to rendering and practice caches")
+    func storeAppliesAsyncProjectionSnapshot() async throws {
+        let repository = InMemoryLearningContentRepository(seedEntries: [])
+        let projection = testLearningContentProjection(entryID: "projected-entry", targetText: "Projected")
+        let store = LearningContentStore(
+            repository: repository,
+            spaceID: "en",
+            loadProjection: { _ in
+                try await Task.sleep(nanoseconds: 5_000_000)
+                return projection
+            }
+        )
+
+        #expect(store.loadState == .loading)
+
+        for _ in 0 ..< 50 where store.entries.isEmpty {
+            try? await Task.sleep(nanoseconds: 1_000_000)
+        }
+
+        #expect(store.loadState == .ready)
+        let entry = try #require(store.entry(id: "projected-entry"))
+        #expect(store.rendering(for: entry)?.targetText == "Projected")
+        #expect(store.practiceItems(for: entry).map(\.id) == ["projected-practice"])
+        #expect(store.practiceReadiness[entry.id] == true)
+        #expect(store.practiceSession(for: entry)?.targetText == "Projected")
+    }
+
+    @Test("Store keeps explicit selection through a projection refresh")
+    func storeProjectionSelectionPersistsThroughRepositorySeam() async throws {
+        let first = testLearningContentProjection(entryID: "first-entry", targetText: "First")
+        let second = testLearningContentProjection(entryID: "second-entry", targetText: "Second")
+        let repository = InMemoryLearningContentRepository(seedEntries: [first.entries[0], second.entries[0]])
+        let projection = try LearningContentProjection(
+            entries: [first.entries[0], second.entries[0]],
+            selectedEntry: first.entries[0],
+            memoryItems: [],
+            settingsCapabilities: LearningContentProjection.defaultSettingsCapabilities,
+            practiceReadiness: [:],
+            practiceItemsByEntryID: [:],
+            renderingsByEntryID: [
+                first.entries[0].id: #require(first.renderingsByEntryID[first.entries[0].id]),
+                second.entries[0].id: #require(second.renderingsByEntryID[second.entries[0].id]),
+            ]
+        )
+        let store = LearningContentStore(
+            repository: repository,
+            spaceID: "en",
+            loadProjection: { _ in projection }
+        )
+
+        for _ in 0 ..< 50 where store.entries.count < 2 {
+            try? await Task.sleep(nanoseconds: 1_000_000)
+        }
+        let secondEntry = try #require(store.entry(id: "second-entry"))
+
+        store.selectEntry(secondEntry)
+
+        #expect(store.selectedEntry?.id == "second-entry")
+    }
+
+    @Test("Projection mode keeps entry mutations visible if the follow-up read fails")
+    func storeProjectionMutationFallbackKeepsLocalSnapshot() async throws {
+        let repository = InMemoryLearningContentRepository(seedEntries: [])
+        let sequence = ProjectionFailureSequence(
+            projection: testLearningContentProjection(entryID: "initial-entry", targetText: "Initial")
+        )
+        let store = LearningContentStore(
+            repository: repository,
+            spaceID: "en",
+            loadProjection: { _ in try await sequence.load() }
+        )
+
+        await sequence.waitForFirstLoad()
+        let created = try store.createEntry(title: "Created", body: "Body", source: .typedText)
+        await sequence.waitForFailure()
+
+        #expect(store.entry(id: created.id)?.title == "Created")
+        try store.deleteEntry(id: created.id)
+        #expect(store.entry(id: created.id) == nil)
+    }
+
+    @Test("Projection ensureSeeded does not reload an already loaded snapshot")
+    func projectionEnsureSeededDoesNotReload() async {
+        let repository = InMemoryLearningContentRepository(seedEntries: [])
+        let projection = testLearningContentProjection(entryID: "projection-entry", targetText: "Projection")
+        let counter = ProjectionLoadCallCounter()
+        let store = LearningContentStore(
+            repository: repository,
+            spaceID: "en",
+            loadProjection: { _ in
+                await counter.increment()
+                return projection
+            }
+        )
+
+        #expect(await waitUntil { store.loadState == .ready })
+        #expect(await counter.value() == 1)
+
+        store.ensureSeeded()
+        for _ in 0 ..< 20 {
+            await Task.yield()
+        }
+
+        #expect(await counter.value() == 1)
+    }
+
+    @Test("Projection selection updates locally without reloading the snapshot")
+    func projectionSelectionDoesNotReload() async throws {
+        let first = testLearningContentProjection(entryID: "first-entry", targetText: "First")
+        let second = testLearningContentProjection(entryID: "second-entry", targetText: "Second")
+        let projection = try LearningContentProjection(
+            entries: [first.entries[0], second.entries[0]],
+            selectedEntry: first.entries[0],
+            memoryItems: [],
+            settingsCapabilities: LearningContentProjection.defaultSettingsCapabilities,
+            practiceReadiness: [:],
+            practiceItemsByEntryID: [:],
+            renderingsByEntryID: [
+                first.entries[0].id: #require(first.renderingsByEntryID[first.entries[0].id]),
+                second.entries[0].id: #require(second.renderingsByEntryID[second.entries[0].id]),
+            ]
+        )
+        let repository = InMemoryLearningContentRepository(seedEntries: projection.entries)
+        let counter = ProjectionLoadCallCounter()
+        let store = LearningContentStore(
+            repository: repository,
+            spaceID: "en",
+            loadProjection: { _ in
+                await counter.increment()
+                return projection
+            }
+        )
+
+        #expect(await waitUntil { store.loadState == .ready })
+        let secondEntry = try #require(store.entry(id: "second-entry"))
+        #expect(await counter.value() == 1)
+
+        store.selectEntry(secondEntry)
+        for _ in 0 ..< 20 {
+            await Task.yield()
+        }
+
+        #expect(store.selectedEntry?.id == "second-entry")
+        #expect(await counter.value() == 1)
+    }
+
+    @Test("Store latest-wins projection loading and ignores a released stale result")
+    func storeLatestWinsProjectionLoading() async {
+        let repository = InMemoryLearningContentRepository(seedEntries: [])
+        let first = testLearningContentProjection(entryID: "stale-entry", targetText: "Stale")
+        let second = testLearningContentProjection(entryID: "fresh-entry", targetText: "Fresh")
+        let sequence = ProjectionSequence(first: first, second: second)
+        let store = LearningContentStore(
+            repository: repository,
+            spaceID: "en",
+            loadProjection: { _ in await sequence.load() }
+        )
+
+        await sequence.waitForFirstStart()
+        store.retryLoading()
+        for _ in 0 ..< 100 where store.entry(id: "fresh-entry") == nil {
+            await Task.yield()
+        }
+        #expect(store.entry(id: "fresh-entry") != nil)
+
+        await sequence.releaseFirst()
+        for _ in 0 ..< 50 {
+            await Task.yield()
+        }
+        #expect(store.entry(id: "stale-entry") == nil)
+        #expect(store.entry(id: "fresh-entry") != nil)
+    }
+
+    @Test("Store keeps the previous projection when a refresh fails")
+    func storeProjectionFailurePreservesPreviousSnapshot() async {
+        let repository = InMemoryLearningContentRepository(seedEntries: [])
+        let projection = testLearningContentProjection(entryID: "stable-entry", targetText: "Stable")
+        let sequence = ProjectionFailureSequence(projection: projection)
+        let store = LearningContentStore(
+            repository: repository,
+            spaceID: "en",
+            loadProjection: { _ in try await sequence.load() }
+        )
+
+        await sequence.waitForFirstLoad()
+        #expect(store.entry(id: "stable-entry") != nil)
+
+        store.retryLoading()
+        await sequence.waitForFailure()
+        for _ in 0 ..< 20 {
+            await Task.yield()
+        }
+
+        #expect(store.entry(id: "stable-entry") != nil)
+        #expect(store.rendering(for: "stable-entry")?.targetText == "Stable")
+        #expect(store.loadState == .ready)
+    }
+
+    @Test("Store exposes a failed empty projection and retries it")
+    func storeProjectionFailureExposesRetryableState() async {
+        let repository = InMemoryLearningContentRepository(seedEntries: [])
+        let projection = testLearningContentProjection(entryID: "recovered-entry", targetText: "Recovered")
+        let gate = ProjectionLoadGate(projection: projection)
+        let store = LearningContentStore(
+            repository: repository,
+            spaceID: "en",
+            loadProjection: { _ in try await gate.load() }
+        )
+
+        await gate.waitForStart(number: 1)
+        await gate.failCurrent()
+        #expect(await waitUntil { store.loadState == .failed })
+        #expect(store.entries.isEmpty)
+
+        store.retryLoading()
+        #expect(store.loadState == .loading)
+        await gate.waitForStart(number: 2)
+        await gate.succeedCurrent()
+        #expect(await waitUntil { store.loadState == .ready })
+        #expect(store.entry(id: "recovered-entry") != nil)
+    }
+
+    @Test("Synchronous fallback stores start in ready state")
+    func synchronousFallbackStartsReady() {
+        let store = LearningContentStore(
+            repository: InMemoryLearningContentRepository(seedEntries: []),
+            spaceID: "en"
+        )
+
+        #expect(store.loadState == .ready)
+    }
+
+    @Test("Store memoizes repeated rendering reads until the next reload")
+    func storeMemoizesRepeatedRenderingReads() {
+        let repository = InMemoryLearningContentRepository.seeded(spaceID: "en")
+        let store = LearningContentStore(repository: repository, spaceID: "en")
+        let entry = store.entries[0]
+
+        _ = store.rendering(for: entry.id)
+        _ = store.rendering(for: entry.id)
+
+        #expect(repository.renderingReadCount == 1)
+
+        store.selectEntry(entry)
+        _ = store.rendering(for: entry.id)
+        #expect(repository.renderingReadCount == 2)
+    }
+
     @Test("Store centralizes seed, selection, creation, and derived content reads")
     func storeCentralizesRepositoryReadsAndMutations() throws {
         let repository = InMemoryLearningContentRepository(seedEntries: [])
@@ -62,6 +311,19 @@ struct LearningContentStoreTests {
         )
 
         store.selectEntry(foreignEntry)
+
+        #expect(store.selectedEntry?.id == originalSelection)
+
+        let staleSameSpaceEntry = LearningEntry(
+            id: "stale-entry",
+            spaceID: "en",
+            title: "Stale",
+            body: "Stale",
+            source: .typedText,
+            scene: "Fixture",
+            createdAt: Date(timeIntervalSince1970: 0)
+        )
+        store.selectEntry(staleSameSpaceEntry)
 
         #expect(store.selectedEntry?.id == originalSelection)
     }
@@ -383,6 +645,173 @@ struct LearningContentStoreTests {
             targetLanguageCode: "en",
             level: .b1
         )
+    }
+}
+
+private func testLearningContentProjection(entryID: String, targetText: String) -> LearningContentProjection {
+    let entry = LearningEntry(
+        id: entryID,
+        spaceID: "en",
+        title: entryID,
+        body: "Source",
+        source: .typedText,
+        scene: "Scene",
+        createdAt: Date(timeIntervalSince1970: 1)
+    )
+    let rendering = LearningRendering(
+        id: "material-\(entryID)",
+        entryID: entryID,
+        targetText: targetText,
+        promptLabel: "prompt",
+        providerLabel: "provider",
+        isMock: false,
+        sourceEntryBodyHash: LearningMaterialTextHash.sha256(for: entry.body),
+        sentences: [
+            RenderingSentence(id: "sentence-\(entryID)", translation: "Native", targetText: targetText, note: "Note"),
+        ]
+    )
+    let practice = PracticeItem(
+        id: "projected-practice",
+        entryID: entryID,
+        title: "Practice",
+        kind: .shadowing,
+        summary: "Prompt"
+    )
+    return LearningContentProjection(
+        entries: [entry],
+        selectedEntry: entry,
+        memoryItems: [],
+        settingsCapabilities: LearningContentProjection.defaultSettingsCapabilities,
+        practiceReadiness: [entryID: true],
+        practiceItemsByEntryID: [entryID: [practice]],
+        renderingsByEntryID: [entryID: rendering]
+    )
+}
+
+private actor ProjectionSequence {
+    private let first: LearningContentProjection
+    private let second: LearningContentProjection
+    private var callCount = 0
+    private var firstStarted = false
+    private var firstReleased = false
+
+    init(first: LearningContentProjection, second: LearningContentProjection) {
+        self.first = first
+        self.second = second
+    }
+
+    func load() async -> LearningContentProjection {
+        callCount += 1
+        if callCount == 1 {
+            firstStarted = true
+            while !firstReleased {
+                await Task.yield()
+            }
+            return first
+        }
+        return second
+    }
+
+    func waitForFirstStart() async {
+        while !firstStarted {
+            await Task.yield()
+        }
+    }
+
+    func releaseFirst() {
+        firstReleased = true
+    }
+}
+
+private enum ProjectionFailureSequenceError: Error {
+    case failed
+}
+
+private actor ProjectionFailureSequence {
+    private let projection: LearningContentProjection
+    private var callCount = 0
+    private var firstLoaded = false
+    private var secondAttempted = false
+
+    init(projection: LearningContentProjection) {
+        self.projection = projection
+    }
+
+    func load() throws -> LearningContentProjection {
+        callCount += 1
+        if callCount == 1 {
+            firstLoaded = true
+            return projection
+        }
+        secondAttempted = true
+        throw ProjectionFailureSequenceError.failed
+    }
+
+    func waitForFirstLoad() async {
+        while !firstLoaded {
+            await Task.yield()
+        }
+    }
+
+    func waitForFailure() async {
+        while !secondAttempted {
+            await Task.yield()
+        }
+    }
+}
+
+private actor ProjectionLoadCallCounter {
+    private var count = 0
+
+    func increment() {
+        count += 1
+    }
+
+    func value() -> Int {
+        count
+    }
+}
+
+private enum ProjectionLoadGateError: Error {
+    case failed
+}
+
+private actor ProjectionLoadGate {
+    private let projection: LearningContentProjection
+    private var startedCount = 0
+    private var startContinuations: [Int: [CheckedContinuation<Void, Never>]] = [:]
+    private var resultContinuations: [CheckedContinuation<Result<LearningContentProjection, Error>, Never>] = []
+
+    init(projection: LearningContentProjection) {
+        self.projection = projection
+    }
+
+    func load() async throws -> LearningContentProjection {
+        startedCount += 1
+        let currentCount = startedCount
+        startContinuations[currentCount, default: []].forEach { $0.resume() }
+        startContinuations[currentCount] = nil
+        let result = await withCheckedContinuation { continuation in
+            resultContinuations.append(continuation)
+        }
+        return try result.get()
+    }
+
+    func waitForStart(number: Int) async {
+        guard startedCount < number else { return }
+        await withCheckedContinuation { continuation in
+            startContinuations[number, default: []].append(continuation)
+        }
+    }
+
+    func failCurrent() {
+        guard !resultContinuations.isEmpty else { return }
+        resultContinuations.removeFirst().resume(returning: .failure(ProjectionLoadGateError.failed))
+    }
+
+    func succeedCurrent() {
+        guard !resultContinuations.isEmpty else { return }
+        resultContinuations.removeFirst().resume(returning: .success(projection))
     }
 }
 

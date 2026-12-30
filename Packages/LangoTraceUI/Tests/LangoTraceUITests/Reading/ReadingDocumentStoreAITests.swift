@@ -379,7 +379,56 @@ struct ReadingDocumentStoreAITests {
         #expect(store.saveState == .idle)
         #expect(store.saveFailure == nil)
     }
+
+    @Test("updating the language context refreshes the next explanation request")
+    func updatingLanguageContextRefreshesNextExplanationRequest() async {
+        let recorder = RequestRecorder()
+        let store = ReadingDocumentStore(
+            documentID: "doc-1",
+            spaceID: "space-1",
+            nativeLanguageCode: "zh-Hans",
+            targetLanguageCode: "en",
+            proficiencyLevelCode: "A2",
+            explanationAction: { request in
+                await recorder.record(request)
+                throw StubError()
+            },
+            ttsAction: { _ in .cancelled }
+        )
+
+        store.updateLanguageContext(
+            spaceID: "space-1",
+            nativeLanguageCode: "ja",
+            targetLanguageCode: "fr",
+            proficiencyLevelCode: "B2"
+        )
+        #expect(store.selectedText == nil)
+        #expect(store.currentExplanationMode == .bilingualBridge)
+
+        store.selectText("bonjour", sentenceID: "sentence-1")
+        store.explainSelection()
+        try? await Task.sleep(for: .milliseconds(30))
+
+        let request = await recorder.last()
+        #expect(request?.nativeLanguageCode == "ja")
+        #expect(request?.targetLanguageCode == "fr")
+        #expect(request?.proficiencyLevelCode == "B2")
+    }
 }
+
+private actor RequestRecorder {
+    private var requests: [ReadingExplanationRequest] = []
+
+    func record(_ request: ReadingExplanationRequest) {
+        requests.append(request)
+    }
+
+    func last() -> ReadingExplanationRequest? {
+        requests.last
+    }
+}
+
+private struct StubError: Error {}
 
 private struct ReadingSelectionFixtureContext {
     let previousSentence: String?

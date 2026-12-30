@@ -54,11 +54,12 @@ func aiProviderRepositoryUpdatesCredentialPresenceAndRecordsValidationEvents() a
         )
     )
 
-    let storedEvent = try await database.databaseQueue.read { db -> Row? in
-        try Row.fetchOne(db, sql: "SELECT * FROM ai_provider_validation_events WHERE id = ?", arguments: ["event-1"])
+    let storedEvent = try await database.databaseQueue.read { db -> (String?, Int?) in
+        let row = try Row.fetchOne(db, sql: "SELECT error_category, duration_ms FROM ai_provider_validation_events WHERE id = ?", arguments: ["event-1"])
+        return (row?["error_category"] as String?, row?["duration_ms"] as Int?)
     }
-    #expect(storedEvent?["error_category"] as String? == "missing_credential")
-    #expect(storedEvent?["duration_ms"] as Int? == 12)
+    #expect(storedEvent.0 == "missing_credential")
+    #expect(storedEvent.1 == 12)
 }
 
 @Test("AI provider repository records synthetic validation outcome and updates profile summary")
@@ -87,11 +88,12 @@ func aiProviderRepositoryRecordsSyntheticValidationOutcomeAndUpdatesProfileSumma
     #expect(loaded?.lastValidatedAt == Date(timeIntervalSince1970: 180))
     #expect(loaded?.lastValidationStatus == .failed)
 
-    let storedEvent = try await database.databaseQueue.read { db -> Row? in
-        try Row.fetchOne(db, sql: "SELECT * FROM ai_provider_validation_events WHERE id = ?", arguments: ["event-synthetic-1"])
+    let storedEvent = try await database.databaseQueue.read { db -> (String?, String?) in
+        let row = try Row.fetchOne(db, sql: "SELECT event_type, error_category FROM ai_provider_validation_events WHERE id = ?", arguments: ["event-synthetic-1"])
+        return (row?["event_type"] as String?, row?["error_category"] as String?)
     }
-    #expect(storedEvent?["event_type"] as String? == "synthetic_test")
-    #expect(storedEvent?["error_category"] as String? == "invalid_response")
+    #expect(storedEvent.0 == "synthetic_test")
+    #expect(storedEvent.1 == "invalid_response")
 }
 
 @Test("AI provider repository records endpoint scoped validation without changing profile summary")
@@ -128,11 +130,12 @@ func aiProviderRepositoryRecordsEndpointScopedValidationWithoutChangingProfileSu
     #expect(embeddingEndpoint?.lastValidationErrorCategory == nil)
     #expect(embeddingEndpoint?.lastSuccessfulConfigurationFingerprint == "embedding-fingerprint-1")
 
-    let storedEvent = try await database.databaseQueue.read { db -> Row? in
-        try Row.fetchOne(db, sql: "SELECT * FROM ai_provider_validation_events WHERE id = ?", arguments: ["event-embedding-1"])
+    let storedEvent = try await database.databaseQueue.read { db -> (String?, String?) in
+        let row = try Row.fetchOne(db, sql: "SELECT endpoint_id, event_type FROM ai_provider_validation_events WHERE id = ?", arguments: ["event-embedding-1"])
+        return (row?["endpoint_id"] as String?, row?["event_type"] as String?)
     }
-    #expect(storedEvent?["endpoint_id"] as String? == "endpoint-embedding")
-    #expect(storedEvent?["event_type"] as String? == "synthetic_test")
+    #expect(storedEvent.0 == "endpoint-embedding")
+    #expect(storedEvent.1 == "synthetic_test")
 }
 
 @Test("AI provider repository stores failed endpoint scoped validation without successful fingerprint")
@@ -188,8 +191,8 @@ func aiProviderRepositorySavesTTSSettingsInSameProfileTransaction() async throws
         ttsVoiceProfiles: [voice]
     )
 
-    let stored = try await database.databaseQueue.read { db -> Row? in
-        try Row.fetchOne(
+    let stored = try await database.databaseQueue.read { db -> (String?, String?, String?) in
+        let row = try Row.fetchOne(
             db,
             sql: """
             SELECT settings.tts_adapter_kind, voice.voice_id, voice.language_code
@@ -199,11 +202,12 @@ func aiProviderRepositorySavesTTSSettingsInSameProfileTransaction() async throws
             """,
             arguments: ["endpoint-tts"]
         )
+        return (row?["tts_adapter_kind"] as String?, row?["voice_id"] as String?, row?["language_code"] as String?)
     }
 
-    #expect(stored?["tts_adapter_kind"] as String? == "openai_audio_speech")
-    #expect(stored?["voice_id"] as String? == "coral")
-    #expect(stored?["language_code"] as String? == "en")
+    #expect(stored.0 == "openai_audio_speech")
+    #expect(stored.1 == "coral")
+    #expect(stored.2 == "en")
 }
 
 @Test("AI provider repository can resave TTS settings for the same endpoint")

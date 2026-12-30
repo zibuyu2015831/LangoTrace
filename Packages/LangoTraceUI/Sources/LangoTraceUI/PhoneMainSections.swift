@@ -304,7 +304,7 @@ struct MemoryView: View {
     private func reloadDeposited() async {
         deposited = await memoryDepositActions.listDeposited(languageSpace.id)
         depositedCandidateIDs = await memoryDepositActions.depositedCandidateIDs(languageSpace.id)
-        statistics = await memoryReviewActions.statistics(languageSpace.id)
+        statistics = await (try? memoryReviewActions.statistics(languageSpace.id)) ?? .zero
     }
 }
 

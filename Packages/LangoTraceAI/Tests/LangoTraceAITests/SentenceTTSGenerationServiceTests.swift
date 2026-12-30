@@ -38,7 +38,7 @@ struct SentenceTTSGenerationServiceTests {
     }
 
     @Test("Generation maps provider failures and does not write staging")
-    func generationMapsProviderFailuresWithoutWritingStaging() async throws {
+    func generationMapsProviderFailuresWithoutWritingStaging() async {
         let httpClient = CapturingAIProviderHTTPClient(response: AIProviderHTTPResponse(
             statusCode: 429,
             body: Data(#"{"error":"quota exceeded"}"#.utf8),
@@ -59,7 +59,7 @@ struct SentenceTTSGenerationServiceTests {
     }
 
     @Test("Generation maps cancellation and does not write staging")
-    func generationMapsCancellationWithoutWritingStaging() async throws {
+    func generationMapsCancellationWithoutWritingStaging() async {
         let httpClient = CapturingAIProviderHTTPClient(error: AIProviderHTTPClientError.cancelled)
         let stagingWriter = CapturingTTSStagingWriter()
         let service = SentenceTTSGenerationService(

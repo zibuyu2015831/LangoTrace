@@ -857,7 +857,7 @@ LangoTraceApp
 - 已完成 Welcome / Onboarding / Main 启动路由、真实语言空间 SQLite / GRDB 持久化、iPhone / iPad / macOS 产品体验骨架、隐私状态图标和 iPad 面板手势 helper。
 - 已建立 Core / Data / AI / Speech / Sync / UI 的首批单元测试和 `scripts/verify.sh` 统一验证入口。
 - 已完成 GRDB learning content 主路径、OpenAI-compatible 学习材料生成 / 分析 service、TTS Provider 配置、逐句 TTS 生成 / 缓存 / 播放前置，以及一条记录在用户显式触发后生成目标语言材料并逐句播放的基础闭环。
-- 尚未完成完整生活记录时间线、本地图片 / 音频附件主数据、Prompt Preset 自定义执行、真实练习录音 / 评分、FTS / 导出 / 可恢复备份、真实同步、StoreKit 和发布验证。
+- 尚未完成完整生活记录时间线、本地图片 / 音频附件主数据、Prompt Preset 自定义执行、真实练习录音 / 评分、可恢复备份、真实同步、StoreKit 和发布验证。本地 FTS5 搜索和非敏感记录 / 沉淀记忆导出 / 导入引擎已经落地，仍需扩展到更多附件和主数据类型。
 
 因此，当前项目处于 Phase 0 后半段：平台、语言空间、learning content、AI 生成和 TTS 播放前置已经可运行；完整记录、练习、附件、同步、付费和发布仍待单独设计与实现。
 

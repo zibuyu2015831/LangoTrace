@@ -6,7 +6,7 @@ import LangoTraceCore
 /// candidate (the partial unique index plus an existence check), so a double-tap
 /// "加入记忆" returns the existing item rather than duplicating.
 public struct GRDBMemoryItemRepository: MemoryItemRepository, @unchecked Sendable {
-    private let databaseQueue: DatabaseQueue
+    private let databaseQueue: any DatabaseWriter
     private let clock: @Sendable () -> Date
     private let makeID: @Sendable () -> String
 
@@ -96,17 +96,15 @@ public struct GRDBMemoryItemRepository: MemoryItemRepository, @unchecked Sendabl
                 return existing
             }
             guard let candidate = try Row.fetchOne(
-                db,
-                sql: """
-                SELECT entry_id, kind, text, explanation_native, example_target, example_native, difficulty
-                FROM memory_candidates
-                WHERE id = ? AND space_id = ?
-                """,
-                arguments: [candidateID, spaceID]
-            ) else {
-                return nil
-            }
-            guard let candidateKind = LearningMemoryCandidate.Kind(rawValue: candidate["kind"] as String),
+                      db,
+                      sql: """
+                      SELECT entry_id, kind, text, explanation_native, example_target, example_native, difficulty
+                      FROM memory_candidates
+                      WHERE id = ? AND space_id = ?
+                      """,
+                      arguments: [candidateID, spaceID]
+                  ),
+                  let candidateKind = LearningMemoryCandidate.Kind(rawValue: candidate["kind"] as String),
                   let difficulty = LearningMemoryCandidate.Difficulty(rawValue: candidate["difficulty"] as String)
             else {
                 return nil

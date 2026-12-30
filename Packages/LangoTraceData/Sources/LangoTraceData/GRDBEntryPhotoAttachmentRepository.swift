@@ -3,7 +3,7 @@ import GRDB
 import LangoTraceCore
 
 public struct GRDBEntryPhotoAttachmentRepository: @unchecked Sendable {
-    private let databaseQueue: DatabaseQueue
+    private let databaseQueue: any DatabaseWriter
     private let clock: @Sendable () -> Date
     private let idGenerator: @Sendable () -> String
 
@@ -85,22 +85,50 @@ public struct GRDBEntryPhotoAttachmentRepository: @unchecked Sendable {
 
     // MARK: - Display path lookup
 
-    /// Returns the relative file path for the best available photo artifact for the given entry.
-    /// Prefers thumbnail over original; returns nil when no attachment exists.
-    public func photoRelativePath(forEntryID entryID: String) throws -> String? {
+    /// Returns display candidates ordered by attachment order and thumbnail preference.
+    ///
+    /// A thumbnail can be missing from disk after a partial cleanup or an interrupted
+    /// derivation. Keeping the original in the candidate list lets the display loader
+    /// retry without forcing the caller to query the database again.
+    public func photoRelativePaths(forEntryID entryID: String) throws -> [String] {
         try databaseQueue.read { db in
-            guard let row = try Row.fetchOne(db, sql: """
-            SELECT ma.relative_file_path
-            FROM entry_photo_attachments epa
-            JOIN media_artifacts ma
-              ON ma.id = COALESCE(epa.thumbnail_artifact_id, epa.original_artifact_id)
-            WHERE epa.entry_id = ?
-            ORDER BY epa.sort_order ASC
-            LIMIT 1
-            """, arguments: [entryID])
-            else { return nil }
-            return row["relative_file_path"]
+            let paths = try String.fetchAll(db, sql: """
+            SELECT relative_file_path
+            FROM (
+                SELECT epa.sort_order AS sort_order,
+                       0 AS preference,
+                       thumbnail.relative_file_path AS relative_file_path
+                FROM entry_photo_attachments epa
+                JOIN media_artifacts thumbnail
+                  ON thumbnail.id = epa.thumbnail_artifact_id
+                WHERE epa.entry_id = ?
+                  AND thumbnail.file_state = 'ready'
+                  AND thumbnail.invalidated_at IS NULL
+
+                UNION ALL
+
+                SELECT epa.sort_order AS sort_order,
+                       1 AS preference,
+                       original.relative_file_path AS relative_file_path
+                FROM entry_photo_attachments epa
+                JOIN media_artifacts original
+                  ON original.id = epa.original_artifact_id
+                WHERE epa.entry_id = ?
+                  AND original.file_state = 'ready'
+                  AND original.invalidated_at IS NULL
+            )
+            ORDER BY sort_order ASC, preference ASC
+            """, arguments: [entryID, entryID])
+
+            var seen = Set<String>()
+            return paths.filter { seen.insert($0).inserted }
         }
+    }
+
+    /// Returns the relative file path for the best available photo artifact for the given entry.
+    /// Prefers a ready thumbnail over a ready original; returns nil when no attachment exists.
+    public func photoRelativePath(forEntryID entryID: String) throws -> String? {
+        try photoRelativePaths(forEntryID: entryID).first
     }
 
     // MARK: - Thumbnail update

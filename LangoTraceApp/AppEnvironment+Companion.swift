@@ -25,6 +25,83 @@ private struct CompanionStreamingTransport: CompanionReplyTransport {
     }
 }
 
+private struct CompanionReplyEnrichment {
+    let memoryContext: [String]
+    let styleDescriptor: CompanionStyleDescriptor?
+    let broughtInRecords: [String]
+}
+
+private struct CompanionInjectionConsents: Sendable {
+    let memory: CompanionMemoryConsent
+    let topic: CompanionTopicSourcingConsent
+}
+
+private struct CompanionSendDependencies: Sendable {
+    let mutationGate: CompanionMutationGate
+    let databaseFactory: SharedAppDatabaseFactory
+    let credentialStore: any AIProviderCredentialStore
+    let detectLanguage: @Sendable (String) -> String?
+    let consents: CompanionInjectionConsents
+}
+
+/// Serializes the small set of Companion database mutations that can race with
+/// an in-flight provider request. The request itself stays outside this gate so
+/// clear/delete remain responsive. Callers must re-check their cancellation
+/// token after acquiring the gate and immediately before writing.
+actor CompanionMutationGate {
+    private var isOccupied = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    private func acquire() async {
+        guard isOccupied else {
+            isOccupied = true
+            return
+        }
+        await withCheckedContinuation { continuation in
+            waiters.append(continuation)
+        }
+    }
+
+    private func release() {
+        if let next = waiters.first {
+            waiters.removeFirst()
+            next.resume()
+        } else {
+            isOccupied = false
+        }
+    }
+
+    func withExclusive<T: Sendable>(
+        _ operation: @escaping @Sendable () async -> T
+    ) async -> T {
+        await acquire()
+        let result = await operation()
+        release()
+        return result
+    }
+}
+
+enum CompanionSecretResolution: Equatable, Sendable {
+    case available(String?)
+    case unavailable
+}
+
+func resolveCompanionSecret(
+    endpoint: AIProviderEndpointInput,
+    profile: AIProviderConfigurationProfile,
+    credentialStore: any AIProviderCredentialStore
+) async -> CompanionSecretResolution {
+    do {
+        return try await .available(resolveLearningMaterialSecret(
+            endpoint: endpoint,
+            profile: profile,
+            credentialStore: credentialStore
+        ))
+    } catch {
+        return .unavailable
+    }
+}
+
 /// App-level feature switch for the Language Companion (default OFF, ADR-008
 /// §2.6). UserDefaults-backed, mirroring the appearance / interface-language
 /// preference stores.
@@ -43,6 +120,7 @@ func makeCompanionChatActions(
 ) -> CompanionChatActions {
     let detector = NaturalLanguageDetector()
     let detectLanguage: @Sendable (String) -> String? = { detector.detect($0)?.language }
+    let mutationGate = CompanionMutationGate()
     // Same UserDefaults keys the UI consent stores read/write — the App send path
     // and the one-time preview decisions stay in sync (LM03-S2b-1 / S2b-2).
     let consentStore = UserDefaultsCompanionMemoryConsentStore()
@@ -52,43 +130,86 @@ func makeCompanionChatActions(
         loadThread: { spaceID, sourceEntryID in
             guard let database = try? databaseFactory.database() else { return nil }
             let repository = GRDBCompanionRepository(writer: database.writer)
-            guard let thread = try? repository.loadOrCreateThread(spaceID: spaceID, sourceEntryID: sourceEntryID)
-            else { return nil }
-            let messages = (try? repository.messages(threadID: thread.id)) ?? []
-            // Carry out the persona correction posture so the gentle-recast toggle
-            // reflects persisted state on load (LM03-S3a) — persona is otherwise
-            // only read inside send.
-            let persona = (try? repository.loadPersona(spaceID: spaceID)) ?? .default
-            return CompanionLoadedThread(
-                threadID: thread.id,
-                messages: messages,
-                usesLearnerProfile: thread.usesLearnerProfile,
-                correction: persona.correction
-            )
+            do {
+                let thread = try repository.loadOrCreateThread(spaceID: spaceID, sourceEntryID: sourceEntryID)
+                let messages = try repository.messages(threadID: thread.id)
+                // Carry out the persona correction posture so the gentle-recast toggle
+                // reflects persisted state on load (LM03-S3a) — persona is otherwise
+                // only read inside send.
+                let persona = try repository.loadPersona(spaceID: spaceID)
+                return CompanionLoadedThread(
+                    threadID: thread.id,
+                    messages: messages,
+                    usesLearnerProfile: thread.usesLearnerProfile,
+                    correction: persona.correction
+                )
+            } catch {
+                return nil
+            }
         },
         send: { threadID, userInput, onPartial in
             await companionSend(
                 threadID: threadID,
                 userInput: userInput,
                 onPartial: onPartial,
-                databaseFactory: databaseFactory,
-                credentialStore: credentialStore,
-                detectLanguage: detectLanguage,
-                consent: consentStore.consent,
-                topicConsent: topicConsentStore.consent
+                isCancelled: { false },
+                dependencies: CompanionSendDependencies(
+                    mutationGate: mutationGate,
+                    databaseFactory: databaseFactory,
+                    credentialStore: credentialStore,
+                    detectLanguage: detectLanguage,
+                    consents: CompanionInjectionConsents(
+                        memory: consentStore.consent,
+                        topic: topicConsentStore.consent
+                    )
+                )
+            )
+        },
+        sendWithCancellation: { threadID, userInput, onPartial, isCancelled in
+            await companionSend(
+                threadID: threadID,
+                userInput: userInput,
+                onPartial: onPartial,
+                isCancelled: isCancelled,
+                dependencies: CompanionSendDependencies(
+                    mutationGate: mutationGate,
+                    databaseFactory: databaseFactory,
+                    credentialStore: credentialStore,
+                    detectLanguage: detectLanguage,
+                    consents: CompanionInjectionConsents(
+                        memory: consentStore.consent,
+                        topic: topicConsentStore.consent
+                    )
+                )
             )
         },
         deleteFrom: { messageID in
             guard let database = try? databaseFactory.database() else { return }
-            try? GRDBCompanionRepository(writer: database.writer).deleteMessageAndSubsequent(messageID: messageID)
+            await mutationGate.withExclusive {
+                try? GRDBCompanionRepository(writer: database.writer)
+                    .deleteMessageAndSubsequent(messageID: messageID)
+            }
         },
         clear: { threadID in
             guard let database = try? databaseFactory.database() else { return }
-            try? GRDBCompanionRepository(writer: database.writer).clearThread(threadID: threadID)
+            await mutationGate.withExclusive {
+                try? GRDBCompanionRepository(writer: database.writer).clearThread(threadID: threadID)
+            }
         },
         extract: { threadID in
             await companionExtract(
                 threadID: threadID,
+                isCancelled: { false },
+                mutationGate: mutationGate,
+                databaseFactory: databaseFactory,
+                credentialStore: credentialStore
+            )
+        },
+        extractWithCancellation: { threadID, isCancelled in
+            await companionExtract(
+                threadID: threadID,
+                isCancelled: isCancelled,
+                mutationGate: mutationGate,
                 databaseFactory: databaseFactory,
                 credentialStore: credentialStore
             )
@@ -175,9 +296,12 @@ func makeCompanionChatActions(
 /// transport — same provider path, no system-auto-injection.
 private func companionExtract(
     threadID: String,
+    isCancelled: @escaping @Sendable () -> Bool,
+    mutationGate: CompanionMutationGate,
     databaseFactory: SharedAppDatabaseFactory,
     credentialStore: any AIProviderCredentialStore
 ) async -> CompanionExtractionOutcome {
+    guard !isCancelled() else { return .failed(.cancelled) }
     guard let database = try? databaseFactory.database() else {
         return .failed(.other)
     }
@@ -188,49 +312,229 @@ private func companionExtract(
     else {
         return .failed(.other)
     }
-    let history = (try? repository.messages(threadID: threadID)) ?? []
+    let history: [CompanionMessage]
+    do {
+        history = try repository.messages(threadID: threadID)
+    } catch {
+        return .failed(.other)
+    }
     // Nothing to mine — an empty success, not an outbound request.
     guard !history.isEmpty else { return .extracted([]) }
+    guard !isCancelled() else { return .failed(.cancelled) }
 
     // Resolve the provider endpoint + secret (honest failure when not configured).
     let configurationRepository = GRDBAIProviderConfigurationRepository(database: database)
     guard
         let profile = try? await configurationRepository.loadDefaultProfile(),
-        let endpoint = profile.textGenerationEndpointInput
+        let endpoint = profile.textGenerationEndpointInput,
+        case let .available(plaintextSecret) = await resolveCompanionSecret(
+            endpoint: endpoint,
+            profile: profile,
+            credentialStore: credentialStore
+        )
     else {
         return .failed(.providerUnavailable)
     }
-    let plaintextSecret = try? await resolveLearningMaterialSecret(
-        endpoint: endpoint,
-        profile: profile,
-        credentialStore: credentialStore
-    )
 
     let engine = CompanionExtractionEngine(
         transport: CompanionStreamingTransport(
             service: AIChatStreamingService(httpClient: URLSessionAIProviderHTTPClient()),
             endpoint: endpoint,
             plaintextSecret: plaintextSecret
-        )
+        ),
+        scrub: PIIScrubber.scrub
     )
     let result = await engine.extract(
         window: history,
         targetLanguageCode: space.targetLanguageCode,
-        nativeLanguageCode: space.nativeLanguageCode
+        nativeLanguageCode: space.nativeLanguageCode,
+        idPrefix: "companion-candidate-\(UUID().uuidString)"
     )
+    guard !isCancelled() else { return .failed(.cancelled) }
     switch result {
     case let .success(extracted):
         // Anchor the batch to the latest user message (weak link, nulled if deleted).
         let anchorMessageID = history.last(where: { $0.role == .user })?.id
-        try? repository.appendCompanionCandidates(
-            threadID: threadID,
-            messageID: anchorMessageID,
-            candidates: extracted
-        )
-        let all = (try? repository.companionCandidates(spaceID: thread.languageSpaceID)) ?? []
-        return .extracted(all)
+        let didAppend = await mutationGate.withExclusive {
+            guard !isCancelled() else { return false }
+            do {
+                try repository.appendCompanionCandidates(
+                    threadID: threadID,
+                    messageID: anchorMessageID,
+                    candidates: extracted
+                )
+                return !isCancelled()
+            } catch {
+                return false
+            }
+        }
+        guard didAppend else {
+            return .failed(isCancelled() ? .cancelled : .other)
+        }
+        guard !isCancelled() else {
+            return .failed(.cancelled)
+        }
+        do {
+            return try .extracted(repository.companionCandidates(spaceID: thread.languageSpaceID))
+        } catch {
+            return .failed(.other)
+        }
     case let .failure(error):
         return .failed(error)
+    }
+}
+
+private struct CompanionSendState: Sendable {
+    let database: AppDatabase
+    let repository: GRDBCompanionRepository
+    let thread: CompanionThread
+    let space: CompanionLanguageContext
+    let persona: CompanionPersona
+    let history: [CompanionMessage]
+    let existingSummary: CompanionRollingSummary?
+    let needsSummaryFold: Bool
+    let seedEntryBody: String?
+}
+
+private struct CompanionProviderBinding: Sendable {
+    let endpoint: AIProviderEndpointInput
+    let plaintextSecret: String?
+}
+
+private func loadCompanionSendState(
+    threadID: String,
+    databaseFactory: SharedAppDatabaseFactory
+) -> CompanionSendState? {
+    guard let database = try? databaseFactory.database() else { return nil }
+    let repository = GRDBCompanionRepository(writer: database.writer)
+    guard
+        let thread = try? repository.thread(id: threadID),
+        let space = try? repository.languageContext(spaceID: thread.languageSpaceID),
+        let persona = try? repository.loadPersona(spaceID: thread.languageSpaceID),
+        let messageCount = try? repository.messageCount(threadID: threadID)
+    else {
+        return nil
+    }
+    let existingSummary: CompanionRollingSummary?
+    do {
+        existingSummary = try repository.loadRollingSummary(threadID: threadID)
+    } catch {
+        return nil
+    }
+    let recentVerbatimWindow = 12
+    let needsSummaryFold = CompanionConversationEngine.shouldSummarize(
+        messageCount: messageCount,
+        watermark: existingSummary?.coversThroughSequence,
+        recentVerbatimWindow: recentVerbatimWindow
+    )
+    let history: [CompanionMessage]
+    do {
+        history = if needsSummaryFold {
+            try repository.messages(threadID: threadID)
+        } else {
+            try repository.recentMessages(threadID: threadID, limit: 20)
+        }
+    } catch {
+        return nil
+    }
+    let seedEntryBody: String?
+    if history.isEmpty, let sourceEntryID = thread.sourceEntryID {
+        guard let entryBody = try? repository.entryBody(entryID: sourceEntryID) else { return nil }
+        seedEntryBody = entryBody
+    } else {
+        seedEntryBody = nil
+    }
+    return CompanionSendState(
+        database: database,
+        repository: repository,
+        thread: thread,
+        space: space,
+        persona: persona,
+        history: history,
+        existingSummary: existingSummary,
+        needsSummaryFold: needsSummaryFold,
+        seedEntryBody: seedEntryBody
+    )
+}
+
+private func resolveCompanionProvider(
+    database: AppDatabase,
+    credentialStore: any AIProviderCredentialStore
+) async -> CompanionProviderBinding? {
+    let configurationRepository = GRDBAIProviderConfigurationRepository(database: database)
+    guard
+        let profile = try? await configurationRepository.loadDefaultProfile(),
+        let endpoint = profile.textGenerationEndpointInput,
+        case let .available(plaintextSecret) = await resolveCompanionSecret(
+            endpoint: endpoint,
+            profile: profile,
+            credentialStore: credentialStore
+        )
+    else {
+        return nil
+    }
+    return CompanionProviderBinding(endpoint: endpoint, plaintextSecret: plaintextSecret)
+}
+
+private func foldCompanionSummaryIfNeeded(
+    state: CompanionSendState,
+    engine: CompanionConversationEngine,
+    threadID: String,
+    dependencies: CompanionSendDependencies,
+    isCancelled: @escaping @Sendable () -> Bool
+) async -> CompanionReplyFailure? {
+    guard state.needsSummaryFold else { return nil }
+    let foldBoundary = max(0, state.history.count - 12)
+    let priorWatermark = state.existingSummary?.coversThroughSequence ?? Int.min
+    let toFold = state.history[0 ..< foldBoundary].filter { $0.sequence > priorWatermark }
+    guard let newWatermark = toFold.last?.sequence else { return nil }
+    guard !isCancelled() else { return .cancelled }
+    let summaryOutcome = await engine.summarize(
+        messagesToFold: Array(toFold),
+        existingSummary: state.existingSummary?.text,
+        targetLanguageCode: state.space.targetLanguageCode,
+        nativeLanguageCode: state.space.nativeLanguageCode
+    )
+    guard !isCancelled() else { return .cancelled }
+    if case let .summary(text) = summaryOutcome {
+        await dependencies.mutationGate.withExclusive {
+            guard !isCancelled() else { return }
+            try? state.repository.updateRollingSummary(
+                threadID: threadID, text: text, coversThroughSequence: newWatermark
+            )
+        }
+    }
+    return nil
+}
+
+private func persistCompanionReply(
+    _ outcome: CompanionReplyOutcome,
+    state: CompanionSendState,
+    threadID: String,
+    userInput: String,
+    dependencies: CompanionSendDependencies,
+    isCancelled: @escaping @Sendable () -> Bool
+) async -> CompanionSendOutcome {
+    guard !isCancelled() else { return .failed(.cancelled) }
+    switch outcome {
+    case let .reply(text, detected):
+        let turn: (user: CompanionMessage, assistant: CompanionMessage)? = await dependencies.mutationGate.withExclusive {
+            guard !isCancelled() else { return nil }
+            return try? state.repository.appendTurn(
+                threadID: threadID,
+                userInput: userInput,
+                assistantText: text,
+                detectedLanguage: detected,
+                targetLanguageCode: state.space.targetLanguageCode
+            )
+        }
+        guard let turn else {
+            return .failed(isCancelled() ? .cancelled : .other)
+        }
+        guard !isCancelled() else { return .failed(.cancelled) }
+        return .appended(user: turn.user, assistant: turn.assistant)
+    case let .failure(reason):
+        return .failed(reason)
     }
 }
 
@@ -240,175 +544,154 @@ private func companionSend(
     threadID: String,
     userInput: String,
     onPartial: @escaping @Sendable (String) -> Void,
-    databaseFactory: SharedAppDatabaseFactory,
-    credentialStore: any AIProviderCredentialStore,
-    detectLanguage: @escaping @Sendable (String) -> String?,
-    consent: CompanionMemoryConsent,
-    topicConsent: CompanionTopicSourcingConsent
+    isCancelled: @escaping @Sendable () -> Bool,
+    dependencies: CompanionSendDependencies
 ) async -> CompanionSendOutcome {
-    guard
-        let database = try? databaseFactory.database()
-    else {
+    guard !isCancelled() else { return .failed(.cancelled) }
+    guard let state = loadCompanionSendState(
+        threadID: threadID,
+        databaseFactory: dependencies.databaseFactory
+    ) else {
         return .failed(.other)
     }
-    let repository = GRDBCompanionRepository(writer: database.writer)
-    guard
-        let thread = try? repository.thread(id: threadID),
-        let space = try? repository.languageContext(spaceID: thread.languageSpaceID)
-    else {
-        return .failed(.other)
-    }
-    let history = (try? repository.messages(threadID: threadID)) ?? []
-    let persona = (try? repository.loadPersona(spaceID: thread.languageSpaceID)) ?? .default
-
-    // Memory injection (LM03-S2b-1): authoritative egress gate decided here, at the
-    // last moment, from the global consent + this thread's toggle. When open, select
-    // the recency+quota top-5 global life facts; the engine scrubs them (and the
-    // history replay + input) on the way out — persistence keeps the originals.
-    let memoryContext: [String]
-    if CompanionInjectionGate.shouldInject(consent: consent, threadUsesProfile: thread.usesLearnerProfile) {
-        let contextProvider = GRDBLearnerContextProvider(reader: database.reader)
-        let facts = (try? contextProvider.memoryFacts(visibility: .global)) ?? []
-        memoryContext = CompanionMemorySelection.select(facts: facts).map(\.text)
-    } else {
-        memoryContext = []
-    }
-
-    // Style injection (LM03-S4a): gated by the SAME one-time learner-profile consent
-    // as Memory. When open, project the system-level surface Style imprint for this
-    // space's native language through the READ-ONLY Ability band (the i+1
-    // down-projection ceiling — never touches band derive/write) into a quantized
-    // descriptor. It carries no raw writing content, so there is nothing to scrub;
-    // projection returns nil (no injection) when the style signal is too sparse.
-    let styleDescriptor: CompanionStyleDescriptor?
-    if CompanionInjectionGate.shouldInject(consent: consent, threadUsesProfile: thread.usesLearnerProfile) {
-        let styleProvider = GRDBLearnerStyleProvider(reader: database.reader)
-        let bandProvider = GRDBLearnerBandProvider(
-            reader: database.reader,
-            blindSpotProvider: GRDBLearnerBlindSpotProvider(reader: database.reader)
-        )
-        let seedLevel = LanguageLevel(rawValue: space.level) ?? .a1
-        if let imprint = try? styleProvider.styleImprint(),
-           let band = try? bandProvider.band(languageCode: space.targetLanguageCode, seedLevel: seedLevel)
-        {
-            styleDescriptor = CompanionStyleProjection.project(
-                imprint: imprint, nativeLanguageCode: space.nativeLanguageCode, band: band
-            )
-        } else {
-            styleDescriptor = nil
-        }
-    } else {
-        styleDescriptor = nil
-    }
-
-    // Plan-A: seed the brought-in record only on the first turn.
-    let seedEntryBody: String? = (history.isEmpty ? thread.sourceEntryID : nil)
-        .flatMap { try? repository.entryBody(entryID: $0) }
-
-    // Plan-B topic sourcing (LM03-S2b-2): this is a SEND-turn decision, never on
-    // load (cold-start stays zero-outbound). When there is no plan-A seed and the
-    // topic-sourcing gate is open (consent read last-moment + the same thread row's
-    // shared toggle), auto-source the most recent record (recency top-1, v1). The
-    // engine scrubs the record body on the way out — persistence keeps the original.
-    let broughtInRecords: [String]
-    if seedEntryBody == nil,
-       CompanionInjectionGate.shouldSourceTopic(consent: topicConsent, threadUsesProfile: thread.usesLearnerProfile)
-    {
-        let candidates = (try? repository.recentTopicCandidates(spaceID: thread.languageSpaceID, limit: 1)) ?? []
-        broughtInRecords = CompanionTopicSelection.select(candidates: candidates).map(\.body)
-    } else {
-        broughtInRecords = []
-    }
-
-    // Resolve the provider endpoint + secret (honest failure when not configured).
-    let configurationRepository = GRDBAIProviderConfigurationRepository(database: database)
-    guard
-        let profile = try? await configurationRepository.loadDefaultProfile(),
-        let endpoint = profile.textGenerationEndpointInput
-    else {
+    guard let provider = await resolveCompanionProvider(
+        database: state.database,
+        credentialStore: dependencies.credentialStore
+    ) else {
         return .failed(.providerUnavailable)
     }
-    let plaintextSecret = try? await resolveLearningMaterialSecret(
-        endpoint: endpoint,
-        profile: profile,
-        credentialStore: credentialStore
-    )
+    guard !isCancelled() else { return .failed(.cancelled) }
 
+    let enrichment = companionReplyEnrichment(
+        database: state.database,
+        repository: state.repository,
+        thread: state.thread,
+        space: state.space,
+        seedEntryBody: state.seedEntryBody,
+        consents: dependencies.consents
+    )
     let engine = CompanionConversationEngine(
         transport: CompanionStreamingTransport(
             service: AIChatStreamingService(httpClient: URLSessionAIProviderHTTPClient()),
-            endpoint: endpoint,
-            plaintextSecret: plaintextSecret
+            endpoint: provider.endpoint,
+            plaintextSecret: provider.plaintextSecret
         ),
-        detectLanguage: detectLanguage,
-        // Outbound-only PII scrub over history replay + input + injected facts.
+        detectLanguage: dependencies.detectLanguage,
         scrub: PIIScrubber.scrub
     )
-
-    // Rolling summary / 对话记忆 (LM03-S3b-1): before replying, fold the turns that
-    // have aged out of the recent-verbatim window into the conversation summary, so
-    // a long conversation stays grounded without re-sending everything. Best-effort:
-    // a summarization failure leaves the stored summary untouched and never blocks
-    // the reply. The reply then sends only the unsummarized recent turns verbatim,
-    // with the summary carrying the earlier context (no double-send overlap).
-    let recentVerbatimWindow = 12
-    let existingSummary = try? repository.loadRollingSummary(threadID: threadID)
-    if CompanionConversationEngine.shouldSummarize(
-        messageCount: history.count, watermark: existingSummary?.coversThroughSequence
+    if let failure = await foldCompanionSummaryIfNeeded(
+        state: state,
+        engine: engine,
+        threadID: threadID,
+        dependencies: dependencies,
+        isCancelled: isCancelled
     ) {
-        let foldBoundary = max(0, history.count - recentVerbatimWindow)
-        let priorWatermark = existingSummary?.coversThroughSequence ?? Int.min
-        let toFold = history[0 ..< foldBoundary].filter { $0.sequence > priorWatermark }
-        if let newWatermark = toFold.last?.sequence {
-            let summaryOutcome = await engine.summarize(
-                messagesToFold: Array(toFold),
-                existingSummary: existingSummary?.text,
-                targetLanguageCode: space.targetLanguageCode,
-                nativeLanguageCode: space.nativeLanguageCode
-            )
-            if case let .summary(text) = summaryOutcome {
-                try? repository.updateRollingSummary(
-                    threadID: threadID, text: text, coversThroughSequence: newWatermark
-                )
-            }
-        }
+        return .failed(failure)
     }
-    let summary = try? repository.loadRollingSummary(threadID: threadID)
+    guard !isCancelled() else { return .failed(.cancelled) }
+    let summary: CompanionRollingSummary?
+    do {
+        summary = try state.repository.loadRollingSummary(threadID: threadID)
+    } catch {
+        return .failed(.other)
+    }
     let replyHistory = summary.map { current in
-        history.filter { $0.sequence > current.coversThroughSequence }
-    } ?? history
-
+        state.history.filter { $0.sequence > current.coversThroughSequence }
+    } ?? state.history
     let outcome = await engine.reply(
         userInput: userInput,
         history: replyHistory,
-        persona: persona,
-        targetLanguageCode: space.targetLanguageCode,
-        nativeLanguageCode: space.nativeLanguageCode,
-        proficiencyLevel: space.level,
-        seedEntryBody: seedEntryBody,
-        memoryContext: memoryContext,
-        broughtInRecords: broughtInRecords,
+        persona: state.persona,
+        targetLanguageCode: state.space.targetLanguageCode,
+        nativeLanguageCode: state.space.nativeLanguageCode,
+        proficiencyLevel: state.space.level,
+        seedEntryBody: state.seedEntryBody,
+        memoryContext: enrichment.memoryContext,
+        broughtInRecords: enrichment.broughtInRecords,
         conversationMemory: summary?.text,
-        styleDescriptor: styleDescriptor,
+        styleDescriptor: enrichment.styleDescriptor,
         onPartial: onPartial
     )
+    return await persistCompanionReply(
+        outcome,
+        state: state,
+        threadID: threadID,
+        userInput: userInput,
+        dependencies: dependencies,
+        isCancelled: isCancelled
+    )
+}
 
-    switch outcome {
-    case let .reply(text, detected):
-        guard
-            let user = try? repository.appendMessage(
-                threadID: threadID, role: .user, content: userInput,
-                detectedLanguage: detected, targetLanguageCode: space.targetLanguageCode
-            ),
-            let assistant = try? repository.appendMessage(
-                threadID: threadID, role: .assistant, content: text,
-                targetLanguageCode: space.targetLanguageCode
-            )
-        else {
-            return .failed(.other)
-        }
-        return .appended(user: user, assistant: assistant)
-    case let .failure(reason):
-        return .failed(reason)
+private func companionReplyEnrichment(
+    database: AppDatabase,
+    repository: GRDBCompanionRepository,
+    thread: CompanionThread,
+    space: CompanionLanguageContext,
+    seedEntryBody: String?,
+    consents: CompanionInjectionConsents
+) -> CompanionReplyEnrichment {
+    let profileEnabled = CompanionInjectionGate.shouldInject(
+        consent: consents.memory,
+        threadUsesProfile: thread.usesLearnerProfile
+    )
+    let memoryContext = profileEnabled ? companionMemoryContext(database: database) : []
+    let styleDescriptor = profileEnabled
+        ? companionStyleDescriptor(database: database, space: space)
+        : nil
+    let broughtInRecords = companionBroughtInRecords(
+        repository: repository,
+        thread: thread,
+        seedEntryBody: seedEntryBody,
+        topicConsent: consents.topic
+    )
+    return CompanionReplyEnrichment(
+        memoryContext: memoryContext,
+        styleDescriptor: styleDescriptor,
+        broughtInRecords: broughtInRecords
+    )
+}
+
+private func companionMemoryContext(database: AppDatabase) -> [String] {
+    let contextProvider = GRDBLearnerContextProvider(reader: database.reader)
+    let facts = (try? contextProvider.memoryFacts(visibility: .global)) ?? []
+    return CompanionMemorySelection.select(facts: facts).map(\.text)
+}
+
+private func companionStyleDescriptor(database: AppDatabase, space: CompanionLanguageContext) -> CompanionStyleDescriptor? {
+    let styleProvider = GRDBLearnerStyleProvider(reader: database.reader)
+    let bandProvider = GRDBLearnerBandProvider(
+        reader: database.reader,
+        blindSpotProvider: GRDBLearnerBlindSpotProvider(reader: database.reader)
+    )
+    let seedLevel = LanguageLevel(rawValue: space.level) ?? .a1
+    guard
+        let imprint = try? styleProvider.styleImprint(),
+        let band = try? bandProvider.band(languageCode: space.targetLanguageCode, seedLevel: seedLevel)
+    else {
+        return nil
     }
+    return CompanionStyleProjection.project(
+        imprint: imprint,
+        nativeLanguageCode: space.nativeLanguageCode,
+        band: band
+    )
+}
+
+private func companionBroughtInRecords(
+    repository: GRDBCompanionRepository,
+    thread: CompanionThread,
+    seedEntryBody: String?,
+    topicConsent: CompanionTopicSourcingConsent
+) -> [String] {
+    guard
+        seedEntryBody == nil,
+        CompanionInjectionGate.shouldSourceTopic(
+            consent: topicConsent,
+            threadUsesProfile: thread.usesLearnerProfile
+        )
+    else {
+        return []
+    }
+    let candidates = (try? repository.recentTopicCandidates(spaceID: thread.languageSpaceID, limit: 1)) ?? []
+    return CompanionTopicSelection.select(candidates: candidates).map(\.body)
 }

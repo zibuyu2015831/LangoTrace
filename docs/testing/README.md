@@ -23,6 +23,7 @@
 - `Packages/LangoTraceAI/Tests/LangoTraceAITests/`：AI Provider 配置服务、Keychain 引用、网络 probe 和错误映射。
 - `Packages/LangoTraceSpeech/Tests/LangoTraceSpeechTests/`：音频格式校验、TTS preview / playback seam、系统播放前置和练习录音 service 生命周期。
 - `Packages/LangoTraceSync/Tests/LangoTraceSyncTests/`：同步包边界、disabled sync service 和后续 Sync domain contract。
+- `Packages/LangoTraceLearnerModel/Tests/LangoTraceLearnerModelTests/`：Ability / Memory / Style / band 领域模型和本地投影测试。
 - `Packages/LangoTraceUI/Tests/LangoTraceUITests/`：SwiftUI 状态、presentation model、本地化 key、source-boundary、practice route seed / view model 和页面 helper。
 - `Tests/Tooling/`：项目级开发脚本的 Python 单元测试；这些测试不替代 package XCTest，只覆盖宿主机诊断工具。
 

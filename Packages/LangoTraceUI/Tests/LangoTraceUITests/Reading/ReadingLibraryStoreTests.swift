@@ -22,7 +22,9 @@ struct ReadingLibraryStoreTests {
         await store.reload()
 
         #expect(store.documents.map(\.id) == ["doc-a"])
-        #expect(await actions.listRequests.map(\.spaceID) == ["space-a", "space-a"])
+        #expect(await actions.listRequests.map(\.spaceID) == ["space-a"])
+        #expect(await actions.listRequests.map(\.filter) == [.all])
+        #expect(await actions.deletedListRequests == ["space-a"])
     }
 
     @Test("imports pasted text through the registry adapter and reloads")
@@ -65,6 +67,93 @@ struct ReadingLibraryStoreTests {
         #expect(imported?.body == "# Heading\n\nBody")
     }
 
+    @Test("imports markdown files off the main actor")
+    func importsMarkdownFilesOffMainActor() async throws {
+        let actions = FakeReadingLibraryActions()
+        let probe = ReadingFileImportThreadProbe()
+        let store = ReadingLibraryStore(
+            languageSpace: .preview(id: "space-a", targetLanguageCode: "en"),
+            actions: actions.actions,
+            fileImportLoader: { _, filename, limits in
+                probe.record()
+                return ReadingImportPreflight.decodeTextData(
+                    Data("# Heading\n\nBody".utf8),
+                    filename: filename,
+                    limits: limits
+                )
+            }
+        )
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ReadingStore-" + UUID().uuidString)
+            .appendingPathExtension("md")
+        try Data("unused".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        try await store.importFile(url: url)
+
+        #expect(probe.wasMainThread == false)
+        #expect(await (actions.importedInputs.first)?.body == "# Heading\n\nBody")
+    }
+
+    @Test("rejects unsupported files before invoking the body loader")
+    func rejectsUnsupportedFilesBeforeReadingBody() async throws {
+        let actions = FakeReadingLibraryActions()
+        let probe = ReadingFileImportThreadProbe()
+        let store = ReadingLibraryStore(
+            languageSpace: .preview(id: "space-a", targetLanguageCode: "en"),
+            actions: actions.actions,
+            fileImportLoader: { _, _, _ in
+                probe.record()
+                return ReadingImportPreflightResult(decision: .accept, text: "unexpected")
+            }
+        )
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ReadingStore-" + UUID().uuidString)
+            .appendingPathExtension("pdf")
+        try Data("unsupported".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        do {
+            try await store.importFile(url: url)
+            Issue.record("unsupported file unexpectedly imported")
+        } catch let error as ReadingLibraryStoreError {
+            #expect(error == .preflightRejected)
+        } catch {
+            Issue.record("unexpected file import error: \(error)")
+        }
+
+        #expect(probe.wasMainThread == nil)
+        #expect(await actions.importedInputs.isEmpty)
+    }
+
+    @Test("cancelling a file import prevents repository writes")
+    func cancellingFileImportPreventsRepositoryWrites() async throws {
+        let actions = FakeReadingLibraryActions()
+        let store = ReadingLibraryStore(
+            languageSpace: .preview(id: "space-a", targetLanguageCode: "en"),
+            actions: actions.actions
+        )
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ReadingStore-" + UUID().uuidString)
+            .appendingPathExtension("md")
+        try Data("# Heading".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let task = Task { try await store.importFile(url: url) }
+        task.cancel()
+
+        do {
+            try await task.value
+            Issue.record("cancelled file import unexpectedly succeeded")
+        } catch is CancellationError {
+            // expected
+        } catch {
+            Issue.record("unexpected file import error: \(error)")
+        }
+
+        #expect(await actions.importedInputs.isEmpty)
+    }
+
     @Test("search uses normalized query and active document scope")
     func searchUsesNormalizedQuery() async {
         let actions = FakeReadingLibraryActions(
@@ -87,6 +176,32 @@ struct ReadingLibraryStoreTests {
         #expect(didLoad)
         let requests = await actions.listRequests
         #expect(requests.contains { $0.query?.normalized == "travel" && !$0.includeDeleted })
+    }
+
+    @Test("library filter change reloads with favorites filter")
+    func libraryFilterChangeReloadsWithFavoritesFilter() async {
+        let actions = FakeReadingLibraryActions(
+            documents: [
+                .summary(id: "doc-a", spaceID: "space-a", title: "Favorite", isFavorite: true),
+                .summary(id: "doc-b", spaceID: "space-a", title: "Other", isFavorite: false),
+            ]
+        )
+        let store = ReadingLibraryStore(
+            languageSpace: .preview(id: "space-a", targetLanguageCode: "en"),
+            actions: actions.actions,
+            searchReloadDebounce: .zero
+        )
+
+        await store.reload()
+        store.updateLibraryFilter(.favoritesOnly)
+
+        let didLoad = await waitUntilLibraryCondition {
+            store.documents.map(\.id) == ["doc-a"]
+        }
+
+        #expect(didLoad)
+        #expect(store.filteredDocuments.map(\.id) == ["doc-a"])
+        #expect(await actions.listRequests.contains { $0.filter == .favoritesOnly && !$0.includeDeleted })
     }
 
     @Test("typing updates search text synchronously and keeps the latest value")
@@ -279,12 +394,143 @@ struct ReadingLibraryStoreTests {
         #expect(store.selectedDocument?.title == "Updated")
         #expect(store.selectedPresentation != nil)
     }
+
+    @Test("load more appends the next cursor page without duplicates")
+    func loadMoreAppendsNextCursorPage() async {
+        let actions = PagedReadingLibraryActions()
+        let store = ReadingLibraryStore(
+            languageSpace: .preview(id: "space-a", targetLanguageCode: "en"),
+            actions: actions.actions
+        )
+
+        await store.reload()
+        #expect(store.documents.map(\.id) == ["doc-a", "doc-b"])
+        #expect(store.canLoadMore)
+
+        await store.loadMore()
+
+        #expect(store.documents.map(\.id) == ["doc-a", "doc-b", "doc-c"])
+        #expect(store.canLoadMore == false)
+        #expect(await actions.pageRequests.count == 2)
+    }
+
+    @Test("changing search cancels stale load more and resets the cursor")
+    func changingSearchCancelsStaleLoadMore() async {
+        let actions = PagedReadingLibraryActions(delaysCursorPage: true)
+        let store = ReadingLibraryStore(
+            languageSpace: .preview(id: "space-a", targetLanguageCode: "en"),
+            actions: actions.actions,
+            searchReloadDebounce: .zero
+        )
+
+        await store.reload()
+        let staleLoad = Task { await store.loadMore() }
+        try? await Task.sleep(for: .milliseconds(20))
+        store.updateSearchText("fresh")
+        await staleLoad.value
+
+        let didReload = await waitUntilLibraryCondition {
+            store.documents.map(\.id) == ["doc-fresh"] && !store.canLoadMore
+        }
+        #expect(didReload)
+        #expect(await actions.pageRequests.contains {
+            $0.search?.normalized == "fresh" && $0.cursor == nil
+        })
+        #expect(store.documents.contains(where: { $0.id == "doc-c" }) == false)
+    }
+
+    @Test("changing collection filter resets the cursor and reloads the first page")
+    func changingCollectionFilterResetsCursor() async {
+        let actions = PagedReadingLibraryActions()
+        let store = ReadingLibraryStore(
+            languageSpace: .preview(id: "space-a", targetLanguageCode: "en"),
+            actions: actions.actions
+        )
+
+        await store.reload()
+        store.updateCollectionFilter("Essays")
+
+        let didReload = await waitUntilLibraryCondition {
+            store.documents.map(\.id) == ["doc-essay"] && !store.canLoadMore
+        }
+        #expect(didReload)
+        #expect(await actions.pageRequests.contains {
+            $0.collectionTitle == "Essays" && $0.cursor == nil
+        })
+    }
+}
+
+private actor PagedReadingLibraryActions {
+    private let delaysCursorPage: Bool
+    private(set) var pageRequests: [ReadingLibraryPageRequest] = []
+
+    init(delaysCursorPage: Bool = false) {
+        self.delaysCursorPage = delaysCursorPage
+    }
+
+    nonisolated var actions: ReadingLibraryActions {
+        ReadingLibraryActions(
+            listDocuments: { _, _, _, _ in [] },
+            listDocumentsPage: { [self] spaceID, request in
+                await page(spaceID: spaceID, request: request)
+            },
+            listDeletedDocuments: { _ in [] },
+            importPastedText: { _ in throw ReadingLibraryActionError.unavailable },
+            loadDocument: { _, _ in nil },
+            updateDocument: { _ in throw ReadingLibraryActionError.unavailable },
+            softDeleteDocument: { _, _ in },
+            restoreDocument: { _, _ in },
+            markDocumentOpened: { _, _ in }
+        )
+    }
+
+    private func page(spaceID: String, request: ReadingLibraryPageRequest) async -> ReadingLibraryPage {
+        pageRequests.append(request)
+        if request.cursor != nil {
+            if delaysCursorPage {
+                try? await Task.sleep(for: .milliseconds(300))
+            }
+            return ReadingLibraryPage(
+                documents: [
+                    .summary(id: "doc-b", spaceID: spaceID, title: "Duplicate"),
+                    .summary(id: "doc-c", spaceID: spaceID, title: "Cursor Page"),
+                    .summary(id: "doc-c", spaceID: spaceID, title: "Duplicate in Page"),
+                ],
+                nextCursor: nil
+            )
+        }
+        if request.search?.normalized == "fresh" {
+            return ReadingLibraryPage(
+                documents: [.summary(id: "doc-fresh", spaceID: spaceID, title: "Fresh")],
+                nextCursor: nil
+            )
+        }
+        if request.collectionTitle == "Essays" {
+            return ReadingLibraryPage(
+                documents: [.summary(id: "doc-essay", spaceID: spaceID, title: "Essay")],
+                nextCursor: nil
+            )
+        }
+        return ReadingLibraryPage(
+            documents: [
+                .summary(id: "doc-a", spaceID: spaceID, title: "A"),
+                .summary(id: "doc-b", spaceID: spaceID, title: "B"),
+            ],
+            nextCursor: ReadingLibraryPageCursor(
+                lastOpenedAt: nil,
+                updatedAt: Date(timeIntervalSince1970: 100),
+                title: "B",
+                id: "doc-b"
+            )
+        )
+    }
 }
 
 private actor FakeReadingLibraryActions {
     struct ListRequest {
         var spaceID: String
         var includeDeleted: Bool
+        var filter: ReadingLibraryFilter
         var query: ReadingLibrarySearchQuery?
     }
 
@@ -292,6 +538,7 @@ private actor FakeReadingLibraryActions {
     private var storedLoadedDocuments: [String: ReadingLibraryDocumentContent]
     private(set) var importedInputs: [ReadingInlineDocumentImportInput] = []
     private(set) var listRequests: [ListRequest] = []
+    private(set) var deletedListRequests: [String] = []
     private(set) var assignedCollections: [String] = []
     private(set) var assignedTags: [String] = []
 
@@ -305,8 +552,11 @@ private actor FakeReadingLibraryActions {
 
     nonisolated var actions: ReadingLibraryActions {
         ReadingLibraryActions(
-            listDocuments: { [self] spaceID, includeDeleted, query in
-                await list(spaceID: spaceID, includeDeleted: includeDeleted, query: query)
+            listDocuments: { [self] spaceID, includeDeleted, filter, query in
+                await list(spaceID: spaceID, includeDeleted: includeDeleted, filter: filter, query: query)
+            },
+            listDeletedDocuments: { [self] spaceID in
+                await listDeleted(spaceID: spaceID)
             },
             importPastedText: { [self] input in
                 await importInput(input)
@@ -336,13 +586,22 @@ private actor FakeReadingLibraryActions {
     private func list(
         spaceID: String,
         includeDeleted: Bool,
+        filter: ReadingLibraryFilter,
         query: ReadingLibrarySearchQuery?
     ) -> [ReadingLibraryDocumentSummary] {
-        listRequests.append(.init(spaceID: spaceID, includeDeleted: includeDeleted, query: query))
+        listRequests.append(.init(spaceID: spaceID, includeDeleted: includeDeleted, filter: filter, query: query))
         return storedDocuments.filter { document in
             document.spaceID == spaceID
                 && (includeDeleted || document.libraryStatus == .active)
+                && (filter == .all || document.isFavorite)
                 && (query == nil || document.title.lowercased().contains(query?.normalized ?? ""))
+        }
+    }
+
+    private func listDeleted(spaceID: String) -> [ReadingLibraryDocumentSummary] {
+        deletedListRequests.append(spaceID)
+        return storedDocuments.filter { document in
+            document.spaceID == spaceID && document.libraryStatus == .softDeleted
         }
     }
 
@@ -441,7 +700,7 @@ private actor ControlledReadingLibraryActions {
 
     nonisolated var actions: ReadingLibraryActions {
         ReadingLibraryActions(
-            listDocuments: { [self] spaceID, includeDeleted, _ in
+            listDocuments: { [self] spaceID, includeDeleted, _, _ in
                 try await list(spaceID: spaceID, includeDeleted: includeDeleted)
             },
             importPastedText: { _ in
@@ -500,7 +759,9 @@ private extension ReadingLibraryDocumentSummary {
         id: String,
         spaceID: String,
         title: String,
-        format: ReadingSourceFormat = .plainText
+        format: ReadingSourceFormat = .plainText,
+        isFavorite: Bool = false,
+        status: ReadingLibraryStatus = .active
     ) -> ReadingLibraryDocumentSummary {
         ReadingLibraryDocumentSummary(
             id: id,
@@ -508,10 +769,11 @@ private extension ReadingLibraryDocumentSummary {
             title: title,
             sourceFormat: format,
             importStatus: .ready,
-            libraryStatus: .active,
+            libraryStatus: status,
             tagNames: [],
             collectionTitles: [],
-            lastOpenedAt: nil
+            lastOpenedAt: nil,
+            isFavorite: isFavorite
         )
     }
 }
@@ -547,6 +809,23 @@ private extension LanguageSpacePreview {
             targetLanguageCode: targetLanguageCode,
             level: .a2
         )
+    }
+}
+
+private final class ReadingFileImportThreadProbe: @unchecked Sendable {
+    private let lock = NSLock()
+    private var recordedMainThread: Bool?
+
+    func record() {
+        lock.lock()
+        recordedMainThread = Thread.isMainThread
+        lock.unlock()
+    }
+
+    var wasMainThread: Bool? {
+        lock.lock()
+        defer { lock.unlock() }
+        return recordedMainThread
     }
 }
 

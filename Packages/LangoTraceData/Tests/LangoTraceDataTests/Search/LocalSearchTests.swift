@@ -55,6 +55,64 @@ struct LocalSearchTests {
         }
     }
 
+    @Test("v36 creates per-space search freshness state")
+    func migrationCreatesSearchIndexSpaceState() async throws {
+        let database = try makeDatabase()
+        let exists = try await database.databaseQueue.read { db in
+            try Bool.fetchOne(
+                db,
+                sql: "SELECT count(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = 'search_index_space_state'"
+            ) ?? false
+        }
+        #expect(exists)
+    }
+
+    @Test("ensure skips a rebuild when the source revision is unchanged")
+    func ensureSearchIndexSkipsRebuildWhenSourceRevisionIsUnchanged() async throws {
+        let database = try makeDatabase()
+        try await database.databaseQueue.write { db in
+            try insertEntry(db, id: "e1", spaceID: "space-en", title: "Morning", body: "coffee")
+        }
+        let repository = GRDBLocalSearchRepository(database: database)
+        try await repository.ensureSearchIndex(spaceID: "space-en")
+        let firstUpdatedAt = try await database.databaseQueue.read { db in
+            try Double.fetchOne(
+                db,
+                sql: "SELECT updated_at FROM search_index_space_state WHERE space_id = ?",
+                arguments: ["space-en"]
+            )
+        }
+        try await repository.ensureSearchIndex(spaceID: "space-en")
+        let secondUpdatedAt = try await database.databaseQueue.read { db in
+            try Double.fetchOne(
+                db,
+                sql: "SELECT updated_at FROM search_index_space_state WHERE space_id = ?",
+                arguments: ["space-en"]
+            )
+        }
+        #expect(firstUpdatedAt != nil)
+        #expect(secondUpdatedAt == firstUpdatedAt)
+    }
+
+    @Test("ensure rebuilds after an entry mutation")
+    func ensureSearchIndexRebuildsAfterEntryMutation() async throws {
+        let database = try makeDatabase()
+        try await database.databaseQueue.write { db in
+            try insertEntry(db, id: "e1", spaceID: "space-en", title: "Morning", body: "old token")
+        }
+        let repository = GRDBLocalSearchRepository(database: database)
+        try await repository.ensureSearchIndex(spaceID: "space-en")
+        try await database.databaseQueue.write { db in
+            try db.execute(
+                sql: "UPDATE entries SET body = ?, updated_at = ? WHERE id = ?",
+                arguments: ["fresh token", 2, "e1"]
+            )
+        }
+        try await repository.ensureSearchIndex(spaceID: "space-en")
+        #expect(try await repository.search(query: "fresh", spaceID: "space-en", perGroupLimit: 5).isEmpty == false)
+        #expect(try await repository.search(query: "old", spaceID: "space-en", perGroupLimit: 5).isEmpty)
+    }
+
     @Test("the index writer upserts and removes rows")
     func writerUpsertAndRemove() async throws {
         let database = try makeDatabase()
@@ -84,7 +142,7 @@ struct LocalSearchTests {
             try insertEntry(db, id: "e1", spaceID: "space-en", title: "Morning", body: "I had a delicious croissant at the cafe")
         }
         let repository = GRDBLocalSearchRepository(database: database)
-        try await repository.rebuildSearchIndex(spaceID: "space-en")
+        try await repository.ensureSearchIndex(spaceID: "space-en")
 
         let results = try await repository.search(query: "croissant", spaceID: "space-en", perGroupLimit: 5)
         let entryGroup = results.groups.first { $0.kind == .entry }
@@ -103,6 +161,48 @@ struct LocalSearchTests {
 
         let results = try await repository.search(query: "图书馆", spaceID: "space-en", perGroupLimit: 5)
         #expect(results.groups.first?.hits.first?.objectID == "e1")
+    }
+
+    @Test("active memory items are searchable and soft deleted items are excluded")
+    func activeMemoryItemsAreSearchableAndSoftDeletedItemsAreExcluded() async throws {
+        let database = try makeDatabase()
+        try await database.databaseQueue.write { db in
+            try db.execute(
+                sql: """
+                INSERT INTO memory_items (
+                    id, space_id, entry_id, source_kind, source_candidate_id, kind, text, note,
+                    example_target, example_native, difficulty, review_state, review_rung,
+                    review_due_at, last_reviewed_at, review_count, mastered_at, created_at
+                ) VALUES
+                    ('memory-active', 'space-en', NULL, 'candidate', NULL, 'wordPhrase',
+                     'croissant', 'A flaky pastry', 'I ordered a croissant.', '我点了可颂。',
+                     'easy', 'new', 0, NULL, NULL, 0, NULL, 1),
+                    ('memory-deleted', 'space-en', NULL, 'candidate', NULL, 'wordPhrase',
+                     'obsolete pastry', 'should be hidden', '', '', 'easy', 'new', 0, NULL, NULL, 0, NULL, 1)
+                """
+            )
+            try db.execute(
+                sql: "UPDATE memory_items SET soft_deleted_at = 2 WHERE id = 'memory-deleted'"
+            )
+        }
+
+        let repository = GRDBLocalSearchRepository(database: database)
+        try await repository.ensureSearchIndex(spaceID: "space-en")
+
+        let active = try await repository.search(query: "croissant", spaceID: "space-en", perGroupLimit: 5)
+        #expect(active.groups.first?.kind == .memoryItem)
+        #expect(active.groups.first?.hits.first?.objectID == "memory-active")
+
+        let deleted = try await repository.search(query: "obsolete", spaceID: "space-en", perGroupLimit: 5)
+        #expect(deleted.isEmpty)
+
+        try await database.databaseQueue.write { db in
+            try db.execute(
+                sql: "UPDATE memory_items SET soft_deleted_at = 3 WHERE id = 'memory-active'"
+            )
+        }
+        try await repository.ensureSearchIndex(spaceID: "space-en")
+        #expect(try await repository.search(query: "croissant", spaceID: "space-en", perGroupLimit: 5).isEmpty)
     }
 
     @Test("a short (<3 char) query falls back to LIKE and still matches")
@@ -134,6 +234,27 @@ struct LocalSearchTests {
         #expect(ids == ["e1"])
     }
 
+    @Test("search applies the per-group limit before returning matches")
+    func searchAppliesPerGroupLimit() async throws {
+        let database = try makeDatabase()
+        try await database.databaseQueue.write { db in
+            for index in 0 ..< 20 {
+                try insertEntry(
+                    db,
+                    id: "e-\(index)",
+                    spaceID: "space-en",
+                    title: "Keyword \(index)",
+                    body: "keyword body \(index)"
+                )
+            }
+        }
+        let repository = GRDBLocalSearchRepository(database: database)
+        try await repository.rebuildSearchIndex(spaceID: "space-en")
+
+        let results = try await repository.search(query: "keyword", spaceID: "space-en", perGroupLimit: 3)
+        #expect(results.groups.first(where: { $0.kind == .entry })?.hits.count == 3)
+    }
+
     @Test("an empty query returns empty results")
     func emptyQueryReturnsEmpty() async throws {
         let database = try makeDatabase()
@@ -157,5 +278,47 @@ struct LocalSearchTests {
         }
         try await repository.rebuildSearchIndex(spaceID: "space-en")
         #expect(try await repository.search(query: "alpha", spaceID: "space-en", perGroupLimit: 5).isEmpty)
+    }
+
+    @Test("rebuild indexes only the current reading document structure")
+    func rebuildIndexesOnlyCurrentReadingStructure() async throws {
+        let database = try makeDatabase()
+        try await database.databaseQueue.write { db in
+            try db.execute(
+                sql: """
+                INSERT INTO reading_documents (
+                    id, space_id, title, source_kind, source_format, adapter_id,
+                    adapter_version, body_storage_kind, body, managed_body_artifact_id,
+                    source_metadata_json, original_filename, original_file_extension,
+                    original_mime_type, original_uti, original_byte_size, body_hash,
+                    content_revision, structure_version, target_language_code,
+                    import_status, library_status, created_at, updated_at,
+                    imported_at, deleted_at, restored_at, last_opened_at
+                ) VALUES (
+                    'doc-current', 'space-en', 'Current', 'pastedText', 'pastedText',
+                    'builtin.pasted_text', 1, 'inline', 'Body', NULL, NULL, NULL, NULL,
+                    'text/plain', 'public.plain-text', 4, 'hash', 2, 2, 'en',
+                    'ready', 'active', 1, 1, 1, NULL, NULL, NULL
+                )
+                """
+            )
+            for (version, text) in [(1, "stale structure token"), (2, "fresh structure token")] {
+                try db.execute(
+                    sql: """
+                    INSERT INTO reading_structure_blocks (
+                        id, document_id, space_id, structure_version, block_index,
+                        block_kind, source_start_offset, source_length, plain_text, metadata_json
+                    ) VALUES (?, 'doc-current', 'space-en', ?, 0, 'paragraph', 0, ?, ?, NULL)
+                    """,
+                    arguments: ["block-\(version)", version, text.count, text]
+                )
+            }
+        }
+
+        let repository = GRDBLocalSearchRepository(database: database)
+        try await repository.rebuildSearchIndex(spaceID: "space-en")
+
+        #expect(try await repository.search(query: "stale", spaceID: "space-en", perGroupLimit: 5).isEmpty)
+        #expect(try await repository.search(query: "fresh", spaceID: "space-en", perGroupLimit: 5).isEmpty == false)
     }
 }

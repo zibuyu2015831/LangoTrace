@@ -1,3 +1,4 @@
+import Foundation
 import LangoTraceCore
 import SwiftUI
 
@@ -73,6 +74,12 @@ final class CompanionChatStore: ObservableObject {
     private let consentStore: any CompanionMemoryConsentStore
     private let topicConsentStore: any CompanionTopicSourcingConsentStore
     private var threadID: String?
+    /// Monotonic token for async loads. Companion pages can reload after clear or
+    /// delete while an earlier read is still in flight. Only the newest load may
+    /// commit UI state, even when the underlying action cannot be cancelled.
+    private var loadGeneration = 0
+    private var operationGeneration = 0
+    private var activeCancellation: CompanionOperationCancellation?
 
     init(
         spaceID: String,
@@ -126,8 +133,7 @@ final class CompanionChatStore: ObservableObject {
     /// Builds the one-time topic-sourcing preview from the real "will-send"
     /// projection (nil when no provider is configured).
     func topicPreviewModel() async -> CompanionMemoryPreviewModel? {
-        guard let threadID else { return nil }
-        guard let projection = await actions.recordTopicPreviewProjection(threadID) else { return nil }
+        guard let threadID, let projection = await actions.recordTopicPreviewProjection(threadID) else { return nil }
         return CompanionMemoryPreviewModel(projection: projection)
     }
 
@@ -141,27 +147,35 @@ final class CompanionChatStore: ObservableObject {
     /// Builds the one-time injection preview from the real "will-send" projection
     /// (nil when no provider is configured — the view falls back to local copy).
     func memoryPreviewModel() async -> CompanionMemoryPreviewModel? {
-        guard let threadID else { return nil }
-        guard let projection = await actions.memoryPreviewProjection(threadID) else { return nil }
+        guard let threadID, let projection = await actions.memoryPreviewProjection(threadID) else { return nil }
         return CompanionMemoryPreviewModel(projection: projection)
     }
 
     /// Swaps in the environment-injected actions (created `.disabled` before the
     /// SwiftUI environment is available).
     func reconnect(_ actions: CompanionChatActions) {
+        invalidateActiveOperation()
         self.actions = actions
     }
 
     var canSend: Bool {
-        !draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isSending
+        phase == .ready
+            && !draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !isSending
+            && !isExtracting
     }
 
     func load() async {
+        invalidateActiveOperation()
+        loadGeneration &+= 1
+        let generation = loadGeneration
         phase = .loading
         guard let loaded = await actions.loadThread(spaceID, sourceEntryID) else {
+            guard generation == loadGeneration else { return }
             phase = .unavailable
             return
         }
+        guard generation == loadGeneration else { return }
         threadID = loaded.threadID
         messages = loaded.messages.map(CompanionMessagePresentation.init)
         showsColdStartGreeting = loaded.messages.isEmpty
@@ -169,14 +183,20 @@ final class CompanionChatStore: ObservableObject {
         gentleRecastEnabled = loaded.correction == .warmRecast
         memoryConsent = consentStore.consent
         topicConsent = topicConsentStore.consent
-        depositedCandidateIDs = await actions.depositedCandidateIDs(spaceID)
+        let depositedCandidateIDs = await actions.depositedCandidateIDs(spaceID)
+        guard generation == loadGeneration else { return }
+        self.depositedCandidateIDs = depositedCandidateIDs
         failure = nil
         phase = .ready
     }
 
     func send() async {
         let text = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !isSending, let threadID else { return }
+        guard phase == .ready, !text.isEmpty, !isSending, !isExtracting, let threadID else { return }
+        operationGeneration &+= 1
+        let generation = operationGeneration
+        let cancellation = CompanionOperationCancellation()
+        activeCancellation = cancellation
         isSending = true
         failure = nil
         inFlightReply = ""
@@ -188,12 +208,18 @@ final class CompanionChatStore: ObservableObject {
         let (partials, continuation) = AsyncStream<String>.makeStream()
         let consumer = Task { @MainActor in
             for await partial in partials {
+                guard generation == operationGeneration, !cancellation.isCancelled else { continue }
                 inFlightReply = partial
             }
         }
-        let outcome = await actions.send(threadID, text) { continuation.yield($0) }
+        let outcome = await actions.sendWithCancellation(threadID, text, { continuation.yield($0) }, { cancellation.isCancelled })
         continuation.finish()
         await consumer.value
+
+        guard generation == operationGeneration, !cancellation.isCancelled else {
+            inFlightReply = ""
+            return
+        }
 
         switch outcome {
         case let .appended(user, assistant):
@@ -210,6 +236,7 @@ final class CompanionChatStore: ObservableObject {
         // the full text as a real message; failure / cancel discard the partial).
         inFlightReply = ""
         isSending = false
+        activeCancellation = nil
     }
 
     /// Flips the space persona's gentle-recast posture and persists it (LM03-S3a).
@@ -222,7 +249,7 @@ final class CompanionChatStore: ObservableObject {
     /// True when extraction can run: the thread has at least one message and no
     /// extraction is in flight.
     var canExtract: Bool {
-        threadID != nil && !messages.isEmpty && !isExtracting
+        phase == .ready && threadID != nil && !messages.isEmpty && !isExtracting && !isSending
     }
 
     /// Explicitly extracts vocabulary / expressions from the current conversation
@@ -230,10 +257,18 @@ final class CompanionChatStore: ObservableObject {
     /// failure that keeps the conversation. Mirrors `send()` — uses the internal
     /// thread id, never injects Memory / profile content.
     func extractCandidates() async {
-        guard let threadID, !isExtracting else { return }
+        guard phase == .ready, let threadID, !isExtracting, !isSending else { return }
+        operationGeneration &+= 1
+        let generation = operationGeneration
+        let cancellation = CompanionOperationCancellation()
+        activeCancellation = cancellation
         isExtracting = true
         extractionFailure = nil
-        let outcome = await actions.extract(threadID)
+        let outcome = await actions.extractWithCancellation(threadID) { cancellation.isCancelled }
+        guard generation == operationGeneration, !cancellation.isCancelled else {
+            isExtracting = false
+            return
+        }
         switch outcome {
         case let .extracted(extracted):
             candidates = extracted.map(CompanionCandidatePresentation.init)
@@ -242,6 +277,7 @@ final class CompanionChatStore: ObservableObject {
             extractionFailure = error
         }
         isExtracting = false
+        activeCancellation = nil
     }
 
     // MARK: - Session summary deposit (LM03-S3b-2)
@@ -270,13 +306,41 @@ final class CompanionChatStore: ObservableObject {
     }
 
     func deleteFrom(id: String) async {
+        invalidateActiveOperation()
         await actions.deleteFrom(id)
         await load()
     }
 
     func clear() async {
         guard let threadID else { return }
+        invalidateActiveOperation()
         await actions.clear(threadID)
         await load()
+    }
+
+    private func invalidateActiveOperation() {
+        operationGeneration &+= 1
+        activeCancellation?.cancel()
+        activeCancellation = nil
+        isSending = false
+        isExtracting = false
+        inFlightReply = ""
+    }
+}
+
+private final class CompanionOperationCancellation: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+
+    var isCancelled: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
+
+    func cancel() {
+        lock.lock()
+        value = true
+        lock.unlock()
     }
 }

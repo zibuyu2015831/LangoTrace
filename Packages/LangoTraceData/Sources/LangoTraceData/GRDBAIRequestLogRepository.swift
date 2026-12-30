@@ -9,7 +9,7 @@ import LangoTraceCore
 /// bounded. Reads are newest-first. Rows are non-sensitive by construction —
 /// the table has no content column.
 public struct GRDBAIRequestLogRepository: AIRequestLogRepository, @unchecked Sendable {
-    private let databaseQueue: DatabaseQueue
+    private let databaseQueue: any DatabaseWriter
     private let maximumEntriesPerCapability: Int
 
     public init(database: AppDatabase, maximumEntriesPerCapability: Int = 200) {

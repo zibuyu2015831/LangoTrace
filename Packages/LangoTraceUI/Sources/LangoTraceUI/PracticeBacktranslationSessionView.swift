@@ -303,7 +303,6 @@ struct PracticeBacktranslationSessionView: View {
 }
 
 private extension View {
-    @ViewBuilder
     func langoBacktranslationInputAutocorrectionDisabled() -> some View {
         #if os(iOS)
             autocorrectionDisabled(true)

@@ -1,9 +1,19 @@
 import SwiftUI
 
-public struct PhotoDisplayActions: Sendable {
-    public var loadPhotoData: @Sendable (_ entryID: String) async -> Data?
+public struct PhotoDisplayRequest: Equatable, Sendable {
+    public let entryID: String
+    public let maxPixelSize: Int
 
-    public init(loadPhotoData: @escaping @Sendable (String) async -> Data?) {
+    public init(entryID: String, maxPixelSize: Int) {
+        self.entryID = entryID
+        self.maxPixelSize = max(1, maxPixelSize)
+    }
+}
+
+public struct PhotoDisplayActions: Sendable {
+    public var loadPhotoData: @Sendable (_ request: PhotoDisplayRequest) async -> Data?
+
+    public init(loadPhotoData: @escaping @Sendable (PhotoDisplayRequest) async -> Data?) {
         self.loadPhotoData = loadPhotoData
     }
 

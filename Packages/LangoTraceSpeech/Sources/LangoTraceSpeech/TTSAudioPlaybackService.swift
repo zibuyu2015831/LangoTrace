@@ -111,10 +111,7 @@ private extension TTSAudioPlaybackService {
         }
 
         public func resume() throws {
-            guard let player else {
-                throw TTSAudioPlaybackEngineError.playbackFailed
-            }
-            guard player.play() else {
+            guard let player, player.play() else {
                 throw TTSAudioPlaybackEngineError.playbackFailed
             }
             playbackDelegate?.completeAfterPlaybackDuration(player.duration - player.currentTime)

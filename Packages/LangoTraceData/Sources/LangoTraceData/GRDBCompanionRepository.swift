@@ -20,7 +20,7 @@ public struct CompanionLanguageContext: Equatable, Sendable {
 /// after it" (ADR-008 §4) is well-defined. Reads / writes through the injected
 /// `DatabaseWriter` (the LM02-S1 writer seam).
 public struct GRDBCompanionRepository: Sendable {
-    private let writer: DatabaseWriter
+    let writer: DatabaseWriter
 
     public init(writer: DatabaseWriter) {
         self.writer = writer
@@ -212,6 +212,39 @@ public struct GRDBCompanionRepository: Sendable {
                 arguments: [threadID]
             )
             return rows.compactMap(Self.message(from:))
+        }
+    }
+
+    /// Returns the persisted message count without materializing message bodies.
+    public func messageCount(threadID: String) throws -> Int {
+        try writer.read { db in
+            try Int.fetchOne(
+                db,
+                sql: "SELECT COUNT(*) FROM companion_messages WHERE thread_id = ?",
+                arguments: [threadID]
+            ) ?? 0
+        }
+    }
+
+    /// Returns the newest `limit` messages in the same ascending sequence order
+    /// as `messages(threadID:)`. The SQL reads the tail first so callers that
+    /// only need the provider context avoid materializing older message bodies.
+    public func recentMessages(threadID: String, limit: Int) throws -> [CompanionMessage] {
+        guard limit > 0 else { return [] }
+        return try writer.read { db in
+            let rows = try Row.fetchAll(
+                db,
+                sql: """
+                SELECT id, thread_id, sequence, role, content, detected_language,
+                       target_language_code, input_modality, audio_artifact_id, created_at
+                FROM companion_messages
+                WHERE thread_id = ?
+                ORDER BY sequence DESC
+                LIMIT ?
+                """,
+                arguments: [threadID, limit]
+            )
+            return Array(rows.compactMap(Self.message(from:)).reversed())
         }
     }
 

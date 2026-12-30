@@ -128,7 +128,7 @@ struct ReadingSelectionExplanationServiceTests {
     }
 
     @Test("service maps cancellation without parsing or returning stale content")
-    func serviceMapsCancellation() async throws {
+    func serviceMapsCancellation() async {
         let httpClient = CapturingReadingExplanationHTTPClient(responses: [
             .failure(AIProviderHTTPClientError.cancelled),
         ])
@@ -314,7 +314,7 @@ struct ReadingSelectionExplanationServiceTests {
     }
 
     @Test("service rejects unsupported adapters before HTTP")
-    func serviceRejectsUnsupportedAdaptersBeforeHTTP() async throws {
+    func serviceRejectsUnsupportedAdaptersBeforeHTTP() async {
         let httpClient = CapturingReadingExplanationHTTPClient(responses: [])
         let service = ReadingSelectionExplanationService(httpClient: httpClient)
 
@@ -351,7 +351,7 @@ struct ReadingSelectionExplanationFailureMappingTests {
     )
     func serviceMapsProviderHTTPStatusCodes(
         testCase: (statusCode: Int, expected: ReadingSelectionExplanationFailureCategory)
-    ) async throws {
+    ) async {
         let httpClient = CapturingReadingExplanationHTTPClient(responses: [
             .success(AIProviderHTTPResponse(statusCode: testCase.statusCode, body: Data(#"{"error":"failure"}"#.utf8))),
         ])
@@ -385,7 +385,7 @@ struct ReadingSelectionExplanationFailureMappingTests {
     )
     func serviceDistinguishesTimeoutFromTransportFailures(
         testCase: (error: AIProviderHTTPClientError, expected: ReadingSelectionExplanationFailureCategory)
-    ) async throws {
+    ) async {
         let httpClient = CapturingReadingExplanationHTTPClient(responses: [.failure(testCase.error)])
         let service = ReadingSelectionExplanationService(httpClient: httpClient)
 

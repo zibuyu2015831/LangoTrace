@@ -277,12 +277,9 @@ private extension PracticeBacktranslationReviewService {
             schemaVersion == PracticeBacktranslationReviewPromptRegistry.schemaVersion,
             let acknowledgement = object["acknowledgement"] as? String,
             let rawObservations = object["observations"] as? [[String: Any]],
-            let suggestions = object["suggestions"] as? [String]
-        else {
-            throw PracticeBacktranslationReviewServiceError(category: .invalidStructuredResponse)
-        }
-        guard rawObservations.count <= PracticeBacktranslationReviewPromptRegistry.maximumObservations,
-              suggestions.count <= PracticeBacktranslationReviewPromptRegistry.maximumSuggestions
+            let suggestions = object["suggestions"] as? [String],
+            rawObservations.count <= PracticeBacktranslationReviewPromptRegistry.maximumObservations,
+            suggestions.count <= PracticeBacktranslationReviewPromptRegistry.maximumSuggestions
         else {
             throw PracticeBacktranslationReviewServiceError(category: .invalidStructuredResponse)
         }

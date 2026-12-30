@@ -26,6 +26,7 @@ run swift test --package-path Packages/LangoTraceData
 run swift test --package-path Packages/LangoTraceAI
 run swift test --package-path Packages/LangoTraceSpeech
 run swift test --package-path Packages/LangoTraceSync
+run swift test --package-path Packages/LangoTraceLearnerModel
 run swift test --package-path Packages/LangoTraceUI
 
 run python3 -m unittest discover -s Tests/Tooling -p 'test_*.py'

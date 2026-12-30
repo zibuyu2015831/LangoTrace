@@ -125,13 +125,13 @@ AI 在协助设计、评审、调试或验证时创建的一切产物——原�
 - 三端记录详情共享真实 `生成学习材料` / `重新分析` action seam，取消会终止当前 store 启动的生成 / 分析任务并保持取消状态。
 - 逐句 `听` 按钮通过 `SentenceAudioPlaybackActions` 接入 TTS 生成、local artifact cache 和播放 coordinator；页面展示、滚动和进入详情不会自动触发 TTS。
 - 练习 Tab 已从任务类型 mock 改为记录卡片 -> 句子列表 -> 单句跟读录音完成闭环；三端共享 `PracticeSessionRouteSeed`、`PracticeActions`、GRDB practice session / recording metadata、麦克风权限配置和本地媒体资产写入。练习录音默认本机保存，不自动发送 AI Provider、不默认导出、不同步。
-- Core、Data、AI、Speech、Sync 和 UI package 的首批单元测试；UI package 已开始按功能子目录组织 AI Provider 测试。
+- Core、Data、AI、Speech、Sync、LearnerModel 和 UI package 的单元测试；UI package 已开始按功能子目录组织 AI Provider 测试。
 - 统一验证脚本 `scripts/verify.sh`。
 
 尚未完成：
 
 - 完整生活记录时间线、跨端筛选和本地记录闭环。
-- 照片 / 音频附件主数据、FTS、导出和可恢复备份。
+- 照片 / 音频附件主数据、可恢复备份，以及导出 / 导入引擎对更多主数据类型的扩展。
 - AI Provider 请求预览、请求日志、Prompt Preset 执行链路，以及 Anthropic / Gemini 学习内容请求和图片 probe。
 - 跟读评分、听写、回译完成态、Embedding / 向量化处理、对象存储等真实配置和敏感凭证安全存储。
 - Prompt Preset 的真实渲染和执行链路。

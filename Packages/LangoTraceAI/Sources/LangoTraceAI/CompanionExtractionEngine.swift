@@ -14,9 +14,14 @@ import LangoTraceCore
 /// no Memory / profile content (that gated path is S2b).
 public struct CompanionExtractionEngine: Sendable {
     private let transport: any CompanionReplyTransport
+    private let scrub: @Sendable (String) -> String
 
-    public init(transport: any CompanionReplyTransport) {
+    public init(
+        transport: any CompanionReplyTransport,
+        scrub: @escaping @Sendable (String) -> String = { $0 }
+    ) {
         self.transport = transport
+        self.scrub = scrub
     }
 
     /// Extracts candidates from `window` (the conversation turns to mine). Returns
@@ -36,7 +41,7 @@ public struct CompanionExtractionEngine: Sendable {
         let messages = window.map { message in
             ConversationMessage(
                 role: message.role == .assistant ? .assistant : .user,
-                content: message.content
+                content: scrub(message.content)
             )
         }
         var buffer = ""

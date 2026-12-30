@@ -40,10 +40,7 @@ public struct LocalDataUsageService: Sendable {
 
     private static func directorySize(at root: URL, fileManager: FileManager) -> Int64 {
         var isDirectory: ObjCBool = false
-        guard fileManager.fileExists(atPath: root.path, isDirectory: &isDirectory), isDirectory.boolValue else {
-            return 0
-        }
-        guard let enumerator = fileManager.enumerator(
+        guard fileManager.fileExists(atPath: root.path, isDirectory: &isDirectory), isDirectory.boolValue, let enumerator = fileManager.enumerator(
             at: root,
             includingPropertiesForKeys: [.totalFileAllocatedSizeKey, .fileSizeKey, .isRegularFileKey],
             options: [.skipsHiddenFiles]

@@ -27,6 +27,9 @@ extension AppDatabase {
           index_schema_version INTEGER NOT NULL
         )
         """)
-        try db.execute(sql: "INSERT INTO search_index_meta (id, index_schema_version) VALUES (1, 1)")
+        try db.execute(
+            sql: "INSERT INTO search_index_meta (id, index_schema_version) VALUES (1, ?)",
+            arguments: [localSearchIndexSchemaVersion]
+        )
     }
 }

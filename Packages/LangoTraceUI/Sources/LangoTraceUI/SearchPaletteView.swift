@@ -47,6 +47,7 @@ struct SearchPaletteView: View {
             TextField(localizedString("search.placeholder"), text: queryBinding)
                 .textFieldStyle(.plain)
                 .focused($queryFieldFocused)
+                .disabled(store.isIndexing || store.preparationFailed)
                 .onSubmit {
                     if let hit = store.selectedHit {
                         onSelect(hit)
@@ -68,7 +69,9 @@ struct SearchPaletteView: View {
 
     @ViewBuilder
     private var content: some View {
-        if store.showsZeroState {
+        if store.preparationFailed {
+            preparationFailure
+        } else if store.showsZeroState {
             emptyState
         } else {
             ScrollView {
@@ -129,6 +132,22 @@ struct SearchPaletteView: View {
             .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(20)
+    }
+
+    private var preparationFailure: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            localizedText("search.prepareFailed")
+                .font(.callout)
+                .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
+            Button {
+                Task { await store.retryPreparation() }
+            } label: {
+                localizedText("search.prepareRetry")
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(20)
     }
 
     private var footer: some View {

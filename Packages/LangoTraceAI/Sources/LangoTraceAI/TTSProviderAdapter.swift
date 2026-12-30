@@ -221,9 +221,8 @@ private func decodeOpenAIStyleMultimodalAudioResponse(_ data: Data) throws -> Da
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             guard trimmed.hasPrefix("data: ") else { continue }
             let payload = trimmed.dropFirst("data: ".count)
-            guard payload != "[DONE]" else { continue }
-
-            guard let jsonData = payload.data(using: .utf8),
+            guard payload != "[DONE]",
+                  let jsonData = payload.data(using: .utf8),
                   let json = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any],
                   let choices = json["choices"] as? [[String: Any]],
                   let firstChoice = choices.first,

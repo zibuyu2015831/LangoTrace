@@ -58,6 +58,15 @@ public struct CompanionChatActions: Sendable {
     public var send: @Sendable (
         _ threadID: String, _ userInput: String, _ onPartial: @escaping @Sendable (String) -> Void
     ) async -> CompanionSendOutcome
+    /// Production seam that can stop a late result from committing after a
+    /// destructive UI action. Existing test and preview fixtures use `send`
+    /// through the compatibility default below.
+    public var sendWithCancellation: @Sendable (
+        _ threadID: String,
+        _ userInput: String,
+        _ onPartial: @escaping @Sendable (String) -> Void,
+        _ isCancelled: @escaping @Sendable () -> Bool
+    ) async -> CompanionSendOutcome
     public var deleteFrom: @Sendable (_ messageID: String) async -> Void
     public var clear: @Sendable (_ threadID: String) async -> Void
     /// Explicit chat reflux: extract vocabulary / expressions from the thread's
@@ -65,6 +74,12 @@ public struct CompanionChatActions: Sendable {
     /// A user-triggered action — same shape as generate / re-analyse learning
     /// material (re-send already-stored user content), not a system auto-injection.
     public var extract: @Sendable (_ threadID: String) async -> CompanionExtractionOutcome
+    /// Cancellable extraction seam used by the production App. Existing
+    /// fixtures keep using `extract` through the compatibility default.
+    public var extractWithCancellation: @Sendable (
+        _ threadID: String,
+        _ isCancelled: @escaping @Sendable () -> Bool
+    ) async -> CompanionExtractionOutcome
     /// Sets the per-conversation learner-profile injection toggle (LM03-S2b-1).
     public var setUsesLearnerProfile: @Sendable (_ threadID: String, _ usesLearnerProfile: Bool) async -> Void
     /// Toggles the space persona's gentle-recast correction posture (LM03-S3a):
@@ -96,9 +111,19 @@ public struct CompanionChatActions: Sendable {
         send: @escaping @Sendable (
             String, String, @escaping @Sendable (String) -> Void
         ) async -> CompanionSendOutcome,
+        sendWithCancellation: (@Sendable (
+            String,
+            String,
+            @escaping @Sendable (String) -> Void,
+            @escaping @Sendable () -> Bool
+        ) async -> CompanionSendOutcome)? = nil,
         deleteFrom: @escaping @Sendable (String) async -> Void,
         clear: @escaping @Sendable (String) async -> Void,
         extract: @escaping @Sendable (String) async -> CompanionExtractionOutcome,
+        extractWithCancellation: (@Sendable (
+            String,
+            @escaping @Sendable () -> Bool
+        ) async -> CompanionExtractionOutcome)? = nil,
         setUsesLearnerProfile: @escaping @Sendable (String, Bool) async -> Void = { _, _ in },
         setGentleRecast: @escaping @Sendable (String, Bool) async -> Void = { _, _ in },
         memoryPreviewProjection: @escaping @Sendable (String) async -> AIRequestPreviewProjection? = { _ in nil },
@@ -108,9 +133,15 @@ public struct CompanionChatActions: Sendable {
     ) {
         self.loadThread = loadThread
         self.send = send
+        self.sendWithCancellation = sendWithCancellation ?? { threadID, userInput, onPartial, _ in
+            await send(threadID, userInput, onPartial)
+        }
         self.deleteFrom = deleteFrom
         self.clear = clear
         self.extract = extract
+        self.extractWithCancellation = extractWithCancellation ?? { threadID, _ in
+            await extract(threadID)
+        }
         self.setUsesLearnerProfile = setUsesLearnerProfile
         self.setGentleRecast = setGentleRecast
         self.memoryPreviewProjection = memoryPreviewProjection

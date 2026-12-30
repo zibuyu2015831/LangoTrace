@@ -4,15 +4,18 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 import unittest
 
 
 SCRIPT_PATH = Path(__file__).resolve().parents[2] / "scripts" / "verify.sh"
+WORKFLOW_PATH = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "ci.yml"
 
 
 class VerifyScriptContractTests(unittest.TestCase):
     def setUp(self) -> None:
         self.script = SCRIPT_PATH.read_text(encoding="utf-8")
+        self.workflow = WORKFLOW_PATH.read_text(encoding="utf-8")
 
     def test_runs_document_structure_and_patch_format_checks(self) -> None:
         self.assertIn("scripts/check-docs.sh", self.script)
@@ -31,6 +34,7 @@ class VerifyScriptContractTests(unittest.TestCase):
             "swift test --package-path Packages/LangoTraceAI",
             "swift test --package-path Packages/LangoTraceSpeech",
             "swift test --package-path Packages/LangoTraceSync",
+            "swift test --package-path Packages/LangoTraceLearnerModel",
             "python3 -m unittest discover -s Tests/Tooling -p 'test_*.py'",
             "xcodebuild -scheme LangoTrace-iOS -destination 'platform=iOS Simulator,name=iPhone 17' build",
             "xcodebuild -scheme LangoTrace-iOS -destination 'platform=iOS Simulator,name=iPad Pro 13-inch (M5)' build",
@@ -44,6 +48,20 @@ class VerifyScriptContractTests(unittest.TestCase):
         for pattern in required_patterns:
             with self.subTest(pattern=pattern):
                 self.assertIn(pattern, self.script)
+
+    def test_ci_covers_learner_model_package(self) -> None:
+        self.assertIn("swift test --package-path Packages/LangoTraceLearnerModel", self.workflow)
+
+    def test_ci_always_runs_local_python_tooling_tests(self) -> None:
+        match = re.search(
+            r"      - name: Python tooling tests(?P<body>.*?)(?=\n      - name: SwiftLint)",
+            self.workflow,
+            flags=re.DOTALL,
+        )
+        self.assertIsNotNone(match)
+        body = match.group("body")
+        self.assertNotIn("if:", body)
+        self.assertIn("python3 -m unittest discover -s Tests/Tooling -p 'test_*.py'", body)
 
 
 if __name__ == "__main__":

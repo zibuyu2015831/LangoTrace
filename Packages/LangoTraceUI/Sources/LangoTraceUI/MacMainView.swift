@@ -108,7 +108,6 @@ struct MacMainView: View {
         .animation(panelAnimation, value: isEntryEditorPresented)
         .animation(panelAnimation, value: isSearchPresented)
         .onAppear {
-            contentStore.ensureSeeded()
             selectedEntryID = selectedEntryID ?? contentStore.selectedEntry?.id
         }
         .onReceive(NotificationCenter.default.publisher(for: LangoTraceAppCommand.newEntry)) { _ in
@@ -210,7 +209,8 @@ struct MacMainView: View {
             selectedSection = .reading
             route = .overview
         case .memoryItem:
-            break
+            selectedSection = .memory
+            route = .overview
         }
     }
 

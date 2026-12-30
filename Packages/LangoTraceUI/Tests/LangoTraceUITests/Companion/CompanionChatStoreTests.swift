@@ -82,12 +82,198 @@ struct CompanionChatStoreTests {
     }
 
     @Test("canSend requires non-blank draft and not mid-send")
-    func canSendGating() {
-        let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: .disabled)
+    func canSendGating() async {
+        let actions = CompanionChatActions(
+            loadThread: { _, _ in CompanionLoadedThread(threadID: "t1", messages: []) },
+            send: { _, _, _ in .failed(.other) },
+            deleteFrom: { _ in },
+            clear: { _ in },
+            extract: { _ in .extracted([]) }
+        )
+        let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
         #expect(store.canSend == false)
+        await store.load()
         store.draftText = "   "
         #expect(store.canSend == false)
         store.draftText = "hi"
         #expect(store.canSend)
+    }
+
+    @Test("staleLoadResultCannotOverwriteLatestLoad")
+    func staleLoadResultCannotOverwriteLatestLoad() async {
+        let loadGate = LoadGate()
+        let old = CompanionLoadedThread(threadID: "old", messages: [message("old-message", .assistant, "old")])
+        let latest = CompanionLoadedThread(threadID: "latest", messages: [message("latest-message", .assistant, "latest")])
+        let actions = CompanionChatActions(
+            loadThread: { _, _ in await loadGate.suspend() },
+            send: { _, _, _ in .failed(.other) },
+            deleteFrom: { _ in },
+            clear: { _ in },
+            extract: { _ in .extracted([]) }
+        )
+        let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
+
+        let firstLoad = Task { await store.load() }
+        await loadGate.waitForCallCount(1)
+        let secondLoad = Task { await store.load() }
+        await loadGate.waitForCallCount(2)
+
+        await loadGate.resume(call: 1, with: latest)
+        await secondLoad.value
+        await loadGate.resume(call: 0, with: old)
+        await firstLoad.value
+
+        #expect(store.phase == .ready)
+        #expect(store.messages.map(\.id) == ["latest-message"])
+    }
+
+    @Test("staleDepositedIDsCannotOverwriteLatestLoad")
+    func staleDepositedIDsCannotOverwriteLatestLoad() async {
+        let loadGate = LoadGate()
+        let depositedGate = DepositedIDsGate()
+        let old = CompanionLoadedThread(threadID: "old", messages: [])
+        let latest = CompanionLoadedThread(threadID: "latest", messages: [])
+        let actions = CompanionChatActions(
+            loadThread: { _, _ in await loadGate.suspend() },
+            send: { _, _, _ in .failed(.other) },
+            deleteFrom: { _ in },
+            clear: { _ in },
+            extract: { _ in .extracted([]) },
+            depositedCandidateIDs: { _ in await depositedGate.suspend() }
+        )
+        let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
+
+        let firstLoad = Task { await store.load() }
+        await loadGate.waitForCallCount(1)
+        await loadGate.resume(call: 0, with: old)
+        await depositedGate.waitForCallCount(1)
+
+        let secondLoad = Task { await store.load() }
+        await loadGate.waitForCallCount(2)
+        await loadGate.resume(call: 1, with: latest)
+        await depositedGate.waitForCallCount(2)
+
+        await depositedGate.resume(call: 1, with: ["latest-candidate"])
+        await secondLoad.value
+        await depositedGate.resume(call: 0, with: ["old-candidate"])
+        await firstLoad.value
+
+        #expect(store.phase == .ready)
+        #expect(store.depositedCandidateIDs == ["latest-candidate"])
+    }
+
+    @Test("lateSendResultIsIgnoredAfterClear")
+    func lateSendResultIsIgnoredAfterClear() async {
+        let gate = SendGate()
+        let user = message("u1", .user, "old")
+        let assistant = message("a1", .assistant, "late")
+        let actions = CompanionChatActions(
+            loadThread: { _, _ in CompanionLoadedThread(threadID: "t1", messages: []) },
+            send: { _, _, _ in await gate.waitForOutcome() ?? .failed(.other) },
+            deleteFrom: { _ in },
+            clear: { _ in },
+            extract: { _ in .extracted([]) }
+        )
+        let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
+        await store.load()
+        store.draftText = "old"
+        let sending = Task { await store.send() }
+        await gate.waitForCall()
+        await store.clear()
+        await gate.resume(.appended(user: user, assistant: assistant))
+        await sending.value
+        #expect(store.messages.isEmpty)
+    }
+
+    @Test("lateSendResultIsIgnoredAfterDelete")
+    func lateSendResultIsIgnoredAfterDelete() async {
+        let gate = SendGate()
+        let user = message("u1", .user, "old")
+        let assistant = message("a1", .assistant, "late")
+        let actions = CompanionChatActions(
+            loadThread: { _, _ in CompanionLoadedThread(threadID: "t1", messages: []) },
+            send: { _, _, _ in await gate.waitForOutcome() ?? .failed(.other) },
+            deleteFrom: { _ in },
+            clear: { _ in },
+            extract: { _ in .extracted([]) }
+        )
+        let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
+        await store.load()
+        store.draftText = "old"
+        let sending = Task { await store.send() }
+        await gate.waitForCall()
+        await store.deleteFrom(id: "m1")
+        await gate.resume(.appended(user: user, assistant: assistant))
+        await sending.value
+        #expect(store.messages.isEmpty)
+    }
+}
+
+private actor LoadGate {
+    private var callCount = 0
+    private var waiters: [Int: CheckedContinuation<CompanionLoadedThread?, Never>] = [:]
+
+    func suspend() async -> CompanionLoadedThread? {
+        let call = callCount
+        callCount += 1
+        return await withCheckedContinuation { continuation in
+            waiters[call] = continuation
+        }
+    }
+
+    func waitForCallCount(_ expected: Int) async {
+        while callCount < expected {
+            await Task.yield()
+        }
+    }
+
+    func resume(call: Int, with result: CompanionLoadedThread?) {
+        waiters.removeValue(forKey: call)?.resume(returning: result)
+    }
+}
+
+private actor DepositedIDsGate {
+    private var callCount = 0
+    private var waiters: [Int: CheckedContinuation<Set<String>, Never>] = [:]
+
+    func suspend() async -> Set<String> {
+        let call = callCount
+        callCount += 1
+        return await withCheckedContinuation { continuation in
+            waiters[call] = continuation
+        }
+    }
+
+    func waitForCallCount(_ expected: Int) async {
+        while callCount < expected {
+            await Task.yield()
+        }
+    }
+
+    func resume(call: Int, with result: Set<String>) {
+        waiters.removeValue(forKey: call)?.resume(returning: result)
+    }
+}
+
+private actor SendGate {
+    private var called = false
+    private var continuation: CheckedContinuation<CompanionSendOutcome?, Never>?
+
+    func waitForCall() async {
+        while !called {
+            await Task.yield()
+        }
+    }
+
+    func waitForOutcome() async -> CompanionSendOutcome? {
+        called = true
+        return await withCheckedContinuation { continuation in
+            self.continuation = continuation
+        }
+    }
+
+    func resume(_ outcome: CompanionSendOutcome) {
+        continuation?.resume(returning: outcome)
+        continuation = nil
     }
 }

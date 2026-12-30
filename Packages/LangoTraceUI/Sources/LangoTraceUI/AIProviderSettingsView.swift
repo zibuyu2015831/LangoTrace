@@ -358,7 +358,7 @@ private extension AIProviderSettingsView {
                     var resolvedForSnapshot = false
                     if draft.text.endpoint.independentCredential.requiresAPIKey,
                        draft.text.endpoint.independentCredential.apiKeyDraft
-                       .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                           .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                        let credentialID = draft.text.endpoint.credentialID,
                        let metadata = savedCredentialMetadataByID[credentialID],
                        let secret = try? await actions.resolveCredentialSecret(metadata),

@@ -1,8 +1,8 @@
 # LangoTrace 系统地图
 
 状态：Accepted
-最后核对：2026-05-26
-代码快照：94919d3bc7823f127979e6c455dbc2f8165fd5f9
+最后核对：2026-12-30
+代码快照：`dd55758c5019a27e588b014b3d0f021159188269`
 
 本文档是当前工程结构的快速地图，吸收 VMark `dev-docs/architecture.md` 的短路径系统视图，但不替代 ADR、spec、任务方案或代码。本文档只描述当前代码和已明确标记的未来能力；如果代码继续演进，必须更新 `最后核对` 和 `代码快照`。
 
@@ -24,7 +24,8 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 当前真实能力边界：
 
 - 已实现：首次启动路由、语言空间 SQLite / GRDB 持久化、AI Provider 本地配置和 Keychain secret 分离、AI Provider 合成 probe、learning content GRDB 主路径、TTS 配置和逐句播放 coordinator、local media artifact / TTS audio cache、单句跟读 practice session / recording metadata 和前台麦克风录音保存。
-- 未完成：完整生活记录时间线、照片 / 音频附件主数据、FTS、导出、真实同步、Photos / Camera / Speech Recognition / OCR 权限接入、StoreKit、发布材料、发音评分、听写、回译和完整 Prompt Preset 执行链路。
+- 已实现但仍在扩展：本地 FTS5 搜索基础设施、非敏感记录和沉淀记忆导出 / 导入引擎。导出已提供 bounded byte sink 基础设施，文件面板、附件打包和可恢复备份仍在后续切片。
+- 未完成：完整生活记录时间线、照片 / 音频附件主数据、可恢复备份、真实同步、Photos / Camera / Speech Recognition / OCR 权限接入、StoreKit、发布材料、发音评分、听写、回译和完整 Prompt Preset 执行链路。
 
 ## 2. App 和 Package 入口点
 
@@ -36,7 +37,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 | TTS 装配 | `LangoTraceApp/SentenceAudioPlaybackAssembly.swift` | 组装 TTS 配置、生成、artifact cache、playback source resolver 和 player。 |
 | 练习录音装配 | `LangoTraceApp/PracticeActionsAssembly.swift` | 组装 practice repository、recording service、App practice recording engine 和 local media artifact store，向 UI 暴露 `PracticeActions`。 |
 | Core | `Packages/LangoTraceCore/Sources/LangoTraceCore/` | 定义跨包共享模型、协议和失败分类。 |
-| Data | `Packages/LangoTraceData/Sources/LangoTraceData/AppDatabase.swift` | 统一 SQLite / GRDB 打开、migration 注册和测试数据库初始化。 |
+| Data | `Packages/LangoTraceData/Sources/LangoTraceData/AppDatabase.swift` | 统一 SQLite / GRDB 打开、migration 注册和测试数据库初始化。持久化库使用 `DatabasePool`，内存 fixture 使用 `DatabaseQueue`。 |
 | AI | `Packages/LangoTraceAI/Sources/LangoTraceAI/AIProviderConfigurationService.swift` | 保存 Provider profile、endpoint、Keychain reference、probe 和 TTS 设置。 |
 | Speech | `Packages/LangoTraceSpeech/Sources/LangoTraceSpeech/` | TTS audio validation、preview playback 和系统音频播放实现边界。 |
 | Sync | `Packages/LangoTraceSync/Sources/LangoTraceSync/SyncBoundary.swift` | 当前只表达同步服务边界和 disabled 状态。 |
@@ -48,13 +49,14 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 - `AppEnvironment`：App 层依赖装配中心；负责把 Data、AI、Speech、Sync 的实现组合为 UI 可调用 action，不把 SQLite、Keychain 或网络细节直接暴露给 SwiftUI 页面。
 - `AppSessionState`：启动和语言空间 session 状态；负责恢复当前语言空间、新增、切换、重命名、删除 fallback，并维护 `welcome` / `onboarding` / `main` 路由。
 - `LaunchRoute`：无语言空间时回到 onboarding，有语言空间时进入 main。
-- `AppDatabase`：SQLite / GRDB 数据库边界；统一 migration 和 repository 访问。
+- `AppDatabase`：SQLite / GRDB 数据库边界；统一 migration 和 repository 访问。持久化文件由 `DatabasePool` 提供 writer + bounded reader pool，内存数据库保留 `DatabaseQueue` 以维持 `:memory:` 共享语义。写入型 Data repository 依赖 `any DatabaseWriter`，只读 projection 依赖 `any DatabaseReader`，不绑定具体连接实现。
 - `GRDBLanguageSpaceRepository`、`GRDBLearningContentRepository`、`GRDBAIProviderConfigurationRepository`、`GRDBMediaArtifactRepository`、`GRDBTTSProviderSettingsRepository`：当前主要本地持久化 repository。
 - `AIProviderConfigurationService`：Provider 配置保存、credential reference、probe 和 TTS 设置服务。
 - `KeychainAIProviderCredentialStore`：API Key 等敏感配置存储边界；数据库只保存 Keychain reference 和非敏感元数据。
 - `LearningMaterialGenerationService`：用户显式触发的学习材料生成 / 重新分析服务；仍不是后台自动 AI 请求。
 - `SentenceAudioPlaybackCoordinator`：逐句 TTS 生成、artifact cache、播放和取消的协调器。
 - `LearningContentStore`：UI 层学习内容状态和生成 / 重新分析 / 逐句音频 action 编排。
+- `LearningContentProjectionReader`：Data 层按语言空间在一个 SQLite read transaction 内批量读取 active entries、current material rendering、memory、practice 和 readiness，向 UI 提供可跨异步边界传递的 `LearningContentProjection`。
 - `GRDBPracticeRepository`：单句跟读 session、句子快照、录音 attempt、完成态和问题标记的本地 repository。
 - `PracticeRecordingService`：练习录音生命周期 actor，负责 start / stop、权限错误映射、录音时长和文件大小边界，不负责业务完成态。
 - `AppPracticeRecordingEngine`：App target 内的 AVFoundation 录音实现，处理 iOS / macOS 麦克风权限、audio session / capture authorization、staging 文件和录音结果。
@@ -64,11 +66,13 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 
 ### 4.1 App 启动和语言空间恢复
 
-1. SwiftUI App 启动并创建 `AppEnvironment`。
-2. `AppEnvironment.bootstrap()` 打开默认数据库位置并创建 repository factory。
-3. `AppSessionState.restoreLanguageSpace()` 读取当前语言空间和 active list。
-4. `LaunchRoute.route(hasLanguageSpace:)` 决定进入 onboarding 或 main。
-5. 如果 repository 或读取失败，`recoveryState` 记录失败，当前语言空间置空，路由回到 onboarding。
+1. SwiftUI App 先创建 `AppBootstrapState`，WindowGroup 和 macOS Settings 只显示轻量 loading / failed gate，不创建半初始化 environment 或 session。
+2. `AppBootstrapState` 在 utility detached task 中打开默认数据库位置并执行 v1–v36 migration，只把已打开的 `AppDatabase` 返回给 MainActor。
+3. MainActor 使用 preopened database 组装完整 `AppEnvironment`，所有 repository / action 复用同一个 `DatabasePool`，随后原子发布 environment 和 `AppSessionState`。
+4. `AppSessionState.restoreLanguageSpaceAsync()` 在 ready graph 上继续以 utility detached task 读取当前语言空间和 active list，成功后提交 snapshot。
+5. `LaunchRoute.route(hasLanguageSpace:)` 决定进入 onboarding 或 main。数据库打开、migration 或恢复失败时，bootstrap / recovery 状态提供 retry，旧 generation 不能覆盖新尝试。数据库 opener task 会被保存、取消并串行等待，重复 retry 通过 request ID 合并，避免同一 SQLite 出现重叠 open / migration。
+
+当前边界：production App 的首次数据库打开和 migration 已移出 App 初始化主线程路径。完整 action graph 组装仍在 MainActor，旧 `AppEnvironment.bootstrap(databaseURL:)` 保留为同步测试 / 兼容入口。底层打开无法取消时，retry 会等待旧操作结束；后续可继续做 graph assembly 分段和启动耗时观测。
 
 关键文件：
 
@@ -108,14 +112,17 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 
 1. 三端 UI 通过共享 entry editor / detail action 写入文本记录。
 2. `GRDBLearningContentRepository` 持久化 Entry、LearningMaterial、句子分析、修改说明、practice candidate、memory candidate 和 operation summary。
-3. 用户显式点击生成或重新分析后，`LearningContentStore` 调用 `LearningMaterialGenerationActions`。
-4. App 层读取已保存 Provider 配置和 Keychain secret，构造固定 Prompt Registry 请求。
-5. 成功结果写回 repository；失败或取消写入稳定 operation 状态。
+3. AppEnvironment 将 `LearningContentProjectionReader` 注入 `LearningContentStore`。Store 的生产 reload 通过一个异步 projection read transaction 批量获取页面快照，按 generation token 采用 latest-wins 应用结果，并在等待期间保留旧快照。
+4. rendering 和 practice items 在 Store 的 projection cache 中按 entry 读取，页面 body 重绘不会重新触发逐条 repository 查询。
+5. 用户显式点击生成或重新分析后，`LearningContentStore` 调用 `LearningMaterialGenerationActions`。
+6. App 层读取已保存 Provider 配置和 Keychain secret，构造固定 Prompt Registry 请求。
+7. 成功结果写回 repository；失败或取消写入稳定 operation 状态，随后触发新的 projection refresh。
 
 关键文件：
 
 - `LangoTraceApp/AppEnvironment.swift`
 - `Packages/LangoTraceData/Sources/LangoTraceData/GRDBLearningContentRepository.swift`
+- `Packages/LangoTraceData/Sources/LangoTraceData/LearningContentProjection.swift`
 - `Packages/LangoTraceAI/Sources/LangoTraceAI/LearningMaterialGenerationService.swift`
 - `Packages/LangoTraceAI/Sources/LangoTraceAI/LearningMaterialPromptRegistry.swift`
 - `Packages/LangoTraceUI/Sources/LangoTraceUI/LearningContentStore.swift`
@@ -123,6 +130,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 测试入口：
 
 - `Packages/LangoTraceData/Tests/LangoTraceDataTests/GRDBLearningContentRepositoryTests.swift`
+- `Packages/LangoTraceData/Tests/LangoTraceDataTests/LearningContentProjectionReaderTests.swift`
 - `Packages/LangoTraceAI/Tests/LangoTraceAITests/LearningMaterialGenerationServiceTests.swift`
 - `Packages/LangoTraceUI/Tests/LangoTraceUITests/LearningContentStoreTests.swift`
 - `Packages/LangoTraceUI/Tests/LangoTraceUITests/LearningContentStoreCancellationTests.swift`
@@ -271,7 +279,8 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 
 1. **Ability 知识覆盖（LM01）**：`GRDBLearnerContextProvider` 经 `AppDatabase.reader` 以 compute-on-read 从 active 沉淀 `memory_items`（JOIN `language_spaces.target_language_code`）聚合 `AbilityCoverage`，**不持久不备份、无 migration**，删除经 active-only 读天然级联（ADR-006 §8/§7）；红线：不读 `memory_candidates`、无 band/level/difficulty。
 2. **Memory 层（LM02-S1）**：用户**显式记住**的生活事实 / 目标写入**系统级表 `learner_memory_facts`（v27，无 space FK）**经 `AppDatabase.writer` → `GRDBLearnerMemoryRepository`；准原始策略 `localOnly`/`includedInSystemBackup`/`includedInRecoverableBackup`（ADR-006 §8）。单条删=软删可撤销；系统级「重置 App 对我的了解」=物理 DELETE（不触 `memory_items`/学习记录）。
-3. **学习画像总览页（LM02-S1）**：`LearnerProfileSnapshotBuilder` compute-on-read 聚合 Ability 覆盖 + Memory 事实（Learner-owned）+ per-space 复习统计（借用 `memory_items`，系统级重置不改它）；三端 `LearnerProfileView`（独立设置导航项 / iPad·macOS 侧栏 peer，非 SettingsCapability）经 `LearnerProfileActions` 取数与治理；温和水平**不展示降级**（ADR-006 §10）。
+3. **学习画像总览页（LM02-S1）**：`LearnerProfileSnapshotBuilder` compute-on-read 聚合 Ability 覆盖 + Memory 事实（Learner-owned）+ per-space 复习统计（借用 `memory_items`，系统级重置不改它）；三端 `LearnerProfileView`（独立设置导航项 / iPad·macOS 侧栏 peer，非 SettingsCapability）经 `LearnerProfileActions` 取数与治理；action 以 `async throws` 传播数据库失败，Store 保留 draft / pending mutation、串行 mutation、失败态与重试；语言空间的目标语言或静态水平变化会刷新 profile context；温和水平**不展示降级**（ADR-006 §10）。
+4. **Memory 复习（E8）**：`MemoryReviewSessionViewModel` 经 `MemoryReviewActions` 读取到期批次并写入 scheduler outcome；repository 错误以 `async throws` 到达 Store，失败时保留当前卡片和 pending mutation，成功后才推进；mutation busy barrier 防止重复点击，页面提供重试。统计栏仍将失败的派生统计降级为空统计，不影响复习主路径。
 4. **盲点（LM02-S3）**：`GRDBLearnerBlindSpotProvider` compute-on-read 读 `practice_text_attempts`（dictation diff）JOIN `language_spaces`，按 `target_language_code` 重跑 `PracticeDictationDiff.compare()` 频次聚合为 `BlindSpot`（{missing,changed,extra}），喂入 snapshot 的盲点分区；**红线只读用户产出 + 机械 diff，绝不读 AI 判定 / learning_text**；规模上限 `LIMIT 200`；总览页诚实标注「来自听写练习」、不下判决。无新表 / 无 writer。
 5. **Style 表面印记（LM02-S2，seam-only）**：`GRDBLearnerStyleProvider` compute-on-read 读 `entries.body` JOIN `language_spaces`，经注入的 `LanguageDetector`（默认 `NLLanguageRecognizer`）判语种=母语→高置信纳入、=目标语→排除，**按母语分组**机械算句长/TTR/正式度为 `StyleImprint`；**红线只读 `entries.body`，绝不读 `learning_materials`/`input_kind`/`memory_candidates`**；**装配为 seam-only（`AppEnvironment.learnerStyleProvider`，无消费者读，语伴 v2 / 改写下投影届时消费）**；v1 表面印记是真派生不持久（§8 分层细化见 architecture note `2026-06-25-style-surface-imprint-recompute-notes.md`）。无新表 / 无 writer。
 6. **查词捕获 + 分析账本（LM02-S4a，S4b 地基）**：阅读视图 AI 解释 seam（`ReadingDocumentStore.explainSelection` 触发 `lookupCaptureAction`）经 `AppEnvironment.readingLookupCaptureAction` → `GRDBDictionaryLookupEventRepository` 落库**查词行为事件**（v28 `dictionary_lookup_events`，**显式 local-only / 排除备份导出**，`source_content_origin` v1 恒 userAuthored 前向接缝）；`GRDBAnalysisLedgerRepository`（v29 `analysis_ledger`）是 ADR-006 §9 首张分析账本——`(source_type,source_id,analyzer,analyzer_version)` 键 + 高水位 cursor 增量窗口聚合、升版重跑、单调推进。**红线只记用户行为，不记 AI 内容**。建在 S1 v27 writer seam 之上。
@@ -290,16 +299,18 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 ### 4.11 语伴 MVP 单线程文本对话（LM03-S1）
 
 - **入口**：设置开关（默认 OFF，`UserDefaultsCompanionFeatureStore`，per-device）→ 启用后三端入口出现：练习 Tab 二级（iPhone/macOS `CompanionEntryCard`）+ 记录详情「围绕这条记录对话」（三端 `CompanionEntryDetailButton`，方案 A 种子）。关闭即门控隐藏 + 不装配。
-- **数据流**：`CompanionChatView` → `CompanionChatStore`（@MainActor）→ `CompanionChatActions`（App 注入）→ `GRDBCompanionRepository`（v30 `conversation_companions`/`companion_threads`/`companion_messages`，per-space、local-only、可导出、不同步）+ `CompanionConversationEngine`（`LangoTraceAI`）。引擎装配 system（`CompanionPromptRegistry` 固定模板 + 三枚举受控片段 + 难度基线读 `LanguageSpace.level`）+ 历史（上下文截断保最近、不动持久）+ 方案 A 首轮单条 Entry，经 `CompanionStreamingTransport`→`AIChatStreamingService`（缓冲非流式 S1），成功才持久 user+assistant，失败保输入不伪装。
-- **隐私边界**：S1 **零系统自动注入**（不读 Memory 生活事实 / 不 FTS）→ 仅用户打字 + 显式带入单条记录的主动外发（决策 #10 trivially 满足）；外发经 Provider 抽象 + `projectionMetadata()`（E6）；人设纯枚举防注入（AI-17）；始终目标语（typed directive 契约）。
+- **数据流**：`CompanionChatView` → `CompanionChatStore`（@MainActor）→ `CompanionChatActions`（App 注入）→ `GRDBCompanionRepository`（v30 `conversation_companions`/`companion_threads`/`companion_messages`，per-space、local-only、可导出、不同步）+ `CompanionConversationEngine`（`LangoTraceAI`）。引擎装配 system（`CompanionPromptRegistry` 固定模板 + 三枚举受控片段 + 难度基线读 `LanguageSpace.level`）+ 历史（上下文截断保最近、不动持久）+ 方案 A 首轮单条 Entry，经 `CompanionStreamingTransport`→`AIChatStreamingService`（缓冲非流式 S1）。endpoint 有 credential ID 时必须先通过 `CompanionSecretResolution`，Keychain 失败不创建 transport。成功通过 `GRDBCompanionRepository.appendTurn` 在同一事务持久 user+assistant，失败保输入不伪装。
+- **隐私边界**：S1 **零系统自动注入**（不读 Memory 生活事实 / 不 FTS）→ 仅用户打字 + 显式带入单条记录的主动外发（决策 #10 trivially 满足）；外发经 Provider 抽象 + `projectionMetadata()`（E6）；人设纯枚举防注入（AI-17）；始终目标语（typed directive 契约）。显式 extraction 复用 `CompanionExtractionEngine(scrub: PIIScrubber.scrub)`，历史会话中的手机号和身份证在送出前统一脱敏，持久化原文不被改写。
 - **故障恢复**：Provider 未配置 / 不可用 / 拒绝 → honest 失败态（`CompanionReplyFailure`）+ 可重试 + 不丢输入。
-- **测试入口**：`CompanionPersonaTests`/`CompanionDeletionSemanticsTests`/`CompanionFeatureStoreTests`（Core）、`GRDBCompanionRepositoryTests`（Data）、`CompanionConversationEngineTests`/`CompanionPromptRegistryTests`（AI）、`CompanionChatStoreTests`/`CompanionChatPresentationTests`（UI）。
+- **操作一致性**：`CompanionChatStore` 为 send / extraction 维护 generation 和 cancellation token。clear、delete、reload 或 environment reconnect 会先使旧操作失效，晚到 reply / extraction 不再更新当前 UI。App 在 Provider 返回和本地写入前复查 token。`CompanionMutationGate` 在同一 App action assembly 内串行化 clear、delete、候选、摘要和最终 turn 写入，门内再次检查 token，避免清理后的会话被旧请求复活。
+- **读取失败边界**：`loadThread`、send、extract 的关键消息、计数、摘要、persona 和候选读取失败都返回 honest failure 或 unavailable，不以空历史、默认 persona 或空候选列表伪装成功。真实空线程和读取故障保持可区分的控制流。
+- **测试入口**：`CompanionPersonaTests`/`CompanionDeletionSemanticsTests`/`CompanionFeatureStoreTests`（Core）、`GRDBCompanionRepositoryTests`（Data）、`CompanionConversationEngineTests`/`CompanionPromptRegistryTests`（AI）、`CompanionChatStoreTests`/`CompanionChatPresentationTests`（UI）、`AppEnvironmentBootstrapTests`（App secret resolution 与 mutation gate）。
 - **未实现接缝**：逐句 TTS 朗读（暂缓，加性后续）；语音输入（远期，schema `input_modality`/`audio_artifact_id` 已预留，见 `docs/architecture/notes/2026-06-25-companion-voice-input-and-engine-boundary-notes.md`）；认知风格 Style v2（AI 校准、opt-in，后置）。**LM03 语伴系列主体全部落地**：对话记忆/滚动摘要 = S3b-1、对话小结 deposit = S3b-2；方案B 主动找话题 = S2b-2（§4.14）；Memory 注入 + PII scrubbing = S2b-1（§4.13）；文本流式 UX + 温和复述 = S3a（§4.15）；Anthropic 多轮+流式适配 = S4b（§4.9）；**Style 受控片段注入 + i+1 下投影 = LM03-S4a 已落地**——`CompanionStyleProjection`（LearnerModel 纯函数）把 surface Style 印记 + **只读** band 量化为 `CompanionStyleDescriptor`（Core，正式度镜像 + 复杂度 ceiling=band.estimatedLevel 封顶），经 `CompanionPromptRegistry` 渲染 `<<<STYLE>>>` 块 + `.styleGroundedPersona` directive；同 `uses_learner_profile` 门装配（Memory+Style 一闸），Style 块零原始内容→无需 scrub、无新 migration/capability/外发类目，band 红线只读。
 
 ### 4.12 语伴聊天反哺（LM03-S2a 入站半环 + S3b-2 deposit 闭环）
 
 - **入口**：语伴聊天页工具栏（secondary action）显式「提取词汇 / 表达」动作（`CompanionChatView`）；非静默每轮——成本 + 隐私分类双理由（plan §D2）。
-- **交付物 A 数据流（聊天 → 候选）**：`CompanionChatStore.extractCandidates()` → `CompanionChatActions.extract`（App 注入 `companionExtract`）→ 读 `companion_messages` 窗口 → `CompanionExtractionEngine`（`LangoTraceAI`，复用 S1 `CompanionStreamingTransport`→`AIChatStreamingService`，固定提取 Prompt `CompanionExtractionPromptRegistry`，结构化 JSON）→ `GRDBCompanionRepository.appendCompanionCandidates`（**v31 `companion_memory_candidates` 独立表**，锚定最新用户消息弱引用 `message_id`，删 thread CASCADE / 删消息 SET NULL）→ 读回 `companionCandidates(spaceID:)` 全量列表（含 source-deleted 态）。候选 = 可复算派生（无策略列），仅产出 + 展示计数。
+- **交付物 A 数据流（聊天 → 候选）**：`CompanionChatStore.extractCandidates()` → `CompanionChatActions.extract`（App 注入 `companionExtract`）→ 读 `companion_messages` 窗口 → `CompanionExtractionEngine`（`LangoTraceAI`，复用 S1 `CompanionStreamingTransport`→`AIChatStreamingService`，固定提取 Prompt `CompanionExtractionPromptRegistry`，结构化 JSON，复用 `PIIScrubber.scrub`）→ `GRDBCompanionRepository.appendCompanionCandidates`（**v31 `companion_memory_candidates` 独立表**，锚定最新用户消息弱引用 `message_id`，删 thread CASCADE / 删消息 SET NULL）→ 读回 `companionCandidates(spaceID:)` 全量列表（含 source-deleted 态）。每个提取批次使用 UUID 前缀，避免固定 candidate id 冲突。关键历史和候选读写失败返回 honest failure，不伪装成空提取。候选 = 可复算派生（无策略列），仅产出 + 展示计数。
 - **交付物 B 接缝（用户目标语发言 → Ability 产出证据）**：`GRDBCompanionRepository.productionUtterances(spaceID:after:)` 最薄前向读接缝（`role='user'` 且行内 `detected_language == target_language_code`，oldest-first，cursor 窗口），供未来 band 产出消费片读取；**不改 band derive()、不登记 ledger 常量**（plan §D3）。红线守卫 `CompanionRefluxBandGuardTests`：band 源无 `companion` 引用 + 插入聊天数据后 band 不变。
 - **隐私边界**：提取 = 用户显式触发重发已存对话，与「重新分析」同构，**不进系统自动注入门**（决策 #10）；capability `companionExtraction` 投影仅含 `companionConversation` 类目，**无新外发类目**，请求预览显式披露发送该段对话；失败诚实不丢对话。
 - **deposit 闭环（LM03-S3b-2「对话小结」）**：把候选**批量 deposit 进 E7/E8 记忆复习系统**，闭合「记录 → 对话 → 记忆」。入口 = 提取结果区「全部加入记忆库」批量按钮 + 逐条「已加入」徽标（手动触发，§3.8 反手动选词、批量入库）。数据流：`CompanionChatStore.depositAllCandidates()` → `CompanionChatActions.depositAllCandidates`（App 编排）→ 读 `companionCandidates(spaceID)` → 逐条 `MemoryDepositInput(companionCandidate:spaceID:)`（`entryID = nil` 对话来源无归属 entry、`difficulty = .medium` 中性不读 band、kind 复用五类映射）→ `GRDBMemoryItemRepository.deposit`（**复用 E7 幂等**，`source_kind 'candidate'`、`entry_id` 写 NULL；幂等键 `(space_id, source_candidate_id)`，companion 与分析候选共用 `'candidate'`、UUID 无碰撞）→ 进 E8 复习队列（`review_state 'new'`）。「已加入」态 = `depositedCandidateIDs(spaceID)`（store 与 companion 候选 id 取交集，`@Published` 反应式）。**纯本地、无新外发 / 无新 migration**；候选删除/重提取按 E7 snapshot 语义不影响已 deposit 项。`GRDBMemoryItemRepository` 不耦合 companion 表（App 层编排）。band 红线不碰（守卫 `CompanionRollingSummaryBandGuardTests` 已覆盖 companion 数据不影响 band；deposit 只搬运候选文本、difficulty 默认中性）。
@@ -350,6 +361,28 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 - **band 红线隔离**：摘要只读 `companion_messages.content`，**不碰 band derive() / 不读 AI 难度 / learning_text**；守卫 `CompanionRollingSummaryBandGuardTests`（摘要专属源级 grep 无禁词 + 插入对话 + 摘要后 band 不变）。
 - **测试入口**：`CompanionRollingSummaryRepositoryTests`（v33 + 一致性六态，Data）、`CompanionConversationEngineTests`（shouldSummarize 四态 / summarize 缓冲·失败·scrub / conversationMemory 注入，AI）、`CompanionSummarizationTests`（prompt directive + 披露，AI）、`CompanionRollingSummaryBandGuardTests`（红线，LearnerModel）。
 - **范围外**：对话小结（S3b-2）；成本软提示 UI（§6.8 defer）；摘要经 `LearnerContextProvider` 统一取用（§3.11 v2 generalize，本片 companion-owned + repo 方法封装预留迁移点 + architecture note）；fingerprint 增量免重算（v2）；per-conversation 摘要开关（defer，「关语伴」已是整体 opt-out）。
+
+## 4.17 架构与性能收敛（2026-12-30）
+
+本轮审查在不改变本地优先和 Provider 隐私边界的前提下，完成以下低风险收敛：
+
+- `AppDatabase.currentSchemaVersion` 统一作为导出 manifest 的 schema 事实源，当前迁移头为 `v36`。持久数据库启用 WAL、5 秒 busy timeout、外键、`synchronous=NORMAL`、有界 WAL checkpoint 和 journal size，内存数据库保持独立配置。
+- 新增 guarded hot-read indexes，覆盖阅读文档列表、练习文本尝试、AI 日志、诊断事件、memory 列表 / due、当前 learning material、阅读 source anchor、生命周期、AI operation 和语伴消息。
+- 阅读文档列表改用元数据窄投影，标签和合集改为按文档集合批量预取。全文正文不会在列表查询中载入。
+- FTS / LIKE 搜索在 SQL 内按 `object_kind` 应用 `perGroupLimit`，重建时通过 cursor 读取 entries、active deposited memory 和当前 active 文档结构，并排除历史 `structure_version`。v36 通过 `search_index_space_state` 和 SQLite source-revision triggers 让搜索面板只在来源变化或状态缺失时执行 ensure rebuild，同一 store 的重复 prepare 不启动重复写任务，准备失败显示 Retry。Mac / iPad 的 memory hit 进入已有 Memory workspace。
+- 阅读页面 reload 同时发起 active / deleted-only 查询，删除列表通过 `ReadingLibraryActions.listDeletedDocuments` 直接走 `library_status = 'softDeleted'`，不会重新读取并过滤 active 文档；搜索输入和 `.favoritesOnly` 收藏筛选只刷新 active 列表，收藏条件通过 action seam 下推到 repository SQL，减少收藏视图的 summary、关系预取和 SwiftUI diff 工作。阅读库标签和合集 relation 预取复用同一筛选条件的 `visible_documents` CTE，不再拼接文档 ID `IN` 参数，避免 SQLite bind-limit，并以 cursor 映射关系行。长文档 Markdown parse / render 转移到 detached user-initiated task，并通过 generation token 丢弃过期结果。Markdown renderer 对每个 block 只分割一次句子，选择上下文复用同一批 `ReadingSentenceSegment`，避免按句子重复扫描段落。
+- 阅读 active library 使用 `ReadingLibraryPageRequest` 的 bounded keyset cursor，排序固定为 `last_opened_at DESC, updated_at DESC, title ASC, id ASC`，favorite、search、collection 和 tag 条件均在 Data SQL 下推。首屏独立查询 collection/tag facets，后续页复用 Store 中的 facet，避免每次触底重复 DISTINCT scan。`ReadingLibraryStore` 以 page cursor、generation、取消和文档 ID 去重保护 append，iPhone、iPad、macOS 都在最后可见行触发下一页。回收站使用独立 `ReadingDeletedLibraryPageRequest` / `ReadingDeletedLibraryPageCursor`，按 `deleted_at DESC, updated_at DESC, title ASC, id ASC` 进行 NULL-safe keyset 分页。Store 维护 deleted cursor、load-more、取消、generation stale guard 和去重，恢复或空间切换会重置分页。v35 增加对应排序索引，旧 `listDeletedDocuments` 仅保留兼容 fallback。
+- 阅读文件导入先执行 metadata preflight，再由 utility detached loader 完成文件读取和 UTF 文本解码。security-scoped access 覆盖 loader 的完整 await 生命周期，取消检查阻止旧任务进入 repository 写入。
+- 阅读解释缓存的异步 sentence lookup 捕获 Store generation、document ID 和 space ID，选择切换或语言空间变化后只丢弃过期回填，不覆盖当前解释结果或 cache map。解释 cache load 只合并当前文档缺失的 sentence IDs，fresh explanation 不会被慢回填清空；insert / regenerate delete 通过 store 内串行 persistence chain 保持调用顺序。band 评估 await 回写前同时验证 generation、document、space、目标语言和静态水平，旧文档结果不会改写当前解释模式。
+- 语伴发送路径先读取 thread 消息计数和 rolling summary 水位。没有待折叠摘要时只从 `GRDBCompanionRepository.recentMessages(limit: 20)` 读取 provider 上下文，只有需要生成滚动摘要时才读取完整历史。`loadThread` 和 extraction 仍保留完整历史语义。
+- `CompanionChatStore.load()` 为重复加载维护 monotonic generation，在 `loadThread` 和 `depositedCandidateIDs` 两个异步边界丢弃旧结果。清空、删除和页面重连不会再让旧 thread 或旧 deposited IDs 覆盖最新状态。
+- 同一语言空间的母语、目标语言或水平更新会刷新阅读文档上下文、清理解释缓存和选择状态；同步 key 包含这些字段，避免依赖切换空间 ID 才更新。
+- 学习内容生产路径通过 `LearningContentProjectionReader` 在一个 SQLite read transaction 内批量读取 active entries、current material rendering、句子、memory、practice 和 readiness。六组查询使用窄列 `Row.fetchCursor`，句子、memory、practice 和 readiness 在 cursor 内直接组装最终值，避免保存纯中间 `Row` 数组。`LearningContentStore` 以 generation token、取消检查和 latest-wins 规则应用异步结果，失败时保留上一份快照。rendering 和 practice items 由 projection cache 提供，兼容测试路径仍保留同步 repository fallback。 三端主界面不再在 `.onAppear` 重复调用 `ensureSeeded`，避免页面重现时取消并重启完整 read transaction。
+- PhotoWriting 使用 generation token 管理 PhotosPicker task，预览通过 ImageIO thumbnail 下采样。Entry photo display 通过 `PhotoDisplayRequest` 传递页面像素上限，在 utility detached task 中按 thumbnail → original 候选顺序用 ImageIO 从 URL 下采样，并在 UI task 中丢弃取消或过期结果。媒体 artifact hash 和练习录音 stop metadata 都以 1 MiB 分块读取。
+- 学习内容首屏通过 `LearningContentStore.loadState` 区分 `loading`、`ready` 和 `failed`。`LangoTraceRootView` 仅在没有旧 snapshot 时显示共享 loading / failed overlay，失败提供 Store retry action，后台刷新失败继续保留旧内容。
+- `scripts/verify.sh` 和 CI 当前覆盖 Core、Data、AI、Speech、Sync、LearnerModel、UI 以及 Python tooling unit tests。真实 Provider probe 仍是显式开发动作。
+
+本轮已完成流式导出基础设施。`GRDBLocalExportService.writeExportPackage` 在单个 `DatabaseReader.read` 快照内执行 checksum / count cursor pass 和 JSON cursor pass，通过 bounded byte sink 写出，保留旧 `exportPackageData`、导入 API 与 v1 checksum 语义。macOS file panel、附件打包、加密备份、其余主数据表和流式 import 仍属于后续 deferred slices。`DatabasePool` 持久化读写并发基础设施和照片展示下采样 / 缩略图回退已分别完成并通过专项测试。学习内容仍有少数 practice session 和写后即时读取使用同步兼容 seam，后续可在独立方案中继续收敛。
 
 ## 5. 模块依赖方向
 

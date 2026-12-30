@@ -111,6 +111,8 @@ struct PadMainView: View {
                         if hit.kind == .entry {
                             selectedEntryID = hit.objectID
                             setRoute(.entryDetail(hit.objectID))
+                        } else if hit.kind == .memoryItem {
+                            setRoute(.workspace)
                         }
                     },
                     onClose: { presentedSheet = nil }
@@ -118,7 +120,6 @@ struct PadMainView: View {
             }
         }
         .onAppear {
-            contentStore.ensureSeeded()
             selectedEntryID = selectedEntryID ?? contentStore.selectedEntry?.id
             applyAdaptivePanelVisibility()
         }
@@ -150,10 +151,8 @@ struct PadMainView: View {
     }
 
     private var selectedEntry: LearningEntry? {
-        if let selectedEntryID {
-            if let entry = entries.first(where: { $0.id == selectedEntryID }) {
-                return entry
-            }
+        if let selectedEntryID, let entry = entries.first(where: { $0.id == selectedEntryID }) {
+            return entry
         }
 
         return contentStore.selectedEntry

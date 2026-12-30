@@ -26,6 +26,7 @@ public struct LangoTraceRootView: View {
     private let practiceActions: PracticeActions
     private let photoWritingActions: PhotoWritingActions
     private let loadSettingsStatus: @Sendable () async -> SettingsStatusProjection
+    private let loadLearningContentProjection: (@Sendable (String) async throws -> LearningContentProjection)?
     private let interfaceLanguagePreference: InterfaceLanguagePreference
     private let appearancePreference: AppearancePreference
     private let launchRecoveryFailed: Bool
@@ -56,6 +57,7 @@ public struct LangoTraceRootView: View {
         practiceActions: PracticeActions = .disabled,
         photoWritingActions: PhotoWritingActions = .disabled,
         loadSettingsStatus: @escaping @Sendable () async -> SettingsStatusProjection = { SettingsStatusProjection() },
+        loadLearningContentProjection: (@Sendable (String) async throws -> LearningContentProjection)? = nil,
         interfaceLanguagePreference: InterfaceLanguagePreference = .system,
         appearancePreference: AppearancePreference = .system,
         launchRecoveryFailed: Bool = false,
@@ -83,6 +85,7 @@ public struct LangoTraceRootView: View {
         self.practiceActions = practiceActions
         self.photoWritingActions = photoWritingActions
         self.loadSettingsStatus = loadSettingsStatus
+        self.loadLearningContentProjection = loadLearningContentProjection
         self.interfaceLanguagePreference = interfaceLanguagePreference
         self.appearancePreference = appearancePreference
         self.launchRecoveryFailed = launchRecoveryFailed
@@ -131,6 +134,7 @@ public struct LangoTraceRootView: View {
                         practiceActions: practiceActions,
                         photoWritingActions: photoWritingActions,
                         loadSettingsStatus: loadSettingsStatus,
+                        loadLearningContentProjection: loadLearningContentProjection,
                         interfaceLanguagePreference: interfaceLanguagePreference,
                         appearancePreference: appearancePreference,
                         onAddLanguageSpace: onAddLanguageSpace,
@@ -243,6 +247,7 @@ private struct PlatformMainView: View {
     let practiceActions: PracticeActions
     let photoWritingActions: PhotoWritingActions
     let loadSettingsStatus: @Sendable () async -> SettingsStatusProjection
+    let loadLearningContentProjection: (@Sendable (String) async throws -> LearningContentProjection)?
     let interfaceLanguagePreference: InterfaceLanguagePreference
     let appearancePreference: AppearancePreference
     let onAddLanguageSpace: (CreateLanguageSpaceInput) -> Void
@@ -267,6 +272,7 @@ private struct PlatformMainView: View {
         practiceActions: PracticeActions,
         photoWritingActions: PhotoWritingActions,
         loadSettingsStatus: @escaping @Sendable () async -> SettingsStatusProjection,
+        loadLearningContentProjection: (@Sendable (String) async throws -> LearningContentProjection)?,
         interfaceLanguagePreference: InterfaceLanguagePreference,
         appearancePreference: AppearancePreference,
         onAddLanguageSpace: @escaping (CreateLanguageSpaceInput) -> Void,
@@ -287,6 +293,7 @@ private struct PlatformMainView: View {
         self.practiceActions = practiceActions
         self.photoWritingActions = photoWritingActions
         self.loadSettingsStatus = loadSettingsStatus
+        self.loadLearningContentProjection = loadLearningContentProjection
         self.interfaceLanguagePreference = interfaceLanguagePreference
         self.appearancePreference = appearancePreference
         self.onAddLanguageSpace = onAddLanguageSpace
@@ -301,7 +308,8 @@ private struct PlatformMainView: View {
                 spaceID: languageSpace.id,
                 generationActions: learningMaterialGenerationActions,
                 sentenceAudioPlaybackActions: sentenceAudioPlaybackActions,
-                loadSettingsStatus: loadSettingsStatus
+                loadSettingsStatus: loadSettingsStatus,
+                loadProjection: loadLearningContentProjection
             )
         )
         _readingLibraryStore = StateObject(
@@ -313,66 +321,129 @@ private struct PlatformMainView: View {
     }
 
     var body: some View {
-        #if os(iOS)
-            if UIDevice.current.userInterfaceIdiom == .pad {
-                PadMainView(
-                    languageSpace: languageSpace,
-                    languageSpaces: languageSpaces,
-                    contentStore: contentStore,
-                    readingLibraryStore: readingLibraryStore,
-                    readingExplanationAction: readingExplanationAction,
-                    readingTTSAction: readingTTSAction,
-                    readingCacheStorage: readingCacheStorage,
-                    practiceActions: practiceActions,
-                    interfaceLanguagePreference: interfaceLanguagePreference,
-                    appearancePreference: appearancePreference,
-                    onAddLanguageSpace: onAddLanguageSpace,
-                    onSelectLanguageSpace: onSelectLanguageSpace,
-                    onUpdateLanguageSpace: onUpdateLanguageSpace,
-                    onDeleteLanguageSpace: onDeleteLanguageSpace,
-                    onInterfaceLanguagePreferenceChange: onInterfaceLanguagePreferenceChange,
-                    onAppearancePreferenceChange: onAppearancePreferenceChange
-                )
-            } else {
-                PhoneMainView(
-                    languageSpace: languageSpace,
-                    languageSpaces: languageSpaces,
-                    contentStore: contentStore,
-                    readingLibraryStore: readingLibraryStore,
-                    readingExplanationAction: readingExplanationAction,
-                    readingTTSAction: readingTTSAction,
-                    readingCacheStorage: readingCacheStorage,
-                    practiceActions: practiceActions,
-                    photoWritingActions: photoWritingActions,
-                    interfaceLanguagePreference: interfaceLanguagePreference,
-                    appearancePreference: appearancePreference,
-                    onAddLanguageSpace: onAddLanguageSpace,
-                    onSelectLanguageSpace: onSelectLanguageSpace,
-                    onUpdateLanguageSpace: onUpdateLanguageSpace,
-                    onDeleteLanguageSpace: onDeleteLanguageSpace,
-                    onInterfaceLanguagePreferenceChange: onInterfaceLanguagePreferenceChange,
-                    onAppearancePreferenceChange: onAppearancePreferenceChange
-                )
+        ZStack {
+            Group {
+                #if os(iOS)
+                    if UIDevice.current.userInterfaceIdiom == .pad {
+                        PadMainView(
+                            languageSpace: languageSpace,
+                            languageSpaces: languageSpaces,
+                            contentStore: contentStore,
+                            readingLibraryStore: readingLibraryStore,
+                            readingExplanationAction: readingExplanationAction,
+                            readingTTSAction: readingTTSAction,
+                            readingCacheStorage: readingCacheStorage,
+                            practiceActions: practiceActions,
+                            interfaceLanguagePreference: interfaceLanguagePreference,
+                            appearancePreference: appearancePreference,
+                            onAddLanguageSpace: onAddLanguageSpace,
+                            onSelectLanguageSpace: onSelectLanguageSpace,
+                            onUpdateLanguageSpace: onUpdateLanguageSpace,
+                            onDeleteLanguageSpace: onDeleteLanguageSpace,
+                            onInterfaceLanguagePreferenceChange: onInterfaceLanguagePreferenceChange,
+                            onAppearancePreferenceChange: onAppearancePreferenceChange
+                        )
+                    } else {
+                        PhoneMainView(
+                            languageSpace: languageSpace,
+                            languageSpaces: languageSpaces,
+                            contentStore: contentStore,
+                            readingLibraryStore: readingLibraryStore,
+                            readingExplanationAction: readingExplanationAction,
+                            readingTTSAction: readingTTSAction,
+                            readingCacheStorage: readingCacheStorage,
+                            practiceActions: practiceActions,
+                            photoWritingActions: photoWritingActions,
+                            interfaceLanguagePreference: interfaceLanguagePreference,
+                            appearancePreference: appearancePreference,
+                            onAddLanguageSpace: onAddLanguageSpace,
+                            onSelectLanguageSpace: onSelectLanguageSpace,
+                            onUpdateLanguageSpace: onUpdateLanguageSpace,
+                            onDeleteLanguageSpace: onDeleteLanguageSpace,
+                            onInterfaceLanguagePreferenceChange: onInterfaceLanguagePreferenceChange,
+                            onAppearancePreferenceChange: onAppearancePreferenceChange
+                        )
+                    }
+                #elseif os(macOS)
+                    MacMainView(
+                        languageSpace: languageSpace,
+                        languageSpaces: languageSpaces,
+                        contentStore: contentStore,
+                        readingLibraryStore: readingLibraryStore,
+                        readingExplanationAction: readingExplanationAction,
+                        readingTTSAction: readingTTSAction,
+                        readingCacheStorage: readingCacheStorage,
+                        practiceActions: practiceActions,
+                        interfaceLanguagePreference: interfaceLanguagePreference,
+                        appearancePreference: appearancePreference,
+                        onAddLanguageSpace: onAddLanguageSpace,
+                        onSelectLanguageSpace: onSelectLanguageSpace,
+                        onUpdateLanguageSpace: onUpdateLanguageSpace,
+                        onDeleteLanguageSpace: onDeleteLanguageSpace,
+                        onInterfaceLanguagePreferenceChange: onInterfaceLanguagePreferenceChange,
+                        onAppearancePreferenceChange: onAppearancePreferenceChange
+                    )
+                #endif
             }
-        #elseif os(macOS)
-            MacMainView(
-                languageSpace: languageSpace,
-                languageSpaces: languageSpaces,
-                contentStore: contentStore,
-                readingLibraryStore: readingLibraryStore,
-                readingExplanationAction: readingExplanationAction,
-                readingTTSAction: readingTTSAction,
-                readingCacheStorage: readingCacheStorage,
-                practiceActions: practiceActions,
-                interfaceLanguagePreference: interfaceLanguagePreference,
-                appearancePreference: appearancePreference,
-                onAddLanguageSpace: onAddLanguageSpace,
-                onSelectLanguageSpace: onSelectLanguageSpace,
-                onUpdateLanguageSpace: onUpdateLanguageSpace,
-                onDeleteLanguageSpace: onDeleteLanguageSpace,
-                onInterfaceLanguagePreferenceChange: onInterfaceLanguagePreferenceChange,
-                onAppearancePreferenceChange: onAppearancePreferenceChange
-            )
-        #endif
+            if contentStore.entries.isEmpty {
+                switch contentStore.loadState {
+                case .loading:
+                    LearningContentLoadOverlay(state: .loading, retry: nil)
+                case .failed:
+                    LearningContentLoadOverlay(state: .failed, retry: contentStore.retryLoading)
+                case .ready:
+                    EmptyView()
+                }
+            }
+        }
+        .onChange(of: languageSpace) { _, updatedLanguageSpace in
+            readingLibraryStore.replaceLanguageSpace(updatedLanguageSpace)
+        }
+    }
+}
+
+private struct LearningContentLoadOverlay: View {
+    let state: LearningContentLoadState
+    let retry: (() -> Void)?
+
+    var body: some View {
+        ZStack {
+            LangoTraceDesign.ColorToken.surfaceBase.opacity(0.94)
+                .ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 14) {
+                Image(systemName: state == .loading ? "arrow.triangle.2.circlepath" : "exclamationmark.triangle")
+                    .font(.title2)
+                    .foregroundStyle(LangoTraceDesign.ColorToken.accent)
+                    .frame(width: 42, height: 42)
+                    .background(LangoTraceDesign.ColorToken.surfaceAccentMuted)
+                    .clipShape(Circle())
+                if state == .loading {
+                    ProgressView()
+                        .controlSize(.small)
+                    LocalizedText("learningContent.loading.title")
+                        .font(.headline)
+                    LocalizedText("learningContent.loading.body")
+                        .font(.callout)
+                        .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
+                } else {
+                    LocalizedText("learningContent.failed.title")
+                        .font(.headline)
+                    LocalizedText("learningContent.failed.body")
+                        .font(.callout)
+                        .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
+                    if let retry {
+                        SecondaryActionChip(
+                            titleKey: "learningContent.retry",
+                            systemImage: "arrow.clockwise",
+                            action: retry
+                        )
+                    }
+                }
+            }
+            .frame(maxWidth: 360, alignment: .leading)
+            .langoPanel(padding: 20)
+            .padding(24)
+        }
+        .accessibilityElement(children: .contain)
     }
 }

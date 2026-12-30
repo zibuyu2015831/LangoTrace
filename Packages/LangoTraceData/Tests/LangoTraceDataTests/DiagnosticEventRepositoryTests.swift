@@ -36,10 +36,14 @@ func diagnosticEventRepositoryRecordsAndLoadsRecentAllowlistedEvents() async thr
     #expect(recent.first?.attributes.contains(.operationID(operationID)) == true)
     #expect(recent.first?.attributes.contains(.languageSupportFailureReason("sample_too_short")) == true)
 
-    let storedRow = try await database.databaseQueue.read { db -> Row? in
-        try Row.fetchOne(db, sql: "SELECT * FROM diagnostic_events WHERE id = ?", arguments: ["event-1"])
+    let storedOperationID = try await database.databaseQueue.read { db -> String? in
+        try String.fetchOne(
+            db,
+            sql: "SELECT operation_id FROM diagnostic_events WHERE id = ?",
+            arguments: ["event-1"]
+        )
     }
-    #expect(storedRow?["operation_id"] as String? == "operation-1")
+    #expect(storedOperationID == "operation-1")
 
     let columns = try await database.databaseQueue.read { db in
         try Row.fetchAll(db, sql: "PRAGMA table_info(diagnostic_events)")

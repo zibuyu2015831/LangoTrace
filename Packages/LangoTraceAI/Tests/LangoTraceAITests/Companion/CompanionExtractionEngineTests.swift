@@ -12,11 +12,13 @@ struct CompanionExtractionEngineTests {
     private struct StubTransport: CompanionReplyTransport {
         var deltas: [String] = []
         var error: Error?
+        var capture: (@Sendable ([ConversationMessage]) -> Void)?
 
         func streamReply(
             system _: String,
-            messages _: [ConversationMessage]
+            messages: [ConversationMessage]
         ) -> AsyncThrowingStream<AIChatStreamEvent, Error> {
+            capture?(messages)
             let deltas = deltas
             let error = error
             return AsyncThrowingStream { continuation in
@@ -149,6 +151,29 @@ struct CompanionExtractionEngineTests {
         #expect(rejected == .failure(.rejected))
     }
 
+    @Test("extractionScrubsStructuredPIIBeforeTransport")
+    func extractionScrubsStructuredPIIBeforeTransport() async {
+        let captured = CapturedMessages()
+        let transport = StubTransport(
+            deltas: ["{\"schema_version\":\"1\",\"candidates\":[]}"],
+            capture: { messages in captured.store(messages) }
+        )
+        let engine = CompanionExtractionEngine(transport: transport, scrub: PIIScrubber.scrub)
+        _ = await engine.extract(
+            window: [
+                message(0, .user, "call 13800138000"),
+                message(1, .assistant, "id 11010519491231002X"),
+            ],
+            targetLanguageCode: "en",
+            nativeLanguageCode: "zh-Hans"
+        )
+        let messages = captured.value
+        #expect(messages.map(\.content).joined(separator: " ").contains(PIIScrubber.mobilePlaceholder))
+        #expect(messages.map(\.content).joined(separator: " ").contains(PIIScrubber.nationalIDPlaceholder))
+        #expect(!messages.map(\.content).joined(separator: " ").contains("13800138000"))
+        #expect(!messages.map(\.content).joined(separator: " ").contains("11010519491231002X"))
+    }
+
     @Test("companionExtractionProjectionDisclosesConversationAndNoNewCategory")
     func projectionDisclosesConversation() {
         let projection = AIRequestPreviewProjection.companionExtraction(
@@ -163,5 +188,22 @@ struct CompanionExtractionEngineTests {
         #expect(projection.excludedContent.contains(.longTermMemory))
         #expect(projection.excludedContent.contains(.historicalEntries))
         #expect(!projection.includedContent.contains(.longTermMemory))
+    }
+}
+
+private final class CapturedMessages: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [ConversationMessage] = []
+
+    var value: [ConversationMessage] {
+        lock.lock()
+        defer { lock.unlock() }
+        return stored
+    }
+
+    func store(_ messages: [ConversationMessage]) {
+        lock.lock()
+        stored = messages
+        lock.unlock()
     }
 }

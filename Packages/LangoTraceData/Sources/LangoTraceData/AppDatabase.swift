@@ -2,26 +2,40 @@ import Foundation
 import GRDB
 import LangoTraceCore
 
+// The migration registry is kept together so schema ordering remains auditable.
+// swiftlint:disable file_length
+
 public struct AppDatabase: @unchecked Sendable {
-    let databaseQueue: DatabaseQueue
+    /// The migration head stamped into local export manifests and diagnostics.
+    /// Keep this value alongside the newest migration registration below so
+    /// compatibility metadata cannot silently lag behind the schema.
+    public static let currentSchemaVersion = "v36"
+    static let localSearchIndexSchemaVersion = 1
+
+    /// The backing writer is a queue for ephemeral in-memory databases and a
+    /// pool for the persistent application database. Keeping this as the GRDB
+    /// protocol lets repositories share one abstraction while preserving the
+    /// cheaper queue semantics needed by SQLite's private `:memory:` database.
+    let databaseQueue: any DatabaseWriter
 
     /// Minimal read-only seam for cross-package compute-on-read consumers (e.g. the
-    /// Learner Model's ability coverage). Exposes the queue as a `DatabaseReader` so
-    /// callers can run read transactions without reaching the writable queue.
-    public var reader: DatabaseReader {
+    /// Learner Model's ability coverage). Exposes the backing writer as a
+    /// `DatabaseReader` so callers can run read transactions without reaching the
+    /// writable implementation.
+    public var reader: any DatabaseReader {
         databaseQueue
     }
 
     /// Write seam for cross-package repositories that own their own writes (e.g.
     /// the Learner Model's system-level Memory facts). Exposes the queue as a
-    /// `DatabaseWriter` (the same `DatabaseQueue` already serialises all writes),
-    /// so a caller can run write transactions without reaching the concrete queue.
+    /// `DatabaseWriter`, so a caller can run write transactions without
+    /// reaching the concrete queue or pool.
     /// (LM01 §20 预告的一次性增量。)
-    public var writer: DatabaseWriter {
+    public var writer: any DatabaseWriter {
         databaseQueue
     }
 
-    public init(databaseQueue: DatabaseQueue) throws {
+    public init(databaseQueue: any DatabaseWriter) throws {
         self.databaseQueue = databaseQueue
         // `PRAGMA foreign_keys` is a no-op inside a transaction, so it must run
         // outside `write {}` to take effect for externally provided queues.
@@ -32,7 +46,7 @@ public struct AppDatabase: @unchecked Sendable {
     }
 
     public static func inMemory() throws -> AppDatabase {
-        try AppDatabase(databaseQueue: DatabaseQueue(configuration: configuration()))
+        try AppDatabase(databaseQueue: DatabaseQueue(configuration: configuration(journalMode: .default)))
     }
 
     public static func persistent(at databaseURL: URL) throws -> AppDatabase {
@@ -40,23 +54,30 @@ public struct AppDatabase: @unchecked Sendable {
             at: databaseURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        let databaseQueue = try DatabaseQueue(path: databaseURL.path, configuration: configuration())
-        let database = try AppDatabase(databaseQueue: databaseQueue)
+        let databasePool = try DatabasePool(path: databaseURL.path, configuration: configuration(journalMode: .wal))
+        let database = try AppDatabase(databaseQueue: databasePool)
         try setFileProtectionIfAvailable(for: databaseURL)
         return database
     }
 }
 
 private extension AppDatabase {
-    static func configuration() -> Configuration {
+    static func configuration(
+        journalMode: Configuration.JournalModeConfiguration
+    ) -> Configuration {
         var configuration = Configuration()
+        configuration.journalMode = journalMode
+        configuration.busyMode = .timeout(5)
         configuration.prepareDatabase { db in
             try db.execute(sql: "PRAGMA foreign_keys = ON")
+            try db.execute(sql: "PRAGMA synchronous = NORMAL")
+            try db.execute(sql: "PRAGMA wal_autocheckpoint = 1000")
+            try db.execute(sql: "PRAGMA journal_size_limit = 8388608")
         }
         return configuration
     }
 
-    static func migrate(_ databaseQueue: DatabaseQueue) throws {
+    static func migrate(_ databaseQueue: any DatabaseWriter) throws {
         var migrator = DatabaseMigrator()
         migrator.registerMigration("v1_create_language_space_infrastructure") { db in
             try createLanguageSpaceInfrastructure(db)
@@ -156,6 +177,15 @@ private extension AppDatabase {
         }
         migrator.registerMigration("v33_add_companion_rolling_summary") { db in
             try createCompanionRollingSummaryInfrastructure(db)
+        }
+        migrator.registerMigration("v34_add_hot_read_performance_indexes") { db in
+            try createHotReadPerformanceIndexes(db)
+        }
+        migrator.registerMigration("v35_add_deleted_library_page_index") { db in
+            try createDeletedLibraryPageIndex(db)
+        }
+        migrator.registerMigration("v36_add_search_index_freshness") { db in
+            try createSearchIndexFreshnessInfrastructure(db)
         }
         try migrator.migrate(databaseQueue)
     }

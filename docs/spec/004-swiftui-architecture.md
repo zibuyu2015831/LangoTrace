@@ -21,8 +21,10 @@
 - UI 不直接知道 API Key、base URL、对象存储密钥或加密密钥。
 - 平台差异不能大量堆在单个巨型 View 中。
 - App Shell 负责根路由、依赖装配和平台入口，不承载业务细节。
+- production App 的 SQLite 打开和 migration 必须由 `AppBootstrapState` 在 utility detached task 中执行。完整 `AppEnvironment` 不跨 actor 传递，MainActor 只接收已打开的 `AppDatabase` 并组装 graph。WindowGroup 与 macOS Settings 必须共享同一个 ready environment / session，并在 loading、failed、retry 状态下阻止半初始化依赖进入页面。取消后的 retry 必须等待上一轮 opener 结束，重复 retry 必须合并，不能并发打开同一 SQLite。
 - 示例数据、内存 Repository、Mock Provider 必须能被真实实现替换。
 - 异步任务不能散落在 View 中长期运行，必须有取消、错误和加载状态边界。
+- 生产 `LearningContentStore` 已由异步 projection loader 在初始化时启动首屏读取。Phone、iPad 和 macOS 主界面不得在 `.onAppear` 通过 `ensureSeeded()` 重复触发 projection reload；`ensureSeeded()` 只保留同步 / InMemory fallback 的 seed 语义。projection 模式下 `selectEntry` 只更新已加载 snapshot 的本地 selection，不为一次点击重新读取完整 projection。创建、删除、编辑和显式 retry 仍按 Store 的写后刷新契约运行。
 - 业务错误不能只用 `print` 或临时文本处理，必须通过可测试的状态或结果返回到 UI。
 - **App target 文件注册**：向 `LangoTraceApp/` 直接添加 `.swift` 文件后，必须立即运行 `xcodegen generate`。`project.yml` 使用目录级通配符，新文件不会自动注册进 `LangoTrace.xcodeproj`，不重新生成会导致类型 / 函数在其他文件中找不到。
 - **跨 Package import 完整性**：`LangoTraceApp/` 中的文件使用来自某个 Package 的类型时，必须显式 `import` 每一个提供该类型的 Package（如 `LangoTraceCore`、`LangoTraceData`、`LangoTraceAI`、`LangoTraceSpeech` 等）。App target 即使依赖所有 Package，单个 `.swift` 文件仍需独立声明 import；缺少 import 会导致「Cannot find type in scope」报错，且只有在整体 build 时才暴露，局部只读代码阶段不会报错。
@@ -245,3 +247,4 @@ AI 在写 SwiftUI 代码前应先回答：
 - 2026-05-23：更新 Entry / LearningMaterial 生成边界。原因：一键学习材料生成已从本地预览推进到三端共享 `EntryDetailView` 的真实 AI Provider action seam，且用户保存 Entry 后仍需显式触发生成；规范不应继续把本地预览描述为真实主路径。影响范围：PhoneMainView、PadMainSections、MacWorkspaceContentView、EntryDetailView、LearningContentStore、AppEnvironment。是否需要 ADR：否，沿用本地优先和三端共享业务逻辑决策。
 - 2026-06-07：新增 §4.10 跨平台颜色适配规则、§4.11 UIViewRepresentable 并发规则，并在 §6 补充三条反例。原因：verify.sh 检测到 `Color(.systemGray4)` 跨平台编译失败、`NSColor` 动态颜色闭包类型推导超时、`@objc` 选择器调用 `@MainActor` API 并发 warning 三类问题，均已在代码中修复；将根本原因写入规范，防止后续同类问题复发。影响范围：所有含 UIViewRepresentable / NSViewRepresentable 的跨平台文件、所有在 SwiftUI 文件中使用平台特定颜色 API 的场景。是否需要 ADR：否。
 - 2026-06-17：在 §3 补充 App target 文件注册、跨 Package import 完整性和公共 enum 穷举性检查三条强制规则。原因：build 阶段暴露三个工程基础设施漏洞——`ReadingExplanationOperationRecorder.swift` 加入 `LangoTraceApp/` 后未重新 xcodegen 导致类型找不到；该文件缺少 `import LangoTraceCore` 导致 `AIProviderConfigurationProfile` / `AIProviderEndpointInput` 找不到；`SentenceAudioPlaybackState` 新增 `.generating` / `.paused` case 后 `makeReadingTTSAction` switch 未穷举。三类问题均只在 build 时暴露，写入规范可在开发阶段提前拦截。影响范围：所有向 `LangoTraceApp/` 添加文件的操作、所有跨 Package 使用类型的文件、所有对 Core 公共 enum 的变更。是否需要 ADR：否。
+- 2026-12-30：补充 production App bootstrap 的取消、重试和串行化规则。原因：对抗式审查发现 detached database opener 可能在取消后继续运行，立即 retry 会造成重叠 SQLite open / migration。影响范围：AppBootstrapState、AppEnvironment graph 装配和 App 启动 placeholder。是否需要 ADR：否。

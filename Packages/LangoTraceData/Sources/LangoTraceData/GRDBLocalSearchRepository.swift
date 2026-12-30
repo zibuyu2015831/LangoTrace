@@ -4,14 +4,14 @@ import LangoTraceCore
 
 /// GRDB-backed local full-text search (系列 E9).
 ///
-/// `rebuildSearchIndex(spaceID:)` repopulates the FTS index from main data
-/// (entries + current learning text, reading documents); it is the maintenance
-/// path for v1 (the palette rebuilds on open so results are always fresh).
+/// `ensureSearchIndex(spaceID:)` keeps the FTS index current from a per-space
+/// source revision. `rebuildSearchIndex(spaceID:)` remains the explicit repair
+/// path. Both operate only on local derived data.
 /// `search` uses FTS5 trigram for queries ≥ 3 characters and falls back to a
 /// `LIKE` scan for shorter queries (trigram needs ≥ 3 chars). Search is fully
 /// local — no Provider/network dependency.
 public struct GRDBLocalSearchRepository: LocalSearchRepository, @unchecked Sendable {
-    private let databaseQueue: DatabaseQueue
+    private let databaseQueue: any DatabaseWriter
     /// Queries shorter than this (in characters) use the LIKE fallback.
     private let minimumTrigramLength = 3
 
@@ -36,16 +36,68 @@ public struct GRDBLocalSearchRepository: LocalSearchRepository, @unchecked Senda
 
     public func rebuildSearchIndex(spaceID: String) async throws {
         try await databaseQueue.write { db in
-            try SearchIndexWriter.removeAll(spaceID: spaceID, in: db)
-            try rebuildEntries(db, spaceID: spaceID)
-            try rebuildReadingDocuments(db, spaceID: spaceID)
-            // Memory items (E7) are not indexed yet — the memory group degrades
-            // to an empty state until E7's memory_items table lands.
+            try rebuildSearchIndex(spaceID: spaceID, db: db)
+        }
+    }
+
+    public func ensureSearchIndex(spaceID: String) async throws {
+        try await databaseQueue.write { db in
+            let sourceRevision = try Int.fetchOne(
+                db,
+                sql: """
+                SELECT source_revision
+                FROM search_index_space_state
+                WHERE space_id = ?
+                """,
+                arguments: [spaceID]
+            )
+            let state = try Row.fetchOne(
+                db,
+                sql: """
+                SELECT index_schema_version, indexed_source_revision
+                FROM search_index_space_state
+                WHERE space_id = ?
+                """,
+                arguments: [spaceID]
+            )
+            if let sourceRevision,
+               let state,
+               (state["index_schema_version"] as Int) == AppDatabase.localSearchIndexSchemaVersion,
+               (state["indexed_source_revision"] as Int) == sourceRevision
+            {
+                return
+            }
+            try rebuildSearchIndex(spaceID: spaceID, db: db)
         }
     }
 }
 
 private extension GRDBLocalSearchRepository {
+    func rebuildSearchIndex(spaceID: String, db: Database) throws {
+        try SearchIndexWriter.removeAll(spaceID: spaceID, in: db)
+        try rebuildEntries(db, spaceID: spaceID)
+        try rebuildMemoryItems(db, spaceID: spaceID)
+        try rebuildReadingDocuments(db, spaceID: spaceID)
+        let sourceRevision = try Int.fetchOne(
+            db,
+            sql: "SELECT COALESCE(source_revision, 0) FROM search_index_space_state WHERE space_id = ?",
+            arguments: [spaceID]
+        ) ?? 0
+        try db.execute(
+            sql: """
+            INSERT INTO search_index_space_state
+              (space_id, index_schema_version, source_revision, indexed_source_revision, updated_at)
+            VALUES (?, ?, ?, ?, strftime('%s', 'now'))
+            ON CONFLICT(space_id) DO UPDATE SET
+              index_schema_version = excluded.index_schema_version,
+              source_revision = excluded.source_revision,
+              indexed_source_revision = excluded.indexed_source_revision,
+              updated_at = excluded.updated_at
+            """,
+            arguments: [spaceID, AppDatabase.localSearchIndexSchemaVersion, sourceRevision, sourceRevision]
+        )
+    }
+
     func fetchRows(_ db: Database, query: String, spaceID: String, perGroupLimit: Int) throws -> [SearchHit] {
         let useTrigram = query.count >= minimumTrigramLength
         let sql: String
@@ -53,20 +105,35 @@ private extension GRDBLocalSearchRepository {
         if useTrigram {
             sql = """
             SELECT object_kind, object_id, space_id, reading_block_index, title, body
-            FROM search_index
-            WHERE space_id = ? AND search_index MATCH ?
-            ORDER BY rank
+            FROM (
+              SELECT object_kind, object_id, space_id, reading_block_index, title, body,
+                     rank AS match_rank,
+                     ROW_NUMBER() OVER (
+                       PARTITION BY object_kind ORDER BY rank, rowid
+                     ) AS group_rank
+              FROM search_index
+              WHERE space_id = ? AND search_index MATCH ?
+            )
+            WHERE group_rank <= ?
+            ORDER BY match_rank, object_kind
             """
-            arguments = [spaceID, trigramMatch(query)]
+            arguments = [spaceID, trigramMatch(query), perGroupLimit]
         } else {
             let like = "%\(escapeLike(query))%"
             sql = """
             SELECT object_kind, object_id, space_id, reading_block_index, title, body
-            FROM search_index
-            WHERE space_id = ? AND (title LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')
-            ORDER BY rowid
+            FROM (
+              SELECT object_kind, object_id, space_id, reading_block_index, title, body,
+                     ROW_NUMBER() OVER (
+                       PARTITION BY object_kind ORDER BY rowid
+                     ) AS group_rank
+              FROM search_index
+              WHERE space_id = ? AND (title LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')
+            )
+            WHERE group_rank <= ?
+            ORDER BY object_kind, group_rank
             """
-            arguments = [spaceID, like, like]
+            arguments = [spaceID, like, like, perGroupLimit]
         }
         var perGroupCount: [SearchObjectKind: Int] = [:]
         var hits: [SearchHit] = []
@@ -132,65 +199,112 @@ private extension GRDBLocalSearchRepository {
     func rebuildEntries(_ db: Database, spaceID: String) throws {
         // Fold the current learning text into the entry body so a single entry
         // row covers both the user's record and its generated learning material.
-        let learningText = try Row.fetchAll(
+        let entries = try Row.fetchCursor(
             db,
-            sql: "SELECT entry_id, learning_text FROM learning_materials WHERE space_id = ? AND is_current = 1",
-            arguments: [spaceID]
-        ).reduce(into: [String: String]()) { result, row in
-            result[row["entry_id"] as String] = row["learning_text"] as String
-        }
-        let entries = try Row.fetchAll(
-            db,
-            sql: "SELECT id, title, body FROM entries WHERE space_id = ? AND deleted_at IS NULL",
+            sql: """
+            SELECT entries.id, entries.title, entries.body,
+                   COALESCE(learning_materials.learning_text, '') AS learning_text
+            FROM entries
+            LEFT JOIN learning_materials
+              ON learning_materials.entry_id = entries.id
+             AND learning_materials.space_id = entries.space_id
+             AND learning_materials.is_current = 1
+            WHERE entries.space_id = ? AND entries.deleted_at IS NULL
+            ORDER BY entries.id ASC
+            """,
             arguments: [spaceID]
         )
-        for row in entries {
+        while let row = try entries.next() {
             let id = row["id"] as String
             var body = row["body"] as String
-            if let extra = learningText[id], !extra.isEmpty {
+            let extra = row["learning_text"] as String
+            if !extra.isEmpty {
                 body += "\n" + extra
             }
-            try SearchIndexWriter.upsert(
+            try SearchIndexWriter.insertForRebuild(
                 SearchIndexRecord(kind: .entry, objectID: id, spaceID: spaceID, title: row["title"], body: body),
                 in: db
             )
         }
     }
 
-    func rebuildReadingDocuments(_ db: Database, spaceID: String) throws {
-        let documents = try Row.fetchAll(
+    func rebuildMemoryItems(_ db: Database, spaceID: String) throws {
+        let memories = try Row.fetchCursor(
             db,
             sql: """
-            SELECT id, title, structure_version
-            FROM reading_documents
-            WHERE space_id = ? AND deleted_at IS NULL
+            SELECT id, space_id, text, note, example_target, example_native
+            FROM memory_items
+            WHERE space_id = ? AND soft_deleted_at IS NULL
+            ORDER BY id ASC
             """,
             arguments: [spaceID]
         )
-        for document in documents {
-            let documentID = document["id"] as String
-            let structureVersion = document["structure_version"] as Int
-            let blocks = try Row.fetchAll(
-                db,
-                sql: """
-                SELECT block_index, plain_text
-                FROM reading_structure_blocks
-                WHERE document_id = ? AND structure_version = ?
-                ORDER BY block_index
-                """,
-                arguments: [documentID, structureVersion]
-            )
-            let body = blocks.map { $0["plain_text"] as String }.joined(separator: "\n")
-            try SearchIndexWriter.upsert(
+        while let row = try memories.next() {
+            let body = [
+                row["note"] as String,
+                row["example_target"] as String,
+                row["example_native"] as String,
+            ]
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
+            try SearchIndexWriter.insertForRebuild(
                 SearchIndexRecord(
-                    kind: .readingDocument,
-                    objectID: documentID,
-                    spaceID: spaceID,
-                    title: document["title"],
+                    kind: .memoryItem,
+                    objectID: row["id"],
+                    spaceID: row["space_id"],
+                    title: row["text"],
                     body: body
                 ),
                 in: db
             )
         }
+    }
+
+    func rebuildReadingDocuments(_ db: Database, spaceID: String) throws {
+        let rows = try Row.fetchCursor(
+            db,
+            sql: """
+            SELECT documents.id, documents.title, blocks.plain_text
+            FROM reading_documents AS documents
+            LEFT JOIN reading_structure_blocks AS blocks
+              ON blocks.document_id = documents.id
+             AND blocks.structure_version = documents.structure_version
+            WHERE documents.space_id = ? AND documents.library_status = 'active'
+            ORDER BY documents.id, blocks.block_index
+            """,
+            arguments: [spaceID]
+        )
+
+        var currentDocumentID: String?
+        var currentTitle = ""
+        var currentBlocks: [String] = []
+
+        func flushCurrentDocument() throws {
+            guard let currentDocumentID else { return }
+            try SearchIndexWriter.insertForRebuild(
+                SearchIndexRecord(
+                    kind: .readingDocument,
+                    objectID: currentDocumentID,
+                    spaceID: spaceID,
+                    title: currentTitle,
+                    body: currentBlocks.joined(separator: "\n")
+                ),
+                in: db
+            )
+        }
+
+        while let row = try rows.next() {
+            let documentID: String = row["id"]
+            if documentID != currentDocumentID {
+                try flushCurrentDocument()
+                currentDocumentID = documentID
+                currentTitle = row["title"]
+                currentBlocks.removeAll(keepingCapacity: true)
+            }
+            if let blockText = row["plain_text"] as String? {
+                currentBlocks.append(blockText)
+            }
+        }
+        try flushCurrentDocument()
     }
 }

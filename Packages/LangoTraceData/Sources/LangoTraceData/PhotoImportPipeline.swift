@@ -36,7 +36,7 @@ public enum PhotoImportError: Error, Sendable {
 
 public struct PhotoImportPipeline: @unchecked Sendable {
     private let fileStore: LocalMediaArtifactFileStore
-    private let databaseQueue: DatabaseQueue
+    private let databaseQueue: any DatabaseWriter
     private let clock: @Sendable () -> Date
     private let idGenerator: @Sendable () -> String
 
@@ -54,7 +54,7 @@ public struct PhotoImportPipeline: @unchecked Sendable {
 
     init(
         fileStore: LocalMediaArtifactFileStore,
-        databaseQueue: DatabaseQueue,
+        databaseQueue: any DatabaseWriter,
         clock: @escaping @Sendable () -> Date = Date.init,
         idGenerator: @escaping @Sendable () -> String = { UUID().uuidString }
     ) {

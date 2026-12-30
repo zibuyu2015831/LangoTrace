@@ -134,7 +134,7 @@ struct PracticeBacktranslationReviewServiceTests {
     }
 
     @Test("service maps cancellation without parsing stale content")
-    func serviceMapsCancellation() async throws {
+    func serviceMapsCancellation() async {
         let httpClient = CapturingBacktranslationReviewHTTPClient(responses: [
             .failure(AIProviderHTTPClientError.cancelled),
         ])
@@ -151,7 +151,7 @@ struct PracticeBacktranslationReviewServiceTests {
     }
 
     @Test("an unsupported (gemini) adapter maps to unsupportedProvider, not a network error")
-    func serviceMapsUnsupportedProvider() async throws {
+    func serviceMapsUnsupportedProvider() async {
         let httpClient = CapturingBacktranslationReviewHTTPClient(responses: [])
         let service = PracticeBacktranslationReviewService(httpClient: httpClient)
         await #expect(throws: PracticeBacktranslationReviewServiceError(category: .unsupportedProvider)) {

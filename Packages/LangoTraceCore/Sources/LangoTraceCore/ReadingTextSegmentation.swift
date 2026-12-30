@@ -397,14 +397,15 @@ public enum ReadingTextSegmenter {
         contentRevision: Int,
         structureVersion: Int,
         paragraphs: [ReadingTextChunk],
-        fullDocumentText: String
+        fullDocumentText: String,
+        precomputedSentences: [ReadingSentenceSegment]? = nil
     ) -> ReadingSelectionContext {
         let allParagraphs = paragraphs.map(\.text).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         let currentParagraph = sentence.containingParagraph
         let previousParagraph = sentence.paragraphIndex > 0 ? allParagraphs[sentence.paragraphIndex - 1] : nil
         let nextParagraph = sentence.paragraphIndex + 1 < allParagraphs.count ? allParagraphs[sentence.paragraphIndex + 1] : nil
 
-        let sentencesInParagraph = segmentSentences(
+        let sentencesInParagraph = precomputedSentences ?? segmentSentences(
             currentParagraph,
             documentID: documentID,
             contentRevision: contentRevision,

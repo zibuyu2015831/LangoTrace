@@ -18,8 +18,7 @@ public extension ReadingDocumentStore {
                 // The document changed while loading; discard the stale backfill.
                 return
             }
-            explainedSentenceIDs = ids
-            explanationCache = [:]
+            explainedSentenceIDs.formUnion(ids)
         } catch {
             // cache load failure is non-blocking
         }
@@ -41,14 +40,16 @@ public extension ReadingDocumentStore {
         guard let sentenceID = overlappingExplainedSentenceID else { return }
         let repo = cacheStorage
         let docID = documentID
+        let spaceID = spaceID
         let rev = contentRevision
+        let token = generation
         Task { @MainActor in
             guard let entry = try? await repo?.lookupBySentenceID(
                 documentID: docID,
                 contentRevision: rev,
                 sentenceID: sentenceID
             ) else { return }
-            guard documentID == docID, contentRevision == rev else {
+            guard isCurrent(token: token, documentID: docID, spaceID: spaceID), contentRevision == rev else {
                 // The document changed while looking up; discard the stale result.
                 return
             }
@@ -67,8 +68,11 @@ public extension ReadingDocumentStore {
 
         if let existing = explanationCache[cacheKey] {
             explanationCache.removeValue(forKey: cacheKey)
-            let repo = cacheStorage
-            Task { try? await repo?.delete(id: existing.id) }
+            if let repo = cacheStorage {
+                enqueueCachePersistence {
+                    try? await repo.delete(id: existing.id)
+                }
+            }
         }
 
         explanationResult = nil

@@ -183,7 +183,6 @@ private struct SyncSettingsTextField: View {
 }
 
 private extension View {
-    @ViewBuilder
     func langoSyncTextInput(keyboardHint: AIProviderKeyboardHint) -> some View {
         #if os(iOS)
             textInputAutocapitalization(.never)
@@ -194,7 +193,6 @@ private extension View {
         #endif
     }
 
-    @ViewBuilder
     func langoInlineS3ModalTitle() -> some View {
         #if os(iOS)
             navigationBarTitleDisplayMode(.inline)

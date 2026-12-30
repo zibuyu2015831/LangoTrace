@@ -22,6 +22,46 @@ struct GRDBReadingLibraryRepositoryTests {
         #expect(try repository.listDocuments(spaceID: "space-2").map(\.title) == ["Space Two"])
     }
 
+    @Test("deleted-only listing excludes active documents")
+    func deletedOnlyListingExcludesActiveDocuments() throws {
+        let database = try seededDatabase()
+        let repository = GRDBReadingLibraryRepository(database: database, clock: { Date(timeIntervalSince1970: 100) })
+        _ = try repository.importInlineDocument(.sample(spaceID: "space-1", title: "Active"))
+        let deleted = try repository.importInlineDocument(.sample(spaceID: "space-1", title: "Deleted"))
+        try repository.softDeleteDocument(id: deleted.id, spaceID: "space-1")
+
+        let deletedDocuments = try repository.listDeletedDocuments(spaceID: "space-1")
+
+        #expect(deletedDocuments.map(\.title) == ["Deleted"])
+        #expect(deletedDocuments.allSatisfy { $0.libraryStatus == .softDeleted })
+    }
+
+    @Test("document listing handles more than the SQLite bind limit")
+    func documentListingHandlesMoreThanSQLiteBindLimit() throws {
+        let database = try seededDatabase()
+        try database.databaseQueue.write { db in
+            for index in 0 ..< 1200 {
+                try db.execute(
+                    sql: """
+                    INSERT INTO reading_documents (
+                        id, space_id, title, source_kind, source_format, adapter_id,
+                        adapter_version, body_storage_kind, body_hash, content_revision,
+                        structure_version, target_language_code, import_status, library_status,
+                        created_at, updated_at
+                    ) VALUES (?, 'space-1', ?, 'fileImport', 'plainText', 'plain-text.v1',
+                              1, 'inline', ?, 1, 1, 'en', 'ready', 'active', 1, 1)
+                    """,
+                    arguments: ["document-\(index)", "Document \(index)", "hash-\(index)"]
+                )
+            }
+        }
+        let repository = GRDBReadingLibraryRepository(database: database)
+
+        let documents = try repository.listDocuments(spaceID: "space-1")
+
+        #expect(documents.count == 1200)
+    }
+
     @Test("soft deleted document is hidden until restored")
     func softDeletedDocumentIsHiddenUntilRestored() throws {
         let database = try seededDatabase()
@@ -112,6 +152,115 @@ struct GRDBReadingLibraryRepositoryTests {
 
         #expect(titleMatches.map(\.title) == ["Train Notes"])
         #expect(bodyMatches.map(\.title) == ["Cafe"])
+    }
+
+    @Test("favorites filter is applied in the repository query")
+    func favoritesFilterIsAppliedInRepositoryQuery() throws {
+        let database = try seededDatabase()
+        let repository = GRDBReadingLibraryRepository(database: database, clock: { Date(timeIntervalSince1970: 100) })
+        let favorite = try repository.importInlineDocument(.sample(
+            spaceID: "space-1",
+            title: "Favorite"
+        ))
+        _ = try repository.importInlineDocument(.sample(
+            spaceID: "space-1",
+            title: "Ordinary"
+        ))
+
+        try repository.setFavorite(documentID: favorite.id, spaceID: "space-1", isFavorite: true)
+
+        let matches = try repository.listDocuments(spaceID: "space-1", filter: .favoritesOnly)
+
+        #expect(matches.map(\.id) == [favorite.id])
+        #expect(matches.allSatisfy { $0.isFavorite })
+    }
+
+    @Test("reading library page uses a stable keyset cursor")
+    func readingLibraryPageUsesStableKeysetCursor() throws {
+        let database = try seededDatabase()
+        let repository = GRDBReadingLibraryRepository(database: database, clock: { Date(timeIntervalSince1970: 100) })
+        for title in ["Alpha", "Bravo", "Charlie"] {
+            _ = try repository.importInlineDocument(.sample(spaceID: "space-1", title: title))
+        }
+
+        let firstPage = try repository.listDocumentsPage(
+            spaceID: "space-1",
+            request: ReadingLibraryPageRequest(limit: 2)
+        )
+        let secondPage = try repository.listDocumentsPage(
+            spaceID: "space-1",
+            request: ReadingLibraryPageRequest(cursor: #require(firstPage.nextCursor), limit: 2)
+        )
+
+        #expect(firstPage.documents.map(\.title) == ["Alpha", "Bravo"])
+        #expect(secondPage.documents.map(\.title) == ["Charlie"])
+        #expect(Set(firstPage.documents.map(\.id)).isDisjoint(with: Set(secondPage.documents.map(\.id))))
+        #expect(secondPage.nextCursor == nil)
+    }
+
+    @Test("reading library cursor handles opened and never-opened rows")
+    func readingLibraryCursorHandlesNullableOpenedAt() throws {
+        let database = try seededDatabase()
+        let repository = GRDBReadingLibraryRepository(database: database, clock: { Date(timeIntervalSince1970: 100) })
+        let first = try repository.importInlineDocument(.sample(spaceID: "space-1", title: "Opened A"))
+        let second = try repository.importInlineDocument(.sample(spaceID: "space-1", title: "Opened B"))
+        let third = try repository.importInlineDocument(.sample(spaceID: "space-1", title: "Never A"))
+        let fourth = try repository.importInlineDocument(.sample(spaceID: "space-1", title: "Never B"))
+        try database.databaseQueue.write { db in
+            try db.execute(
+                sql: """
+                UPDATE reading_documents
+                SET last_opened_at = CASE id
+                    WHEN ? THEN 300
+                    WHEN ? THEN 200
+                    ELSE NULL
+                END,
+                updated_at = CASE id
+                    WHEN ? THEN 300
+                    WHEN ? THEN 200
+                    ELSE 100
+                END
+                WHERE id IN (?, ?, ?, ?)
+                """,
+                arguments: [first.id, second.id, first.id, second.id, first.id, second.id, third.id, fourth.id]
+            )
+        }
+
+        let firstPage = try repository.listDocumentsPage(
+            spaceID: "space-1",
+            request: ReadingLibraryPageRequest(limit: 3)
+        )
+        let secondPage = try repository.listDocumentsPage(
+            spaceID: "space-1",
+            request: ReadingLibraryPageRequest(cursor: #require(firstPage.nextCursor), limit: 3)
+        )
+
+        #expect(firstPage.documents.map(\.id) == [first.id, second.id, third.id])
+        #expect(secondPage.documents.map(\.id) == [fourth.id])
+        #expect(secondPage.nextCursor == nil)
+        #expect(secondPage.availableCollectionFilters.isEmpty)
+        #expect(secondPage.availableTagFilters.isEmpty)
+    }
+
+    @Test("collection and tag filters are applied in SQL and facets are complete")
+    func collectionAndTagFiltersAndFacetsAreAppliedInSQL() throws {
+        let database = try seededDatabase()
+        let repository = GRDBReadingLibraryRepository(database: database, clock: { Date(timeIntervalSince1970: 100) })
+        let essay = try repository.importInlineDocument(.sample(spaceID: "space-1", title: "Essay"))
+        let travel = try repository.importInlineDocument(.sample(spaceID: "space-1", title: "Travel"))
+        try repository.assignCollection(documentID: essay.id, spaceID: "space-1", title: "Essays")
+        try repository.assignCollection(documentID: travel.id, spaceID: "space-1", title: "Travel")
+        try repository.tagDocument(documentID: essay.id, spaceID: "space-1", name: "reading")
+        try repository.tagDocument(documentID: travel.id, spaceID: "space-1", name: "trip")
+
+        let filtered = try repository.listDocumentsPage(
+            spaceID: "space-1",
+            request: ReadingLibraryPageRequest(collectionTitle: "Essays", tagName: "reading")
+        )
+
+        #expect(filtered.documents.map(\.id) == [essay.id])
+        #expect(filtered.availableCollectionFilters == ["Essays", "Travel"])
+        #expect(filtered.availableTagFilters == ["reading", "trip"])
     }
 
     @Test("search escapes SQL LIKE wildcards in the query")

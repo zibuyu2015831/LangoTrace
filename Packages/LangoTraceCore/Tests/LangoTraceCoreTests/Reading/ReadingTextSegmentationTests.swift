@@ -132,9 +132,42 @@ struct ReadingTextSegmentationTests {
         #expect(context.contextText == "Short doc.")
     }
 
+    @Test("sentence selection context reuses precomputed sentence segments")
+    func sentenceSelectionContextReusesPrecomputedSentenceSegments() {
+        let text = "First sentence. Second sentence."
+        let sentences = ReadingTextSegmenter.segmentSentences(
+            text,
+            documentID: "doc-1",
+            contentRevision: 1,
+            structureVersion: 1,
+            blockID: "block-1"
+        )
+
+        let context = ReadingTextSegmenter.makeSentenceSelectionContext(
+            sentences[1],
+            documentID: "doc-1",
+            contentRevision: 1,
+            structureVersion: 1,
+            paragraphs: [ReadingTextChunk(
+                id: "paragraph-1",
+                documentID: "doc-1",
+                contentRevision: 1,
+                text: text,
+                range: TextUnitRange(text.startIndex ..< text.endIndex, in: text)
+            )],
+            fullDocumentText: text,
+            precomputedSentences: sentences
+        )
+
+        #expect(context.containingSentence == "Second sentence.")
+        #expect(context.previousSentence == "First sentence.")
+        #expect(context.nextSentence == nil)
+    }
+
     @Test("sentence segmentation produces continuous non-overlapping character offsets")
     func sentenceSegmentationProducesContinuousCharacterOffsets() {
-        let blockText = "The old clocktower had been silent for fifty years. Leo wanted to solve the mystery. He climbed the stairs at midnight."
+        let blockText = "The old clocktower had been silent for fifty years. " +
+            "Leo wanted to solve the mystery. He climbed the stairs at midnight."
         let sentences = ReadingTextSegmenter.segmentSentences(
             blockText,
             documentID: "doc-1",
@@ -144,9 +177,9 @@ struct ReadingTextSegmentationTests {
         )
 
         #expect(sentences.count >= 3)
-        for i in 1 ..< sentences.count {
-            let prev = sentences[i - 1]
-            let curr = sentences[i]
+        for sentenceIndex in 1 ..< sentences.count {
+            let prev = sentences[sentenceIndex - 1]
+            let curr = sentences[sentenceIndex]
             // Each sentence starts after the previous one ends (no overlap)
             #expect(curr.characterOffset >= prev.characterOffset + prev.characterLength)
             // Offsets are strictly increasing

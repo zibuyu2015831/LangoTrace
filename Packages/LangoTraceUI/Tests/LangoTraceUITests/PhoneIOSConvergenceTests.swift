@@ -26,6 +26,16 @@ struct PhoneIOSConvergenceTests {
         )
         let practiceRows = try String(contentsOf: sourceFileURL(named: "PhonePracticeRows.swift"), encoding: .utf8)
         let sections = try String(contentsOf: sourceFileURL(named: "PhoneMainSections.swift"), encoding: .utf8)
+        let appEnvironment = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("LangoTraceApp/AppEnvironment.swift"),
+            encoding: .utf8
+        )
 
         #expect(phoneMainView.contains("case .photoWriting"))
         #expect(!phoneMainView.contains("createMockPhotoWritingEntry"))
@@ -37,6 +47,22 @@ struct PhoneIOSConvergenceTests {
         #expect(sections.contains("PracticeEntryCard"))
         #expect(!sections.contains(#"SectionHeader(titleKey: "phone.practice.fromLife.title")"#))
         #expect(!sections.contains("PracticeTaskRow("))
+        #expect(supportingViews.contains("guard !Task.isCancelled else { return }"))
+        #expect(appEnvironment.contains("Task.detached(priority: .utility)"))
+    }
+
+    @Test("photo picker loading is cancel-safe and downsamples the preview")
+    func photoPickerLoadingIsCancelSafeAndDownsamplesPreview() throws {
+        let source = try String(
+            contentsOf: sourceFileURL(named: "PhotoWritingView.swift"),
+            encoding: .utf8
+        )
+
+        #expect(source.contains(".task(id: photoLoadGeneration)"))
+        #expect(source.contains("guard let item = selectedItem, !Task.isCancelled"))
+        #expect(source.contains("!Task.isCancelled else { return }"))
+        #expect(source.contains("CGImageSourceCreateThumbnailAtIndex"))
+        #expect(!source.contains("Task {\n                selectedImageData = nil"))
     }
 
     @Test("iPhone default learning flow does not show persistent request previews")

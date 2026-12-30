@@ -154,10 +154,7 @@ enum AIProviderEndpointCapabilityResolver {
         purpose: LangoTraceCore.AIProviderEndpointPurpose,
         modelName _: String
     ) -> AIProviderCapabilityDecision {
-        guard purpose == .embedding else {
-            return .unsupported("aiProviderSettings.capability.embedding.unsupportedProvider")
-        }
-        guard provider.isFirstStageEmbeddingProbeProvider else {
+        guard purpose == .embedding, provider.isFirstStageEmbeddingProbeProvider else {
             return .unsupported("aiProviderSettings.capability.embedding.unsupportedProvider")
         }
 
