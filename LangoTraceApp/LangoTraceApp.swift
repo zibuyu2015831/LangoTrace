@@ -12,10 +12,9 @@ struct LangoTraceApp: App {
     /// before any real language space has been restored or created.
     private static let settingsCapabilitiesPlaceholderSpaceID = "bootstrap"
 
-    private let environment: AppEnvironment
     private let interfaceLanguagePreferenceStore: UserDefaultsInterfaceLanguageStore
     private let appearancePreferenceStore: UserDefaultsAppearancePreferenceStore
-    @StateObject private var session: AppSessionState
+    @StateObject private var bootstrapState: AppBootstrapState
     @State private var settingsSceneStatus = SettingsStatusProjection()
     @State private var interfaceLanguagePreference: InterfaceLanguagePreference
     @State private var appearancePreference: AppearancePreference
@@ -24,20 +23,14 @@ struct LangoTraceApp: App {
     @State private var companionFeatureEnabled: Bool
 
     init() {
-        let environment = AppEnvironment.bootstrap()
         let store = UserDefaultsInterfaceLanguageStore()
         let appearanceStore = UserDefaultsAppearancePreferenceStore()
-        self.environment = environment
         interfaceLanguagePreferenceStore = store
         appearancePreferenceStore = appearanceStore
-        _session = StateObject(
-            wrappedValue: AppSessionState(
-                languageSpaceRepositoryFactory: environment.makeLanguageSpaceRepository
-            )
-        )
+        _bootstrapState = StateObject(wrappedValue: AppBootstrapState())
         _interfaceLanguagePreference = State(initialValue: store.preference)
         _appearancePreference = State(initialValue: appearanceStore.preference)
-        _companionFeatureEnabled = State(initialValue: environment.companionFeatureStore.isEnabled)
+        _companionFeatureEnabled = State(initialValue: false)
         // Apply the chrome language before the first scene body resolves localized
         // strings. View `onAppear` runs after the first body evaluation, so this is
         // the only place that reliably covers the first render of every scene.
@@ -49,39 +42,20 @@ struct LangoTraceApp: App {
 
         #if os(macOS)
             Settings {
-                LangoTraceSettingsSceneView(
-                    capabilities: settingsCapabilities,
-                    settingsStatus: settingsSceneStatus,
-                    languageSpace: session.currentLanguageSpace,
-                    languageSpaces: session.languageSpaces,
-                    interfaceLanguagePreference: interfaceLanguagePreference,
-                    appearancePreference: appearancePreference,
-                    onAddLanguageSpace: session.addLanguageSpace,
-                    onSelectLanguageSpace: session.selectLanguageSpace,
-                    onUpdateLanguageSpace: session.updateLanguageSpace,
-                    onDeleteLanguageSpace: session.deleteLanguageSpace,
-                    onInterfaceLanguagePreferenceChange: { preference in
-                        applyInterfaceLanguagePreference(preference)
-                    },
-                    onAppearancePreferenceChange: { preference in
-                        applyAppearancePreference(preference)
+                Group {
+                    if let environment = bootstrapState.environment,
+                       let session = bootstrapState.session
+                    {
+                        settingsContent(environment: environment, session: session)
+                    } else {
+                        BootstrapGateView(phase: bootstrapState.phase, onRetry: {
+                            Task { await bootstrapState.retry() }
+                        })
                     }
-                )
-                .environment(\.locale, Locale(identifier: resolvedInterfaceLanguageCode))
-                .environment(\.aiProviderSettingsActions, environment.aiProviderSettingsActions)
-                .environment(\.aiRequestPreviewActions, environment.aiRequestPreviewActions)
-                .environment(\.aiRequestLogActions, environment.aiRequestLogActions)
-                .environment(\.localSearchActions, environment.localSearchActions)
-                .environment(\.memoryDepositActions, environment.memoryDepositActions)
-                .environment(\.memoryReviewActions, environment.memoryReviewActions)
-                .environment(\.learnerProfileActions, environment.learnerProfileActions)
-                .environment(\.readingLookupCaptureAction, environment.readingLookupCaptureAction)
-                .environment(\.readingBandLevelSource, environment.readingBandLevelSource)
-                .environment(\.companionChatActions, environment.companionChatActions)
-                .environment(\.companionFeatureEnabled, companionFeatureEnabled)
-                .environment(\.setCompanionFeatureEnabled, setCompanionFeatureEnabled)
-                .preferredColorScheme(appearancePreference.preferredColorScheme)
-                .task { settingsSceneStatus = await environment.loadSettingsStatus() }
+                }
+                .task {
+                    await ensureBootstrap()
+                }
             }
         #endif
     }
@@ -104,6 +78,23 @@ struct LangoTraceApp: App {
     }
 
     private var rootContent: some View {
+        Group {
+            if let environment = bootstrapState.environment,
+               let session = bootstrapState.session
+            {
+                readyRootContent(environment: environment, session: session)
+            } else {
+                BootstrapGateView(phase: bootstrapState.phase, onRetry: {
+                    Task { await bootstrapState.retry() }
+                })
+            }
+        }
+        .task {
+            await ensureBootstrap()
+        }
+    }
+
+    private func readyRootContent(environment: AppEnvironment, session: AppSessionState) -> some View {
         LangoTraceRootView(
             phase: session.phase,
             languageSpace: session.currentLanguageSpace,
@@ -157,16 +148,20 @@ struct LangoTraceApp: App {
         .environment(\.companionFeatureEnabled, companionFeatureEnabled)
         .environment(\.setCompanionFeatureEnabled, setCompanionFeatureEnabled)
         .preferredColorScheme(appearancePreference.preferredColorScheme)
-        .task {
-            await session.restoreLanguageSpaceAsync()
-        }
     }
 
     /// Persists the Language Companion feature switch and mirrors it into view
     /// state so the gated entries update immediately (LM03-S1, default OFF).
     private func setCompanionFeatureEnabled(_ newValue: Bool) {
-        environment.companionFeatureStore.isEnabled = newValue
+        bootstrapState.environment?.companionFeatureStore.isEnabled = newValue
         companionFeatureEnabled = newValue
+    }
+
+    private func ensureBootstrap() async {
+        await bootstrapState.start()
+        if let environment = bootstrapState.environment {
+            companionFeatureEnabled = environment.companionFeatureStore.isEnabled
+        }
     }
 
     private var resolvedInterfaceLanguageCode: String {
@@ -175,9 +170,48 @@ struct LangoTraceApp: App {
         )
     }
 
+    private func settingsContent(environment: AppEnvironment, session: AppSessionState) -> some View {
+        LangoTraceSettingsSceneView(
+            capabilities: environment.learningContentRepository.settingsCapabilities(
+                for: session.currentLanguageSpace?.id ?? Self.settingsCapabilitiesPlaceholderSpaceID
+            ),
+            settingsStatus: settingsSceneStatus,
+            languageSpace: session.currentLanguageSpace,
+            languageSpaces: session.languageSpaces,
+            interfaceLanguagePreference: interfaceLanguagePreference,
+            appearancePreference: appearancePreference,
+            onAddLanguageSpace: session.addLanguageSpace,
+            onSelectLanguageSpace: session.selectLanguageSpace,
+            onUpdateLanguageSpace: session.updateLanguageSpace,
+            onDeleteLanguageSpace: session.deleteLanguageSpace,
+            onInterfaceLanguagePreferenceChange: { preference in
+                applyInterfaceLanguagePreference(preference)
+            },
+            onAppearancePreferenceChange: { preference in
+                applyAppearancePreference(preference)
+            }
+        )
+        .environment(\.locale, Locale(identifier: resolvedInterfaceLanguageCode))
+        .environment(\.aiProviderSettingsActions, environment.aiProviderSettingsActions)
+        .environment(\.aiRequestPreviewActions, environment.aiRequestPreviewActions)
+        .environment(\.aiRequestLogActions, environment.aiRequestLogActions)
+        .environment(\.localSearchActions, environment.localSearchActions)
+        .environment(\.memoryDepositActions, environment.memoryDepositActions)
+        .environment(\.memoryReviewActions, environment.memoryReviewActions)
+        .environment(\.learnerProfileActions, environment.learnerProfileActions)
+        .environment(\.readingLookupCaptureAction, environment.readingLookupCaptureAction)
+        .environment(\.readingBandLevelSource, environment.readingBandLevelSource)
+        .environment(\.companionChatActions, environment.companionChatActions)
+        .environment(\.companionFeatureEnabled, companionFeatureEnabled)
+        .environment(\.setCompanionFeatureEnabled, setCompanionFeatureEnabled)
+        .preferredColorScheme(appearancePreference.preferredColorScheme)
+        .task { settingsSceneStatus = await environment.loadSettingsStatus() }
+    }
+
     private var settingsCapabilities: [SettingsCapability] {
-        environment.learningContentRepository.settingsCapabilities(
-            for: session.currentLanguageSpace?.id ?? Self.settingsCapabilitiesPlaceholderSpaceID
+        guard let environment = bootstrapState.environment else { return [] }
+        return environment.learningContentRepository.settingsCapabilities(
+            for: bootstrapState.session?.currentLanguageSpace?.id ?? Self.settingsCapabilitiesPlaceholderSpaceID
         )
     }
 
@@ -209,6 +243,38 @@ private extension AppearancePreference {
         case .dark:
             .dark
         }
+    }
+}
+
+private struct BootstrapGateView: View {
+    let phase: AppBootstrapPhase
+    let onRetry: () -> Void
+
+    var body: some View {
+        Group {
+            switch phase {
+            case .idle, .loading:
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .ready:
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .failed:
+                ContentUnavailableView {
+                    Label {
+                        Text(LocalizedStringKey("launchRecovery.failed.title"))
+                    } icon: {
+                        Image(systemName: "externaldrive.badge.exclamationmark")
+                    }
+                } description: {
+                    Text(LocalizedStringKey("launchRecovery.failed.message"))
+                } actions: {
+                    Button(LocalizedStringKey("launchRecovery.retry"), action: onRetry)
+                        .buttonStyle(.borderedProminent)
+                }
+            }
+        }
+        .frame(minWidth: 320, minHeight: 240)
     }
 }
 

@@ -41,6 +41,16 @@ final class AppEnvironmentBootstrapTests: XCTestCase {
         XCTAssertTrue(environment.syncService is DisabledSyncService)
     }
 
+    func testPreopenedDatabaseBootstrapUsesTheProductionRepositoryBoundary() throws {
+        let database = try AppDatabase.inMemory()
+        let environment = AppEnvironment.bootstrap(preopenedDatabase: database)
+
+        XCTAssertEqual(
+            String(describing: type(of: environment.learningContentRepository)),
+            "GRDBLearningContentRepositoryBridge"
+        )
+    }
+
     func testMakeDiagnosticLoggerStaysDisabledWithoutExplicitOptIn() {
         let logger = makeDiagnosticLogger(
             databaseFactory: SharedAppDatabaseFactory(databaseURL: temporaryDatabaseURL),

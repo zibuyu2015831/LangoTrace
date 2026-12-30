@@ -10,6 +10,11 @@ final class SharedAppDatabaseFactory: @unchecked Sendable {
         databaseURLOverride = databaseURL
     }
 
+    init(preopenedDatabase: AppDatabase) {
+        databaseURLOverride = nil
+        cachedDatabase = preopenedDatabase
+    }
+
     func database() throws -> AppDatabase {
         lock.lock()
         defer { lock.unlock() }

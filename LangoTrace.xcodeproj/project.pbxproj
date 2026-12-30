@@ -14,6 +14,7 @@
 		0D3503C2DD79BED572680AF6 /* LangoTraceData in Frameworks */ = {isa = PBXBuildFile; productRef = AFC9862224C1E0FF7AD0437F /* LangoTraceData */; };
 		0DA80A96D7758DF196E8C0F5 /* LangoTraceAI in Frameworks */ = {isa = PBXBuildFile; productRef = 0F735F1908AC3576467661A3 /* LangoTraceAI */; };
 		0E36CDEBF2C5B840607FAF88 /* AIRequestLogRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00D04BCA454AD443B30F3411 /* AIRequestLogRecorder.swift */; };
+		102D6DC005021C52C89D1704 /* AppBootstrapStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7B034796E31BC26CA09099 /* AppBootstrapStateTests.swift */; };
 		10C7B822F082D0FABDAB2BEA /* PhotoWritingActionsAssembly.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5508A73FBC71E462970094B9 /* PhotoWritingActionsAssembly.swift */; };
 		12452CFC72AFD551AF7F6DF1 /* AppEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55AB1C12E4A7F5AD1D8D6EF5 /* AppEnvironment.swift */; };
 		16626351E683C6D5CFE68143 /* LangoTraceLearnerModel in Frameworks */ = {isa = PBXBuildFile; productRef = B5E53D28FAB7E3E9B5224EE4 /* LangoTraceLearnerModel */; };
@@ -92,6 +93,7 @@
 		5379E4455B97A67E96A20D30 /* LangoTraceAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LangoTraceAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		5508A73FBC71E462970094B9 /* PhotoWritingActionsAssembly.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoWritingActionsAssembly.swift; sourceTree = "<group>"; };
 		55AB1C12E4A7F5AD1D8D6EF5 /* AppEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppEnvironment.swift; sourceTree = "<group>"; };
+		5A7B034796E31BC26CA09099 /* AppBootstrapStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppBootstrapStateTests.swift; sourceTree = "<group>"; };
 		5C4F0F5DE1EBB7150585288B /* Info-iOS.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = "Info-iOS.plist"; sourceTree = "<group>"; };
 		5F19A29B7D222BA6646A30A0 /* AppPracticeRecordingEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPracticeRecordingEngine.swift; sourceTree = "<group>"; };
 		6F71D358780C114D28EAF641 /* AppEnvironment+LearnerProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppEnvironment+LearnerProfile.swift"; sourceTree = "<group>"; };
@@ -213,6 +215,7 @@
 		9A6F3E3006E92032A32CE27E /* LangoTraceAppTests */ = {
 			isa = PBXGroup;
 			children = (
+				5A7B034796E31BC26CA09099 /* AppBootstrapStateTests.swift */,
 				34A2E07C01D4B9943496D86F /* AppEnvironmentBootstrapTests.swift */,
 				9AA3CDBBF9C9D844DFD19999 /* AppEnvironmentPracticeBootstrapTests.swift */,
 				01AD3F5994EB52C700AB07C2 /* AppSessionStateTests.swift */,
@@ -339,7 +342,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1430;
+				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					55C3E28365F84636073D649E = {
 						DevelopmentTeam = "";
@@ -429,6 +432,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				102D6DC005021C52C89D1704 /* AppBootstrapStateTests.swift in Sources */,
 				98B78634BCD319D36E6DFE20 /* AppEnvironmentBootstrapTests.swift in Sources */,
 				04897DD001BED08F27A1482D /* AppEnvironmentPracticeBootstrapTests.swift in Sources */,
 				A918819173BE70E0F57159C2 /* AppSessionStateTests.swift in Sources */,

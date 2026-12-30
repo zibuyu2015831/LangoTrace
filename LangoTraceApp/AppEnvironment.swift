@@ -56,7 +56,26 @@ struct AppEnvironment {
     // AppEnvironment assembles the cross-package production graph in one place.
     // swiftlint:disable:next function_body_length cyclomatic_complexity
     static func bootstrap(databaseURL: URL? = nil) -> AppEnvironment {
-        let databaseFactory = SharedAppDatabaseFactory(databaseURL: databaseURL)
+        bootstrap(
+            databaseFactory: SharedAppDatabaseFactory(databaseURL: databaseURL),
+            databaseURL: databaseURL
+        )
+    }
+
+    static func bootstrap(preopenedDatabase: AppDatabase) -> AppEnvironment {
+        bootstrap(
+            databaseFactory: SharedAppDatabaseFactory(preopenedDatabase: preopenedDatabase),
+            databaseURL: nil
+        )
+    }
+
+    // The database factory is injected so async startup can open SQLite and run
+    // migrations off the main actor, then assemble the graph against that same pool.
+    // swiftlint:disable:next function_body_length cyclomatic_complexity
+    private static func bootstrap(
+        databaseFactory: SharedAppDatabaseFactory,
+        databaseURL: URL?
+    ) -> AppEnvironment {
         let credentialStore = KeychainAIProviderCredentialStore()
         let diagnosticLogger = makeDiagnosticLogger(databaseFactory: databaseFactory)
         let learningContentRepository = makeLearningContentRepository(
@@ -425,6 +444,96 @@ struct AppEnvironment {
             loadSettingsStatus: loadSettingsStatus,
             loadLearningContentProjection: loadLearningContentProjection
         )
+    }
+}
+
+enum AppBootstrapPhase: Equatable {
+    case idle
+    case loading
+    case ready
+    case failed
+}
+
+@MainActor
+final class AppBootstrapState: ObservableObject {
+    @Published private(set) var phase: AppBootstrapPhase = .idle
+    @Published private(set) var environment: AppEnvironment?
+    @Published private(set) var session: AppSessionState?
+
+    private let databaseURL: URL?
+    private let openDatabase: @Sendable (URL?) async throws -> AppDatabase
+    private var bootstrapTask: Task<Void, Never>?
+    private var generation = 0
+
+    init(
+        databaseURL: URL? = nil,
+        openDatabase: @escaping @Sendable (URL?) async throws -> AppDatabase = { databaseURL in
+            try SharedAppDatabaseFactory(databaseURL: databaseURL).database()
+        }
+    ) {
+        self.databaseURL = databaseURL
+        self.openDatabase = openDatabase
+    }
+
+    deinit {
+        bootstrapTask?.cancel()
+    }
+
+    func start() async {
+        guard phase != .loading, phase != .ready else { return }
+        generation &+= 1
+        let generation = generation
+        bootstrapTask?.cancel()
+        environment = nil
+        session = nil
+        phase = .loading
+
+        let databaseURL = databaseURL
+        let openDatabase = openDatabase
+        let task = Task { [weak self] in
+            do {
+                let database = try await Task.detached(priority: .userInitiated) {
+                    try await openDatabase(databaseURL)
+                }.value
+                try Task.checkCancellation()
+                guard let self, self.generation == generation else { return }
+
+                let environment = AppEnvironment.bootstrap(preopenedDatabase: database)
+                let session = AppSessionState(
+                    languageSpaceRepositoryFactory: environment.makeLanguageSpaceRepository
+                )
+                self.environment = environment
+                self.session = session
+                phase = .ready
+                await session.restoreLanguageSpaceAsync()
+            } catch is CancellationError {
+                guard let self, self.generation == generation else { return }
+                phase = .idle
+            } catch {
+                guard let self, self.generation == generation else { return }
+                environment = nil
+                session = nil
+                phase = .failed
+            }
+        }
+        bootstrapTask = task
+        await task.value
+        if generation == self.generation {
+            bootstrapTask = nil
+        }
+    }
+
+    func retry() async {
+        await start()
+    }
+
+    func cancel() {
+        generation &+= 1
+        bootstrapTask?.cancel()
+        bootstrapTask = nil
+        environment = nil
+        session = nil
+        phase = .idle
     }
 }
 
