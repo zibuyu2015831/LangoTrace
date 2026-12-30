@@ -451,8 +451,8 @@ actor ControlledCacheExplanationAction {
     func requestCount() -> Int {
         requests.count
     }
-
 }
+
 private actor CallCounter {
     private(set) var count: Int = 0
 
