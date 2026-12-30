@@ -39,11 +39,20 @@ struct LearningContentProjectionReaderTests {
         }
 
         let projectionSQL = trace.statements().map(Self.normalizeSQL)
-        #expect(projectionSQL.contains(where: { $0.contains("select id, space_id, title, body, source, scene, created_at, updated_at from entries") }))
-        #expect(projectionSQL.contains(where: { $0.contains("select lm.id, lm.entry_id, lm.learning_text, lm.prompt_id, lm.model_name, lm.source_entry_body_hash from learning_materials") }))
-        #expect(projectionSQL.contains(where: { $0.contains("select lms.id, lms.material_id, lms.native_sentence, lms.target_sentence, lms.grammar_notes_json from learning_material_sentences") }))
-        #expect(projectionSQL.contains(where: { $0.contains("select memory_candidates.id, memory_candidates.space_id, memory_candidates.entry_id, memory_candidates.text, memory_candidates.explanation_native from memory_candidates") }))
-        #expect(projectionSQL.contains(where: { $0.contains("select practice_candidates.id, practice_candidates.entry_id, practice_candidates.kind, practice_candidates.title, practice_candidates.prompt_text from practice_candidates") }))
+        let expectedSelects = [
+            "select id, space_id, title, body, source, scene, created_at, updated_at from entries",
+            "select lm.id, lm.entry_id, lm.learning_text, lm.prompt_id, lm.model_name, "
+                + "lm.source_entry_body_hash from learning_materials",
+            "select lms.id, lms.material_id, lms.native_sentence, lms.target_sentence, "
+                + "lms.grammar_notes_json from learning_material_sentences",
+            "select memory_candidates.id, memory_candidates.space_id, memory_candidates.entry_id, "
+                + "memory_candidates.text, memory_candidates.explanation_native from memory_candidates",
+            "select practice_candidates.id, practice_candidates.entry_id, practice_candidates.kind, "
+                + "practice_candidates.title, practice_candidates.prompt_text from practice_candidates",
+        ]
+        for expectedSelect in expectedSelects {
+            #expect(projectionSQL.contains(where: { $0.contains(expectedSelect) }))
+        }
         #expect(projectionSQL.allSatisfy { !$0.contains("select *") })
     }
 
