@@ -118,6 +118,7 @@ git diff --check
 - `833fdfe` 已将六组 projection 读取改为窄列 cursor，句子、memory、practice 和 readiness 在 cursor 内直接构建最终值，materials 不再保留中间 Row 数组。
 - TDD 红测 `projectionUsesNarrowColumnQueries` 先在旧 `SELECT *` 实现下失败，生产改动后通过。
 - `swift test --package-path Packages/LangoTraceData --disable-sandbox --filter LearningContentProjectionReaderTests` 通过，5 tests。
+- 聚焦 projection 测试重复运行 5 轮，5/5 通过，未出现失败或错误输出。
 - `swift test --package-path Packages/LangoTraceData --disable-sandbox` 通过，307 tests / 34 suites。
 
 ## 实施记录

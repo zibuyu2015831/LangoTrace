@@ -27,6 +27,7 @@
 - TDD red：`projectionUsesNarrowColumnQueries` 在旧实现下捕获 `SELECT *` 并失败。
 - TDD green：同一测试在窄列 cursor 实现下通过。
 - `swift test --package-path Packages/LangoTraceData --disable-sandbox --filter LearningContentProjectionReaderTests` 通过，5 tests。
+- 聚焦 projection 测试重复运行 5 轮，5/5 通过，未出现失败或错误输出。
 - `swift test --package-path Packages/LangoTraceData --disable-sandbox` 通过，307 tests / 34 suites。
 - 远程 CI `52644169236` 在 `04470ea` 通过，所有 Package 测试、iPhone/iPad/macOS 构建、macOS AppTests、SwiftLint、SwiftFormat、文档和空白检查均通过。
 
