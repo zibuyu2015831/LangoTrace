@@ -438,6 +438,26 @@ struct ReadingLibraryStoreTests {
         })
         #expect(store.documents.contains(where: { $0.id == "doc-c" }) == false)
     }
+
+    @Test("changing collection filter resets the cursor and reloads the first page")
+    func changingCollectionFilterResetsCursor() async {
+        let actions = PagedReadingLibraryActions()
+        let store = ReadingLibraryStore(
+            languageSpace: .preview(id: "space-a", targetLanguageCode: "en"),
+            actions: actions.actions
+        )
+
+        await store.reload()
+        store.updateCollectionFilter("Essays")
+
+        let didReload = await waitUntilLibraryCondition {
+            store.documents.map(\.id) == ["doc-essay"] && !store.canLoadMore
+        }
+        #expect(didReload)
+        #expect(await actions.pageRequests.contains {
+            $0.collectionTitle == "Essays" && $0.cursor == nil
+        })
+    }
 }
 
 private actor PagedReadingLibraryActions {
@@ -482,6 +502,12 @@ private actor PagedReadingLibraryActions {
         if request.search?.normalized == "fresh" {
             return ReadingLibraryPage(
                 documents: [.summary(id: "doc-fresh", spaceID: spaceID, title: "Fresh")],
+                nextCursor: nil
+            )
+        }
+        if request.collectionTitle == "Essays" {
+            return ReadingLibraryPage(
+                documents: [.summary(id: "doc-essay", spaceID: spaceID, title: "Essay")],
                 nextCursor: nil
             )
         }
