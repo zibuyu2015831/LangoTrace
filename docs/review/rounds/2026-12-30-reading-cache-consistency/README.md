@@ -33,10 +33,11 @@
 - SwiftLint changed-path 检查通过，保留一个既有的长类型名称 warning。
 - `git diff --check` 通过。
 - 远程 CI run `52731074531` 在 Package 测试、三端构建、macOS AppTests、Python tooling 和 SwiftLint 均通过后，SwiftFormat 发现两处新规则问题。已由 `d15137a` 修正并重新触发 run `52732657535`，后续重跑因 GitHub macOS runner 容量限制取消。
+- 后续代码快照 `8c157db` 的远程 CI run `52743658611` 已完整通过，覆盖所有 Package tests、三端构建、macOS AppTests、SwiftLint、SwiftFormat、docs 和 whitespace，包含本轮阅读实现且未改动其行为。
 
 ## 收口说明
 
-远程最终重跑受 GitHub macOS runner 容量限制，未执行新步骤。代码行为由本机 UI 全量测试和 pinned formatter 验证，跨平台编译与 AppTests 由同一批次 `52731074531` 的前置步骤验证。
+针对 `d15137a` 的直接重跑曾受 GitHub macOS runner 容量限制取消。后续 `8c157db` 完整 CI 已通过，因此阅读实现的跨平台编译、AppTests、formatter 和文档门禁均有最终绿色证据。
 
 ## 剩余风险
 
