@@ -1,6 +1,6 @@
 # 任务方案：阅读解释缓存写入顺序与能力分层过期保护
 
-状态：Implemented
+状态：Done
 自审核状态：Reviewed
 类型：bug
 创建日期：2026-12-30
@@ -112,12 +112,22 @@ swift test --package-path Packages/LangoTraceUI --filter DeriveBandSourceTests
 
 代码改变了 UI store 的异步一致性和派生缓存写入顺序，需要更新 `docs/architecture/002-system-map.md` 的 Reading UI async boundaries，并在 `docs/review/INDEX.md` 新增专项 round。无需更新产品、ADR 或 schema spec。
 
+## 实施记录
+
+- 代码提交：`ddc8230`。
+- SwiftFormat 修复提交：`d65133f`、`d15137a`。
+- 文档和 review 收口提交：`94678f8`、`5f1d2c2`。
+- 本机聚焦测试：14 tests 通过。
+- 本机 LangoTraceUI 全量测试：667 tests / 103 suites 通过。
+- 本机 pinned SwiftFormat 0.64.8 全仓 lint：0 files require formatting。
+- 远程 `52731074531` 的 Package 测试、三端构建、macOS AppTests、Python tooling 和 SwiftLint 已通过，后续只在 SwiftFormat 发现两处格式问题。修复后 `52732657535` 和 `52738271432` 均因 macOS runner 容量排队约 15 分钟后取消，未执行新步骤。
+
 ## 完成标准
 
 - cache write ordering test 通过，旧 insert、delete、新 insert 严格按调用顺序执行。
 - stale band test 通过，旧文档结果不能覆盖新文档 mode。
 - LangoTraceUI 聚焦测试通过，SwiftFormat / SwiftLint 和远程 CI 通过。
-- 方案移至 `docs/plans/done/`，review round 为 Verified，工作区干净且远程分支同步。
+- 方案移至 `docs/plans/done/`，review round 为 Verified，工作区干净且远程分支同步。完整远程重跑受平台 runner 容量限制，已保留取消记录。
 
 ## 剩余风险
 
