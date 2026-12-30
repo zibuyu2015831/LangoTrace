@@ -112,4 +112,96 @@ struct LearnerProfileStoreTests {
         #expect(store.phase == .unavailable)
         #expect(store.presentation == nil)
     }
+
+    @Test("add failure keeps the draft and exposes failure")
+    func addFailureKeepsDraftAndExposesFailure() async {
+        let actions = LearnerProfileActions(
+            loadSnapshot: { _, _, _ in Backing().snapshot() },
+            addFact: { _, _ in throw TestFailure.persistence },
+            deleteFact: { _ in throw TestFailure.persistence },
+            resetAllFacts: { throw TestFailure.persistence }
+        )
+        let store = LearnerProfileStore(spaceID: "s", languageCode: "ja", level: .b1, actions: actions)
+        await store.load()
+        store.draftText = "Keep this draft"
+
+        await store.addDraftFact()
+
+        #expect(store.draftText == "Keep this draft")
+        #expect(store.failure == .save)
+        #expect(!store.isMutating)
+    }
+
+    @Test("retry replays a failed add without losing the draft")
+    func retryReplaysFailedAdd() async {
+        let backing = Backing()
+        let toggle = FailureToggle()
+        let actions = LearnerProfileActions(
+            loadSnapshot: { _, _, _ in backing.snapshot() },
+            addFact: { kind, text in
+                try await toggle.add()
+                backing.facts.append(MemoryFact(id: "f0", kind: kind, text: text))
+            },
+            deleteFact: { _ in },
+            resetAllFacts: {}
+        )
+        let store = LearnerProfileStore(spaceID: "s", languageCode: "ja", level: .b1, actions: actions)
+        await store.load()
+        store.draftText = "Retry this"
+        await store.addDraftFact()
+        #expect(store.failure == .save)
+
+        await toggle.allow()
+        await store.retryLastMutation()
+
+        #expect(backing.facts.map(\.text) == ["Retry this"])
+        #expect(store.draftText.isEmpty)
+        #expect(store.failure == nil)
+    }
+
+    @Test("context update reloads with latest language and level")
+    func contextUpdateReloadsWithLatestLanguageAndLevel() async {
+        let calls = CallRecorder()
+        let actions = LearnerProfileActions(
+            loadSnapshot: { spaceID, languageCode, level in
+                await calls.record(spaceID: spaceID, languageCode: languageCode, level: level)
+                return Backing().snapshot()
+            },
+            addFact: { _, _ in },
+            deleteFact: { _ in },
+            resetAllFacts: {}
+        )
+        let store = LearnerProfileStore(spaceID: "s", languageCode: "ja", level: .b1, actions: actions)
+        await store.load()
+        store.updateContext(spaceID: "s", languageCode: "ko", level: .c1)
+        await store.load()
+
+        #expect(await calls.values == ["s:ja:B1", "s:ko:C1"])
+    }
+}
+
+private enum TestFailure: Error {
+    case persistence
+}
+
+private actor CallRecorder {
+    private(set) var values: [String] = []
+
+    func record(spaceID: String, languageCode: String, level: LanguageLevel) {
+        values.append("\(spaceID):\(languageCode):\(level.rawValue)")
+    }
+}
+
+private actor FailureToggle {
+    private var shouldFail = true
+
+    func add() throws {
+        if shouldFail {
+            throw TestFailure.persistence
+        }
+    }
+
+    func allow() {
+        shouldFail = false
+    }
 }

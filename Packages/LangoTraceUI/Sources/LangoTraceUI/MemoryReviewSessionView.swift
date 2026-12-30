@@ -26,9 +26,12 @@ struct MemoryReviewSessionView: View {
             case .empty:
                 emptyState
             case .reviewing:
+                if store.failure != nil { failureState }
                 reviewCard
             case .finished:
                 finishedState
+            case .failed:
+                failureState
             }
             Spacer(minLength: 0)
         }
@@ -81,6 +84,19 @@ struct MemoryReviewSessionView: View {
         }
     }
 
+    private var failureState: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            localizedText("common.errorSaveFailedRetry")
+                .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
+            Button {
+                Task { await store.retry() }
+            } label: {
+                localizedText("learningContent.retry")
+            }
+            .disabled(store.isMutating)
+        }
+    }
+
     @ViewBuilder
     private var reviewCard: some View {
         if let item = store.currentItem {
@@ -105,6 +121,7 @@ struct MemoryReviewSessionView: View {
                     .foregroundStyle(LangoTraceDesign.ColorToken.whiteInk)
                     .background(LangoTraceDesign.ColorToken.accent)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .disabled(store.isMutating)
                 }
             }
             .langoPanel()
@@ -144,6 +161,7 @@ struct MemoryReviewSessionView: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(LangoTraceDesign.ColorToken.accent)
+            .disabled(store.isMutating)
         }
     }
 
@@ -160,5 +178,6 @@ struct MemoryReviewSessionView: View {
         .foregroundStyle(LangoTraceDesign.ColorToken.ink)
         .background(LangoTraceDesign.ColorToken.surfaceBase)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .disabled(store.isMutating)
     }
 }

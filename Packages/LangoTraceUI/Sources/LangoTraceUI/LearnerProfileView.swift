@@ -36,16 +36,37 @@ struct LearnerProfileView: View {
             case .unavailable:
                 localizedText("learnerProfile.unavailable")
                     .foregroundStyle(.secondary)
+            case .failed:
+                failureState
             case .ready:
                 if let presentation = store.presentation {
+                    if store.failure != nil { failureState }
                     content(presentation)
                 }
             }
         }
         .navigationTitle(localizedString("learnerProfile.title"))
-        .task {
+        .task(id: "\(languageSpace.id)|\(languageSpace.targetLanguageCode)|\(languageSpace.level.rawValue)") {
             store.reconnect(actions)
+            store.updateContext(
+                spaceID: languageSpace.id,
+                languageCode: languageSpace.targetLanguageCode,
+                level: languageSpace.level
+            )
             await store.load()
+        }
+    }
+
+    private var failureState: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            localizedText("common.errorSaveFailedRetry")
+                .foregroundStyle(.secondary)
+            Button {
+                Task { await store.retryLastMutation() }
+            } label: {
+                localizedText("learningContent.retry")
+            }
+            .disabled(store.isMutating)
         }
     }
 
@@ -128,7 +149,7 @@ struct LearnerProfileView: View {
             } label: {
                 localizedText("learnerProfile.memory.save")
             }
-            .disabled(!store.canSubmitDraft)
+            .disabled(!store.canSubmitDraft || store.isMutating)
         }
     }
 
