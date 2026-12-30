@@ -209,8 +209,8 @@ public final class ReadingDocumentStore: ObservableObject {
         let expectedTargetLanguageCode = targetLanguageCode
         let expectedProficiencyLevelCode = proficiencyLevelCode
         let seedLevel = LanguageLevel(rawValue: proficiencyLevelCode) ?? .b1
-        guard let bandLevel = await bandLevelSource(targetLanguageCode, seedLevel) else { return }
-        guard isCurrent(token: token, documentID: expectedDocumentID, spaceID: expectedSpaceID),
+        guard let bandLevel = await bandLevelSource(targetLanguageCode, seedLevel),
+              isCurrent(token: token, documentID: expectedDocumentID, spaceID: expectedSpaceID),
               targetLanguageCode == expectedTargetLanguageCode,
               proficiencyLevelCode == expectedProficiencyLevelCode,
               !userDidOverrideMode
