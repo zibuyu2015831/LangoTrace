@@ -31,6 +31,11 @@ private struct CompanionReplyEnrichment {
     let broughtInRecords: [String]
 }
 
+private struct CompanionInjectionConsents: Sendable {
+    let memory: CompanionMemoryConsent
+    let topic: CompanionTopicSourcingConsent
+}
+
 /// App-level feature switch for the Language Companion (default OFF, ADR-008
 /// §2.6). UserDefaults-backed, mirroring the appearance / interface-language
 /// preference stores.
@@ -81,8 +86,10 @@ func makeCompanionChatActions(
                 databaseFactory: databaseFactory,
                 credentialStore: credentialStore,
                 detectLanguage: detectLanguage,
-                consent: consentStore.consent,
-                topicConsent: topicConsentStore.consent
+                consents: CompanionInjectionConsents(
+                    memory: consentStore.consent,
+                    topic: topicConsentStore.consent
+                )
             )
         },
         sendWithCancellation: { threadID, userInput, onPartial, isCancelled in
@@ -94,8 +101,10 @@ func makeCompanionChatActions(
                 databaseFactory: databaseFactory,
                 credentialStore: credentialStore,
                 detectLanguage: detectLanguage,
-                consent: consentStore.consent,
-                topicConsent: topicConsentStore.consent
+                consents: CompanionInjectionConsents(
+                    memory: consentStore.consent,
+                    topic: topicConsentStore.consent
+                )
             )
         },
         deleteFrom: { messageID in
@@ -283,8 +292,7 @@ private func companionSend(
     databaseFactory: SharedAppDatabaseFactory,
     credentialStore: any AIProviderCredentialStore,
     detectLanguage: @escaping @Sendable (String) -> String?,
-    consent: CompanionMemoryConsent,
-    topicConsent: CompanionTopicSourcingConsent
+    consents: CompanionInjectionConsents
 ) async -> CompanionSendOutcome {
     guard !isCancelled() else { return .failed(.cancelled) }
     guard
@@ -330,8 +338,7 @@ private func companionSend(
         thread: thread,
         space: space,
         seedEntryBody: seedEntryBody,
-        consent: consent,
-        topicConsent: topicConsent
+        consents: consents
     )
 
     // Resolve the provider endpoint + secret (honest failure when not configured).
@@ -433,11 +440,10 @@ private func companionReplyEnrichment(
     thread: CompanionThread,
     space: LanguageSpace,
     seedEntryBody: String?,
-    consent: CompanionMemoryConsent,
-    topicConsent: CompanionTopicSourcingConsent
+    consents: CompanionInjectionConsents
 ) -> CompanionReplyEnrichment {
     let profileEnabled = CompanionInjectionGate.shouldInject(
-        consent: consent,
+        consent: consents.memory,
         threadUsesProfile: thread.usesLearnerProfile
     )
     let memoryContext = profileEnabled ? companionMemoryContext(database: database) : []
@@ -448,7 +454,7 @@ private func companionReplyEnrichment(
         repository: repository,
         thread: thread,
         seedEntryBody: seedEntryBody,
-        topicConsent: topicConsent
+        topicConsent: consents.topic
     )
     return CompanionReplyEnrichment(
         memoryContext: memoryContext,
