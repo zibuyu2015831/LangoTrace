@@ -4,7 +4,7 @@
 
 ## 最新状态摘要
 
-- 最近审查轮次：`2026-12-30-companion-send-history-window`。
+- 最近审查轮次：`2026-12-30-reading-favorite-filter-query`。
 - 最近完成时间：2026-12-30。
 - 待用户澄清的问题数：0。
 - 延后项：6。
@@ -13,6 +13,7 @@
 
 | 轮次 ID | 类型 | 启动时间 | 完成时间 | 状态 | 当前事实源 | 后续覆盖记录 | 可作为依据 | 链接 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `2026-12-30-reading-favorite-filter-query` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-reading-favorite-filter-query.md`、`docs/architecture/002-system-map.md` | none | Yes | [README](rounds/2026-12-30-reading-favorite-filter-query/README.md) |
 | `2026-12-30-reading-library-query-bounds` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-reading-library-query-bounds.md`、`docs/architecture/002-system-map.md` | none | Yes | [README](rounds/2026-12-30-reading-library-query-bounds/README.md) |
 | `2026-12-30-reading-cache-stale-selection` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-bug-reading-cache-stale-selection.md`、`docs/architecture/002-system-map.md` | none | Yes | [README](rounds/2026-12-30-reading-cache-stale-selection/README.md) |
 | `2026-12-30-companion-send-history-window` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-companion-send-history-window.md`、`docs/architecture/002-system-map.md` | none | Yes | [README](rounds/2026-12-30-companion-send-history-window/README.md) |
@@ -59,6 +60,8 @@
 
 | 日期 | 触发原因 | 触发的轮次 | 涉及文档 |
 | --- | --- | --- | --- |
+| 2026-12-30 | 阅读库删除列表重复读取 active 文档，关系预取使用文档 ID `IN` 列表存在 bind-limit 风险，完成 deleted-only seam、visible_documents CTE 和 cursor relation 读取后同步阅读事实 | `2026-12-30-reading-library-query-bounds` | `docs/plans/done/2026-12-30-refactor-reading-library-query-bounds.md`、`docs/architecture/002-system-map.md` |
+| 2026-12-30 | 收藏筛选原本在主 actor 对全量阅读 summary 做内存过滤，完成 favorites filter action seam 和 SQL 下推后同步阅读性能事实 | `2026-12-30-reading-favorite-filter-query` | `docs/plans/done/2026-12-30-refactor-reading-favorite-filter-query.md`、`docs/architecture/002-system-map.md` |
 | 2026-12-30 | E7 memory_items 已落地但 E9 rebuild 仍跳过记忆，且重建通过多个 fetchAll materialize 空间内容，改为 active memory cursor 与逐文档 cursor 后同步搜索事实和导航行为 | `2026-12-30-local-search-memory-and-rebuild` | `docs/plans/done/2026-12-30-refactor-local-search-memory-and-rebuild.md`、`docs/architecture/002-system-map.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md` |
 | 2026-12-30 | 阅读 renderer 对同一 block 的每个句子重复执行 `segmentSentences`，改为同一 render 中复用已生成句子数组后同步阅读架构和性能事实 | `2026-12-30-reading-sentence-selection-cache` | `docs/plans/done/2026-12-30-refactor-reading-sentence-selection-cache.md`、`docs/architecture/002-system-map.md` |
 | 2026-12-30 | E10 导出路径仍一次性 materialize 快照、checksum 和 JSON Data，完成同一 read snapshot 内的 cursor pass 与 bounded byte sink 后同步导出、备份和 deferred slice 事实 | `2026-12-30-streaming-export-foundation` | `docs/plans/done/2026-12-30-refactor-streaming-export-foundation.md`、`docs/architecture/002-system-map.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md`、`docs/architecture/notes/2026-06-18-export-backup-deferred-slices.md` |

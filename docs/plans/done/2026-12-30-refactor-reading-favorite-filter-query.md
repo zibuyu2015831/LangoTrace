@@ -1,6 +1,6 @@
 # 任务方案：阅读库收藏筛选下推
 
-状态：User Approved
+状态：Verified
 自审核状态：Reviewed
 类型：refactor
 创建日期：2026-12-30
@@ -89,7 +89,7 @@
 
 - UI：`ReadingLibraryStoreTests` 新增 `libraryFilterChangeReloadsWithFavoritesFilter`，并让 `FakeReadingLibraryActions.ListRequest` 记录 filter。
 - UI：默认 reload 测试断言 `.all` 传入，确保行为兼容。
-- Data：复用现有 `GRDBReadingLibraryRepositoryTests` 的 favorites filter 覆盖，不改生产 SQL。
+- Data：`GRDBReadingLibraryRepositoryTests` 新增 favorites filter SQL query 回归，验证现有 repository filter 条件通过 App seam 被使用。
 - 先失败用例：新增测试在 `ReadingLibraryActions` 尚未携带 filter 参数时编译失败，随后实现最小 action / store 变更。
 
 ## 验证命令
@@ -117,7 +117,11 @@ scripts/check-docs.sh
 
 ## 实施记录
 
-待实现。
+- `e55b7a3` 实现 `ReadingLibraryFilter` action seam，Store reload 在 SQL 列表查询中传递当前收藏筛选，切换收藏筛选时触发受 generation 保护的异步 reload，App adapter 将 filter 传入 Data repository。
+- `7ed3d5e` 修正 Data favorites 回归断言并推送远程。
+- 本地验证：UI 全量 648 tests / 101 suites 通过，Data 全量 311 tests / 34 suites 通过。SwiftFormat 0.64.8、SwiftLint 基线检查、`git diff --check` 通过。
+- 远程 CI `52663117789`（head `7ed3d5e`）通过全部 package tests、三端构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、docs 和 whitespace。
+
 
 ## 完成标准
 
