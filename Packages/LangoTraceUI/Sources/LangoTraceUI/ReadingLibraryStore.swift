@@ -248,8 +248,7 @@ final class ReadingLibraryStore: ObservableObject {
     }
 
     func loadMore() async {
-        guard !Task.isCancelled else { return }
-        guard canLoadMore, !isLoadingMore, let cursor = pageCursor else { return }
+        guard !Task.isCancelled, canLoadMore, !isLoadingMore, let cursor = pageCursor else { return }
         isLoadingMore = true
         let token = listGeneration
         let spaceID = languageSpace.id
