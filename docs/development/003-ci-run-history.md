@@ -770,3 +770,65 @@
 | Job 总耗时 | 11m52s（排队约 5m05s） |
 | 结论 | ✅ success |
 | 结果 | 所有 Package tests、XcodeGen、iPhone / iPad / macOS 构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、docs 和 whitespace 全部通过。 |
+
+### Run 52750227782
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52750227782](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52750227782) |
+| 触发时间 | 2026-12-30 20:29 CST |
+| 触发 commit | `7ff51ad` |
+| 覆盖内容 | 语伴凭证 / 历史读取错误传播、CompanionMutationGate、AppTests |
+| Job 总耗时 | 8m29s（排队约 10m） |
+| 结论 | ❌ failure |
+| 失败步骤 | SwiftLint |
+| 失败原因 | `AppEnvironment+Companion.swift` 新增 gate 与错误传播使 `companionSend` 超过 cyclomatic complexity 及 function parameter count error 门槛。三端构建、AppTests 和所有 Package tests 已通过。 |
+| 修复 | 拆分 send state / Provider binding / summary fold / reply persistence，并以 `CompanionSendDependencies` 收敛参数，修复 commit `dc04ab5`。 |
+
+### Run 52754542813（已取消）
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52754542813](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52754542813) |
+| 触发时间 | 2026-12-30 20:56 CST |
+| 触发 commit | `dc04ab5` |
+| 覆盖内容 | SwiftLint 修复后的语伴凭证 / 历史 / mutation gate 批次 |
+| 结论 | ⚠️ cancelled |
+| 取消原因 | macOS runner 排队约 15 分钟后未执行任何 job step 即取消，属于平台容量问题，不作为代码结论。 |
+| 后续 | 已对同一 commit 重新 dispatch。 |
+
+### Run 52757314819（已取消）
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52757314819](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52757314819) |
+| 触发时间 | 2026-12-30 21:13 CST |
+| 触发 commit | `dc04ab5` |
+| 覆盖内容 | 同一 SwiftLint 修复 commit 的完整 Build & Test 重试 |
+| 结论 | ⚠️ cancelled |
+| 取消原因 | macOS runner 排队约 15 分钟后未执行任何 job step 即取消，属于平台容量问题，不作为代码结论。 |
+| 后续 | 继续重新 dispatch 同一 commit。 |
+
+### Run 52760400395（已取消）
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52760400395](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52760400395) |
+| 触发时间 | 2026-12-30 21:31 CST |
+| 触发 commit | `dc04ab5` |
+| 覆盖内容 | 同一 SwiftLint 修复 commit 的完整 Build & Test 重试 |
+| 结论 | ⚠️ cancelled |
+| 取消原因 | macOS runner 排队约 15 分钟后未执行任何 job step 即取消，属于平台容量问题，不作为代码结论。 |
+| 后续 | 继续重新 dispatch 同一 commit。 |
+
+### Run 52763587469
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52763587469](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52763587469) |
+| 触发时间 | 2026-12-30 21:50 CST |
+| 触发 commit | `dc04ab5` |
+| 覆盖内容 | 语伴凭证 / 历史 honest failure、per-environment mutation gate、send 编排拆分和 AppTests |
+| Job 总耗时 | 9m56s（排队约 0m） |
+| 结论 | ✅ success |
+| 结果 | 所有 Package tests、XcodeGen、iPhone / iPad / macOS 构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、docs 和 whitespace 全部通过。 |

@@ -4,7 +4,7 @@
 
 ## 最新状态摘要
 
-- 最近审查轮次：`2026-12-30-reading-cache-consistency`、`2026-12-30-local-search-freshness`、`2026-12-30-companion-operation-consistency`。
+- 最近审查轮次：`2026-12-30-companion-credential-history-errors`、`2026-12-30-reading-cache-consistency`、`2026-12-30-local-search-freshness`。
 - 最近完成时间：2026-12-30。
 - 待用户澄清的问题数：0。
 - 延后项：6。
@@ -17,6 +17,7 @@
 | `2026-12-30-reading-cache-consistency` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-bug-reading-cache-order-and-band-staleness.md`、`docs/architecture/002-system-map.md` | none | Yes | [README](rounds/2026-12-30-reading-cache-consistency/README.md) |
 | `2026-12-30-local-search-freshness` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-local-search-freshness.md`、`docs/architecture/002-system-map.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md` | none | Yes | [README](rounds/2026-12-30-local-search-freshness/README.md) |
 | `2026-12-30-companion-operation-consistency` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-bug-companion-operation-consistency-and-extraction-privacy.md`、`docs/architecture/002-system-map.md`、`docs/spec/005-ai-provider-prompt-and-privacy.md` | none | Yes | [README](rounds/2026-12-30-companion-operation-consistency/README.md) |
+| `2026-12-30-companion-credential-history-errors` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-bug-companion-credential-and-history-errors.md`、`docs/architecture/002-system-map.md` | none | Yes | [README](rounds/2026-12-30-companion-credential-history-errors/README.md) |
 | `2026-12-30-bootstrap-cancellation-serialization` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-bug-bootstrap-cancellation-serialization.md`、`docs/architecture/002-system-map.md`、`docs/architecture/notes/2026-12-30-launch-bootstrap-main-actor-notes.md`、`docs/spec/004-swiftui-architecture.md` | none | Yes | [README](rounds/2026-12-30-bootstrap-cancellation-serialization/README.md) |
 | `2026-12-30-async-app-bootstrap` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-async-app-bootstrap.md`、`docs/architecture/002-system-map.md`、`docs/architecture/notes/2026-12-30-launch-bootstrap-main-actor-notes.md`、`docs/spec/004-swiftui-architecture.md` | `2026-12-30-bootstrap-cancellation-serialization` | Yes | [README](rounds/2026-12-30-async-app-bootstrap/README.md) |
 | `2026-12-30-learning-content-projection-duplicate-loads` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-learning-content-projection-duplicate-loads.md`、`docs/spec/004-swiftui-architecture.md`、`docs/architecture/002-system-map.md` | `2026-12-30-bootstrap-cancellation-serialization`（仅覆盖 bootstrap residual） | Yes | [README](rounds/2026-12-30-learning-content-projection-duplicate-loads/README.md) |

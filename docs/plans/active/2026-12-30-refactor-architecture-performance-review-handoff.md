@@ -1,0 +1,81 @@
+# 架构与性能综合优化阶段收口与手动检查方案
+
+状态：Draft
+自审核状态：Reviewed
+类型：refactor
+创建日期：2026-12-30
+最后更新日期：2026-12-30
+
+## 用户确认记录
+
+用户要求当前手头任务完成后暂停继续实现，先进行一次手动检查，再决定是否开启剩余任务。本方案是当前阶段的交接记录，不授权在用户手动检查前继续扩大实现范围。
+
+## 当前代码快照
+
+- 分支：`arch/performance-review`
+- 代码 HEAD：`dc04ab5`
+- 远程：`origin/arch/performance-review` 已同步
+- 最终远程验证：Build & Test run `52763587469` success
+- 当前磁盘余量：约 14 GiB。没有清理其他 worktree 或共享 DerivedData。
+
+## 已完成优化
+
+### 数据库与读取性能
+
+- 阅读文档列表使用窄列投影、批量标签 / 合集预取和匹配排序索引，降低全文物化与 2N+1 查询。
+- 阅读回收站、阅读库和 learning content projection 增加 cursor / 分页边界，避免一次加载无界列表。
+- 阅读缓存写入采用串行链，慢速 cache load 合并 fresh memory state，避免旧结果覆盖新结果。
+- 阅读 band 异步结果增加 generation、文档、空间、目标语言和等级校验，阻止陈旧结果回写。
+- 本地搜索完成 source-revision freshness gate、数据库侧分组上限、准备失败状态和 Retry。
+- 数据库基础设施补齐 WAL、忙等待、检查点和 schema version 单一事实源，导出版本不再写死旧 migration 版本。
+
+### 异步状态与交互一致性
+
+- App bootstrap 使用 detached database open、preopened pool reuse、loading / failed / retry 状态，避免启动主线程同步打开数据库。
+- learning content projection 的重复 reload 和 selection 查询已收敛。
+- Memory review 与 Learner Profile 写入改为 `async throws` 语义，失败保留当前状态并支持 retry，增加 busy barrier 和 context generation。
+- 阅读导入、长文档解析和列表操作增加取消安全与 stale-result 防护。
+
+### 语伴安全与一致性
+
+- send / extraction 增加 generation、cancellation token、原子 `appendTurn` 和提取批次 UUID，clear / delete 后晚到 UI 结果不再复活。
+- extraction 和会话回复统一使用 outbound PII scrub，持久化原文保持不变。
+- 带 credential ID 的 endpoint 必须成功解析 Keychain secret 才能创建 transport。无 credential ID 的合法匿名 endpoint 仍保留 `available(nil)` 路径。
+- messages、recentMessages、messageCount、rolling summary、persona、entry body 和 candidate read-back 失败不再伪装为空历史或默认 persona。
+- `CompanionMutationGate` 串行化同一 App action assembly 内的 clear、delete、候选、摘要和最终 turn 写入，门内再次检查取消状态。
+- send 编排拆分为 state load、provider binding、summary fold 和 reply persistence，远程 SwiftLint 门禁已通过。
+
+### 验证与文档
+
+- Data、AI、UI、Core、Speech、Sync、LearnerModel package tests 已由远程 CI 运行。
+- iPhone、iPad、macOS build、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、docs 和 whitespace 均在 run `52763587469` 通过。
+- 本机语伴 AppTests 10/10 通过，pinned SwiftFormat changed paths 0/2 drift，`scripts/check-docs.sh` 通过。
+- 已更新 architecture system map、review index、health ledger、CI run history，并归档语伴凭证 / 历史专项 plan 与 review round。
+
+## 对抗式审查后剩余项目
+
+### P1，建议优先处理
+
+1. `CompanionChatActions` 的 delete、clear、persona toggle、deposit 和部分 enrichment 仍是 Void 或 best-effort seam。底层写入失败无法向 UI 提供可重试状态。
+2. 语伴页面仍可能全量加载长历史，extraction 仍使用完整窗口。需要历史分页、provider context budget、摘要边界和可取消网络请求方案。
+3. 本地搜索 action 仍把底层 search error 转成空结果，UI 不能区分“无命中”和“数据库失败”。需要失败态、重试和查询准备状态协调。
+4. Companion 的 memory / style / topic enrichment 读取失败仍可能降级为无注入，需要决定哪些派生上下文必须阻断请求，哪些可以作为明确的可选派生数据。
+
+### P2，建议随后处理
+
+1. memory statistics dashboard 读取失败仍会显示空统计。
+2. 搜索底层查询取消、重复 query 缓存、FTS space index 和 search metadata 单一事实源仍未完成。
+3. 真实设备 Keychain accessibility、三端人工交互、长列表和 Instruments 性能基线尚未运行。
+4. 练习评分、听写、回译完成态、照片 / 音频附件、完整时间线、FTS 导出、同步引擎和 StoreKit 仍属于产品路线中的独立阶段。
+
+## 手动检查建议
+
+- 启动恢复、首次启动、语言空间切换、阅读库分页、回收站分页和搜索失败重试。
+- 语伴 clear / delete 与正在等待 Provider 的 send 或 extraction 并发操作。
+- 语伴带 credential ID 但 Keychain 缺失、无 credential ID、provider 未配置三种状态。
+- Memory review、Learner Profile 写入失败后的 retry、快速重复点击和空间等级切换。
+- iPhone、iPad、macOS 的窗口尺寸、键盘、侧栏、VoiceOver、空状态和错误状态。
+
+## 后续启动条件
+
+用户完成手动检查并确认优先级后，再为选定的剩余项目创建独立 `docs/plans/active/` 方案，完成 TDD、自审核、专项审查和分批 CI。当前方案保持 Draft，暂停继续生产代码实现。
