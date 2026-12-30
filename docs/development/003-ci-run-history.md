@@ -366,6 +366,31 @@
 | 覆盖内容 | Core / Data / AI / Speech / Sync / LearnerModel / UI 全量测试，XcodeGen，iPhone / iPad / macOS 构建，macOS AppTests，Python tooling，SwiftLint，SwiftFormat，docs 与 whitespace |
 | 结果 | 所有步骤通过。SwiftFormat 0.64.8 的 zip 校验与版本断言也通过 |
 
+### Run 52641518712
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52641518712](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52641518712) |
+| 触发时间 | 2026-12-30 07:58 CST |
+| 触发 commit | `7b92730` |
+| 覆盖内容 | 学习内容 projection 窄列 cursor 重构、Data 全量测试、三端构建和静态检查 |
+| 结论 | ❌ failure |
+| 失败步骤 | SwiftLint |
+| 失败原因 | 新增 SQL trace 断言中两行超过 SwiftLint 200 字符硬错误阈值。其余 Package 测试、三端构建和 macOS AppTests 已通过 |
+| 修复 | `04470ea` 将长 SQL 断言拆为分段期望列表，保持断言语义并通过本地 lint |
+
+### Run 52644169236
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52644169236](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52644169236) |
+| 触发时间 | 2026-12-30 08:16 CST |
+| 触发 commit | `04470ea` |
+| 覆盖内容 | 学习内容 projection 窄列 cursor 重构和 lint 修复，完整 Build & Test |
+| Job 总耗时 | **8m29s**（排队约 5m05s） |
+| 结论 | ✅ success |
+| 结果 | Core / Data / AI / Speech / Sync / LearnerModel / UI 全量测试、XcodeGen、iPhone / iPad / macOS 构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、docs 与 whitespace 全部通过 |
+
 ## 4. 维护约定
 
 - 每次 CI `success` 后，将 run 数据追加到「成功记录」，并用新数据更新「步骤耗时基线」均值。

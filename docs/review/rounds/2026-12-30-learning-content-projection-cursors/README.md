@@ -2,14 +2,14 @@
 
 - 审查类型：专项审查
 - 启动时间：2026-12-30
-- 完成时间：待远程 CI 收口
-- 状态：In Progress
-- 代码快照：`833fdfe`
+- 完成时间：2026-12-30
+- 状态：Verified
+- 代码快照：`04470ea`
 - 触发原因：`LearningContentProjectionReader` 在单个 read transaction 内对六组查询使用 `Row.fetchAll` 和 `SELECT *`，中间 Row 数组同时驻留并解码未消费字段。
 
 ## 当前事实源
 
-- `docs/plans/active/2026-12-30-refactor-learning-content-projection-cursors.md`
+- `docs/plans/done/2026-12-30-refactor-learning-content-projection-cursors.md`
 - `docs/architecture/002-system-map.md`
 - `Packages/LangoTraceData/Sources/LangoTraceData/LearningContentProjection.swift`
 - `Packages/LangoTraceData/Tests/LangoTraceDataTests/LearningContentProjectionReaderTests.swift`
@@ -28,7 +28,7 @@
 - TDD green：同一测试在窄列 cursor 实现下通过。
 - `swift test --package-path Packages/LangoTraceData --disable-sandbox --filter LearningContentProjectionReaderTests` 通过，5 tests。
 - `swift test --package-path Packages/LangoTraceData --disable-sandbox` 通过，307 tests / 34 suites。
-- 远程 CI 待在 `833fdfe` 或后续文档收口提交上运行。
+- 远程 CI `52644169236` 在 `04470ea` 通过，所有 Package 测试、iPhone/iPad/macOS 构建、macOS AppTests、SwiftLint、SwiftFormat、文档和空白检查均通过。
 
 ## 剩余风险
 

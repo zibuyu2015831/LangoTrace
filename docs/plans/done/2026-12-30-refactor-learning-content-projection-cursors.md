@@ -1,6 +1,6 @@
 # 任务方案：学习内容 projection 改用窄列 cursor
 
-状态：Implemented
+状态：Verified
 自审核状态：Reviewed
 类型：refactor
 创建日期：2026-12-30
@@ -124,7 +124,8 @@ git diff --check
 
 - 2026-12-30：新增 SQL trace 窄列契约测试，确认旧实现会因 `SELECT *` 失败。
 - 2026-12-30：`833fdfe` 完成 entries、sentences、materials、memory、practice、readiness 的窄列 cursor 读取，添加循环内取消检查，保持单 read transaction、过滤条件和排序。
-- 2026-12-30：Data 聚焦和全量测试通过，远程 CI 与文档收口待完成。
+- 2026-12-30：`04470ea` 将 SQL trace 断言拆分为可 lint 的分段期望列表，避免硬性行长错误，不改变测试语义。
+- 2026-12-30：Data 聚焦和全量测试通过。远程 CI `52644169236` 全部通过，包含所有 Package 测试、三端构建、macOS AppTests、SwiftLint、SwiftFormat、文档和空白检查。
 
 ## 当前剩余风险
 
