@@ -2,7 +2,7 @@
 
 状态：Accepted
 最后核对：2026-12-30
-代码快照：776428f
+代码快照：6bca17a
 
 本文档是当前工程结构的快速地图，吸收 VMark `dev-docs/architecture.md` 的短路径系统视图，但不替代 ADR、spec、任务方案或代码。本文档只描述当前代码和已明确标记的未来能力；如果代码继续演进，必须更新 `最后核对` 和 `代码快照`。
 
@@ -368,6 +368,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 - 阅读页面 reload 同时发起 active / deleted-only 查询，删除列表通过 `ReadingLibraryActions.listDeletedDocuments` 直接走 `library_status = 'softDeleted'`，不会重新读取并过滤 active 文档；搜索输入只刷新 active 列表。阅读库标签和合集 relation 预取复用同一筛选条件的 `visible_documents` CTE，不再拼接文档 ID `IN` 参数，避免 SQLite bind-limit，并以 cursor 映射关系行。长文档 Markdown parse / render 转移到 detached user-initiated task，并通过 generation token 丢弃过期结果。Markdown renderer 对每个 block 只分割一次句子，选择上下文复用同一批 `ReadingSentenceSegment`，避免按句子重复扫描段落。
 - 阅读文件导入先执行 metadata preflight，再由 utility detached loader 完成文件读取和 UTF 文本解码。security-scoped access 覆盖 loader 的完整 await 生命周期，取消检查阻止旧任务进入 repository 写入。
 - 阅读解释缓存的异步 sentence lookup 捕获 Store generation、document ID 和 space ID，选择切换或语言空间变化后只丢弃过期回填，不覆盖当前解释结果或 cache map。
+- 语伴发送路径先读取 thread 消息计数和 rolling summary 水位。没有待折叠摘要时只从 `GRDBCompanionRepository.recentMessages(limit: 20)` 读取 provider 上下文，只有需要生成滚动摘要时才读取完整历史。`loadThread` 和 extraction 仍保留完整历史语义。
 - 同一语言空间的母语、目标语言或水平更新会刷新阅读文档上下文、清理解释缓存和选择状态；同步 key 包含这些字段，避免依赖切换空间 ID 才更新。
 - 学习内容生产路径通过 `LearningContentProjectionReader` 在一个 SQLite read transaction 内批量读取 active entries、current material rendering、句子、memory、practice 和 readiness。六组查询使用窄列 `Row.fetchCursor`，句子、memory、practice 和 readiness 在 cursor 内直接组装最终值，避免保存纯中间 `Row` 数组。`LearningContentStore` 以 generation token、取消检查和 latest-wins 规则应用异步结果，失败时保留上一份快照。rendering 和 practice items 由 projection cache 提供，兼容测试路径仍保留同步 repository fallback。
 - PhotoWriting 使用 generation token 管理 PhotosPicker task，预览通过 ImageIO thumbnail 下采样。Entry photo display 通过 `PhotoDisplayRequest` 传递页面像素上限，在 utility detached task 中按 thumbnail → original 候选顺序用 ImageIO 从 URL 下采样，并在 UI task 中丢弃取消或过期结果。媒体 artifact hash 和练习录音 stop metadata 都以 1 MiB 分块读取。

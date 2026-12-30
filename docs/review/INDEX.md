@@ -4,7 +4,7 @@
 
 ## 最新状态摘要
 
-- 最近审查轮次：`2026-12-30-reading-cache-stale-selection`。
+- 最近审查轮次：`2026-12-30-companion-send-history-window`。
 - 最近完成时间：2026-12-30。
 - 待用户澄清的问题数：0。
 - 延后项：6。
@@ -15,6 +15,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `2026-12-30-reading-library-query-bounds` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-reading-library-query-bounds.md`、`docs/architecture/002-system-map.md` | none | Yes | [README](rounds/2026-12-30-reading-library-query-bounds/README.md) |
 | `2026-12-30-reading-cache-stale-selection` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-bug-reading-cache-stale-selection.md`、`docs/architecture/002-system-map.md` | none | Yes | [README](rounds/2026-12-30-reading-cache-stale-selection/README.md) |
+| `2026-12-30-companion-send-history-window` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-companion-send-history-window.md`、`docs/architecture/002-system-map.md` | none | Yes | [README](rounds/2026-12-30-companion-send-history-window/README.md) |
 | `2026-12-30-photo-display-scaling` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-photo-display-scaling.md`、`docs/architecture/002-system-map.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md` | none | Yes | [README](rounds/2026-12-30-photo-display-scaling/README.md) |
 | `2026-12-30-streaming-export-foundation` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-streaming-export-foundation.md`、`docs/architecture/002-system-map.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md`、`docs/architecture/notes/2026-06-18-export-backup-deferred-slices.md` | none | Yes | [README](rounds/2026-12-30-streaming-export-foundation/README.md) |
 | `2026-12-30-reading-sentence-selection-cache` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-reading-sentence-selection-cache.md`、`docs/architecture/002-system-map.md` | none | Yes | [README](rounds/2026-12-30-reading-sentence-selection-cache/README.md) |

@@ -441,6 +441,18 @@
 | 结论 | ✅ success |
 | 结果 | Core / Data / AI / Speech / Sync / LearnerModel / UI 全量测试、XcodeGen、iPhone / iPad / macOS 构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、docs 与 whitespace 全部通过 |
 
+### Run 52658516098
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52658516098](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52658516098) |
+| 触发时间 | 2026-12-30 09:56 CST |
+| 触发 commit | `6bca17a` |
+| 覆盖内容 | 语伴发送消息 count / recent window、滚动摘要读取分支和 Data 回归，完整 Build & Test |
+| Job 总耗时 | **18m49s**（排队约 4m） |
+| 结论 | ✅ success |
+| 结果 | Core / Data / AI / Speech / Sync / LearnerModel / UI 全量测试、XcodeGen、iPhone / iPad / macOS 构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、docs 与 whitespace 全部通过 |
+
 ## 4. 维护约定
 
 - 每次 CI `success` 后，将 run 数据追加到「成功记录」，并用新数据更新「步骤耗时基线」均值。
