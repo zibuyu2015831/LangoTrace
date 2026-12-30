@@ -1,6 +1,6 @@
 # 任务方案：阅读库回收站游标分页与删除排序
 
-状态：User Approved
+状态：Verified
 自审核状态：Reviewed
 类型：refactor
 创建日期：2026-12-30
@@ -167,7 +167,12 @@ scripts/check-docs.sh
 ## 实施记录
 
 - 方案创建与自审核：2026-12-30。
-- 代码、测试、文档和 CI 结果待补充。
+- 代码提交：`94bbf8c perf(reading): paginate deleted library queries`、`fb41f18 perf(reading): stream deleted library pages in UI`、`2c00b1d test(reading): split deleted pagination suites`。
+- Core 聚焦：`swift test --package-path Packages/LangoTraceCore --filter ReadingLibraryPageTests`，4 tests 通过。
+- Data 聚焦：deleted repository suite 3 tests、AppDatabase migration suite 18 tests、reading repository suite 28 tests 通过。
+- UI 聚焦：existing `ReadingLibraryStoreTests` 22 tests、deleted pagination suite 4 tests 通过。
+- 固定 SwiftFormat 0.64.8 lint、SwiftLint changed-path 检查、`git diff --check` 通过。
+- GitHub Actions `52682741862` 的 Package 测试、XcodeGen、iPhone / iPad / macOS 构建、macOS AppTests、Python tooling、SwiftLint 和 SwiftFormat 均通过。该 run 的 docs 检查因为本方案当时仍含占位文本而失败，已在本次文档收口中补齐，不把该次失败误记为代码失败。
 
 ## 完成标准
 

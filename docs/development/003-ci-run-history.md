@@ -491,6 +491,43 @@
 | 结论 | ✅ success |
 | 结果 | 所有步骤通过，验证了阅读库分页、语伴 stale guard 和启动恢复代码批次的跨端构建与静态检查 |
 
+### Run 52677235378
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52677235378](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52677235378) |
+| 触发时间 | 2026-12-30 12:48 CST |
+| 触发 commit | `fb41f18` |
+| 覆盖内容 | 阅读库回收站 deleted page action、Store load-more、三端触发和 v35 migration，完整 Build & Test |
+| 结论 | ❌ failure |
+| 失败步骤 | SwiftLint |
+| 失败原因 | 新增 Data / UI 测试仍合并在旧测试类型中，触发 2 个 serious `type_body_length` 违规。生产代码、Package 测试、三端构建和 AppTests 均通过。 |
+| 修复 | `2c00b1d` 拆分 deleted pagination 测试文件，并通过固定 SwiftFormat / SwiftLint 复核 |
+
+### Run 52680416346（已取消）
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52680416346](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52680416346) |
+| 触发时间 | 2026-12-30 12:54 CST |
+| 触发 commit | `2c00b1d` |
+| 结论 | ⚠️ cancelled |
+| 取消原因 | macOS runner 排队约 15 分钟后由 GitHub 取消，未执行任何 job step，属于平台容量问题，不作为代码结论。 |
+| 后续 | 重新 dispatch `52682741862`。 |
+
+### Run 52682741862
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52682741862](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52682741862) |
+| 触发时间 | 2026-12-30 12:56 CST |
+| 触发 commit | `2c00b1d` |
+| 覆盖内容 | 完整 Package 测试、XcodeGen、iPhone / iPad / macOS 构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、docs |
+| 结论 | ❌ failure |
+| 失败步骤 | Check docs |
+| 失败原因 | active plan 在代码 commit 时仍保留未完成的实施记录，`scripts/check-docs.sh` 按预期拒绝提交。代码相关步骤全部通过。 |
+| 修复 | 本次文档收口补齐实施记录、spec、system map、review round 和 CI history，再重新 dispatch。 |
+
 ## 4. 维护约定
 
 - 每次 CI `success` 后，将 run 数据追加到「成功记录」，并用新数据更新「步骤耗时基线」均值。
