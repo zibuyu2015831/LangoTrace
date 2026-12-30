@@ -365,6 +365,12 @@ struct ReadingLibraryPane: View {
                         .buttonStyle(.borderless)
                         .accessibilityLabel(localizedString("reading.library.restore"))
                     }
+                    .onAppear {
+                        guard store.canLoadMoreDeleted,
+                              store.deletedDocuments.last?.id == document.id
+                        else { return }
+                        Task { await store.loadMoreDeleted() }
+                    }
                 }
             }
         }

@@ -565,6 +565,10 @@ private func makeReadingLibraryActions(
             let repository = try GRDBReadingLibraryRepository(database: databaseFactory.database())
             return try repository.listDeletedDocuments(spaceID: spaceID)
         },
+        listDeletedDocumentsPage: { spaceID, request in
+            let repository = try GRDBReadingLibraryRepository(database: databaseFactory.database())
+            return try repository.listDeletedDocumentsPage(spaceID: spaceID, request: request)
+        },
         importPastedText: { input in
             let repository = try GRDBReadingLibraryRepository(database: databaseFactory.database())
             return try repository.importInlineDocument(input)

@@ -22,6 +22,7 @@ final class ReadingLibraryStore: ObservableObject {
     private var documentGeneration = 0
     private var searchReloadTask: Task<Void, Never>?
     private var loadMoreTask: Task<Void, Never>?
+    private var deletedLoadMoreTask: Task<Void, Never>?
 
     @Published private(set) var languageSpace: LanguageSpacePreview
     @Published private(set) var documents: [ReadingLibraryDocumentSummary] = []
@@ -32,11 +33,14 @@ final class ReadingLibraryStore: ObservableObject {
     @Published private(set) var selectedLibraryFilter: ReadingLibraryFilter = .all
     @Published private(set) var canLoadMore = false
     @Published private(set) var isLoadingMore = false
+    @Published private(set) var canLoadMoreDeleted = false
+    @Published private(set) var isLoadingMoreDeleted = false
     @Published private(set) var loadState: ReadingAsyncState = .idle
     @Published private(set) var importState: ReadingAsyncState = .idle
     @Published private(set) var selectedDocument: ReadingLibraryDocumentContent?
     @Published private(set) var selectedPresentation: ReadingDocumentPresentation?
     private var pageCursor: ReadingLibraryPageCursor?
+    private var deletedPageCursor: ReadingDeletedLibraryPageCursor?
     private var facetCollectionFilters: [String] = []
     private var facetTagFilters: [String] = []
 
@@ -58,6 +62,7 @@ final class ReadingLibraryStore: ObservableObject {
     deinit {
         searchReloadTask?.cancel()
         loadMoreTask?.cancel()
+        deletedLoadMoreTask?.cancel()
     }
 
     func replaceLanguageSpace(_ languageSpace: LanguageSpacePreview) {
@@ -81,28 +86,39 @@ final class ReadingLibraryStore: ObservableObject {
         loadState = .loading
         loadMoreTask?.cancel()
         loadMoreTask = nil
+        deletedLoadMoreTask?.cancel()
+        deletedLoadMoreTask = nil
         isLoadingMore = false
-        resetPagination()
+        isLoadingMoreDeleted = false
+        resetActivePagination()
+        if includeDeleted {
+            resetDeletedPagination()
+        }
         let token = nextListToken()
         let spaceID = languageSpace.id
         let request = makePageRequest()
         do {
             let loadedActive: ReadingLibraryPage
-            let loadedDeleted: [ReadingLibraryDocumentSummary]
+            let loadedDeleted: ReadingDeletedLibraryPage
             if includeDeleted {
                 async let active = actions.listDocumentsPage(spaceID, request)
-                async let deleted = actions.listDeletedDocuments(spaceID)
+                async let deleted = actions.listDeletedDocumentsPage(spaceID, makeDeletedPageRequest())
                 loadedActive = try await active
                 loadedDeleted = try await deleted
             } else {
                 loadedActive = try await actions.listDocumentsPage(spaceID, request)
-                loadedDeleted = deletedDocuments
+                loadedDeleted = ReadingDeletedLibraryPage(
+                    documents: deletedDocuments,
+                    nextCursor: deletedPageCursor
+                )
             }
             guard isCurrentList(token: token, spaceID: spaceID) else { return }
             documents = loadedActive.documents
-            deletedDocuments = loadedDeleted
+            deletedDocuments = loadedDeleted.documents
             pageCursor = loadedActive.nextCursor
             canLoadMore = loadedActive.nextCursor != nil
+            deletedPageCursor = loadedDeleted.nextCursor
+            canLoadMoreDeleted = loadedDeleted.nextCursor != nil
             facetCollectionFilters = loadedActive.availableCollectionFilters
             facetTagFilters = loadedActive.availableTagFilters
             loadState = .idle
@@ -268,6 +284,29 @@ final class ReadingLibraryStore: ObservableObject {
         }
     }
 
+    func loadMoreDeleted() async {
+        guard !Task.isCancelled, canLoadMoreDeleted, !isLoadingMoreDeleted,
+              let cursor = deletedPageCursor
+        else { return }
+        isLoadingMoreDeleted = true
+        let token = listGeneration
+        let spaceID = languageSpace.id
+        let request = ReadingDeletedLibraryPageRequest(cursor: cursor)
+        let task: Task<Void, Never> = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await performLoadMoreDeleted(token: token, spaceID: spaceID, request: request)
+        }
+        deletedLoadMoreTask = task
+        await withTaskCancellationHandler(operation: {
+            await task.value
+        }, onCancel: {
+            task.cancel()
+        })
+        if token == listGeneration {
+            deletedLoadMoreTask = nil
+        }
+    }
+
     func setFavorite(documentID: String, isFavorite: Bool) async {
         do {
             try await actions.setFavorite(documentID, languageSpace.id, isFavorite)
@@ -383,6 +422,10 @@ final class ReadingLibraryStore: ObservableObject {
         searchReloadTask = nil
         loadMoreTask?.cancel()
         loadMoreTask = nil
+        deletedLoadMoreTask?.cancel()
+        deletedLoadMoreTask = nil
+        isLoadingMore = false
+        isLoadingMoreDeleted = false
         resetPagination()
         listGeneration += 1
         documentGeneration += 1
@@ -487,15 +530,28 @@ final class ReadingLibraryStore: ObservableObject {
         loadMoreTask?.cancel()
         loadMoreTask = nil
         isLoadingMore = false
-        resetPagination()
+        deletedLoadMoreTask?.cancel()
+        deletedLoadMoreTask = nil
+        isLoadingMoreDeleted = false
+        resetActivePagination()
         listGeneration += 1
     }
 
     private func resetPagination() {
+        resetActivePagination()
+        resetDeletedPagination()
+    }
+
+    private func resetActivePagination() {
         pageCursor = nil
         canLoadMore = false
         facetCollectionFilters = []
         facetTagFilters = []
+    }
+
+    private func resetDeletedPagination() {
+        deletedPageCursor = nil
+        canLoadMoreDeleted = false
     }
 
     private func performLoadMore(
@@ -533,6 +589,35 @@ final class ReadingLibraryStore: ObservableObject {
         }
     }
 
+    private func performLoadMoreDeleted(
+        token: Int,
+        spaceID: String,
+        request: ReadingDeletedLibraryPageRequest
+    ) async {
+        defer {
+            if token == listGeneration {
+                isLoadingMoreDeleted = false
+            }
+        }
+        do {
+            try Task.checkCancellation()
+            let page = try await actions.listDeletedDocumentsPage(spaceID, request)
+            try Task.checkCancellation()
+            guard isCurrentList(token: token, spaceID: spaceID) else { return }
+            var seenIDs = Set(deletedDocuments.map(\.id))
+            let newDocuments = page.documents.filter { seenIDs.insert($0.id).inserted }
+            deletedDocuments.append(contentsOf: newDocuments)
+            deletedPageCursor = page.nextCursor
+            canLoadMoreDeleted = page.nextCursor != nil
+        } catch is CancellationError {
+            return
+        } catch {
+            guard isCurrentList(token: token, spaceID: spaceID) else { return }
+            isLoadingMoreDeleted = false
+            loadState = .failed
+        }
+    }
+
     private func makePageRequest(cursor: ReadingLibraryPageCursor? = nil) -> ReadingLibraryPageRequest {
         ReadingLibraryPageRequest(
             filter: selectedLibraryFilter,
@@ -541,6 +626,12 @@ final class ReadingLibraryStore: ObservableObject {
             tagName: selectedTagFilter,
             cursor: cursor
         )
+    }
+
+    private func makeDeletedPageRequest(
+        cursor: ReadingDeletedLibraryPageCursor? = nil
+    ) -> ReadingDeletedLibraryPageRequest {
+        ReadingDeletedLibraryPageRequest(cursor: cursor)
     }
 }
 

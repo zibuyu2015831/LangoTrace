@@ -131,6 +131,8 @@ public struct ReadingLibraryActions: Sendable {
         -> [ReadingLibraryDocumentSummary]
     public var listDocumentsPage: @Sendable (String, ReadingLibraryPageRequest) async throws -> ReadingLibraryPage
     public var listDeletedDocuments: @Sendable (String) async throws -> [ReadingLibraryDocumentSummary]
+    public var listDeletedDocumentsPage: @Sendable (String, ReadingDeletedLibraryPageRequest) async throws
+        -> ReadingDeletedLibraryPage
     public var importPastedText: @Sendable (ReadingInlineDocumentImportInput) async throws
         -> ReadingLibraryDocumentSummary
     public var loadDocument: @Sendable (String, String) async throws -> ReadingLibraryDocumentContent?
@@ -148,6 +150,8 @@ public struct ReadingLibraryActions: Sendable {
             -> [ReadingLibraryDocumentSummary],
         listDocumentsPage: (@Sendable (String, ReadingLibraryPageRequest) async throws -> ReadingLibraryPage)? = nil,
         listDeletedDocuments: (@Sendable (String) async throws -> [ReadingLibraryDocumentSummary])? = nil,
+        listDeletedDocumentsPage: (@Sendable (String, ReadingDeletedLibraryPageRequest) async throws
+            -> ReadingDeletedLibraryPage)? = nil,
         importPastedText: @escaping @Sendable (ReadingInlineDocumentImportInput) async throws
             -> ReadingLibraryDocumentSummary,
         loadDocument: @escaping @Sendable (String, String) async throws -> ReadingLibraryDocumentContent?,
@@ -178,8 +182,14 @@ public struct ReadingLibraryActions: Sendable {
                 availableTagFilters: Array(Set(allDocuments.flatMap(\.tagNames))).sorted()
             )
         }
-        self.listDeletedDocuments = listDeletedDocuments ?? { spaceID in
+        let resolvedListDeletedDocuments = listDeletedDocuments ?? { spaceID in
             try await listDocuments(spaceID, true, .all, nil).filter { $0.libraryStatus == .softDeleted }
+        }
+        self.listDeletedDocuments = resolvedListDeletedDocuments
+        self.listDeletedDocumentsPage = listDeletedDocumentsPage ?? { spaceID, request in
+            let allDocuments = try await resolvedListDeletedDocuments(spaceID)
+            let pageDocuments = Array(allDocuments.prefix(request.limit))
+            return ReadingDeletedLibraryPage(documents: pageDocuments, nextCursor: nil)
         }
         self.importPastedText = importPastedText
         self.loadDocument = loadDocument
@@ -196,6 +206,9 @@ public struct ReadingLibraryActions: Sendable {
     public static let disabled = ReadingLibraryActions(
         listDocuments: { _, _, _, _ in [] },
         listDeletedDocuments: { _ in [] },
+        listDeletedDocumentsPage: { _, _ in
+            ReadingDeletedLibraryPage(documents: [], nextCursor: nil)
+        },
         importPastedText: { _ in
             throw ReadingLibraryActionError.unavailable
         },

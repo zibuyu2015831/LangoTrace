@@ -824,6 +824,12 @@ private struct ReadingPhoneLibraryHomeView: View {
                             .accessibilityLabel(localizedString("reading.library.restore"))
                         }
                         .padding(.vertical, 4)
+                        .onAppear {
+                            guard store.canLoadMoreDeleted,
+                                  store.deletedDocuments.last?.id == document.id
+                            else { return }
+                            Task { await store.loadMoreDeleted() }
+                        }
                     }
                 }
                 .padding(.top, 8)
