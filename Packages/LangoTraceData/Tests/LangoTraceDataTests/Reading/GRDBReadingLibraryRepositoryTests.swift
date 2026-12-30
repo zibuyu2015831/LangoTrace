@@ -22,6 +22,46 @@ struct GRDBReadingLibraryRepositoryTests {
         #expect(try repository.listDocuments(spaceID: "space-2").map(\.title) == ["Space Two"])
     }
 
+    @Test("deleted-only listing excludes active documents")
+    func deletedOnlyListingExcludesActiveDocuments() throws {
+        let database = try seededDatabase()
+        let repository = GRDBReadingLibraryRepository(database: database, clock: { Date(timeIntervalSince1970: 100) })
+        _ = try repository.importInlineDocument(.sample(spaceID: "space-1", title: "Active"))
+        let deleted = try repository.importInlineDocument(.sample(spaceID: "space-1", title: "Deleted"))
+        try repository.softDeleteDocument(id: deleted.id, spaceID: "space-1")
+
+        let deletedDocuments = try repository.listDeletedDocuments(spaceID: "space-1")
+
+        #expect(deletedDocuments.map(\.title) == ["Deleted"])
+        #expect(deletedDocuments.allSatisfy { $0.libraryStatus == .softDeleted })
+    }
+
+    @Test("document listing handles more than the SQLite bind limit")
+    func documentListingHandlesMoreThanSQLiteBindLimit() throws {
+        let database = try seededDatabase()
+        try database.databaseQueue.write { db in
+            for index in 0..<1_200 {
+                try db.execute(
+                    sql: """
+                    INSERT INTO reading_documents (
+                        id, space_id, title, source_kind, source_format, adapter_id,
+                        adapter_version, body_storage_kind, body_hash, content_revision,
+                        structure_version, target_language_code, import_status, library_status,
+                        created_at, updated_at
+                    ) VALUES (?, 'space-1', ?, 'fileImport', 'plainText', 'plain-text.v1',
+                              1, 'inline', ?, 1, 1, 'en', 'ready', 'active', 1, 1)
+                    """,
+                    arguments: ["document-\(index)", "Document \(index)", "hash-\(index)"]
+                )
+            }
+        }
+        let repository = GRDBReadingLibraryRepository(database: database)
+
+        let documents = try repository.listDocuments(spaceID: "space-1")
+
+        #expect(documents.count == 1_200)
+    }
+
     @Test("soft deleted document is hidden until restored")
     func softDeletedDocumentIsHiddenUntilRestored() throws {
         let database = try seededDatabase()

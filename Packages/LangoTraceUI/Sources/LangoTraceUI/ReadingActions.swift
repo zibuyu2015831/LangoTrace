@@ -129,6 +129,7 @@ public extension EnvironmentValues {
 public struct ReadingLibraryActions: Sendable {
     public var listDocuments: @Sendable (String, Bool, ReadingLibrarySearchQuery?) async throws
         -> [ReadingLibraryDocumentSummary]
+    public var listDeletedDocuments: @Sendable (String) async throws -> [ReadingLibraryDocumentSummary]
     public var importPastedText: @Sendable (ReadingInlineDocumentImportInput) async throws
         -> ReadingLibraryDocumentSummary
     public var loadDocument: @Sendable (String, String) async throws -> ReadingLibraryDocumentContent?
@@ -144,6 +145,7 @@ public struct ReadingLibraryActions: Sendable {
     public init(
         listDocuments: @escaping @Sendable (String, Bool, ReadingLibrarySearchQuery?) async throws
             -> [ReadingLibraryDocumentSummary],
+        listDeletedDocuments: (@Sendable (String) async throws -> [ReadingLibraryDocumentSummary])? = nil,
         importPastedText: @escaping @Sendable (ReadingInlineDocumentImportInput) async throws
             -> ReadingLibraryDocumentSummary,
         loadDocument: @escaping @Sendable (String, String) async throws -> ReadingLibraryDocumentContent?,
@@ -159,6 +161,9 @@ public struct ReadingLibraryActions: Sendable {
             -> Void = { _, _, _, _, _, _, _, _ in }
     ) {
         self.listDocuments = listDocuments
+        self.listDeletedDocuments = listDeletedDocuments ?? { spaceID in
+            try await listDocuments(spaceID, true, nil).filter { $0.libraryStatus == .softDeleted }
+        }
         self.importPastedText = importPastedText
         self.loadDocument = loadDocument
         self.updateDocument = updateDocument
@@ -173,6 +178,7 @@ public struct ReadingLibraryActions: Sendable {
 
     public static let disabled = ReadingLibraryActions(
         listDocuments: { _, _, _ in [] },
+        listDeletedDocuments: { _ in [] },
         importPastedText: { _ in
             throw ReadingLibraryActionError.unavailable
         },

@@ -113,10 +113,39 @@ public extension GRDBReadingLibraryRepository {
         filter: ReadingLibraryFilter = .all,
         search: ReadingLibrarySearchQuery? = nil
     ) throws -> [ReadingLibraryDocumentSummary] {
+        try listDocuments(
+            spaceID: spaceID,
+            includeDeleted: includeDeleted,
+            filter: filter,
+            search: search,
+            requiredStatus: nil
+        )
+    }
+
+    func listDeletedDocuments(spaceID: String) throws -> [ReadingLibraryDocumentSummary] {
+        try listDocuments(
+            spaceID: spaceID,
+            includeDeleted: false,
+            filter: .all,
+            search: nil,
+            requiredStatus: .softDeleted
+        )
+    }
+
+    private func listDocuments(
+        spaceID: String,
+        includeDeleted: Bool,
+        filter: ReadingLibraryFilter,
+        search: ReadingLibrarySearchQuery?,
+        requiredStatus: ReadingLibraryStatus?
+    ) throws -> [ReadingLibraryDocumentSummary] {
         try databaseQueue.read { db in
             var conditions = ["d.space_id = ?"]
             var arguments: StatementArguments = [spaceID]
-            if !includeDeleted {
+            if let requiredStatus {
+                conditions.append("d.library_status = ?")
+                arguments += [requiredStatus.rawValue]
+            } else if !includeDeleted {
                 conditions.append("d.library_status = 'active'")
             }
             if filter == .favoritesOnly {
@@ -146,7 +175,18 @@ public extension GRDBReadingLibraryRepository {
                 """,
                 arguments: arguments
             )
-            return try summaries(from: rows, spaceID: spaceID, db: db)
+            let visibleDocumentsSQL = """
+            SELECT d.id, d.space_id
+            FROM reading_documents d
+            LEFT JOIN reading_document_search_index si ON si.document_id = d.id
+            WHERE \(conditions.joined(separator: " AND "))
+            """
+            return try summaries(
+                from: rows,
+                visibleDocumentsSQL: visibleDocumentsSQL,
+                arguments: arguments,
+                db: db
+            )
         }
     }
 
@@ -603,39 +643,47 @@ private extension GRDBReadingLibraryRepository {
     /// tag/collection reads per document. The list path intentionally receives
     /// only metadata columns, so large inline reading bodies never enter the
     /// library card projection.
-    func summaries(from rows: [Row], spaceID: String, db: Database) throws -> [ReadingLibraryDocumentSummary] {
+    func summaries(
+        from rows: [Row],
+        visibleDocumentsSQL: String,
+        arguments: StatementArguments,
+        db: Database
+    ) throws -> [ReadingLibraryDocumentSummary] {
         guard !rows.isEmpty else { return [] }
-        let documentIDs = rows.map { $0["id"] as String }
-        let placeholders = Array(repeating: "?", count: documentIDs.count).joined(separator: ", ")
-        let relationArguments = StatementArguments([spaceID] + documentIDs)
 
         var tagsByDocument: [String: [String]] = [:]
-        for row in try Row.fetchAll(
+        let tagCursor = try Row.fetchCursor(
             db,
             sql: """
+            WITH visible_documents AS (\(visibleDocumentsSQL))
             SELECT dt.document_id, t.name
             FROM reading_document_tags dt
+            JOIN visible_documents v
+              ON v.id = dt.document_id AND v.space_id = dt.space_id
             JOIN reading_tags t ON t.id = dt.tag_id
-            WHERE dt.space_id = ? AND dt.document_id IN (\(placeholders))
             ORDER BY t.name ASC
             """,
-            arguments: relationArguments
-        ) {
+            arguments: arguments
+        )
+        while let row = try tagCursor.next() {
             tagsByDocument[row["document_id"] as String, default: []].append(row["name"] as String)
         }
 
         var collectionsByDocument: [String: [String]] = [:]
-        for row in try Row.fetchAll(
+        let collectionCursor = try Row.fetchCursor(
             db,
             sql: """
+            WITH visible_documents AS (\(visibleDocumentsSQL))
             SELECT dc.document_id, c.title
             FROM reading_document_collections dc
+            JOIN visible_documents v
+              ON v.id = dc.document_id AND v.space_id = dc.space_id
             JOIN reading_collections c ON c.id = dc.collection_id
-            WHERE dc.space_id = ? AND dc.document_id IN (\(placeholders))
             ORDER BY c.title ASC
             """,
-            arguments: relationArguments
-        ) {
+            arguments: arguments
+        )
+        while let row = try collectionCursor.next() {
             collectionsByDocument[row["document_id"] as String, default: []].append(row["title"] as String)
         }
 

@@ -71,9 +71,9 @@ final class ReadingLibraryStore: ObservableObject {
             let loadedDeleted: [ReadingLibraryDocumentSummary]
             if includeDeleted {
                 async let active = actions.listDocuments(spaceID, false, query)
-                async let deleted = actions.listDocuments(spaceID, true, nil)
+                async let deleted = actions.listDeletedDocuments(spaceID)
                 loadedActive = try await active
-                loadedDeleted = try await deleted.filter { $0.libraryStatus == .softDeleted }
+                loadedDeleted = try await deleted
             } else {
                 loadedActive = try await actions.listDocuments(spaceID, false, query)
                 loadedDeleted = deletedDocuments

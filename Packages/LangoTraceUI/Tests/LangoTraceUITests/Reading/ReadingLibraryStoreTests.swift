@@ -22,7 +22,8 @@ struct ReadingLibraryStoreTests {
         await store.reload()
 
         #expect(store.documents.map(\.id) == ["doc-a"])
-        #expect(await actions.listRequests.map(\.spaceID) == ["space-a", "space-a"])
+        #expect(await actions.listRequests.map(\.spaceID) == ["space-a"])
+        #expect(await actions.deletedListRequests == ["space-a"])
     }
 
     @Test("imports pasted text through the registry adapter and reloads")
@@ -379,6 +380,7 @@ private actor FakeReadingLibraryActions {
     private var storedLoadedDocuments: [String: ReadingLibraryDocumentContent]
     private(set) var importedInputs: [ReadingInlineDocumentImportInput] = []
     private(set) var listRequests: [ListRequest] = []
+    private(set) var deletedListRequests: [String] = []
     private(set) var assignedCollections: [String] = []
     private(set) var assignedTags: [String] = []
 
@@ -394,6 +396,9 @@ private actor FakeReadingLibraryActions {
         ReadingLibraryActions(
             listDocuments: { [self] spaceID, includeDeleted, query in
                 await list(spaceID: spaceID, includeDeleted: includeDeleted, query: query)
+            },
+            listDeletedDocuments: { [self] spaceID in
+                await listDeleted(spaceID: spaceID)
             },
             importPastedText: { [self] input in
                 await importInput(input)
@@ -430,6 +435,13 @@ private actor FakeReadingLibraryActions {
             document.spaceID == spaceID
                 && (includeDeleted || document.libraryStatus == .active)
                 && (query == nil || document.title.lowercased().contains(query?.normalized ?? ""))
+        }
+    }
+
+    private func listDeleted(spaceID: String) -> [ReadingLibraryDocumentSummary] {
+        deletedListRequests.append(spaceID)
+        return storedDocuments.filter { document in
+            document.spaceID == spaceID && document.libraryStatus == .softDeleted
         }
     }
 
