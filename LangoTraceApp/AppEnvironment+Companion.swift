@@ -438,7 +438,7 @@ private func companionReplyEnrichment(
     database: AppDatabase,
     repository: GRDBCompanionRepository,
     thread: CompanionThread,
-    space: LanguageSpace,
+    space: CompanionLanguageContext,
     seedEntryBody: String?,
     consents: CompanionInjectionConsents
 ) -> CompanionReplyEnrichment {
@@ -469,7 +469,7 @@ private func companionMemoryContext(database: AppDatabase) -> [String] {
     return CompanionMemorySelection.select(facts: facts).map(\.text)
 }
 
-private func companionStyleDescriptor(database: AppDatabase, space: LanguageSpace) -> CompanionStyleDescriptor? {
+private func companionStyleDescriptor(database: AppDatabase, space: CompanionLanguageContext) -> CompanionStyleDescriptor? {
     let styleProvider = GRDBLearnerStyleProvider(reader: database.reader)
     let bandProvider = GRDBLearnerBandProvider(
         reader: database.reader,
