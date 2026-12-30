@@ -403,6 +403,32 @@
 | 结论 | ✅ success |
 | 结果 | Core / Data / AI / Speech / Sync / LearnerModel / UI 全量测试、XcodeGen、iPhone / iPad / macOS 构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、docs 与 whitespace 全部通过 |
 
+### Run 52651337025
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52651337025](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52651337025) |
+| 触发时间 | 2026-12-30 09:04 CST |
+| 触发 commit | `604406e` |
+| 覆盖内容 | 阅读库 deleted-only action、关系 CTE 和 1,200 文档回归，完整 Build & Test |
+| Job 总耗时 | 8m44s |
+| 结论 | ❌ failure |
+| 失败步骤 | SwiftFormat |
+| 失败原因 | 新增 1,200 文档回归使用了未按 SwiftFormat 0.64.8 规范分组的数字字面量。其余 Package 测试、三端构建、AppTests 和 SwiftLint 已通过 |
+| 修复 | `03d1135` 以 CI 固定版本重排测试文件并重新触发完整 run |
+
+### Run 52652765837
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52652765837](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52652765837) |
+| 触发时间 | 2026-12-30 09:14 CST |
+| 触发 commit | `03d1135` |
+| 覆盖内容 | 阅读库 deleted-only action、关系 CTE、cursor relation 读取、1,200 文档回归，完整 Build & Test |
+| Job 总耗时 | **9m12s** |
+| 结论 | ✅ success |
+| 结果 | Core / Data / AI / Speech / Sync / LearnerModel / UI 全量测试、XcodeGen、iPhone / iPad / macOS 构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、docs 与 whitespace 全部通过 |
+
 ## 4. 维护约定
 
 - 每次 CI `success` 后，将 run 数据追加到「成功记录」，并用新数据更新「步骤耗时基线」均值。
