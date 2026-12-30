@@ -6,6 +6,16 @@ extension AppDatabase {
     /// are additive and safe for existing databases. The names are prefixed so
     /// schema inspection can verify the performance contract without depending
     /// on SQLite's generated auto-index names.
+    static func createDeletedLibraryPageIndex(_ db: Database) throws {
+        guard try db.tableExists("reading_documents") else { return }
+        try db.execute(sql: """
+        CREATE INDEX IF NOT EXISTS idx_perf_reading_documents_space_deleted_order
+        ON reading_documents(
+          space_id, library_status, deleted_at DESC, updated_at DESC, title ASC, id ASC
+        )
+        """)
+    }
+
     static func createHotReadPerformanceIndexes(_ db: Database) throws {
         if try db.tableExists("reading_documents") {
             try db.execute(sql: """

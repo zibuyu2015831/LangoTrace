@@ -9,7 +9,7 @@ public struct AppDatabase: @unchecked Sendable {
     /// The migration head stamped into local export manifests and diagnostics.
     /// Keep this value alongside the newest migration registration below so
     /// compatibility metadata cannot silently lag behind the schema.
-    public static let currentSchemaVersion = "v34"
+    public static let currentSchemaVersion = "v35"
 
     /// The backing writer is a queue for ephemeral in-memory databases and a
     /// pool for the persistent application database. Keeping this as the GRDB
@@ -179,6 +179,9 @@ private extension AppDatabase {
         }
         migrator.registerMigration("v34_add_hot_read_performance_indexes") { db in
             try createHotReadPerformanceIndexes(db)
+        }
+        migrator.registerMigration("v35_add_deleted_library_page_index") { db in
+            try createDeletedLibraryPageIndex(db)
         }
         try migrator.migrate(databaseQueue)
     }

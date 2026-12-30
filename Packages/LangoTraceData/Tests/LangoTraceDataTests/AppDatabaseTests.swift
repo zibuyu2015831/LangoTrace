@@ -52,7 +52,7 @@ func appDatabaseCurrentSchemaVersionAndPersistentPragmas() throws {
         .appendingPathComponent("LangoTrace.sqlite")
     let database = try AppDatabase.persistent(at: databaseURL)
 
-    #expect(AppDatabase.currentSchemaVersion == "v34")
+    #expect(AppDatabase.currentSchemaVersion == "v35")
     // DatabasePool uses a separate readonly connection for `reader`. Inspect
     // the writer here so this assertion continues to cover the application's
     // configured five-second busy policy instead of GRDB's reader fallback.
@@ -81,6 +81,7 @@ func appDatabaseCreatesPerformanceIndexes() throws {
     }
 
     #expect(indexNames.contains("idx_perf_reading_documents_space_status_opened"))
+    #expect(indexNames.contains("idx_perf_reading_documents_space_deleted_order"))
     #expect(indexNames.contains("idx_perf_practice_text_attempts_session_status_number"))
     #expect(indexNames.contains("idx_perf_ai_request_logs_created"))
     #expect(indexNames.contains("idx_perf_diagnostic_events_created"))

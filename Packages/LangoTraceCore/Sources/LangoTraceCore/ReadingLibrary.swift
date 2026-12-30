@@ -111,6 +111,54 @@ public struct ReadingLibraryPage: Equatable, Sendable {
     }
 }
 
+/// Stable keyset cursor for the deleted-only reading library ordering.
+///
+/// Deleted documents have their own lifecycle ordering. Keeping this cursor
+/// separate from the active-library cursor prevents a restore or a never-opened
+/// document from being ordered by an unrelated last-opened timestamp.
+public struct ReadingDeletedLibraryPageCursor: Equatable, Hashable, Sendable {
+    public let deletedAt: Date?
+    public let updatedAt: Date
+    public let title: String
+    public let id: String
+
+    public init(deletedAt: Date?, updatedAt: Date, title: String, id: String) {
+        self.deletedAt = deletedAt
+        self.updatedAt = updatedAt
+        self.title = title
+        self.id = id
+    }
+}
+
+public struct ReadingDeletedLibraryPageRequest: Equatable, Sendable {
+    public static let defaultPageSize = 50
+    public static let maximumPageSize = 100
+
+    public let cursor: ReadingDeletedLibraryPageCursor?
+    public let limit: Int
+
+    public init(
+        cursor: ReadingDeletedLibraryPageCursor? = nil,
+        limit: Int = ReadingDeletedLibraryPageRequest.defaultPageSize
+    ) {
+        self.cursor = cursor
+        self.limit = min(max(limit, 1), Self.maximumPageSize)
+    }
+}
+
+public struct ReadingDeletedLibraryPage: Equatable, Sendable {
+    public let documents: [ReadingLibraryDocumentSummary]
+    public let nextCursor: ReadingDeletedLibraryPageCursor?
+
+    public init(
+        documents: [ReadingLibraryDocumentSummary],
+        nextCursor: ReadingDeletedLibraryPageCursor?
+    ) {
+        self.documents = documents
+        self.nextCursor = nextCursor
+    }
+}
+
 public struct ReadingLibraryDocumentSummary: Equatable, Sendable {
     public var id: String
     public var spaceID: String

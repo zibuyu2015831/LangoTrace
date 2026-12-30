@@ -132,6 +132,93 @@ public extension GRDBReadingLibraryRepository {
         )
     }
 
+    /// Returns one bounded deleted-only page. The deleted lifecycle has its own
+    /// cursor because active-library `last_opened_at` ordering is unrelated to
+    /// when a document entered the recycle bin.
+    func listDeletedDocumentsPage(
+        spaceID: String,
+        request: ReadingDeletedLibraryPageRequest
+    ) throws -> ReadingDeletedLibraryPage {
+        try databaseQueue.read { db in
+            var conditions = ["d.space_id = ?", "d.library_status = 'softDeleted'"]
+            var arguments: StatementArguments = [spaceID]
+            if let cursor = request.cursor {
+                let updatedAt = cursor.updatedAt.timeIntervalSince1970
+                if let deletedAt = cursor.deletedAt {
+                    let deletedTimestamp = deletedAt.timeIntervalSince1970
+                    conditions.append("""
+                    (
+                        d.deleted_at IS NULL
+                        OR d.deleted_at < ?
+                        OR (
+                            d.deleted_at = ? AND (
+                                d.updated_at < ?
+                                OR (d.updated_at = ? AND (
+                                    d.title > ?
+                                    OR (d.title = ? AND d.id > ?)
+                                ))
+                            )
+                        )
+                    )
+                    """)
+                    arguments += [
+                        deletedTimestamp,
+                        deletedTimestamp,
+                        updatedAt,
+                        updatedAt,
+                        cursor.title,
+                        cursor.title,
+                        cursor.id,
+                    ]
+                } else {
+                    conditions.append("""
+                    d.deleted_at IS NULL AND (
+                        d.updated_at < ?
+                        OR (d.updated_at = ? AND (
+                            d.title > ?
+                            OR (d.title = ? AND d.id > ?)
+                        ))
+                    )
+                    """)
+                    arguments += [updatedAt, updatedAt, cursor.title, cursor.title, cursor.id]
+                }
+            }
+
+            let rows = try Row.fetchAll(
+                db,
+                sql: """
+                SELECT d.id, d.space_id, d.title, d.source_format,
+                       d.import_status, d.library_status, d.last_opened_at,
+                       d.updated_at, d.deleted_at, d.is_favorite,
+                       d.reading_progress_percent, d.read_completed_at,
+                       d.body_word_count
+                FROM reading_documents d
+                WHERE \(conditions.joined(separator: " AND "))
+                ORDER BY d.deleted_at DESC, d.updated_at DESC, d.title ASC, d.id ASC
+                LIMIT ?
+                """,
+                arguments: arguments + [request.limit + 1]
+            )
+            let hasNextPage = rows.count > request.limit
+            let pageRows = hasNextPage ? Array(rows.prefix(request.limit)) : rows
+            let visibleDocumentsSQL = """
+            SELECT d.id, d.space_id
+            FROM reading_documents d
+            WHERE \(conditions.joined(separator: " AND "))
+            ORDER BY d.deleted_at DESC, d.updated_at DESC, d.title ASC, d.id ASC
+            LIMIT ?
+            """
+            let summaries = try summaries(
+                from: pageRows,
+                visibleDocumentsSQL: visibleDocumentsSQL,
+                arguments: arguments + [pageRows.count],
+                db: db
+            )
+            let nextCursor = hasNextPage ? pageRows.last.map(deletedLibraryPageCursor(from:)) : nil
+            return ReadingDeletedLibraryPage(documents: summaries, nextCursor: nextCursor)
+        }
+    }
+
     private func listDocuments(
         spaceID: String,
         includeDeleted: Bool,
@@ -728,6 +815,15 @@ private extension GRDBReadingLibraryRepository {
     func readingLibraryPageCursor(from row: Row) -> ReadingLibraryPageCursor {
         ReadingLibraryPageCursor(
             lastOpenedAt: (row["last_opened_at"] as Double?).map(Date.init(timeIntervalSince1970:)),
+            updatedAt: Date(timeIntervalSince1970: row["updated_at"] as Double),
+            title: row["title"],
+            id: row["id"]
+        )
+    }
+
+    func deletedLibraryPageCursor(from row: Row) -> ReadingDeletedLibraryPageCursor {
+        ReadingDeletedLibraryPageCursor(
+            deletedAt: (row["deleted_at"] as Double?).map(Date.init(timeIntervalSince1970:)),
             updatedAt: Date(timeIntervalSince1970: row["updated_at"] as Double),
             title: row["title"],
             id: row["id"]
