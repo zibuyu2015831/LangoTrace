@@ -156,7 +156,7 @@ struct CompanionExtractionEngineTests {
         let captured = CapturedMessages()
         let transport = StubTransport(
             deltas: ["{\"schema_version\":\"1\",\"candidates\":[]}"],
-            capture: { messages in Task { await captured.store(messages) } }
+            capture: { messages in captured.store(messages) }
         )
         let engine = CompanionExtractionEngine(transport: transport, scrub: PIIScrubber.scrub)
         _ = await engine.extract(
@@ -167,7 +167,7 @@ struct CompanionExtractionEngineTests {
             targetLanguageCode: "en",
             nativeLanguageCode: "zh-Hans"
         )
-        let messages = await captured.value
+        let messages = captured.value
         #expect(messages.map(\.content).joined(separator: " ").contains(PIIScrubber.mobilePlaceholder))
         #expect(messages.map(\.content).joined(separator: " ").contains(PIIScrubber.nationalIDPlaceholder))
         #expect(!messages.map(\.content).joined(separator: " ").contains("13800138000"))
@@ -191,10 +191,19 @@ struct CompanionExtractionEngineTests {
     }
 }
 
-private actor CapturedMessages {
-    private(set) var value: [ConversationMessage] = []
+private final class CapturedMessages: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [ConversationMessage] = []
+
+    var value: [ConversationMessage] {
+        lock.lock()
+        defer { lock.unlock() }
+        return stored
+    }
 
     func store(_ messages: [ConversationMessage]) {
-        value = messages
+        lock.lock()
+        stored = messages
+        lock.unlock()
     }
 }
