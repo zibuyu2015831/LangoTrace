@@ -3,8 +3,8 @@
 - 审查类型：专项审查
 - 启动时间：2026-12-30
 - 完成时间：2026-12-30
-- 状态：Deferred
-- 代码快照：`979b9c9`
+- 状态：Verified
+- 代码快照：`2148806`
 - 触发原因：阅读库 active summary 和 relation 数组此前按整个语言空间物化，favorite、collection、tag 过滤在主 actor 内存执行，长列表存在内存、diff 和重复查询峰值。
 
 ## 当前事实源
@@ -34,7 +34,7 @@
 - UI：`swift test --package-path Packages/LangoTraceUI --disable-sandbox --filter ReadingLibraryStoreTests`，18 tests / 1 suite 通过。UI package 全量 652 tests / 101 suites 通过。
 - App：`xcodebuild test -project LangoTrace.xcodeproj -scheme LangoTrace-macOS -destination 'platform=macOS' -only-testing:LangoTraceAppTests/AppSessionStateTests`，12 tests 通过。
 - 仓库固定 SwiftFormat 0.64.8 lint 和 `git diff --check` 通过。
-- 远程完整 CI 待 workflow dispatch 完成后更新本轮状态。
+- 远程完整 CI：GitHub Actions `52672628936` 全绿，覆盖全部 Package 测试、XcodeGen、iPhone / iPad / macOS 构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、docs 和 whitespace。
 
 ## 剩余风险
 

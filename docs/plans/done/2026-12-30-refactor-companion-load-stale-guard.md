@@ -179,4 +179,4 @@ Language Companion 的 `CompanionChatStore.load()` 可能由页面 `.task`、清
 - `CompanionChatStoreTests` 新增 stale thread 与 stale deposited IDs 两个确定性回归，UI package 全量测试通过。
 - `CompanionChatStore.load()` 在两个异步边界检查 monotonic generation，旧 action 结果不会覆盖最新页面状态。
 - AppEnvironment bootstrap 的同步数据库打开风险已记录到 `docs/architecture/notes/2026-12-30-launch-bootstrap-main-actor-notes.md`，未在本方案扩大为完整异步 environment 重构。
-- 远程完整 CI 由文档收口后手动 workflow dispatch 运行，并把结果追加到 `docs/development/003-ci-run-history.md`。
+- 远程完整 CI 已通过 GitHub Actions workflow dispatch run `52672628936`，结果已追加到 `docs/development/003-ci-run-history.md`。

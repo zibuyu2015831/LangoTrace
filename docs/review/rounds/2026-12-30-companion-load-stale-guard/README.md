@@ -3,8 +3,8 @@
 - 审查类型：专项审查
 - 启动时间：2026-12-30
 - 完成时间：2026-12-30
-- 状态：Deferred
-- 代码快照：`979b9c9`
+- 状态：Verified
+- 代码快照：`2148806`
 - 触发原因：Companion 页面重复 load、clear 或 delete 后，旧异步 thread / deposited IDs 结果可能覆盖最新状态。
 
 ## 当前事实源
@@ -27,7 +27,7 @@
 - TDD red：确定性 gate 测试在旧实现中复现旧 thread 和旧 deposited IDs 覆盖。
 - UI 聚焦：`CompanionChatStoreTests` 7 tests 通过。
 - UI package 全量：652 tests / 101 suites 通过。
-- 远程完整 CI 待 workflow dispatch 完成后更新本轮状态。
+- 远程完整 CI：GitHub Actions `52672628936` 全绿，覆盖全部 Package 测试、XcodeGen、iPhone / iPad / macOS 构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、docs 和 whitespace。
 
 ## 剩余风险
 

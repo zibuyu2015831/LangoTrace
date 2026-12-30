@@ -102,4 +102,4 @@ git diff --check
 - `AppSessionStateTests` 12 tests 全绿，覆盖 detached off-main restore、失败、取消和同步 API 回归。
 - 生产 root task 与恢复重试已使用 `restoreLanguageSpaceAsync()`，同步编辑 API 保持兼容。
 - 首次 `AppEnvironment.bootstrap()` 的数据库 open / migration 仍在 App 初始化主线程，已写入 `docs/architecture/notes/2026-12-30-launch-bootstrap-main-actor-notes.md`，作为独立后续设计入口。
-- 远程完整 CI 由文档收口后手动 workflow dispatch 运行，并把结果追加到 `docs/development/003-ci-run-history.md`。
+- 远程完整 CI 已通过 GitHub Actions workflow dispatch run `52672628936`，结果已追加到 `docs/development/003-ci-run-history.md`。

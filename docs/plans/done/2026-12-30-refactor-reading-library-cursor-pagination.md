@@ -147,4 +147,4 @@ git diff --check
 - UI `ReadingLibraryStoreTests`：18 tests 全绿，覆盖 append、页内去重、stale load、搜索与 collection filter cursor reset。
 - App / UI 通过 AppEnvironment 注入 page action，iPhone、iPad、macOS 列表末项触发下一页。
 - `git diff --check` 和仓库固定 SwiftFormat 0.64.8 lint 通过。
-- 远程完整 CI 由文档收口后手动 workflow dispatch 运行，并把结果追加到 `docs/development/003-ci-run-history.md`。
+- 远程完整 CI 已通过 GitHub Actions workflow dispatch run `52672628936`，结果已追加到 `docs/development/003-ci-run-history.md`。
