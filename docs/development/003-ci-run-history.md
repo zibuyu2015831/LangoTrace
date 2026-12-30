@@ -721,3 +721,29 @@
 - 每次 CI `failure` 后，将 run 数据追加到「失败记录」，记录失败步骤、原因和修复 commit。
 - 当前 run 正在进行时，在「失败记录」中以「进行中」占位，结论确定后补全。
 - 本文档由 AI 在完成 CI 监控后自动追加；用户无需手动维护。
+
+### Run 52731074531
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52731074531](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52731074531) |
+| 触发时间 | 2026-12-30 18:29 CST |
+| 触发 commit | `ddc8230` |
+| 覆盖内容 | 阅读解释缓存串行写入、慢速回填合并、band stale guard 和 UI regression tests |
+| Job 总耗时 | 8m31s（排队约 0m） |
+| 结论 | ❌ failure |
+| 失败步骤 | SwiftFormat |
+| 失败原因 | 新增 band 评估连续 guard 未按 pinned SwiftFormat 合并，缓存测试文件 scope 末尾多余空行。此前 Package 测试、三端构建、macOS AppTests、Python tooling 和 SwiftLint 已通过。 |
+| 修复 | `d65133f` 合并 guard 并修正 trailing scope blank line。 |
+
+### Run 52732657535（已取消）
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52732657535](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52732657535) |
+| 触发时间 | 2026-12-30 18:39 CST |
+| 触发 commit | `d65133f` |
+| 覆盖内容 | 阅读解释缓存 SwiftFormat 修复后的完整 Build & Test |
+| 结论 | ⚠️ cancelled |
+| 取消原因 | macOS runner 排队约 15 分钟后未执行任何 job step 即取消，属于平台容量问题，不作为代码结论。 |
+| 后续 | 已 rerun 同一 run，等待下一次可用 runner。 |

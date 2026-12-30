@@ -1,6 +1,6 @@
 # 任务方案：阅读解释缓存写入顺序与能力分层过期保护
 
-状态：User Approved
+状态：Implemented
 自审核状态：Reviewed
 类型：bug
 创建日期：2026-12-30
@@ -45,7 +45,7 @@
 2. 让缓存写入失败继续保持 best-effort，后续写入仍按顺序执行。
 3. 为 band 评估增加 generation 和上下文快照检查。
 4. 让慢速缓存回填只合并当前文档缺失的派生状态，不覆盖刚完成的新解释。
-5. 增加缓存操作顺序、缓存回填和 stale band regression tests。
+5. 增加缓存操作顺序、缓存回填和 stale band regression tests。已完成。
 
 ## 非目标
 
@@ -101,10 +101,10 @@ swift test --package-path Packages/LangoTraceUI --filter DeriveBandSourceTests
 
 ## 实施方案
 
-1. 在 `ReadingDocumentStore` 增加串行 cache write chain，统一排队 insert / delete，任务失败后继续消费后继操作。
-2. 将 `completeExplanation` 和 `regenerateExplanation` 接入该 chain。
-3. 让 `loadCacheForDocument` 合并 explained sentence IDs，并保留当前内存 explanation cache。
-4. 在 `evaluateBandForDocumentOpen` 捕获 generation、documentID、spaceID、target language 和 static proficiency，await 后全部核验。
+1. 在 `ReadingDocumentStore` 增加串行 cache write chain，统一排队 insert / delete，任务失败后继续消费后继操作。已完成。
+2. 将 `completeExplanation` 和 `regenerateExplanation` 接入该 chain。已完成。
+3. 让 `loadCacheForDocument` 合并 explained sentence IDs，并保留当前内存 explanation cache。已完成。
+4. 在 `evaluateBandForDocumentOpen` 捕获 generation、documentID、spaceID、target language 和 static proficiency，await 后全部核验。已完成。
 4. 运行先失败测试、聚焦测试、SwiftFormat、SwiftLint 和远程 CI。
 5. 更新架构系统地图、review health ledger、专项 review round，归档方案并推送。
 
