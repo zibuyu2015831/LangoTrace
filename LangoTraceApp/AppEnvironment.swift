@@ -62,10 +62,10 @@ struct AppEnvironment {
         )
     }
 
-    static func bootstrap(preopenedDatabase: AppDatabase) -> AppEnvironment {
+    static func bootstrap(preopenedDatabase: AppDatabase, databaseURL: URL? = nil) -> AppEnvironment {
         bootstrap(
             databaseFactory: SharedAppDatabaseFactory(preopenedDatabase: preopenedDatabase),
-            databaseURL: nil
+            databaseURL: databaseURL
         )
     }
 
@@ -463,7 +463,9 @@ final class AppBootstrapState: ObservableObject {
     private let databaseURL: URL?
     private let openDatabase: @Sendable (URL?) async throws -> AppDatabase
     private var bootstrapTask: Task<Void, Never>?
+    private var databaseOpenTask: Task<AppDatabase, Error>?
     private var generation = 0
+    private var startRequestID = 0
 
     init(
         databaseURL: URL? = nil,
@@ -477,34 +479,57 @@ final class AppBootstrapState: ObservableObject {
 
     deinit {
         bootstrapTask?.cancel()
+        databaseOpenTask?.cancel()
     }
 
     func start() async {
         guard phase != .loading, phase != .ready else { return }
+        startRequestID &+= 1
+        let requestID = startRequestID
+
+        // MainActor methods can re-enter while awaiting a canceled opener. Keep
+        // the previous task as a serialization barrier so repeated retry taps
+        // cannot create overlapping SQLite open / migration operations.
+        if let previousTask = bootstrapTask {
+            previousTask.cancel()
+            databaseOpenTask?.cancel()
+            await previousTask.value
+            guard requestID == self.startRequestID else { return }
+            bootstrapTask = nil
+            databaseOpenTask = nil
+            guard phase != .ready else { return }
+        }
+
         generation &+= 1
         let generation = generation
-        bootstrapTask?.cancel()
         environment = nil
         session = nil
         phase = .loading
 
         let databaseURL = databaseURL
         let openDatabase = openDatabase
+        let databaseTask = Task.detached(priority: .userInitiated) {
+            try await openDatabase(databaseURL)
+        }
+        databaseOpenTask = databaseTask
         let task = Task { [weak self] in
             do {
-                let database = try await Task.detached(priority: .userInitiated) {
-                    try await openDatabase(databaseURL)
-                }.value
+                let database = try await databaseTask.value
                 try Task.checkCancellation()
-                guard let self, self.generation == generation else { return }
+                guard self?.generation == generation else { return }
 
-                let environment = AppEnvironment.bootstrap(preopenedDatabase: database)
+                let environment = AppEnvironment.bootstrap(
+                    preopenedDatabase: database,
+                    databaseURL: databaseURL
+                )
                 let session = AppSessionState(
                     languageSpaceRepositoryFactory: environment.makeLanguageSpaceRepository
                 )
-                self.environment = environment
-                self.session = session
-                phase = .ready
+                guard self?.publish(
+                    environment: environment,
+                    session: session,
+                    generation: generation
+                ) == true else { return }
                 await session.restoreLanguageSpaceAsync()
             } catch is CancellationError {
                 guard let self, self.generation == generation else { return }
@@ -518,8 +543,9 @@ final class AppBootstrapState: ObservableObject {
         }
         bootstrapTask = task
         await task.value
-        if generation == self.generation {
+        if requestID == self.startRequestID {
             bootstrapTask = nil
+            databaseOpenTask = nil
         }
     }
 
@@ -530,10 +556,22 @@ final class AppBootstrapState: ObservableObject {
     func cancel() {
         generation &+= 1
         bootstrapTask?.cancel()
-        bootstrapTask = nil
+        databaseOpenTask?.cancel()
         environment = nil
         session = nil
         phase = .idle
+    }
+
+    private func publish(
+        environment: AppEnvironment,
+        session: AppSessionState,
+        generation: Int
+    ) -> Bool {
+        guard self.generation == generation else { return false }
+        self.environment = environment
+        self.session = session
+        phase = .ready
+        return true
     }
 }
 

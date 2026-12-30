@@ -51,6 +51,22 @@ final class AppEnvironmentBootstrapTests: XCTestCase {
         )
     }
 
+    func testPreopenedDatabaseBootstrapPreservesCustomDatabaseURLForSettingsUsage() async throws {
+        let database = try AppDatabase.persistent(at: temporaryDatabaseURL)
+        let environment = AppEnvironment.bootstrap(
+            preopenedDatabase: database,
+            databaseURL: temporaryDatabaseURL
+        )
+        let actualUsage = await environment.loadSettingsStatus().localData
+        let mediaRoot = try SentenceAudioPlaybackAssembly.defaultMediaArtifactsRoot()
+        let expectedUsage = await LocalDataUsageService(
+            databaseURL: temporaryDatabaseURL,
+            mediaArtifactsRoot: mediaRoot
+        ).computeUsage()
+
+        XCTAssertEqual(actualUsage, expectedUsage)
+    }
+
     func testMakeDiagnosticLoggerStaysDisabledWithoutExplicitOptIn() {
         let logger = makeDiagnosticLogger(
             databaseFactory: SharedAppDatabaseFactory(databaseURL: temporaryDatabaseURL),

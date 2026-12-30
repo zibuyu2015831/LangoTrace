@@ -39,7 +39,7 @@ iPhone 的顶层结构是 `记录 / 阅读 / 练习 / 记忆` 四个 Tab，设�
 
 | 页面 | 用户目的 | 入口 | 当前状态 | 主要代码路径 | 能力边界 | 审查关注点 |
 | --- | --- | --- | --- | --- | --- | --- |
-| iPhone Main Shell | 承载四 Tab、NavigationStack、sheet 和语言空间上下文 | Root 进入 iPhone main | Shell | `PhoneMainView.swift` | `contentStore.ensureSeeded()` 使用本地种子数据；Reading Tab 使用 `ReadingLibraryStore` 加载当前语言空间资料库 | Tab 数量保持克制；sheet 不应抢占主流程 |
+| iPhone Main Shell | 承载四 Tab、NavigationStack、sheet 和语言空间上下文 | Root 进入 iPhone main | Shell | `PhoneMainView.swift` | production 使用异步 learning-content projection loader；`contentStore.ensureSeeded()` 仅保留给同步 / InMemory legacy fallback；Reading Tab 使用 `ReadingLibraryStore` 加载当前语言空间资料库 | Tab 数量保持克制；sheet 不应抢占主流程 |
 | 记录 Tab | 随手创建生活记录，查看最近记录 | 底部 `记录` Tab | Implemented | `PhoneRecordWorkspaceView` in `PhoneMainSections.swift` | 最近记录来自本地 repository / mock seed；日期分组 + 三枚筛选 chip（全部、照片写作、待练习；已记忆 chip 待 E7 显示）；无记录时展示空记录状态，筛选无结果时展示筛选空状态 | 首屏应突出写一句和照片写作，避免说明卡堆叠 |
 | 记录 Hero | 提供高频记录入口 | 记录 Tab 顶部 | Implemented | `HeroActionCard` in `PhoneMainSupportingViews.swift` | `写一句` 打开文本编辑；`用照片开始` 打开本地照片写作预览 | 不恢复旧的 `听` 首屏入口；按钮文案不能溢出 |
 | 文本记录编辑 | 输入标题和正文，保存为本地记录 | `写一句`、iPad 新建、部分 Mac 复用路径 | Implemented | `EntryEditorView` in `PhoneMainSupportingViews.swift` | iOS 主路径保存到 GRDB learning content repository；保存动作不触发 AI、同步或导出 | 隐私说明保持短；iPad / Mac 创建入口仍需在后续平台接入时复查 async 保存和失败恢复 |
