@@ -40,7 +40,6 @@ struct PhoneMainView: View {
                     onSelectEntry: showEntryDetail
                 )
                 .phoneNavigationDestinations(for: .entries, context: self)
-                .onAppear { contentStore.ensureSeeded() }
             }
             .tabItem {
                 Label {

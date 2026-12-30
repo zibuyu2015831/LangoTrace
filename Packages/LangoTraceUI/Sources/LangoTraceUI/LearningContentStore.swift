@@ -81,6 +81,9 @@ final class LearningContentStore: ObservableObject {
 
     func ensureSeeded() {
         repository.ensureSeeded(spaceID: spaceID)
+        guard loadProjection == nil else {
+            return
+        }
         reload()
     }
 
@@ -96,8 +99,8 @@ final class LearningContentStore: ObservableObject {
         selectedEntry = entries.first(where: { $0.id == entry.id }) ?? entry
         if loadProjection == nil {
             repository.selectEntry(id: entry.id, spaceID: spaceID)
+            reload()
         }
-        reload()
     }
 
     @discardableResult

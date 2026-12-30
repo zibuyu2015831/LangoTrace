@@ -90,6 +90,71 @@ struct LearningContentStoreTests {
         #expect(store.entry(id: created.id) == nil)
     }
 
+    @Test("Projection ensureSeeded does not reload an already loaded snapshot")
+    func projectionEnsureSeededDoesNotReload() async {
+        let repository = InMemoryLearningContentRepository(seedEntries: [])
+        let projection = testLearningContentProjection(entryID: "projection-entry", targetText: "Projection")
+        let counter = ProjectionLoadCallCounter()
+        let store = LearningContentStore(
+            repository: repository,
+            spaceID: "en",
+            loadProjection: { _ in
+                await counter.increment()
+                return projection
+            }
+        )
+
+        #expect(await waitUntil { store.loadState == .ready })
+        #expect(await counter.value() == 1)
+
+        store.ensureSeeded()
+        for _ in 0 ..< 20 {
+            await Task.yield()
+        }
+
+        #expect(await counter.value() == 1)
+    }
+
+    @Test("Projection selection updates locally without reloading the snapshot")
+    func projectionSelectionDoesNotReload() async throws {
+        let first = testLearningContentProjection(entryID: "first-entry", targetText: "First")
+        let second = testLearningContentProjection(entryID: "second-entry", targetText: "Second")
+        let projection = try LearningContentProjection(
+            entries: [first.entries[0], second.entries[0]],
+            selectedEntry: first.entries[0],
+            memoryItems: [],
+            settingsCapabilities: LearningContentProjection.defaultSettingsCapabilities,
+            practiceReadiness: [:],
+            practiceItemsByEntryID: [:],
+            renderingsByEntryID: [
+                first.entries[0].id: #require(first.renderingsByEntryID[first.entries[0].id]),
+                second.entries[0].id: #require(second.renderingsByEntryID[second.entries[0].id]),
+            ]
+        )
+        let repository = InMemoryLearningContentRepository(seedEntries: projection.entries)
+        let counter = ProjectionLoadCallCounter()
+        let store = LearningContentStore(
+            repository: repository,
+            spaceID: "en",
+            loadProjection: { _ in
+                await counter.increment()
+                return projection
+            }
+        )
+
+        #expect(await waitUntil { store.loadState == .ready })
+        let secondEntry = try #require(store.entry(id: "second-entry"))
+        #expect(await counter.value() == 1)
+
+        store.selectEntry(secondEntry)
+        for _ in 0 ..< 20 {
+            await Task.yield()
+        }
+
+        #expect(store.selectedEntry?.id == "second-entry")
+        #expect(await counter.value() == 1)
+    }
+
     @Test("Store latest-wins projection loading and ignores a released stale result")
     func storeLatestWinsProjectionLoading() async {
         let repository = InMemoryLearningContentRepository(seedEntries: [])
@@ -103,7 +168,7 @@ struct LearningContentStoreTests {
         )
 
         await sequence.waitForFirstStart()
-        store.ensureSeeded()
+        store.retryLoading()
         for _ in 0 ..< 100 where store.entry(id: "fresh-entry") == nil {
             await Task.yield()
         }
@@ -131,7 +196,7 @@ struct LearningContentStoreTests {
         await sequence.waitForFirstLoad()
         #expect(store.entry(id: "stable-entry") != nil)
 
-        store.ensureSeeded()
+        store.retryLoading()
         await sequence.waitForFailure()
         for _ in 0 ..< 20 {
             await Task.yield()
@@ -692,6 +757,18 @@ private actor ProjectionFailureSequence {
         while !secondAttempted {
             await Task.yield()
         }
+    }
+}
+
+private actor ProjectionLoadCallCounter {
+    private var count = 0
+
+    func increment() {
+        count += 1
+    }
+
+    func value() -> Int {
+        count
     }
 }
 

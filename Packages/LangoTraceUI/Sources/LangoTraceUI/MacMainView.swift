@@ -108,7 +108,6 @@ struct MacMainView: View {
         .animation(panelAnimation, value: isEntryEditorPresented)
         .animation(panelAnimation, value: isSearchPresented)
         .onAppear {
-            contentStore.ensureSeeded()
             selectedEntryID = selectedEntryID ?? contentStore.selectedEntry?.id
         }
         .onReceive(NotificationCenter.default.publisher(for: LangoTraceAppCommand.newEntry)) { _ in

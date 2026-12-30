@@ -120,7 +120,6 @@ struct PadMainView: View {
             }
         }
         .onAppear {
-            contentStore.ensureSeeded()
             selectedEntryID = selectedEntryID ?? contentStore.selectedEntry?.id
             applyAdaptivePanelVisibility()
         }
