@@ -575,6 +575,42 @@
 | 结论 | ✅ success |
 | 结果 | 所有 Package 测试、XcodeGen、iPhone / iPad / macOS 构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、docs 和 whitespace 通过。 |
 
+### Run 52694246044（已取消）
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52694246044](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52694246044) |
+| 触发时间 | 2026-12-30 14:23 CST |
+| 触发 commit | `b1edc28` |
+| 结论 | ⚠️ cancelled |
+| 取消原因 | macOS runner 排队约 15 分钟后未执行任何 job step 即取消，属于平台容量问题，不作为代码结论。 |
+| 后续 | 重新 dispatch `52696349315`。 |
+
+### Run 52696349315（已取消）
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52696349315](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52696349315) |
+| 触发时间 | 2026-12-30 14:39 CST |
+| 触发 commit | `b1edc28` |
+| 结论 | ⚠️ cancelled |
+| 取消原因 | macOS runner 再次排队约 15 分钟后未执行任何 job step 即取消，仍属于平台容量问题，不作为代码结论。 |
+| 后续 | 再次 dispatch 同一 commit，若容量继续不足则以本机聚焦测试和既有成功 CI 作为可用证据，并保留平台阻塞。 |
+
+### Run 52698521776
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52698521776](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52698521776) |
+| 触发时间 | 2026-12-30 14:54 CST |
+| 触发 commit | `b1edc28` |
+| 覆盖内容 | 启动取消与 retry 串行化代码、AppTests、三端构建和静态检查 |
+| Job 总耗时 | 8m21s（排队约 10m） |
+| 结论 | ❌ failure |
+| 失败步骤 | SwiftFormat |
+| 失败原因 | `AppEnvironment.swift` 两处 `self.startRequestID` 触发 pinned SwiftFormat `redundantSelf`。其余 package 测试、三端构建、macOS AppTests、SwiftLint 和 docs 尚未发现失败步骤。 |
+| 修复 | 当前批次移除两处冗余 `self`，随后重新运行 CI。 |
+
 ## 4. 维护约定
 
 - 每次 CI `success` 后，将 run 数据追加到「成功记录」，并用新数据更新「步骤耗时基线」均值。

@@ -494,7 +494,7 @@ final class AppBootstrapState: ObservableObject {
             previousTask.cancel()
             databaseOpenTask?.cancel()
             await previousTask.value
-            guard requestID == self.startRequestID else { return }
+            guard requestID == startRequestID else { return }
             bootstrapTask = nil
             databaseOpenTask = nil
             guard phase != .ready else { return }
@@ -543,7 +543,7 @@ final class AppBootstrapState: ObservableObject {
         }
         bootstrapTask = task
         await task.value
-        if requestID == self.startRequestID {
+        if requestID == startRequestID {
             bootstrapTask = nil
             databaseOpenTask = nil
         }
