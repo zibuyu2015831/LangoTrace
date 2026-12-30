@@ -215,6 +215,39 @@ public struct GRDBCompanionRepository: Sendable {
         }
     }
 
+    /// Returns the persisted message count without materializing message bodies.
+    public func messageCount(threadID: String) throws -> Int {
+        try writer.read { db in
+            try Int.fetchOne(
+                db,
+                sql: "SELECT COUNT(*) FROM companion_messages WHERE thread_id = ?",
+                arguments: [threadID]
+            ) ?? 0
+        }
+    }
+
+    /// Returns the newest `limit` messages in the same ascending sequence order
+    /// as `messages(threadID:)`. The SQL reads the tail first so callers that
+    /// only need the provider context avoid materializing older message bodies.
+    public func recentMessages(threadID: String, limit: Int) throws -> [CompanionMessage] {
+        guard limit > 0 else { return [] }
+        return try writer.read { db in
+            let rows = try Row.fetchAll(
+                db,
+                sql: """
+                SELECT id, thread_id, sequence, role, content, detected_language,
+                       target_language_code, input_modality, audio_artifact_id, created_at
+                FROM companion_messages
+                WHERE thread_id = ?
+                ORDER BY sequence DESC
+                LIMIT ?
+                """,
+                arguments: [threadID, limit]
+            )
+            return Array(rows.compactMap(Self.message(from:)).reversed())
+        }
+    }
+
     /// Deletes a message AND every message after it (linear-context self-consistency).
     ///
     /// Within the **same write transaction** it also invalidates the rolling

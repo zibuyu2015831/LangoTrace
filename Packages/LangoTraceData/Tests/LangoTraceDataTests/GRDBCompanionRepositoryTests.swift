@@ -106,6 +106,29 @@ struct GRDBCompanionRepositoryTests {
         #expect(messages.map(\.sequence) == [0, 1])
     }
 
+    @Test("recentMessages returns the ordered tail without changing total count")
+    func recentMessagesReturnsOrderedTailWithoutChangingTotalCount() throws {
+        let (database, _) = try makeDatabase()
+        try database.writer.write { try seedSpace($0) }
+        let repository = GRDBCompanionRepository(writer: database.writer)
+        let thread = try repository.loadOrCreateThread(spaceID: "s1", id: "t1")
+        for index in 0 ..< 6 {
+            try repository.appendMessage(
+                threadID: thread.id,
+                role: .user,
+                content: "m\(index)",
+                targetLanguageCode: "en",
+                id: "m\(index)"
+            )
+        }
+
+        let recent = try repository.recentMessages(threadID: thread.id, limit: 3)
+
+        #expect(try repository.messageCount(threadID: thread.id) == 6)
+        #expect(recent.map(\.id) == ["m3", "m4", "m5"])
+        #expect(recent.map(\.sequence) == [3, 4, 5])
+    }
+
     @Test("deleteMessageCascadesSubsequent — removes the target and everything after it")
     func deleteMessageCascadesSubsequent() throws {
         let (database, _) = try makeDatabase()

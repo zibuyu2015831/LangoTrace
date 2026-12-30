@@ -258,8 +258,25 @@ private func companionSend(
     else {
         return .failed(.other)
     }
-    let history = (try? repository.messages(threadID: threadID)) ?? []
     let persona = (try? repository.loadPersona(spaceID: thread.languageSpaceID)) ?? .default
+    let recentVerbatimWindow = 12
+    let providerContextMessageLimit = 20
+    let messageCount = try? repository.messageCount(threadID: threadID)
+    let existingSummary = try? repository.loadRollingSummary(threadID: threadID)
+    let needsSummaryFold = if let messageCount {
+        CompanionConversationEngine.shouldSummarize(
+            messageCount: messageCount,
+            watermark: existingSummary?.coversThroughSequence,
+            recentVerbatimWindow: recentVerbatimWindow
+        )
+    } else {
+        true
+    }
+    let history: [CompanionMessage] = if needsSummaryFold {
+        (try? repository.messages(threadID: threadID)) ?? []
+    } else {
+        (try? repository.recentMessages(threadID: threadID, limit: providerContextMessageLimit)) ?? []
+    }
 
     // Memory injection (LM03-S2b-1): authoritative egress gate decided here, at the
     // last moment, from the global consent + this thread's toggle. When open, select
@@ -351,11 +368,7 @@ private func companionSend(
     // a summarization failure leaves the stored summary untouched and never blocks
     // the reply. The reply then sends only the unsummarized recent turns verbatim,
     // with the summary carrying the earlier context (no double-send overlap).
-    let recentVerbatimWindow = 12
-    let existingSummary = try? repository.loadRollingSummary(threadID: threadID)
-    if CompanionConversationEngine.shouldSummarize(
-        messageCount: history.count, watermark: existingSummary?.coversThroughSequence
-    ) {
+    if needsSummaryFold {
         let foldBoundary = max(0, history.count - recentVerbatimWindow)
         let priorWatermark = existingSummary?.coversThroughSequence ?? Int.min
         let toFold = history[0 ..< foldBoundary].filter { $0.sequence > priorWatermark }
