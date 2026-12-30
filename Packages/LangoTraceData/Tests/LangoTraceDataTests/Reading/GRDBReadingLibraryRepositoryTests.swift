@@ -40,7 +40,7 @@ struct GRDBReadingLibraryRepositoryTests {
     func documentListingHandlesMoreThanSQLiteBindLimit() throws {
         let database = try seededDatabase()
         try database.databaseQueue.write { db in
-            for index in 0..<1_200 {
+            for index in 0 ..< 1200 {
                 try db.execute(
                     sql: """
                     INSERT INTO reading_documents (
@@ -59,7 +59,7 @@ struct GRDBReadingLibraryRepositoryTests {
 
         let documents = try repository.listDocuments(spaceID: "space-1")
 
-        #expect(documents.count == 1_200)
+        #expect(documents.count == 1200)
     }
 
     @Test("soft deleted document is hidden until restored")
