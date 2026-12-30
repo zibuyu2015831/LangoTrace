@@ -13,10 +13,22 @@
 ## 当前代码快照
 
 - 分支：`arch/performance-review`
-- 代码 HEAD：`dc04ab5`
+- 已验证的代码快照：`dc04ab5`
+- 文档收口基线：`77eeadd`
+- 当前分支同步状态：以 `git rev-parse HEAD` 与 `origin/arch/performance-review` 的实时结果为准
 - 远程：`origin/arch/performance-review` 已同步
 - 最终远程验证：Build & Test run `52763587469` success
-- 当前磁盘余量：约 14 GiB。没有清理其他 worktree 或共享 DerivedData。
+- 当前磁盘余量：约 22 GiB。没有清理其他 worktree 或共享 DerivedData。
+
+## 提交与 PR 状态
+
+- `dd55758`：搜索 freshness、语伴操作一致性和提取隐私边界。
+- `ddc8230`、`d65133f`、`d15137a`：阅读缓存串行写入、慢速回填合并、band stale guard 和格式收口。
+- `8c157db`：Memory review 与 Learner Profile 写入失败状态、retry、busy barrier 和 context generation。
+- `7ff51ad`：语伴凭证解析、历史读取 honest failure、mutation gate 初版和 AppTests。
+- `dc04ab5`：拆分语伴发送编排，修复 SwiftLint complexity / parameter count 门禁。
+- `77eeadd`：架构地图、review round、health ledger、CI history 和本交接方案收口。
+- 当前没有创建 PR。分支已推送到 `origin/arch/performance-review`，`main` 未修改。用户手动检查通过后，再决定是否创建 PR 并按受保护主干流程合并。
 
 ## 已完成优化
 
