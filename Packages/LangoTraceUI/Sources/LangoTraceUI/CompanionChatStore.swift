@@ -73,6 +73,10 @@ final class CompanionChatStore: ObservableObject {
     private let consentStore: any CompanionMemoryConsentStore
     private let topicConsentStore: any CompanionTopicSourcingConsentStore
     private var threadID: String?
+    /// Monotonic token for async loads. Companion pages can reload after clear or
+    /// delete while an earlier read is still in flight. Only the newest load may
+    /// commit UI state, even when the underlying action cannot be cancelled.
+    private var loadGeneration = 0
 
     init(
         spaceID: String,
@@ -155,11 +159,15 @@ final class CompanionChatStore: ObservableObject {
     }
 
     func load() async {
+        loadGeneration &+= 1
+        let generation = loadGeneration
         phase = .loading
         guard let loaded = await actions.loadThread(spaceID, sourceEntryID) else {
+            guard generation == loadGeneration else { return }
             phase = .unavailable
             return
         }
+        guard generation == loadGeneration else { return }
         threadID = loaded.threadID
         messages = loaded.messages.map(CompanionMessagePresentation.init)
         showsColdStartGreeting = loaded.messages.isEmpty
@@ -167,7 +175,9 @@ final class CompanionChatStore: ObservableObject {
         gentleRecastEnabled = loaded.correction == .warmRecast
         memoryConsent = consentStore.consent
         topicConsent = topicConsentStore.consent
-        depositedCandidateIDs = await actions.depositedCandidateIDs(spaceID)
+        let depositedCandidateIDs = await actions.depositedCandidateIDs(spaceID)
+        guard generation == loadGeneration else { return }
+        self.depositedCandidateIDs = depositedCandidateIDs
         failure = nil
         phase = .ready
     }

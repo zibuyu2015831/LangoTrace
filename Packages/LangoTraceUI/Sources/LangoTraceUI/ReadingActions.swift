@@ -129,6 +129,7 @@ public extension EnvironmentValues {
 public struct ReadingLibraryActions: Sendable {
     public var listDocuments: @Sendable (String, Bool, ReadingLibraryFilter, ReadingLibrarySearchQuery?) async throws
         -> [ReadingLibraryDocumentSummary]
+    public var listDocumentsPage: @Sendable (String, ReadingLibraryPageRequest) async throws -> ReadingLibraryPage
     public var listDeletedDocuments: @Sendable (String) async throws -> [ReadingLibraryDocumentSummary]
     public var importPastedText: @Sendable (ReadingInlineDocumentImportInput) async throws
         -> ReadingLibraryDocumentSummary
@@ -145,6 +146,7 @@ public struct ReadingLibraryActions: Sendable {
     public init(
         listDocuments: @escaping @Sendable (String, Bool, ReadingLibraryFilter, ReadingLibrarySearchQuery?) async throws
             -> [ReadingLibraryDocumentSummary],
+        listDocumentsPage: (@Sendable (String, ReadingLibraryPageRequest) async throws -> ReadingLibraryPage)? = nil,
         listDeletedDocuments: (@Sendable (String) async throws -> [ReadingLibraryDocumentSummary])? = nil,
         importPastedText: @escaping @Sendable (ReadingInlineDocumentImportInput) async throws
             -> ReadingLibraryDocumentSummary,
@@ -161,6 +163,21 @@ public struct ReadingLibraryActions: Sendable {
             -> Void = { _, _, _, _, _, _, _, _ in }
     ) {
         self.listDocuments = listDocuments
+        self.listDocumentsPage = listDocumentsPage ?? { spaceID, request in
+            let allDocuments = try await listDocuments(spaceID, false, request.filter, request.search)
+            let filteredDocuments = allDocuments.filter { document in
+                let collectionMatches = request.collectionTitle.map { document.collectionTitles.contains($0) } ?? true
+                let tagMatches = request.tagName.map { document.tagNames.contains($0) } ?? true
+                return collectionMatches && tagMatches
+            }
+            let pageDocuments = Array(filteredDocuments.prefix(request.limit))
+            return ReadingLibraryPage(
+                documents: pageDocuments,
+                nextCursor: nil,
+                availableCollectionFilters: Array(Set(allDocuments.flatMap(\.collectionTitles))).sorted(),
+                availableTagFilters: Array(Set(allDocuments.flatMap(\.tagNames))).sorted()
+            )
+        }
         self.listDeletedDocuments = listDeletedDocuments ?? { spaceID in
             try await listDocuments(spaceID, true, .all, nil).filter { $0.libraryStatus == .softDeleted }
         }

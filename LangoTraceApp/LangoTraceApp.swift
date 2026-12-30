@@ -127,7 +127,9 @@ struct LangoTraceApp: App {
                 set: { session.onboardingDraft = $0 }
             ),
             onWelcomeFinished: session.completeWelcome,
-            onRetryLaunchRecovery: session.restoreLanguageSpace,
+            onRetryLaunchRecovery: {
+                Task { await session.restoreLanguageSpaceAsync() }
+            },
             onCreateLanguageSpace: session.createLanguageSpace,
             onAddLanguageSpace: session.addLanguageSpace,
             onSelectLanguageSpace: session.selectLanguageSpace,
@@ -156,7 +158,7 @@ struct LangoTraceApp: App {
         .environment(\.setCompanionFeatureEnabled, setCompanionFeatureEnabled)
         .preferredColorScheme(appearancePreference.preferredColorScheme)
         .task {
-            session.restoreLanguageSpace()
+            await session.restoreLanguageSpaceAsync()
         }
     }
 

@@ -796,6 +796,10 @@ private struct ReadingPhoneLibraryHomeView: View {
                             }
                         }
                     )
+                    .onAppear {
+                        guard store.canLoadMore, store.filteredDocuments.last?.id == document.id else { return }
+                        Task { await store.loadMore() }
+                    }
                 }
             }
         }

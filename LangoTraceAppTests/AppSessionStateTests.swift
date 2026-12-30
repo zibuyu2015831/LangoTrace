@@ -33,6 +33,51 @@ final class AppSessionStateTests: XCTestCase {
         XCTAssertTrue(session.languageSpaces.isEmpty)
     }
 
+    func testRestoreLanguageSpaceAsyncPopulatesSpacesAndRunsRepositoryOffMainActor() async {
+        let repository = ThreadRecordingLanguageSpaceRepository(
+            spaces: [makeLanguageSpace(id: "space-1")],
+            currentSpaceID: "space-1"
+        )
+        let session = AppSessionState(languageSpaceRepositoryFactory: { repository })
+
+        await session.restoreLanguageSpaceAsync()
+
+        XCTAssertEqual(session.recoveryState, .restored)
+        XCTAssertEqual(session.currentLanguageSpace?.id, "space-1")
+        XCTAssertEqual(session.languageSpaces.map(\.id), ["space-1"])
+        XCTAssertTrue(repository.allReadsWereOffMainActor)
+    }
+
+    func testRestoreLanguageSpaceAsyncFailureClearsStateAndMarksFailed() async {
+        let session = AppSessionState(languageSpaceRepositoryFactory: {
+            throw LanguageSpaceError.storageUnavailable
+        })
+
+        await session.restoreLanguageSpaceAsync()
+
+        XCTAssertEqual(session.recoveryState, .failed)
+        XCTAssertNil(session.currentLanguageSpace)
+        XCTAssertTrue(session.languageSpaces.isEmpty)
+    }
+
+    func testCancelledRestoreLanguageSpaceAsyncDoesNotCommitDetachedResult() async {
+        let repository = BlockingLanguageSpaceRepository(
+            spaces: [makeLanguageSpace(id: "space-1")],
+            currentSpaceID: "space-1"
+        )
+        let session = AppSessionState(languageSpaceRepositoryFactory: { repository })
+        let restoreTask = Task { await session.restoreLanguageSpaceAsync() }
+
+        await fulfillment(of: [repository.currentReadStarted], timeout: 1)
+        restoreTask.cancel()
+        repository.releaseCurrentRead()
+        await restoreTask.value
+
+        XCTAssertEqual(session.recoveryState, .idle)
+        XCTAssertNil(session.currentLanguageSpace)
+        XCTAssertTrue(session.languageSpaces.isEmpty)
+    }
+
     func testCompleteWelcomeRoutesToOnboardingWhenIdleWithoutLanguageSpace() {
         let session = AppSessionState(languageSpaceRepositoryFactory: {
             InMemoryLanguageSpaceRepository()
@@ -277,5 +322,109 @@ private final class InMemoryLanguageSpaceRepository: LanguageSpaceRepository, @u
 
     func duplicateNameExists(displayName _: String, excludingID _: String?) throws -> Bool {
         false
+    }
+}
+
+private final class ThreadRecordingLanguageSpaceRepository: LanguageSpaceRepository, @unchecked Sendable {
+    private let repository: InMemoryLanguageSpaceRepository
+    private let lock = NSLock()
+    private var readsOnMainActor = false
+
+    init(spaces: [LanguageSpace], currentSpaceID: String) {
+        repository = InMemoryLanguageSpaceRepository(spaces: spaces, currentSpaceID: currentSpaceID)
+    }
+
+    var allReadsWereOffMainActor: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return !readsOnMainActor
+    }
+
+    func listActiveLanguageSpaces() throws -> [LanguageSpace] {
+        recordThread()
+        return try repository.listActiveLanguageSpaces()
+    }
+
+    func languageSpace(id: String) throws -> LanguageSpace? {
+        try repository.languageSpace(id: id)
+    }
+
+    func currentLanguageSpace() throws -> LanguageSpace? {
+        recordThread()
+        return try repository.currentLanguageSpace()
+    }
+
+    func createLanguageSpace(input: CreateLanguageSpaceInput) throws -> LanguageSpace {
+        try repository.createLanguageSpace(input: input)
+    }
+
+    func updateLanguageSpace(id: String, input: UpdateLanguageSpaceInput) throws -> LanguageSpace {
+        try repository.updateLanguageSpace(id: id, input: input)
+    }
+
+    func selectCurrentLanguageSpace(id: String) throws -> LanguageSpace {
+        try repository.selectCurrentLanguageSpace(id: id)
+    }
+
+    func deleteLanguageSpace(id: String) throws -> LanguageSpaceDeletionResult {
+        try repository.deleteLanguageSpace(id: id)
+    }
+
+    func duplicateNameExists(displayName: String, excludingID: String?) throws -> Bool {
+        try repository.duplicateNameExists(displayName: displayName, excludingID: excludingID)
+    }
+
+    private func recordThread() {
+        lock.lock()
+        readsOnMainActor = readsOnMainActor || Thread.isMainThread
+        lock.unlock()
+    }
+}
+
+private final class BlockingLanguageSpaceRepository: LanguageSpaceRepository, @unchecked Sendable {
+    private let repository: InMemoryLanguageSpaceRepository
+    private let readGate = DispatchSemaphore(value: 0)
+    let currentReadStarted = XCTestExpectation(description: "current language space read started")
+
+    init(spaces: [LanguageSpace], currentSpaceID: String) {
+        repository = InMemoryLanguageSpaceRepository(spaces: spaces, currentSpaceID: currentSpaceID)
+    }
+
+    func releaseCurrentRead() {
+        readGate.signal()
+    }
+
+    func listActiveLanguageSpaces() throws -> [LanguageSpace] {
+        try repository.listActiveLanguageSpaces()
+    }
+
+    func languageSpace(id: String) throws -> LanguageSpace? {
+        try repository.languageSpace(id: id)
+    }
+
+    func currentLanguageSpace() throws -> LanguageSpace? {
+        currentReadStarted.fulfill()
+        readGate.wait()
+        return try repository.currentLanguageSpace()
+    }
+
+    func createLanguageSpace(input: CreateLanguageSpaceInput) throws -> LanguageSpace {
+        try repository.createLanguageSpace(input: input)
+    }
+
+    func updateLanguageSpace(id: String, input: UpdateLanguageSpaceInput) throws -> LanguageSpace {
+        try repository.updateLanguageSpace(id: id, input: input)
+    }
+
+    func selectCurrentLanguageSpace(id: String) throws -> LanguageSpace {
+        try repository.selectCurrentLanguageSpace(id: id)
+    }
+
+    func deleteLanguageSpace(id: String) throws -> LanguageSpaceDeletionResult {
+        try repository.deleteLanguageSpace(id: id)
+    }
+
+    func duplicateNameExists(displayName: String, excludingID: String?) throws -> Bool {
+        try repository.duplicateNameExists(displayName: displayName, excludingID: excludingID)
     }
 }

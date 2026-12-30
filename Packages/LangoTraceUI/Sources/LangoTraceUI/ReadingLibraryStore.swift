@@ -2,6 +2,11 @@ import Combine
 import Foundation
 import LangoTraceCore
 
+// The store intentionally keeps list, import, and document-selection state in
+// one presentation model so generation invalidation remains visible at each
+// mutation boundary.
+// swiftlint:disable type_body_length
+
 typealias ReadingFileImportLoader = @Sendable (
     URL,
     String,
@@ -16,6 +21,7 @@ final class ReadingLibraryStore: ObservableObject {
     private var listGeneration = 0
     private var documentGeneration = 0
     private var searchReloadTask: Task<Void, Never>?
+    private var loadMoreTask: Task<Void, Never>?
 
     @Published private(set) var languageSpace: LanguageSpacePreview
     @Published private(set) var documents: [ReadingLibraryDocumentSummary] = []
@@ -24,10 +30,15 @@ final class ReadingLibraryStore: ObservableObject {
     @Published private(set) var selectedCollectionFilter: String?
     @Published private(set) var selectedTagFilter: String?
     @Published private(set) var selectedLibraryFilter: ReadingLibraryFilter = .all
+    @Published private(set) var canLoadMore = false
+    @Published private(set) var isLoadingMore = false
     @Published private(set) var loadState: ReadingAsyncState = .idle
     @Published private(set) var importState: ReadingAsyncState = .idle
     @Published private(set) var selectedDocument: ReadingLibraryDocumentContent?
     @Published private(set) var selectedPresentation: ReadingDocumentPresentation?
+    private var pageCursor: ReadingLibraryPageCursor?
+    private var facetCollectionFilters: [String] = []
+    private var facetTagFilters: [String] = []
 
     init(
         languageSpace: LanguageSpacePreview,
@@ -42,6 +53,11 @@ final class ReadingLibraryStore: ObservableObject {
         self.actions = actions
         self.searchReloadDebounce = searchReloadDebounce
         self.fileImportLoader = fileImportLoader
+    }
+
+    deinit {
+        searchReloadTask?.cancel()
+        loadMoreTask?.cancel()
     }
 
     func replaceLanguageSpace(_ languageSpace: LanguageSpacePreview) {
@@ -63,25 +79,32 @@ final class ReadingLibraryStore: ObservableObject {
 
     func reload(includeDeleted: Bool = true) async {
         loadState = .loading
+        loadMoreTask?.cancel()
+        loadMoreTask = nil
+        isLoadingMore = false
+        resetPagination()
         let token = nextListToken()
         let spaceID = languageSpace.id
-        let query = ReadingLibrarySearchQuery(rawValue: searchText)
-        let filter = selectedLibraryFilter
+        let request = makePageRequest()
         do {
-            let loadedActive: [ReadingLibraryDocumentSummary]
+            let loadedActive: ReadingLibraryPage
             let loadedDeleted: [ReadingLibraryDocumentSummary]
             if includeDeleted {
-                async let active = actions.listDocuments(spaceID, false, filter, query)
+                async let active = actions.listDocumentsPage(spaceID, request)
                 async let deleted = actions.listDeletedDocuments(spaceID)
                 loadedActive = try await active
                 loadedDeleted = try await deleted
             } else {
-                loadedActive = try await actions.listDocuments(spaceID, false, filter, query)
+                loadedActive = try await actions.listDocumentsPage(spaceID, request)
                 loadedDeleted = deletedDocuments
             }
             guard isCurrentList(token: token, spaceID: spaceID) else { return }
-            documents = loadedActive
+            documents = loadedActive.documents
             deletedDocuments = loadedDeleted
+            pageCursor = loadedActive.nextCursor
+            canLoadMore = loadedActive.nextCursor != nil
+            facetCollectionFilters = loadedActive.availableCollectionFilters
+            facetTagFilters = loadedActive.availableTagFilters
             loadState = .idle
         } catch {
             guard isCurrentList(token: token, spaceID: spaceID) else { return }
@@ -96,16 +119,15 @@ final class ReadingLibraryStore: ObservableObject {
             return
         }
         searchText = text
+        invalidateListForPendingReload()
         searchReloadTask?.cancel()
         let debounce = searchReloadDebounce
-        searchReloadTask = Task { [weak self] in
+        searchReloadTask = Task { @MainActor [weak self] in
             if debounce > .zero {
                 try? await Task.sleep(for: debounce)
             }
-            guard !Task.isCancelled else {
-                return
-            }
-            await self?.reload(includeDeleted: false)
+            guard !Task.isCancelled, let self else { return }
+            await reload(includeDeleted: false)
         }
     }
 
@@ -199,11 +221,17 @@ final class ReadingLibraryStore: ObservableObject {
     }
 
     func updateCollectionFilter(_ value: String?) {
-        selectedCollectionFilter = normalizedFilter(value)
+        let normalized = normalizedFilter(value)
+        guard selectedCollectionFilter != normalized else { return }
+        selectedCollectionFilter = normalized
+        scheduleFilterReload()
     }
 
     func updateTagFilter(_ value: String?) {
-        selectedTagFilter = normalizedFilter(value)
+        let normalized = normalizedFilter(value)
+        guard selectedTagFilter != normalized else { return }
+        selectedTagFilter = normalized
+        scheduleFilterReload()
     }
 
     func updateLibraryFilter(_ filter: ReadingLibraryFilter) {
@@ -211,9 +239,33 @@ final class ReadingLibraryStore: ObservableObject {
             return
         }
         selectedLibraryFilter = filter
+        invalidateListForPendingReload()
         searchReloadTask?.cancel()
-        searchReloadTask = Task { [weak self] in
-            await self?.reload(includeDeleted: false)
+        searchReloadTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await reload(includeDeleted: false)
+        }
+    }
+
+    func loadMore() async {
+        guard !Task.isCancelled else { return }
+        guard canLoadMore, !isLoadingMore, let cursor = pageCursor else { return }
+        isLoadingMore = true
+        let token = listGeneration
+        let spaceID = languageSpace.id
+        let request = makePageRequest(cursor: cursor)
+        let task: Task<Void, Never> = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await performLoadMore(token: token, spaceID: spaceID, request: request)
+        }
+        loadMoreTask = task
+        await withTaskCancellationHandler(operation: {
+            await task.value
+        }, onCancel: {
+            task.cancel()
+        })
+        if token == listGeneration {
+            loadMoreTask = nil
         }
     }
 
@@ -330,6 +382,9 @@ final class ReadingLibraryStore: ObservableObject {
     private func invalidateInFlightWork() {
         searchReloadTask?.cancel()
         searchReloadTask = nil
+        loadMoreTask?.cancel()
+        loadMoreTask = nil
+        resetPagination()
         listGeneration += 1
         documentGeneration += 1
     }
@@ -419,19 +474,94 @@ final class ReadingLibraryStore: ObservableObject {
         try Task.checkCancellation()
         return result
     }
+
+    private func scheduleFilterReload() {
+        invalidateListForPendingReload()
+        searchReloadTask?.cancel()
+        searchReloadTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await reload(includeDeleted: false)
+        }
+    }
+
+    private func invalidateListForPendingReload() {
+        loadMoreTask?.cancel()
+        loadMoreTask = nil
+        isLoadingMore = false
+        resetPagination()
+        listGeneration += 1
+    }
+
+    private func resetPagination() {
+        pageCursor = nil
+        canLoadMore = false
+        facetCollectionFilters = []
+        facetTagFilters = []
+    }
+
+    private func performLoadMore(
+        token: Int,
+        spaceID: String,
+        request: ReadingLibraryPageRequest
+    ) async {
+        defer {
+            if token == listGeneration {
+                isLoadingMore = false
+            }
+        }
+        do {
+            try Task.checkCancellation()
+            let page = try await actions.listDocumentsPage(spaceID, request)
+            try Task.checkCancellation()
+            guard isCurrentList(token: token, spaceID: spaceID) else { return }
+            var seenIDs = Set(documents.map(\.id))
+            let newDocuments = page.documents.filter { seenIDs.insert($0.id).inserted }
+            documents.append(contentsOf: newDocuments)
+            pageCursor = page.nextCursor
+            canLoadMore = page.nextCursor != nil
+            if !page.availableCollectionFilters.isEmpty {
+                facetCollectionFilters = page.availableCollectionFilters
+            }
+            if !page.availableTagFilters.isEmpty {
+                facetTagFilters = page.availableTagFilters
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            guard isCurrentList(token: token, spaceID: spaceID) else { return }
+            isLoadingMore = false
+            loadState = .failed
+        }
+    }
+
+    private func makePageRequest(cursor: ReadingLibraryPageCursor? = nil) -> ReadingLibraryPageRequest {
+        ReadingLibraryPageRequest(
+            filter: selectedLibraryFilter,
+            search: ReadingLibrarySearchQuery(rawValue: searchText),
+            collectionTitle: selectedCollectionFilter,
+            tagName: selectedTagFilter,
+            cursor: cursor
+        )
+    }
 }
 
 enum ReadingLibraryStoreError: Error, Equatable {
     case preflightRejected
 }
 
+// swiftlint:enable type_body_length
+
 extension ReadingLibraryStore {
     var availableCollectionFilters: [String] {
-        Array(Set(documents.flatMap(\.collectionTitles))).sorted()
+        facetCollectionFilters.isEmpty
+            ? Array(Set(documents.flatMap(\.collectionTitles))).sorted()
+            : facetCollectionFilters
     }
 
     var availableTagFilters: [String] {
-        Array(Set(documents.flatMap(\.tagNames))).sorted()
+        facetTagFilters.isEmpty
+            ? Array(Set(documents.flatMap(\.tagNames))).sorted()
+            : facetTagFilters
     }
 
     var filteredDocuments: [ReadingLibraryDocumentSummary] {

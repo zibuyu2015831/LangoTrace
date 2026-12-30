@@ -394,6 +394,110 @@ struct ReadingLibraryStoreTests {
         #expect(store.selectedDocument?.title == "Updated")
         #expect(store.selectedPresentation != nil)
     }
+
+    @Test("load more appends the next cursor page without duplicates")
+    func loadMoreAppendsNextCursorPage() async {
+        let actions = PagedReadingLibraryActions()
+        let store = ReadingLibraryStore(
+            languageSpace: .preview(id: "space-a", targetLanguageCode: "en"),
+            actions: actions.actions
+        )
+
+        await store.reload()
+        #expect(store.documents.map(\.id) == ["doc-a", "doc-b"])
+        #expect(store.canLoadMore)
+
+        await store.loadMore()
+
+        #expect(store.documents.map(\.id) == ["doc-a", "doc-b", "doc-c"])
+        #expect(store.canLoadMore == false)
+        #expect(await actions.pageRequests.count == 2)
+    }
+
+    @Test("changing search cancels stale load more and resets the cursor")
+    func changingSearchCancelsStaleLoadMore() async {
+        let actions = PagedReadingLibraryActions(delaysCursorPage: true)
+        let store = ReadingLibraryStore(
+            languageSpace: .preview(id: "space-a", targetLanguageCode: "en"),
+            actions: actions.actions,
+            searchReloadDebounce: .zero
+        )
+
+        await store.reload()
+        let staleLoad = Task { await store.loadMore() }
+        try? await Task.sleep(for: .milliseconds(20))
+        store.updateSearchText("fresh")
+        await staleLoad.value
+
+        let didReload = await waitUntilLibraryCondition {
+            store.documents.map(\.id) == ["doc-fresh"] && !store.canLoadMore
+        }
+        #expect(didReload)
+        #expect(await actions.pageRequests.contains {
+            $0.search?.normalized == "fresh" && $0.cursor == nil
+        })
+        #expect(store.documents.contains(where: { $0.id == "doc-c" }) == false)
+    }
+}
+
+private actor PagedReadingLibraryActions {
+    private let delaysCursorPage: Bool
+    private(set) var pageRequests: [ReadingLibraryPageRequest] = []
+
+    init(delaysCursorPage: Bool = false) {
+        self.delaysCursorPage = delaysCursorPage
+    }
+
+    nonisolated var actions: ReadingLibraryActions {
+        ReadingLibraryActions(
+            listDocuments: { _, _, _, _ in [] },
+            listDocumentsPage: { [self] spaceID, request in
+                await page(spaceID: spaceID, request: request)
+            },
+            listDeletedDocuments: { _ in [] },
+            importPastedText: { _ in throw ReadingLibraryActionError.unavailable },
+            loadDocument: { _, _ in nil },
+            updateDocument: { _ in throw ReadingLibraryActionError.unavailable },
+            softDeleteDocument: { _, _ in },
+            restoreDocument: { _, _ in },
+            markDocumentOpened: { _, _ in }
+        )
+    }
+
+    private func page(spaceID: String, request: ReadingLibraryPageRequest) async -> ReadingLibraryPage {
+        pageRequests.append(request)
+        if request.cursor != nil {
+            if delaysCursorPage {
+                try? await Task.sleep(for: .milliseconds(300))
+            }
+            return ReadingLibraryPage(
+                documents: [
+                    .summary(id: "doc-b", spaceID: spaceID, title: "Duplicate"),
+                    .summary(id: "doc-c", spaceID: spaceID, title: "Cursor Page"),
+                    .summary(id: "doc-c", spaceID: spaceID, title: "Duplicate in Page"),
+                ],
+                nextCursor: nil
+            )
+        }
+        if request.search?.normalized == "fresh" {
+            return ReadingLibraryPage(
+                documents: [.summary(id: "doc-fresh", spaceID: spaceID, title: "Fresh")],
+                nextCursor: nil
+            )
+        }
+        return ReadingLibraryPage(
+            documents: [
+                .summary(id: "doc-a", spaceID: spaceID, title: "A"),
+                .summary(id: "doc-b", spaceID: spaceID, title: "B"),
+            ],
+            nextCursor: ReadingLibraryPageCursor(
+                lastOpenedAt: nil,
+                updatedAt: Date(timeIntervalSince1970: 100),
+                title: "B",
+                id: "doc-b"
+            )
+        )
+    }
 }
 
 private actor FakeReadingLibraryActions {

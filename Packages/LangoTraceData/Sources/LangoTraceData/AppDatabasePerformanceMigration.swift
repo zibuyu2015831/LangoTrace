@@ -15,6 +15,18 @@ extension AppDatabase {
             )
             """)
         }
+        if try db.tableExists("reading_document_collections") {
+            try db.execute(sql: """
+            CREATE INDEX IF NOT EXISTS idx_perf_reading_document_collections_collection_document
+            ON reading_document_collections(space_id, collection_id, document_id)
+            """)
+        }
+        if try db.tableExists("reading_document_tags") {
+            try db.execute(sql: """
+            CREATE INDEX IF NOT EXISTS idx_perf_reading_document_tags_tag_document
+            ON reading_document_tags(space_id, tag_id, document_id)
+            """)
+        }
         if try db.tableExists("practice_text_attempts") {
             try db.execute(sql: """
             CREATE INDEX IF NOT EXISTS idx_perf_practice_text_attempts_session_status_number

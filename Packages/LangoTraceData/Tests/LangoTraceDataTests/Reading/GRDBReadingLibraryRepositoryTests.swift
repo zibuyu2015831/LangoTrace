@@ -175,6 +175,50 @@ struct GRDBReadingLibraryRepositoryTests {
         #expect(matches.allSatisfy { $0.isFavorite })
     }
 
+    @Test("reading library page uses a stable keyset cursor")
+    func readingLibraryPageUsesStableKeysetCursor() throws {
+        let database = try seededDatabase()
+        let repository = GRDBReadingLibraryRepository(database: database, clock: { Date(timeIntervalSince1970: 100) })
+        for title in ["Alpha", "Bravo", "Charlie"] {
+            _ = try repository.importInlineDocument(.sample(spaceID: "space-1", title: title))
+        }
+
+        let firstPage = try repository.listDocumentsPage(
+            spaceID: "space-1",
+            request: ReadingLibraryPageRequest(limit: 2)
+        )
+        let secondPage = try repository.listDocumentsPage(
+            spaceID: "space-1",
+            request: ReadingLibraryPageRequest(cursor: #require(firstPage.nextCursor), limit: 2)
+        )
+
+        #expect(firstPage.documents.map(\.title) == ["Alpha", "Bravo"])
+        #expect(secondPage.documents.map(\.title) == ["Charlie"])
+        #expect(Set(firstPage.documents.map(\.id)).isDisjoint(with: Set(secondPage.documents.map(\.id))))
+        #expect(secondPage.nextCursor == nil)
+    }
+
+    @Test("collection and tag filters are applied in SQL and facets are complete")
+    func collectionAndTagFiltersAndFacetsAreAppliedInSQL() throws {
+        let database = try seededDatabase()
+        let repository = GRDBReadingLibraryRepository(database: database, clock: { Date(timeIntervalSince1970: 100) })
+        let essay = try repository.importInlineDocument(.sample(spaceID: "space-1", title: "Essay"))
+        let travel = try repository.importInlineDocument(.sample(spaceID: "space-1", title: "Travel"))
+        try repository.assignCollection(documentID: essay.id, spaceID: "space-1", title: "Essays")
+        try repository.assignCollection(documentID: travel.id, spaceID: "space-1", title: "Travel")
+        try repository.tagDocument(documentID: essay.id, spaceID: "space-1", name: "reading")
+        try repository.tagDocument(documentID: travel.id, spaceID: "space-1", name: "trip")
+
+        let filtered = try repository.listDocumentsPage(
+            spaceID: "space-1",
+            request: ReadingLibraryPageRequest(collectionTitle: "Essays", tagName: "reading")
+        )
+
+        #expect(filtered.documents.map(\.id) == [essay.id])
+        #expect(filtered.availableCollectionFilters == ["Essays", "Travel"])
+        #expect(filtered.availableTagFilters == ["reading", "trip"])
+    }
+
     @Test("search escapes SQL LIKE wildcards in the query")
     func searchEscapesSQLLikeWildcards() throws {
         let database = try seededDatabase()

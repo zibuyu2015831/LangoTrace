@@ -557,6 +557,10 @@ private func makeReadingLibraryActions(
                 search: query
             )
         },
+        listDocumentsPage: { spaceID, request in
+            let repository = try GRDBReadingLibraryRepository(database: databaseFactory.database())
+            return try repository.listDocumentsPage(spaceID: spaceID, request: request)
+        },
         listDeletedDocuments: { spaceID in
             let repository = try GRDBReadingLibraryRepository(database: databaseFactory.database())
             return try repository.listDeletedDocuments(spaceID: spaceID)
@@ -1188,6 +1192,7 @@ final class AppSessionState: ObservableObject {
 
     private let languageSpaceRepositoryFactory: @Sendable () throws -> any LanguageSpaceRepository
     private var languageSpaceRepository: (any LanguageSpaceRepository)?
+    private var restoreGeneration = 0
 
     init(
         languageSpaceRepositoryFactory: @escaping @Sendable () throws -> any LanguageSpaceRepository = {
@@ -1204,6 +1209,7 @@ final class AppSessionState: ObservableObject {
         guard recoveryState != .restoring else {
             return
         }
+        restoreGeneration &+= 1
 
         recoveryState = .restoring
         do {
@@ -1214,6 +1220,53 @@ final class AppSessionState: ObservableObject {
             currentLanguageSpace = current?.preview
             recoveryState = .restored
         } catch {
+            recoveryState = .failed
+            currentLanguageSpace = nil
+            languageSpaces = []
+        }
+    }
+
+    /// Restores the persisted language spaces without performing database reads
+    /// on the MainActor. The repository remains cached on the MainActor after a
+    /// successful snapshot is committed so subsequent edits keep their existing
+    /// synchronous semantics.
+    func restoreLanguageSpaceAsync() async {
+        guard recoveryState != .restoring else {
+            return
+        }
+        restoreGeneration &+= 1
+        let generation = restoreGeneration
+
+        recoveryState = .restoring
+        let factory = languageSpaceRepositoryFactory
+        do {
+            let snapshot = try await Task.detached(priority: .utility) {
+                let repository = try factory()
+                let current = try repository.currentLanguageSpace()
+                let spaces = try repository.listActiveLanguageSpaces()
+                return LanguageSpaceRestoreSnapshot(
+                    repository: repository,
+                    current: current,
+                    spaces: spaces
+                )
+            }.value
+            try Task.checkCancellation()
+            guard generation == restoreGeneration else {
+                return
+            }
+            languageSpaceRepository = snapshot.repository
+            languageSpaces = snapshot.spaces
+            currentLanguageSpace = snapshot.current?.preview
+            recoveryState = .restored
+        } catch is CancellationError {
+            guard generation == restoreGeneration else {
+                return
+            }
+            recoveryState = .idle
+        } catch {
+            guard generation == restoreGeneration else {
+                return
+            }
             recoveryState = .failed
             currentLanguageSpace = nil
             languageSpaces = []
@@ -1239,6 +1292,7 @@ final class AppSessionState: ObservableObject {
     }
 
     func addLanguageSpace(_ input: CreateLanguageSpaceInput) {
+        restoreGeneration &+= 1
         do {
             let created = try repository().createLanguageSpace(input: input)
             try refreshLanguageSpaces(selecting: created)
@@ -1248,6 +1302,7 @@ final class AppSessionState: ObservableObject {
     }
 
     func selectLanguageSpace(id: String) {
+        restoreGeneration &+= 1
         do {
             let selected = try repository().selectCurrentLanguageSpace(id: id)
             try refreshLanguageSpaces(selecting: selected)
@@ -1257,6 +1312,7 @@ final class AppSessionState: ObservableObject {
     }
 
     func updateLanguageSpace(id: String, input: UpdateLanguageSpaceInput) {
+        restoreGeneration &+= 1
         do {
             let updated = try repository().updateLanguageSpace(id: id, input: input)
             try refreshLanguageSpaces(selecting: updated.id == currentLanguageSpace?.id ? updated : nil)
@@ -1266,6 +1322,7 @@ final class AppSessionState: ObservableObject {
     }
 
     func deleteLanguageSpace(id: String) {
+        restoreGeneration &+= 1
         do {
             let result = try repository().deleteLanguageSpace(id: id)
             try refreshLanguageSpaces(selecting: result.fallbackCurrentSpace)
@@ -1296,6 +1353,12 @@ final class AppSessionState: ObservableObject {
         }
         recoveryState = .restored
     }
+}
+
+private struct LanguageSpaceRestoreSnapshot: Sendable {
+    let repository: any LanguageSpaceRepository
+    let current: LanguageSpace?
+    let spaces: [LanguageSpace]
 }
 
 enum LanguageSpaceRecoveryState: Equatable {
