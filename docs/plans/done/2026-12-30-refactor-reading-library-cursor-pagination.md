@@ -1,6 +1,6 @@
 # 任务方案：阅读库游标分页与服务端筛选
 
-状态：User Approved
+状态：Done
 自审核状态：Reviewed
 类型：refactor
 创建日期：2026-12-30
@@ -138,3 +138,13 @@ git diff --check
 
 - SwiftUI `List` / `LazyVStack` 的真实设备内存曲线和滚动帧率仍需要 Instruments 或人工长列表验证。
 - 回收站仍为完整数组，若未来回收站规模也增长，需要独立 cursor seam。
+
+## 完成记录
+
+- 代码提交：`702ec6d`、`40f05ef`、`35cb8f8`、`979b9c9`
+- Core page contract：2 tests 全绿。
+- Data reading repository：25 tests 全绿，包含 NULL `last_opened_at` cursor 和首屏 facet / 后续页跳过重复 facet 扫描。
+- UI `ReadingLibraryStoreTests`：18 tests 全绿，覆盖 append、页内去重、stale load、搜索与 collection filter cursor reset。
+- App / UI 通过 AppEnvironment 注入 page action，iPhone、iPad、macOS 列表末项触发下一页。
+- `git diff --check` 和仓库固定 SwiftFormat 0.64.8 lint 通过。
+- 远程完整 CI 由文档收口后手动 workflow dispatch 运行，并把结果追加到 `docs/development/003-ci-run-history.md`。
