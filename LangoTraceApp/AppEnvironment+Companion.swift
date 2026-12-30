@@ -25,6 +25,12 @@ private struct CompanionStreamingTransport: CompanionReplyTransport {
     }
 }
 
+private struct CompanionReplyEnrichment {
+    let memoryContext: [String]
+    let styleDescriptor: CompanionStyleDescriptor?
+    let broughtInRecords: [String]
+}
+
 /// App-level feature switch for the Language Companion (default OFF, ADR-008
 /// §2.6). UserDefaults-backed, mirroring the appearance / interface-language
 /// preference stores.
@@ -314,64 +320,19 @@ private func companionSend(
     }
     guard !isCancelled() else { return .failed(.cancelled) }
 
-    // Memory injection (LM03-S2b-1): authoritative egress gate decided here, at the
-    // last moment, from the global consent + this thread's toggle. When open, select
-    // the recency+quota top-5 global life facts; the engine scrubs them (and the
-    // history replay + input) on the way out — persistence keeps the originals.
-    let memoryContext: [String]
-    if CompanionInjectionGate.shouldInject(consent: consent, threadUsesProfile: thread.usesLearnerProfile) {
-        let contextProvider = GRDBLearnerContextProvider(reader: database.reader)
-        let facts = (try? contextProvider.memoryFacts(visibility: .global)) ?? []
-        memoryContext = CompanionMemorySelection.select(facts: facts).map(\.text)
-    } else {
-        memoryContext = []
-    }
-
-    // Style injection (LM03-S4a): gated by the SAME one-time learner-profile consent
-    // as Memory. When open, project the system-level surface Style imprint for this
-    // space's native language through the READ-ONLY Ability band (the i+1
-    // down-projection ceiling — never touches band derive/write) into a quantized
-    // descriptor. It carries no raw writing content, so there is nothing to scrub;
-    // projection returns nil (no injection) when the style signal is too sparse.
-    let styleDescriptor: CompanionStyleDescriptor?
-    if CompanionInjectionGate.shouldInject(consent: consent, threadUsesProfile: thread.usesLearnerProfile) {
-        let styleProvider = GRDBLearnerStyleProvider(reader: database.reader)
-        let bandProvider = GRDBLearnerBandProvider(
-            reader: database.reader,
-            blindSpotProvider: GRDBLearnerBlindSpotProvider(reader: database.reader)
-        )
-        let seedLevel = LanguageLevel(rawValue: space.level) ?? .a1
-        if let imprint = try? styleProvider.styleImprint(),
-           let band = try? bandProvider.band(languageCode: space.targetLanguageCode, seedLevel: seedLevel)
-        {
-            styleDescriptor = CompanionStyleProjection.project(
-                imprint: imprint, nativeLanguageCode: space.nativeLanguageCode, band: band
-            )
-        } else {
-            styleDescriptor = nil
-        }
-    } else {
-        styleDescriptor = nil
-    }
-
     // Plan-A: seed the brought-in record only on the first turn.
     let seedEntryBody: String? = (history.isEmpty ? thread.sourceEntryID : nil)
         .flatMap { try? repository.entryBody(entryID: $0) }
 
-    // Plan-B topic sourcing (LM03-S2b-2): this is a SEND-turn decision, never on
-    // load (cold-start stays zero-outbound). When there is no plan-A seed and the
-    // topic-sourcing gate is open (consent read last-moment + the same thread row's
-    // shared toggle), auto-source the most recent record (recency top-1, v1). The
-    // engine scrubs the record body on the way out — persistence keeps the original.
-    let broughtInRecords: [String]
-    if seedEntryBody == nil,
-       CompanionInjectionGate.shouldSourceTopic(consent: topicConsent, threadUsesProfile: thread.usesLearnerProfile)
-    {
-        let candidates = (try? repository.recentTopicCandidates(spaceID: thread.languageSpaceID, limit: 1)) ?? []
-        broughtInRecords = CompanionTopicSelection.select(candidates: candidates).map(\.body)
-    } else {
-        broughtInRecords = []
-    }
+    let enrichment = companionReplyEnrichment(
+        database: database,
+        repository: repository,
+        thread: thread,
+        space: space,
+        seedEntryBody: seedEntryBody,
+        consent: consent,
+        topicConsent: topicConsent
+    )
 
     // Resolve the provider endpoint + secret (honest failure when not configured).
     let configurationRepository = GRDBAIProviderConfigurationRepository(database: database)
@@ -438,10 +399,10 @@ private func companionSend(
         nativeLanguageCode: space.nativeLanguageCode,
         proficiencyLevel: space.level,
         seedEntryBody: seedEntryBody,
-        memoryContext: memoryContext,
-        broughtInRecords: broughtInRecords,
+        memoryContext: enrichment.memoryContext,
+        broughtInRecords: enrichment.broughtInRecords,
         conversationMemory: summary?.text,
-        styleDescriptor: styleDescriptor,
+        styleDescriptor: enrichment.styleDescriptor,
         onPartial: onPartial
     )
     guard !isCancelled() else { return .failed(.cancelled) }
@@ -464,4 +425,79 @@ private func companionSend(
     case let .failure(reason):
         return .failed(reason)
     }
+}
+
+private func companionReplyEnrichment(
+    database: AppDatabase,
+    repository: GRDBCompanionRepository,
+    thread: CompanionThread,
+    space: LanguageSpace,
+    seedEntryBody: String?,
+    consent: CompanionMemoryConsent,
+    topicConsent: CompanionTopicSourcingConsent
+) -> CompanionReplyEnrichment {
+    let profileEnabled = CompanionInjectionGate.shouldInject(
+        consent: consent,
+        threadUsesProfile: thread.usesLearnerProfile
+    )
+    let memoryContext = profileEnabled ? companionMemoryContext(database: database) : []
+    let styleDescriptor = profileEnabled
+        ? companionStyleDescriptor(database: database, space: space)
+        : nil
+    let broughtInRecords = companionBroughtInRecords(
+        repository: repository,
+        thread: thread,
+        seedEntryBody: seedEntryBody,
+        topicConsent: topicConsent
+    )
+    return CompanionReplyEnrichment(
+        memoryContext: memoryContext,
+        styleDescriptor: styleDescriptor,
+        broughtInRecords: broughtInRecords
+    )
+}
+
+private func companionMemoryContext(database: AppDatabase) -> [String] {
+    let contextProvider = GRDBLearnerContextProvider(reader: database.reader)
+    let facts = (try? contextProvider.memoryFacts(visibility: .global)) ?? []
+    return CompanionMemorySelection.select(facts: facts).map(\.text)
+}
+
+private func companionStyleDescriptor(database: AppDatabase, space: LanguageSpace) -> CompanionStyleDescriptor? {
+    let styleProvider = GRDBLearnerStyleProvider(reader: database.reader)
+    let bandProvider = GRDBLearnerBandProvider(
+        reader: database.reader,
+        blindSpotProvider: GRDBLearnerBlindSpotProvider(reader: database.reader)
+    )
+    let seedLevel = LanguageLevel(rawValue: space.level) ?? .a1
+    guard
+        let imprint = try? styleProvider.styleImprint(),
+        let band = try? bandProvider.band(languageCode: space.targetLanguageCode, seedLevel: seedLevel)
+    else {
+        return nil
+    }
+    return CompanionStyleProjection.project(
+        imprint: imprint,
+        nativeLanguageCode: space.nativeLanguageCode,
+        band: band
+    )
+}
+
+private func companionBroughtInRecords(
+    repository: GRDBCompanionRepository,
+    thread: CompanionThread,
+    seedEntryBody: String?,
+    topicConsent: CompanionTopicSourcingConsent
+) -> [String] {
+    guard
+        seedEntryBody == nil,
+        CompanionInjectionGate.shouldSourceTopic(
+            consent: topicConsent,
+            threadUsesProfile: thread.usesLearnerProfile
+        )
+    else {
+        return []
+    }
+    let candidates = (try? repository.recentTopicCandidates(spaceID: thread.languageSpaceID, limit: 1)) ?? []
+    return CompanionTopicSelection.select(candidates: candidates).map(\.body)
 }
