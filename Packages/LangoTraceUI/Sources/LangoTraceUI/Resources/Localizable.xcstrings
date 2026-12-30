@@ -16150,6 +16150,38 @@
         }
       }
     },
+    "search.prepareFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search could not prepare local results."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索暂时无法准备本地结果。"
+          }
+        }
+      }
+    },
+    "search.prepareRetry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重试"
+          }
+        }
+      }
+    },
     "search.scope.currentSpace": {
       "localizations": {
         "en": {

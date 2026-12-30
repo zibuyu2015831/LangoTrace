@@ -223,18 +223,20 @@ struct AppEnvironment {
             return await (try? repository.recentAll(limit: 100)) ?? []
         }
 
-        // E9: local FTS search (rebuildable derived data; rebuild-on-open).
+        // E9: local FTS search (rebuildable derived data; source-revision freshness gate).
         let localSearchRepository: (any LocalSearchRepository)? =
             (try? databaseFactory.database()).map { GRDBLocalSearchRepository(database: $0) }
         let localSearchActions = LocalSearchActions(
-            search: { query, spaceID in
+            search: { query, spaceID, perGroupLimit in
                 guard let localSearchRepository else { return .empty(query: query) }
-                return await (try? localSearchRepository.search(query: query, spaceID: spaceID, perGroupLimit: 5))
+                return await (try? localSearchRepository.search(query: query, spaceID: spaceID, perGroupLimit: perGroupLimit))
                     ?? .empty(query: query)
             },
             rebuildIndex: { spaceID in
-                guard let localSearchRepository else { return }
-                try? await localSearchRepository.rebuildSearchIndex(spaceID: spaceID)
+                guard let localSearchRepository else {
+                    throw NSError(domain: "LangoTrace.LocalSearch", code: 1)
+                }
+                try await localSearchRepository.ensureSearchIndex(spaceID: spaceID)
             }
         )
 

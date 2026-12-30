@@ -4,10 +4,9 @@ import LangoTraceCore
 
 /// GRDB-backed local full-text search (系列 E9).
 ///
-/// `rebuildSearchIndex(spaceID:)` repopulates the FTS index from main data
-/// (entries + current learning text, deposited memory, reading documents); it
-/// is the maintenance path for v1 (the palette rebuilds on open so results are
-/// always fresh).
+/// `ensureSearchIndex(spaceID:)` keeps the FTS index current from a per-space
+/// source revision. `rebuildSearchIndex(spaceID:)` remains the explicit repair
+/// path. Both operate only on local derived data.
 /// `search` uses FTS5 trigram for queries ≥ 3 characters and falls back to a
 /// `LIKE` scan for shorter queries (trigram needs ≥ 3 chars). Search is fully
 /// local — no Provider/network dependency.
@@ -37,15 +36,68 @@ public struct GRDBLocalSearchRepository: LocalSearchRepository, @unchecked Senda
 
     public func rebuildSearchIndex(spaceID: String) async throws {
         try await databaseQueue.write { db in
-            try SearchIndexWriter.removeAll(spaceID: spaceID, in: db)
-            try rebuildEntries(db, spaceID: spaceID)
-            try rebuildMemoryItems(db, spaceID: spaceID)
-            try rebuildReadingDocuments(db, spaceID: spaceID)
+            try rebuildSearchIndex(spaceID: spaceID, db: db)
+        }
+    }
+
+    public func ensureSearchIndex(spaceID: String) async throws {
+        try await databaseQueue.write { db in
+            let sourceRevision = try Int.fetchOne(
+                db,
+                sql: """
+                SELECT source_revision
+                FROM search_index_space_state
+                WHERE space_id = ?
+                """,
+                arguments: [spaceID]
+            )
+            let state = try Row.fetchOne(
+                db,
+                sql: """
+                SELECT index_schema_version, indexed_source_revision
+                FROM search_index_space_state
+                WHERE space_id = ?
+                """,
+                arguments: [spaceID]
+            )
+            if let sourceRevision,
+               let state,
+               (state["index_schema_version"] as Int) == AppDatabase.localSearchIndexSchemaVersion,
+               (state["indexed_source_revision"] as Int) == sourceRevision
+            {
+                return
+            }
+            try rebuildSearchIndex(spaceID: spaceID, db: db)
         }
     }
 }
 
 private extension GRDBLocalSearchRepository {
+    func rebuildSearchIndex(spaceID: String, db: Database) throws {
+        try SearchIndexWriter.removeAll(spaceID: spaceID, in: db)
+        try rebuildEntries(db, spaceID: spaceID)
+        try rebuildMemoryItems(db, spaceID: spaceID)
+        try rebuildReadingDocuments(db, spaceID: spaceID)
+        let sourceRevision = try Int.fetchOne(
+            db,
+            sql: "SELECT COALESCE(source_revision, 0) FROM search_index_space_state WHERE space_id = ?",
+            arguments: [spaceID]
+        ) ?? 0
+        try db.execute(
+            sql: """
+            INSERT INTO search_index_space_state
+              (space_id, index_schema_version, source_revision, indexed_source_revision, updated_at)
+            VALUES (?, ?, ?, ?, strftime('%s', 'now'))
+            ON CONFLICT(space_id) DO UPDATE SET
+              index_schema_version = excluded.index_schema_version,
+              source_revision = excluded.source_revision,
+              indexed_source_revision = excluded.indexed_source_revision,
+              updated_at = excluded.updated_at
+            """,
+            arguments: [spaceID, AppDatabase.localSearchIndexSchemaVersion, sourceRevision, sourceRevision]
+        )
+    }
+
     func fetchRows(_ db: Database, query: String, spaceID: String, perGroupLimit: Int) throws -> [SearchHit] {
         let useTrigram = query.count >= minimumTrigramLength
         let sql: String
@@ -169,7 +221,7 @@ private extension GRDBLocalSearchRepository {
             if !extra.isEmpty {
                 body += "\n" + extra
             }
-            try SearchIndexWriter.upsert(
+            try SearchIndexWriter.insertForRebuild(
                 SearchIndexRecord(kind: .entry, objectID: id, spaceID: spaceID, title: row["title"], body: body),
                 in: db
             )
@@ -195,7 +247,7 @@ private extension GRDBLocalSearchRepository {
             ]
             .filter { !$0.isEmpty }
             .joined(separator: "\n")
-            try SearchIndexWriter.upsert(
+            try SearchIndexWriter.insertForRebuild(
                 SearchIndexRecord(
                     kind: .memoryItem,
                     objectID: row["id"],
@@ -229,7 +281,7 @@ private extension GRDBLocalSearchRepository {
 
         func flushCurrentDocument() throws {
             guard let currentDocumentID else { return }
-            try SearchIndexWriter.upsert(
+            try SearchIndexWriter.insertForRebuild(
                 SearchIndexRecord(
                     kind: .readingDocument,
                     objectID: currentDocumentID,

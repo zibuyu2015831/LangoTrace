@@ -34,8 +34,8 @@
 
 目标：
 
-- 新增 v36 搜索来源状态表，按 language space 记录派生索引 schema 版本和来源指纹。
-- 新增 `ensureSearchIndex(spaceID:)`。来源未变化时只做轻量状态检查，来源变化或状态缺失时才在一个写事务内重建并提交状态。
+- 新增 v36 搜索来源状态表和相关 SQLite source-revision triggers，按 language space 记录派生索引 schema 版本、当前来源 revision 和已索引 revision。
+- 新增 `ensureSearchIndex(spaceID:)`。来源 revision 未变化时只做轻量状态检查，来源变化或状态缺失时才在一个写事务内重建并提交状态。
 - 保留 `rebuildSearchIndex` 作为显式 repair/backfill 入口，并让它同步状态。
 - 减少重建中已经 `removeAll` 后逐条重复 DELETE 的 FTS 写入。
 - 让搜索面板只在准备成功后标记 ready，失败可见且可以重试，重复 prepare 不重复启动 rebuild。
@@ -59,8 +59,8 @@
 ## 实施方案
 
 1. Core 扩展 `LocalSearchRepository` 的 `ensureSearchIndex` contract，并保留默认 fallback 到 `rebuildSearchIndex`，避免测试替身和未来实现被迫同时迁移。
-2. Data 新增 v36 `search_index_space_state`，以 `(space_id)` 为主键，记录 `source_fingerprint`、`index_schema_version` 和 `updated_at`。来源指纹由当前空间可搜索主数据的稳定聚合组成，覆盖 active entries、current learning material、active memory items 和 active reading documents 的行数、更新时间和文本长度汇总。
-3. Data 实现 ensure。先在同一 writer 边界读取来源指纹和状态，指纹与 schema 都相同则跳过 rebuild，否则清理并 cursor 重建，成功后写入状态。显式 rebuild 总是执行并更新状态。重建插入路径使用 insert-only writer，避免 `removeAll` 后每行再次 DELETE。
+2. Data 新增 v36 `search_index_space_state`，以 `(space_id)` 为主键，记录 `source_revision`、`indexed_source_revision`、`index_schema_version` 和 `updated_at`。Entries、current learning material、可搜索 memory 字段、reading document 内容状态和当前结构 block 的相关写入由 SQLite trigger 推进对应 space 的 source revision，避免每次打开都扫描长文本，也避免相同长度文本替换的聚合碰撞。
+3. Data 实现 ensure。先在同一 writer 边界读取 source revision 和状态，revision 与 schema 都相同则跳过 rebuild，否则清理并 cursor 重建，成功后写入 indexed revision。显式 rebuild 总是执行并更新状态。重建插入路径使用 insert-only writer，避免 `removeAll` 后每行再次 DELETE。
 4. UI 将 `LocalSearchActions.rebuildIndex` 改为 throwing action。`SearchPaletteStore` 只在 ensure 成功后设置 `didPrepare`，准备失败保留可重试状态，重复调用在 indexing 期间直接复用当前准备过程，不再启动第二次 action。搜索视图提供本地化的失败提示和 Retry 操作。
 5. AppEnvironment 连接 `ensureSearchIndex`，不再吞掉 ensure 错误。搜索查询仍保持本地错误降级，但准备失败不再静默伪装成零结果。
 6. 更新 spec、system map、migration 事实、review round 和 CI 历史，保证文档不再把“每次打开都全量 rebuild”写成当前实现。
@@ -74,10 +74,10 @@
 
 发现摘要：
 
-- P1：全量 rebuild 没有来源状态，且主数据写路径不维护全局 FTS，导致重复 IO 和陈旧窗口。已纳入 v36 ensure 和来源指纹测试。
+- P1：全量 rebuild 没有来源状态，且主数据写路径不维护全局 FTS，导致重复 IO 和陈旧窗口。已纳入 v36 ensure 和 SQLite source-revision triggers 测试。
 - P1：prepare 在 await 前标记完成，错误被吞掉后无法重试。已改为 throwing action、成功后标记和可见 retry。
 - P2：增量写路径仍未接入 FTS。作为明确非目标保留，ensure 在用户打开搜索或调用 repair 时保证结果重新与主数据对齐。
-- P2：来源指纹采用稳定聚合而不是逐字内容 hash，极低概率存在聚合碰撞。当前索引可重建，碰撞只会延迟一次重建，不会破坏主数据。后续若出现实际碰撞证据，再升级为逐行 hash 或写路径 revision。
+- P2：source-revision triggers 只覆盖本轮已知会影响搜索文本的列。未来新增可搜索来源或绕过受控写路径的表变更时，必须同步扩展 trigger 和 migration 测试。
 
 写回修改：补充了 migration id、事务边界、错误传播、准备状态、测试落点、非目标和残余风险，明确 ensure 是用户路径的 freshness gate，rebuild 是 repair 入口。
 
@@ -90,7 +90,7 @@
 先失败测试：
 
 - `Packages/LangoTraceData/Tests/LangoTraceDataTests/Search/LocalSearchTests.swift`
-  - `ensureSearchIndexSkipsRebuildWhenSourceFingerprintIsUnchanged`
+  - `ensureSearchIndexSkipsRebuildWhenSourceRevisionIsUnchanged`
   - `ensureSearchIndexRebuildsAfterEntryMutation`
   - `migrationCreatesSearchIndexSpaceState`
 - `Packages/LangoTraceUI/Tests/LangoTraceUITests/Search/SearchPaletteStoreTests.swift`
@@ -130,11 +130,17 @@ swift test --package-path Packages/LangoTraceUI --filter SearchPaletteStoreTests
 
 ## 剩余风险
 
-- 来源指纹是稳定聚合而非逐字符加密 hash，极低概率碰撞会让索引延迟重建。
+- source revision 依赖已登记的 SQLite trigger。未来新增可搜索字段或直接 SQL 写路径时，若没有同步登记 trigger，可能延迟一次重建。
 - 读取长内容的首次 ensure 仍会产生一次完整 rebuild，这是派生索引首次建立的必要成本。
 - 搜索读取 cancellation 仍依赖 stale-result guard，底层 SQLite read 不会在用户快速改词时主动中止。
 - reading hit 仍是文档级定位，block 级跳转另行规划。
 
 ## 实施记录
 
-待实现。
+- 2026-12-30：完成 Core `ensureSearchIndex` contract、Data v36 freshness migration、source-revision triggers、insert-only rebuild writer 和 UI preparation failure/retry 状态。
+- 2026-12-30：聚焦验证通过。
+  - `swift test --package-path Packages/LangoTraceData --filter LocalSearchTests`，14 tests passed。
+  - `swift test --package-path Packages/LangoTraceUI --filter SearchPaletteStoreTests`，9 tests passed。
+- 2026-12-30：补充 `AppEnvironment` 的 ensure 接线、本地化失败提示、spec 007 和系统地图事实更新。跨模块构建、三端构建、AppTests、SwiftLint、SwiftFormat 和 docs 检查待远程 CI 收口。
+
+当前状态：Implementation Complete，等待提交、远程 CI 和 review round 验证。

@@ -30,12 +30,32 @@ public struct SearchIndexRecord: Equatable, Sendable {
 
 /// Application-layer maintenance of the local FTS index (系列 E9, 决策 12.1).
 ///
-/// All writes go through GRDB repositories, so the index is maintained in Swift
-/// (testable normalization, no SQL triggers). These operate on a `Database` so
-/// callers compose them into their own write transaction — index and main data
-/// stay consistent (same transaction). The FTS index is rebuildable derived
-/// data: `removeAll` + a repopulate from main data fully repairs it.
+/// Rebuild and explicit repair writes go through this writer so callers can
+/// compose them into one `Database` transaction. Source freshness is tracked by
+/// v36 SQLite revision triggers, while the FTS table remains rebuildable derived
+/// data. `removeAll` plus a repopulate from main data fully repairs it.
 public enum SearchIndexWriter {
+    /// Inserts a row during a rebuild after the caller has removed the space's
+    /// previous rows. Keeping this separate from upsert avoids a redundant FTS
+    /// DELETE for every record in a full rebuild transaction.
+    static func insertForRebuild(_ record: SearchIndexRecord, in db: Database) throws {
+        try db.execute(
+            sql: """
+            INSERT INTO search_index
+            (object_kind, object_id, space_id, reading_block_index, title, body)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            arguments: [
+                record.kind.rawValue,
+                record.objectID,
+                record.spaceID,
+                record.readingBlockIndex,
+                record.title,
+                record.body,
+            ]
+        )
+    }
+
     /// Replaces all rows for one object (kind + id), then inserts the given rows.
     /// Reading documents may map to multiple rows (one per block); pass them all.
     public static func upsert(objectKind: SearchObjectKind, objectID: String, rows: [SearchIndexRecord], in db: Database) throws {

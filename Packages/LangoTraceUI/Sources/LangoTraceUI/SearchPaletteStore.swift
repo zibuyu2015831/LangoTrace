@@ -3,23 +3,24 @@ import LangoTraceCore
 import SwiftUI
 
 /// Local search seam injected from App Shell (E9). Pure local — backed by
-/// `GRDBLocalSearchRepository`. `rebuildIndex` repopulates the FTS index from
-/// main data; the palette calls it on open so results are fresh without
-/// per-write index maintenance in v1.
+/// `GRDBLocalSearchRepository`. `rebuildIndex` ensures the FTS index is current
+/// and can throw when the local database is unavailable.
 public struct LocalSearchActions: Sendable {
-    public var search: @Sendable (_ query: String, _ spaceID: String) async -> SearchResults
-    public var rebuildIndex: @Sendable (_ spaceID: String) async -> Void
+    public var search: @Sendable (_ query: String, _ spaceID: String, _ perGroupLimit: Int) async -> SearchResults
+    /// Compatibility name retained for existing injections. App Shell wires it
+    /// to the freshness-aware ensure operation.
+    public var rebuildIndex: @Sendable (_ spaceID: String) async throws -> Void
 
     public init(
-        search: @escaping @Sendable (String, String) async -> SearchResults,
-        rebuildIndex: @escaping @Sendable (String) async -> Void
+        search: @escaping @Sendable (String, String, Int) async -> SearchResults,
+        rebuildIndex: @escaping @Sendable (String) async throws -> Void
     ) {
         self.search = search
         self.rebuildIndex = rebuildIndex
     }
 
     public static let disabled = LocalSearchActions(
-        search: { query, _ in .empty(query: query) },
+        search: { query, _, _ in .empty(query: query) },
         rebuildIndex: { _ in }
     )
 }
@@ -37,6 +38,7 @@ final class SearchPaletteStore: ObservableObject {
     @Published private(set) var results: SearchResults = .empty(query: "")
     @Published private(set) var isSearching = false
     @Published private(set) var isIndexing = false
+    @Published private(set) var preparationFailed = false
     @Published private(set) var selectedHitID: String?
 
     private let spaceID: String
@@ -80,13 +82,30 @@ final class SearchPaletteStore: ObservableObject {
         self.actions = actions
     }
 
-    /// Rebuilds the index on open so the palette reflects current content.
+    /// Ensures the index on open. A duplicate call while preparation is in
+    /// flight returns without starting a second database write.
     func prepare() async {
-        guard !didPrepare else { return }
-        didPrepare = true
+        guard !didPrepare, !isIndexing else { return }
         isIndexing = true
-        await actions.rebuildIndex(spaceID)
+        preparationFailed = false
+        do {
+            try await actions.rebuildIndex(spaceID)
+            try Task.checkCancellation()
+            didPrepare = true
+        } catch is CancellationError {
+            didPrepare = false
+        } catch {
+            didPrepare = false
+            preparationFailed = true
+        }
         isIndexing = false
+    }
+
+    func retryPreparation() async {
+        guard !isIndexing else { return }
+        didPrepare = false
+        preparationFailed = false
+        await prepare()
     }
 
     /// Updates the query and schedules a debounced, cancel-safe search.
@@ -109,7 +128,7 @@ final class SearchPaletteStore: ObservableObject {
                 return
             }
             guard let self else { return }
-            let fetched = await actions.search(newValue, spaceID)
+            let fetched = await actions.search(newValue, spaceID, perGroupLimit)
             if Task.isCancelled {
                 return
             }

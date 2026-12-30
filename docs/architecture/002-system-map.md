@@ -2,7 +2,7 @@
 
 状态：Accepted
 最后核对：2026-12-30
-代码快照：c2b5a5c
+代码快照：待本批次提交后更新
 
 本文档是当前工程结构的快速地图，吸收 VMark `dev-docs/architecture.md` 的短路径系统视图，但不替代 ADR、spec、任务方案或代码。本文档只描述当前代码和已明确标记的未来能力；如果代码继续演进，必须更新 `最后核对` 和 `代码快照`。
 
@@ -67,7 +67,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 ### 4.1 App 启动和语言空间恢复
 
 1. SwiftUI App 先创建 `AppBootstrapState`，WindowGroup 和 macOS Settings 只显示轻量 loading / failed gate，不创建半初始化 environment 或 session。
-2. `AppBootstrapState` 在 utility detached task 中打开默认数据库位置并执行 v1–v35 migration，只把已打开的 `AppDatabase` 返回给 MainActor。
+2. `AppBootstrapState` 在 utility detached task 中打开默认数据库位置并执行 v1–v36 migration，只把已打开的 `AppDatabase` 返回给 MainActor。
 3. MainActor 使用 preopened database 组装完整 `AppEnvironment`，所有 repository / action 复用同一个 `DatabasePool`，随后原子发布 environment 和 `AppSessionState`。
 4. `AppSessionState.restoreLanguageSpaceAsync()` 在 ready graph 上继续以 utility detached task 读取当前语言空间和 active list，成功后提交 snapshot。
 5. `LaunchRoute.route(hasLanguageSpace:)` 决定进入 onboarding 或 main。数据库打开、migration 或恢复失败时，bootstrap / recovery 状态提供 retry，旧 generation 不能覆盖新尝试。数据库 opener task 会被保存、取消并串行等待，重复 retry 通过 request ID 合并，避免同一 SQLite 出现重叠 open / migration。
@@ -363,10 +363,10 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 
 本轮审查在不改变本地优先和 Provider 隐私边界的前提下，完成以下低风险收敛：
 
-- `AppDatabase.currentSchemaVersion` 统一作为导出 manifest 的 schema 事实源，当前迁移头为 `v35`。持久数据库启用 WAL、5 秒 busy timeout、外键、`synchronous=NORMAL`、有界 WAL checkpoint 和 journal size，内存数据库保持独立配置。
+- `AppDatabase.currentSchemaVersion` 统一作为导出 manifest 的 schema 事实源，当前迁移头为 `v36`。持久数据库启用 WAL、5 秒 busy timeout、外键、`synchronous=NORMAL`、有界 WAL checkpoint 和 journal size，内存数据库保持独立配置。
 - 新增 guarded hot-read indexes，覆盖阅读文档列表、练习文本尝试、AI 日志、诊断事件、memory 列表 / due、当前 learning material、阅读 source anchor、生命周期、AI operation 和语伴消息。
 - 阅读文档列表改用元数据窄投影，标签和合集改为按文档集合批量预取。全文正文不会在列表查询中载入。
-- FTS / LIKE 搜索在 SQL 内按 `object_kind` 应用 `perGroupLimit`，重建时通过 cursor 读取 entries、active deposited memory 和当前 active 文档结构，并排除历史 `structure_version`。搜索面板对同一 store 只准备一次索引，Mac / iPad 的 memory hit 进入已有 Memory workspace。
+- FTS / LIKE 搜索在 SQL 内按 `object_kind` 应用 `perGroupLimit`，重建时通过 cursor 读取 entries、active deposited memory 和当前 active 文档结构，并排除历史 `structure_version`。v36 通过 `search_index_space_state` 和 SQLite source-revision triggers 让搜索面板只在来源变化或状态缺失时执行 ensure rebuild，同一 store 的重复 prepare 不启动重复写任务，准备失败显示 Retry。Mac / iPad 的 memory hit 进入已有 Memory workspace。
 - 阅读页面 reload 同时发起 active / deleted-only 查询，删除列表通过 `ReadingLibraryActions.listDeletedDocuments` 直接走 `library_status = 'softDeleted'`，不会重新读取并过滤 active 文档；搜索输入和 `.favoritesOnly` 收藏筛选只刷新 active 列表，收藏条件通过 action seam 下推到 repository SQL，减少收藏视图的 summary、关系预取和 SwiftUI diff 工作。阅读库标签和合集 relation 预取复用同一筛选条件的 `visible_documents` CTE，不再拼接文档 ID `IN` 参数，避免 SQLite bind-limit，并以 cursor 映射关系行。长文档 Markdown parse / render 转移到 detached user-initiated task，并通过 generation token 丢弃过期结果。Markdown renderer 对每个 block 只分割一次句子，选择上下文复用同一批 `ReadingSentenceSegment`，避免按句子重复扫描段落。
 - 阅读 active library 使用 `ReadingLibraryPageRequest` 的 bounded keyset cursor，排序固定为 `last_opened_at DESC, updated_at DESC, title ASC, id ASC`，favorite、search、collection 和 tag 条件均在 Data SQL 下推。首屏独立查询 collection/tag facets，后续页复用 Store 中的 facet，避免每次触底重复 DISTINCT scan。`ReadingLibraryStore` 以 page cursor、generation、取消和文档 ID 去重保护 append，iPhone、iPad、macOS 都在最后可见行触发下一页。回收站使用独立 `ReadingDeletedLibraryPageRequest` / `ReadingDeletedLibraryPageCursor`，按 `deleted_at DESC, updated_at DESC, title ASC, id ASC` 进行 NULL-safe keyset 分页。Store 维护 deleted cursor、load-more、取消、generation stale guard 和去重，恢复或空间切换会重置分页。v35 增加对应排序索引，旧 `listDeletedDocuments` 仅保留兼容 fallback。
 - 阅读文件导入先执行 metadata preflight，再由 utility detached loader 完成文件读取和 UTF 文本解码。security-scoped access 覆盖 loader 的完整 await 生命周期，取消检查阻止旧任务进入 repository 写入。

@@ -96,11 +96,21 @@ public struct SearchResults: Equatable, Sendable {
 /// is rebuildable derived data (核心决策 12 / spec 007): never synced, never a
 /// required export, always reconstructable from main data via `rebuildSearchIndex`.
 public protocol LocalSearchRepository: Sendable {
-    /// Grouped, rank-ordered, space-scoped results. `perGroupLimit` truncates
+    /// Grouped, rank-ordered, space-scoped results. Callers should ensure the
+    /// index before the first query after a content mutation. `perGroupLimit` truncates
     /// each group. An empty/whitespace query returns empty results.
     func search(query: String, spaceID: String, perGroupLimit: Int) async throws -> SearchResults
+    /// Ensures the derived index is current for one space. Implementations may
+    /// skip a rebuild when the source revision is unchanged.
+    func ensureSearchIndex(spaceID: String) async throws
     /// Fully rebuilds the index for one space from main data (backfill / repair).
     func rebuildSearchIndex(spaceID: String) async throws
+}
+
+public extension LocalSearchRepository {
+    func ensureSearchIndex(spaceID: String) async throws {
+        try await rebuildSearchIndex(spaceID: spaceID)
+    }
 }
 
 /// Highlight computation shared by repository + UI: case-insensitive substring
