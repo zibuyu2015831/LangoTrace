@@ -154,6 +154,27 @@ struct GRDBReadingLibraryRepositoryTests {
         #expect(bodyMatches.map(\.title) == ["Cafe"])
     }
 
+    @Test("favorites filter is applied in the repository query")
+    func favoritesFilterIsAppliedInRepositoryQuery() throws {
+        let database = try seededDatabase()
+        let repository = GRDBReadingLibraryRepository(database: database, clock: { Date(timeIntervalSince1970: 100) })
+        let favorite = try repository.importInlineDocument(.sample(
+            spaceID: "space-1",
+            title: "Favorite"
+        ))
+        _ = try repository.importInlineDocument(.sample(
+            spaceID: "space-1",
+            title: "Ordinary"
+        ))
+
+        try repository.setFavorite(documentID: favorite.id, spaceID: "space-1", isFavorite: true)
+
+        let matches = try repository.listDocuments(spaceID: "space-1", filter: .favoritesOnly)
+
+        #expect(matches.map(\.id) == [favorite.id])
+        #expect(matches.allSatisfy(\.isFavorite))
+    }
+
     @Test("search escapes SQL LIKE wildcards in the query")
     func searchEscapesSQLLikeWildcards() throws {
         let database = try seededDatabase()

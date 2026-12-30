@@ -134,7 +134,7 @@ struct ReadingLibraryProgressPresentationTests {
     private func makeStore(documents: [ReadingLibraryDocumentSummary]) -> ReadingLibraryStore {
         let spaceID = "space-1"
         let actions = ReadingLibraryActions(
-            listDocuments: { _, includeDeleted, _ in
+            listDocuments: { _, includeDeleted, _, _ in
                 includeDeleted ? [] : documents
             },
             importPastedText: { _ in throw ReadingLibraryActionError.unavailable },

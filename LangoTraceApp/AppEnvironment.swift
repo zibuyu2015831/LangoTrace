@@ -548,11 +548,12 @@ private func makeReadingLibraryActions(
     databaseFactory: SharedAppDatabaseFactory
 ) -> ReadingLibraryActions {
     ReadingLibraryActions(
-        listDocuments: { spaceID, includeDeleted, query in
+        listDocuments: { spaceID, includeDeleted, filter, query in
             let repository = try GRDBReadingLibraryRepository(database: databaseFactory.database())
             return try repository.listDocuments(
                 spaceID: spaceID,
                 includeDeleted: includeDeleted,
+                filter: filter,
                 search: query
             )
         },

@@ -23,6 +23,7 @@ struct ReadingLibraryStoreTests {
 
         #expect(store.documents.map(\.id) == ["doc-a"])
         #expect(await actions.listRequests.map(\.spaceID) == ["space-a"])
+        #expect(await actions.listRequests.map(\.filter) == [.all])
         #expect(await actions.deletedListRequests == ["space-a"])
     }
 
@@ -175,6 +176,32 @@ struct ReadingLibraryStoreTests {
         #expect(didLoad)
         let requests = await actions.listRequests
         #expect(requests.contains { $0.query?.normalized == "travel" && !$0.includeDeleted })
+    }
+
+    @Test("library filter change reloads with favorites filter")
+    func libraryFilterChangeReloadsWithFavoritesFilter() async {
+        let actions = FakeReadingLibraryActions(
+            documents: [
+                .summary(id: "doc-a", spaceID: "space-a", title: "Favorite", isFavorite: true),
+                .summary(id: "doc-b", spaceID: "space-a", title: "Other", isFavorite: false),
+            ]
+        )
+        let store = ReadingLibraryStore(
+            languageSpace: .preview(id: "space-a", targetLanguageCode: "en"),
+            actions: actions.actions,
+            searchReloadDebounce: .zero
+        )
+
+        await store.reload()
+        store.updateLibraryFilter(.favoritesOnly)
+
+        let didLoad = await waitUntilLibraryCondition {
+            store.documents.map(\.id) == ["doc-a"]
+        }
+
+        #expect(didLoad)
+        #expect(store.filteredDocuments.map(\.id) == ["doc-a"])
+        #expect(await actions.listRequests.contains { $0.filter == .favoritesOnly && !$0.includeDeleted })
     }
 
     @Test("typing updates search text synchronously and keeps the latest value")
@@ -373,6 +400,7 @@ private actor FakeReadingLibraryActions {
     struct ListRequest {
         var spaceID: String
         var includeDeleted: Bool
+        var filter: ReadingLibraryFilter
         var query: ReadingLibrarySearchQuery?
     }
 
@@ -394,8 +422,8 @@ private actor FakeReadingLibraryActions {
 
     nonisolated var actions: ReadingLibraryActions {
         ReadingLibraryActions(
-            listDocuments: { [self] spaceID, includeDeleted, query in
-                await list(spaceID: spaceID, includeDeleted: includeDeleted, query: query)
+            listDocuments: { [self] spaceID, includeDeleted, filter, query in
+                await list(spaceID: spaceID, includeDeleted: includeDeleted, filter: filter, query: query)
             },
             listDeletedDocuments: { [self] spaceID in
                 await listDeleted(spaceID: spaceID)
@@ -428,12 +456,14 @@ private actor FakeReadingLibraryActions {
     private func list(
         spaceID: String,
         includeDeleted: Bool,
+        filter: ReadingLibraryFilter,
         query: ReadingLibrarySearchQuery?
     ) -> [ReadingLibraryDocumentSummary] {
-        listRequests.append(.init(spaceID: spaceID, includeDeleted: includeDeleted, query: query))
+        listRequests.append(.init(spaceID: spaceID, includeDeleted: includeDeleted, filter: filter, query: query))
         return storedDocuments.filter { document in
             document.spaceID == spaceID
                 && (includeDeleted || document.libraryStatus == .active)
+                && (filter == .all || document.isFavorite)
                 && (query == nil || document.title.lowercased().contains(query?.normalized ?? ""))
         }
     }
@@ -540,7 +570,7 @@ private actor ControlledReadingLibraryActions {
 
     nonisolated var actions: ReadingLibraryActions {
         ReadingLibraryActions(
-            listDocuments: { [self] spaceID, includeDeleted, _ in
+            listDocuments: { [self] spaceID, includeDeleted, _, _ in
                 try await list(spaceID: spaceID, includeDeleted: includeDeleted)
             },
             importPastedText: { _ in
@@ -599,7 +629,8 @@ private extension ReadingLibraryDocumentSummary {
         id: String,
         spaceID: String,
         title: String,
-        format: ReadingSourceFormat = .plainText
+        format: ReadingSourceFormat = .plainText,
+        isFavorite: Bool = false
     ) -> ReadingLibraryDocumentSummary {
         ReadingLibraryDocumentSummary(
             id: id,
@@ -610,7 +641,8 @@ private extension ReadingLibraryDocumentSummary {
             libraryStatus: .active,
             tagNames: [],
             collectionTitles: [],
-            lastOpenedAt: nil
+            lastOpenedAt: nil,
+            isFavorite: isFavorite
         )
     }
 }

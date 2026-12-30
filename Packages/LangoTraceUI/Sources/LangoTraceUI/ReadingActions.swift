@@ -127,7 +127,7 @@ public extension EnvironmentValues {
 }
 
 public struct ReadingLibraryActions: Sendable {
-    public var listDocuments: @Sendable (String, Bool, ReadingLibrarySearchQuery?) async throws
+    public var listDocuments: @Sendable (String, Bool, ReadingLibraryFilter, ReadingLibrarySearchQuery?) async throws
         -> [ReadingLibraryDocumentSummary]
     public var listDeletedDocuments: @Sendable (String) async throws -> [ReadingLibraryDocumentSummary]
     public var importPastedText: @Sendable (ReadingInlineDocumentImportInput) async throws
@@ -143,7 +143,7 @@ public struct ReadingLibraryActions: Sendable {
     public var updateReadingProgress: @Sendable (String, String, Int, Int, Int, Int, Int, Date?) async throws -> Void
 
     public init(
-        listDocuments: @escaping @Sendable (String, Bool, ReadingLibrarySearchQuery?) async throws
+        listDocuments: @escaping @Sendable (String, Bool, ReadingLibraryFilter, ReadingLibrarySearchQuery?) async throws
             -> [ReadingLibraryDocumentSummary],
         listDeletedDocuments: (@Sendable (String) async throws -> [ReadingLibraryDocumentSummary])? = nil,
         importPastedText: @escaping @Sendable (ReadingInlineDocumentImportInput) async throws
@@ -162,7 +162,7 @@ public struct ReadingLibraryActions: Sendable {
     ) {
         self.listDocuments = listDocuments
         self.listDeletedDocuments = listDeletedDocuments ?? { spaceID in
-            try await listDocuments(spaceID, true, nil).filter { $0.libraryStatus == .softDeleted }
+            try await listDocuments(spaceID, true, .all, nil).filter { $0.libraryStatus == .softDeleted }
         }
         self.importPastedText = importPastedText
         self.loadDocument = loadDocument
@@ -177,7 +177,7 @@ public struct ReadingLibraryActions: Sendable {
     }
 
     public static let disabled = ReadingLibraryActions(
-        listDocuments: { _, _, _ in [] },
+        listDocuments: { _, _, _, _ in [] },
         listDeletedDocuments: { _ in [] },
         importPastedText: { _ in
             throw ReadingLibraryActionError.unavailable

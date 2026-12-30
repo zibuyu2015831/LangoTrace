@@ -66,16 +66,17 @@ final class ReadingLibraryStore: ObservableObject {
         let token = nextListToken()
         let spaceID = languageSpace.id
         let query = ReadingLibrarySearchQuery(rawValue: searchText)
+        let filter = selectedLibraryFilter
         do {
             let loadedActive: [ReadingLibraryDocumentSummary]
             let loadedDeleted: [ReadingLibraryDocumentSummary]
             if includeDeleted {
-                async let active = actions.listDocuments(spaceID, false, query)
+                async let active = actions.listDocuments(spaceID, false, filter, query)
                 async let deleted = actions.listDeletedDocuments(spaceID)
                 loadedActive = try await active
                 loadedDeleted = try await deleted
             } else {
-                loadedActive = try await actions.listDocuments(spaceID, false, query)
+                loadedActive = try await actions.listDocuments(spaceID, false, filter, query)
                 loadedDeleted = deletedDocuments
             }
             guard isCurrentList(token: token, spaceID: spaceID) else { return }
@@ -206,7 +207,14 @@ final class ReadingLibraryStore: ObservableObject {
     }
 
     func updateLibraryFilter(_ filter: ReadingLibraryFilter) {
+        guard selectedLibraryFilter != filter else {
+            return
+        }
         selectedLibraryFilter = filter
+        searchReloadTask?.cancel()
+        searchReloadTask = Task { [weak self] in
+            await self?.reload(includeDeleted: false)
+        }
     }
 
     func setFavorite(documentID: String, isFavorite: Bool) async {
