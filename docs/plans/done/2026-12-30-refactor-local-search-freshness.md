@@ -122,7 +122,7 @@ swift test --package-path Packages/LangoTraceUI --filter SearchPaletteStoreTests
 ## 完成标准
 
 - v36 migration 在新库和旧 v35 库上可重复执行，状态表按空间隔离。
-- 同一来源指纹 ensure 不执行 FTS rebuild，entry / material / memory / reading 可搜索来源变化后 ensure 会重建。
+- 同一 source revision ensure 不执行 FTS rebuild，entry / material / memory / reading 可搜索来源变化后 ensure 会重建。
 - 显式 rebuild 会清理 stale rows 并同步来源状态。
 - 搜索准备失败可见、可重试，重复 prepare 不触发重复 action。
 - Data 和 UI 聚焦测试通过，CI `Build & Test` 通过。
@@ -141,6 +141,8 @@ swift test --package-path Packages/LangoTraceUI --filter SearchPaletteStoreTests
 - 2026-12-30：聚焦验证通过。
   - `swift test --package-path Packages/LangoTraceData --filter LocalSearchTests`，14 tests passed。
   - `swift test --package-path Packages/LangoTraceUI --filter SearchPaletteStoreTests`，9 tests passed。
-- 2026-12-30：补充 `AppEnvironment` 的 ensure 接线、本地化失败提示、spec 007 和系统地图事实更新。跨模块构建、三端构建、AppTests、SwiftLint、SwiftFormat 和 docs 检查待远程 CI 收口。
+- 2026-12-30：补充 `AppEnvironment` 的 ensure 接线、本地化失败提示、spec 007 和系统地图事实更新。
+- 2026-12-30：远程 CI `52711267743` 首次执行时暴露 companion extraction 回归测试的异步 capture 时序竞态，Core / Data 已通过。该问题属于同批次测试修复，已在 `e184dd9` 改为同步锁保护捕获并重新触发完整 CI `52713609914`。
+- 2026-12-30：远程 CI `52724635813` 在代码快照 `dd55758` 上完整通过。Package tests、XcodeGen、三端构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、docs 和 whitespace 全部通过。
 
-当前状态：Implementation Complete，等待提交、远程 CI 和 review round 验证。
+当前状态：Verified，已归档到 `docs/plans/done/`。

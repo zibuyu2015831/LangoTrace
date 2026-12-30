@@ -144,4 +144,15 @@ swift test --package-path Packages/LangoTraceUI --filter CompanionChatStoreTests
 
 ## 实施记录
 
-待实现。
+- 2026-12-30：完成 `CompanionChatStore` generation + cancellation token、兼容的 cancellable action seam、clear/delete/reload/reconnect 失效保护和 extraction/send 互斥门。
+- 2026-12-30：完成 `GRDBCompanionRepository.appendTurn` 单事务写入、App send token 检查、extraction UUID candidate 前缀和失败传播。
+- 2026-12-30：完成 `CompanionExtractionEngine(scrub:)` 与 App `PIIScrubber.scrub` 接线，新增 extraction transport PII 回归。
+- 2026-12-30：聚焦验证通过。
+  - `swift test --package-path Packages/LangoTraceAI --filter CompanionExtractionEngineTests`，9 tests passed。
+  - `swift test --package-path Packages/LangoTraceData --filter GRDBCompanionRepositoryTests`，14 tests passed。
+  - `swift test --package-path Packages/LangoTraceUI --filter CompanionChatStoreTests`，9 tests passed。
+- 2026-12-30：跨模块构建、三端构建、AppTests、SwiftLint、SwiftFormat 和 docs 检查已纳入远程 CI 收口。
+- 2026-12-30：远程 CI `52711267743` 暴露 extraction scrub 回归测试使用异步 actor capture 的时序竞态，生产实现已编译，Core / Data 已通过。`e184dd9` 将 capture 改为同步 `NSLock` box，本机聚焦 9 tests 通过，已重新触发 `52713609914`。
+- 2026-12-30：远程 CI `52724635813` 在代码快照 `dd55758` 上完整通过。Package tests、XcodeGen、三端构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、docs 和 whitespace 全部通过。
+
+当前状态：Verified，已归档到 `docs/plans/done/`。

@@ -623,6 +623,98 @@
 | 结论 | ✅ success |
 | 结果 | 所有 Package 测试、XcodeGen、iPhone / iPad / macOS 构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、docs 和 whitespace 全部通过。 |
 
+### Run 52711267743
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52711267743](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52711267743) |
+| 触发时间 | 2026-12-30 16:23 CST |
+| 触发 commit | `24b4bc5` |
+| 覆盖内容 | 本地搜索 v36 freshness gate、语伴 late-operation guard、原子 turn 写入和 extraction PII scrub，完整 Build & Test |
+| Job 总耗时 | 2m08s（排队约 10m） |
+| 结论 | ❌ failure |
+| 失败步骤 | Test LangoTraceAI |
+| 失败原因 | `CompanionExtractionEngineTests.extractionScrubsStructuredPIIBeforeTransport` 使用异步 actor capture，远程 runner 在断言前读取到空 capture，暴露了测试自身的时序竞态。Core / Data 已通过，AI 代码编译通过。 |
+| 修复 | 将测试 capture 改为 `NSLock` 保护的同步 Sendable box，避免生产代码引入等待或改变隐私实现。修复后重新 dispatch 完整 Build & Test。 |
+
+### Run 52713609914
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52713609914](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52713609914) |
+| 触发时间 | 2026-12-30 16:47 CST |
+| 触发 commit | `e184dd9` |
+| 覆盖内容 | 修复 AI extraction scrub 测试时序竞态后的完整 Build & Test |
+| Job 总耗时 | 8m07s（排队约 10m） |
+| 结论 | ❌ failure |
+| 失败步骤 | SwiftLint |
+| 失败原因 | `LangoTraceApp/AppEnvironment+Companion.swift` 的新增 cancellation 参数和守卫使 `companionSend` 超过 SwiftLint error 阈值，报告 cyclomatic complexity 22 和 function parameter count 9。其余 Package 测试、三端构建、macOS AppTests 和 Python tooling 已通过。 |
+| 修复 | 将 Memory / Style / topic enrichment 拆成独立小函数，主 send 函数保留单一编排职责，降低复杂度；修复 commit `08ef9cf`。 |
+
+### Run 52716946742（已取消）
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52716946742](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52716946742) |
+| 触发时间 | 2026-12-30 17:04 CST |
+| 触发 commit | `08ef9cf` |
+| 覆盖内容 | 语伴 send enrichment 拆分后的完整 Build & Test |
+| 结论 | ⚠️ cancelled |
+| 取消原因 | 在进入 package 测试前主动取消，原因是发现并修复了仍会触发 SwiftLint error 的参数数量问题，不作为代码结论。 |
+| 后续 | 重新 dispatch `52717157106`。 |
+
+### Run 52717157106
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52717157106](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52717157106) |
+| 触发时间 | 2026-12-30 17:07 CST |
+| 触发 commit | `cef26f8` |
+| 覆盖内容 | 语伴 send enrichment 拆分和 consent 参数收敛后的完整 Build & Test |
+| Job 总耗时 | 6m34s（排队约 10m） |
+| 结论 | ❌ failure |
+| 失败步骤 | Build iOS — iPhone |
+| 失败原因 | `companionReplyEnrichment` 重构误把 repository 返回的 `CompanionLanguageContext` 当作 `LanguageSpace`，导致 iOS 编译错误，另有 `LanguageLevel` raw value 类型不匹配。Package tests、iOS 前的步骤和 SwiftLint 尚未执行。 |
+| 修复 | helper 参数改为 `CompanionLanguageContext`，保留 repository 的字符串 level，修复 commit `bee732a`。 |
+
+### Run 52720315893
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52720315893](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52720315893) |
+| 触发时间 | 2026-12-30 17:22 CST |
+| 触发 commit | `bee732a` |
+| 覆盖内容 | 修复 CompanionLanguageContext 类型后的完整 Build & Test |
+| Job 总耗时 | 8m13s（排队约 10m） |
+| 结论 | ❌ failure |
+| 失败步骤 | SwiftFormat |
+| 失败原因 | `CompanionChatStore.extractCandidates` 和 `SearchPaletteStoreTests` 新增代码未符合 pinned SwiftFormat，分别缺少 trailing closure 形式和 scope 间空行。此前步骤已全部通过，包括 SwiftLint。 |
+| 修复 | 修正两个格式点，提交 `dd55758`。 |
+
+### Run 52722037622（已取消）
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52722037622](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52722037622) |
+| 触发时间 | 2026-12-30 17:33 CST |
+| 触发 commit | `dd55758` |
+| 覆盖内容 | SwiftFormat 修复后的完整 Build & Test |
+| 结论 | ⚠️ cancelled |
+| 取消原因 | macOS runner 排队约 15 分钟后由 GitHub 取消，未执行任何 job step，属于平台容量问题，不作为代码结论。 |
+| 后续 | 重新 dispatch 同一 commit `52724635813`。 |
+
+### Run 52724635813
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [52724635813](https://github.com/zibuyu2015831/LangoTrace/actions/runs/52724635813) |
+| 触发时间 | 2026-12-30 17:49 CST |
+| 触发 commit | `dd55758` |
+| 覆盖内容 | 同一 SwiftFormat 修复 commit 的完整 Build & Test 重试 |
+| Job 总耗时 | 8m53s（排队约 5m07s） |
+| 结论 | ✅ success |
+| 结果 | 所有 Package tests、XcodeGen、iPhone / iPad / macOS 构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、docs 和 whitespace 全部通过。 |
+
 ## 4. 维护约定
 
 - 每次 CI `success` 后，将 run 数据追加到「成功记录」，并用新数据更新「步骤耗时基线」均值。
