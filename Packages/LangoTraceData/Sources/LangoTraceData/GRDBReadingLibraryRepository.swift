@@ -230,7 +230,9 @@ public extension GRDBReadingLibraryRepository {
                 db: db
             )
             let nextCursor = hasNextPage ? pageRows.last.map(readingLibraryPageCursor(from:)) : nil
-            let facets = try readingLibraryFacets(spaceID: spaceID, db: db)
+            let facets = request.cursor == nil
+                ? try readingLibraryFacets(spaceID: spaceID, db: db)
+                : (collections: [], tags: [])
             return ReadingLibraryPage(
                 documents: summaries,
                 nextCursor: nextCursor,

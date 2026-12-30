@@ -232,12 +232,14 @@ struct GRDBReadingLibraryRepositoryTests {
         )
         let secondPage = try repository.listDocumentsPage(
             spaceID: "space-1",
-            request: ReadingLibraryPageRequest(cursor: try #require(firstPage.nextCursor), limit: 3)
+            request: ReadingLibraryPageRequest(cursor: #require(firstPage.nextCursor), limit: 3)
         )
 
         #expect(firstPage.documents.map(\.id) == [first.id, second.id, third.id])
         #expect(secondPage.documents.map(\.id) == [fourth.id])
         #expect(secondPage.nextCursor == nil)
+        #expect(secondPage.availableCollectionFilters.isEmpty)
+        #expect(secondPage.availableTagFilters.isEmpty)
     }
 
     @Test("collection and tag filters are applied in SQL and facets are complete")
