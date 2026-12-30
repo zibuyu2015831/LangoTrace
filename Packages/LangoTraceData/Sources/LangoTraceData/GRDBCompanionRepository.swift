@@ -20,7 +20,7 @@ public struct CompanionLanguageContext: Equatable, Sendable {
 /// after it" (ADR-008 §4) is well-defined. Reads / writes through the injected
 /// `DatabaseWriter` (the LM02-S1 writer seam).
 public struct GRDBCompanionRepository: Sendable {
-    private let writer: DatabaseWriter
+    let writer: DatabaseWriter
 
     public init(writer: DatabaseWriter) {
         self.writer = writer

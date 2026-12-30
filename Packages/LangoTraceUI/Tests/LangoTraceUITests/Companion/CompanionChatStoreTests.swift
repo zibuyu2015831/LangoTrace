@@ -82,9 +82,17 @@ struct CompanionChatStoreTests {
     }
 
     @Test("canSend requires non-blank draft and not mid-send")
-    func canSendGating() {
-        let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: .disabled)
+    func canSendGating() async {
+        let actions = CompanionChatActions(
+            loadThread: { _, _ in CompanionLoadedThread(threadID: "t1", messages: []) },
+            send: { _, _, _ in .failed(.other) },
+            deleteFrom: { _ in },
+            clear: { _ in },
+            extract: { _ in .extracted([]) }
+        )
+        let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
         #expect(store.canSend == false)
+        await store.load()
         store.draftText = "   "
         #expect(store.canSend == false)
         store.draftText = "hi"
@@ -153,6 +161,52 @@ struct CompanionChatStoreTests {
         #expect(store.phase == .ready)
         #expect(store.depositedCandidateIDs == ["latest-candidate"])
     }
+
+    @Test("lateSendResultIsIgnoredAfterClear")
+    func lateSendResultIsIgnoredAfterClear() async {
+        let gate = SendGate()
+        let user = message("u1", .user, "old")
+        let assistant = message("a1", .assistant, "late")
+        let actions = CompanionChatActions(
+            loadThread: { _, _ in CompanionLoadedThread(threadID: "t1", messages: []) },
+            send: { _, _, _ in await gate.waitForOutcome() ?? .failed(.other) },
+            deleteFrom: { _ in },
+            clear: { _ in },
+            extract: { _ in .extracted([]) }
+        )
+        let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
+        await store.load()
+        store.draftText = "old"
+        let sending = Task { await store.send() }
+        await gate.waitForCall()
+        await store.clear()
+        await gate.resume(.appended(user: user, assistant: assistant))
+        await sending.value
+        #expect(store.messages.isEmpty)
+    }
+
+    @Test("lateSendResultIsIgnoredAfterDelete")
+    func lateSendResultIsIgnoredAfterDelete() async {
+        let gate = SendGate()
+        let user = message("u1", .user, "old")
+        let assistant = message("a1", .assistant, "late")
+        let actions = CompanionChatActions(
+            loadThread: { _, _ in CompanionLoadedThread(threadID: "t1", messages: []) },
+            send: { _, _, _ in await gate.waitForOutcome() ?? .failed(.other) },
+            deleteFrom: { _ in },
+            clear: { _ in },
+            extract: { _ in .extracted([]) }
+        )
+        let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
+        await store.load()
+        store.draftText = "old"
+        let sending = Task { await store.send() }
+        await gate.waitForCall()
+        await store.deleteFrom(id: "m1")
+        await gate.resume(.appended(user: user, assistant: assistant))
+        await sending.value
+        #expect(store.messages.isEmpty)
+    }
 }
 
 private actor LoadGate {
@@ -198,5 +252,28 @@ private actor DepositedIDsGate {
 
     func resume(call: Int, with result: Set<String>) {
         waiters.removeValue(forKey: call)?.resume(returning: result)
+    }
+}
+
+private actor SendGate {
+    private var called = false
+    private var continuation: CheckedContinuation<CompanionSendOutcome?, Never>?
+
+    func waitForCall() async {
+        while !called {
+            await Task.yield()
+        }
+    }
+
+    func waitForOutcome() async -> CompanionSendOutcome? {
+        called = true
+        return await withCheckedContinuation { continuation in
+            self.continuation = continuation
+        }
+    }
+
+    func resume(_ outcome: CompanionSendOutcome) {
+        continuation?.resume(returning: outcome)
+        continuation = nil
     }
 }

@@ -106,6 +106,26 @@ struct GRDBCompanionRepositoryTests {
         #expect(messages.map(\.sequence) == [0, 1])
     }
 
+    @Test("appendTurn writes user and assistant rows together")
+    func appendTurnPersistsBothMessagesInOneTransaction() throws {
+        let (database, _) = try makeDatabase()
+        try database.writer.write { try seedSpace($0) }
+        let repository = GRDBCompanionRepository(writer: database.writer)
+        let thread = try repository.loadOrCreateThread(spaceID: "s1", id: "t1")
+
+        let turn = try repository.appendTurn(
+            threadID: thread.id,
+            userInput: "hello",
+            assistantText: "hi there",
+            targetLanguageCode: "en"
+        )
+
+        #expect(turn.user.role == .user)
+        #expect(turn.assistant.role == .assistant)
+        #expect(turn.assistant.sequence == turn.user.sequence + 1)
+        #expect(try repository.messages(threadID: thread.id).map(\.content) == ["hello", "hi there"])
+    }
+
     @Test("recentMessages returns the ordered tail without changing total count")
     func recentMessagesReturnsOrderedTailWithoutChangingTotalCount() throws {
         let (database, _) = try makeDatabase()

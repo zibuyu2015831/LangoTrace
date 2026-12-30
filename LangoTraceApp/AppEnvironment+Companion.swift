@@ -71,6 +71,20 @@ func makeCompanionChatActions(
                 threadID: threadID,
                 userInput: userInput,
                 onPartial: onPartial,
+                isCancelled: { false },
+                databaseFactory: databaseFactory,
+                credentialStore: credentialStore,
+                detectLanguage: detectLanguage,
+                consent: consentStore.consent,
+                topicConsent: topicConsentStore.consent
+            )
+        },
+        sendWithCancellation: { threadID, userInput, onPartial, isCancelled in
+            await companionSend(
+                threadID: threadID,
+                userInput: userInput,
+                onPartial: onPartial,
+                isCancelled: isCancelled,
                 databaseFactory: databaseFactory,
                 credentialStore: credentialStore,
                 detectLanguage: detectLanguage,
@@ -89,6 +103,15 @@ func makeCompanionChatActions(
         extract: { threadID in
             await companionExtract(
                 threadID: threadID,
+                isCancelled: { false },
+                databaseFactory: databaseFactory,
+                credentialStore: credentialStore
+            )
+        },
+        extractWithCancellation: { threadID, isCancelled in
+            await companionExtract(
+                threadID: threadID,
+                isCancelled: isCancelled,
                 databaseFactory: databaseFactory,
                 credentialStore: credentialStore
             )
@@ -175,9 +198,11 @@ func makeCompanionChatActions(
 /// transport — same provider path, no system-auto-injection.
 private func companionExtract(
     threadID: String,
+    isCancelled: @escaping @Sendable () -> Bool,
     databaseFactory: SharedAppDatabaseFactory,
     credentialStore: any AIProviderCredentialStore
 ) async -> CompanionExtractionOutcome {
+    guard !isCancelled() else { return .failed(.cancelled) }
     guard let database = try? databaseFactory.database() else {
         return .failed(.other)
     }
@@ -191,6 +216,7 @@ private func companionExtract(
     let history = (try? repository.messages(threadID: threadID)) ?? []
     // Nothing to mine — an empty success, not an outbound request.
     guard !history.isEmpty else { return .extracted([]) }
+    guard !isCancelled() else { return .failed(.cancelled) }
 
     // Resolve the provider endpoint + secret (honest failure when not configured).
     let configurationRepository = GRDBAIProviderConfigurationRepository(database: database)
@@ -211,22 +237,29 @@ private func companionExtract(
             service: AIChatStreamingService(httpClient: URLSessionAIProviderHTTPClient()),
             endpoint: endpoint,
             plaintextSecret: plaintextSecret
-        )
+        ),
+        scrub: PIIScrubber.scrub
     )
     let result = await engine.extract(
         window: history,
         targetLanguageCode: space.targetLanguageCode,
-        nativeLanguageCode: space.nativeLanguageCode
+        nativeLanguageCode: space.nativeLanguageCode,
+        idPrefix: "companion-candidate-\(UUID().uuidString)"
     )
+    guard !isCancelled() else { return .failed(.cancelled) }
     switch result {
     case let .success(extracted):
         // Anchor the batch to the latest user message (weak link, nulled if deleted).
         let anchorMessageID = history.last(where: { $0.role == .user })?.id
-        try? repository.appendCompanionCandidates(
-            threadID: threadID,
-            messageID: anchorMessageID,
-            candidates: extracted
-        )
+        do {
+            try repository.appendCompanionCandidates(
+                threadID: threadID,
+                messageID: anchorMessageID,
+                candidates: extracted
+            )
+        } catch {
+            return .failed(.other)
+        }
         let all = (try? repository.companionCandidates(spaceID: thread.languageSpaceID)) ?? []
         return .extracted(all)
     case let .failure(error):
@@ -240,12 +273,14 @@ private func companionSend(
     threadID: String,
     userInput: String,
     onPartial: @escaping @Sendable (String) -> Void,
+    isCancelled: @escaping @Sendable () -> Bool,
     databaseFactory: SharedAppDatabaseFactory,
     credentialStore: any AIProviderCredentialStore,
     detectLanguage: @escaping @Sendable (String) -> String?,
     consent: CompanionMemoryConsent,
     topicConsent: CompanionTopicSourcingConsent
 ) async -> CompanionSendOutcome {
+    guard !isCancelled() else { return .failed(.cancelled) }
     guard
         let database = try? databaseFactory.database()
     else {
@@ -277,6 +312,7 @@ private func companionSend(
     } else {
         (try? repository.recentMessages(threadID: threadID, limit: providerContextMessageLimit)) ?? []
     }
+    guard !isCancelled() else { return .failed(.cancelled) }
 
     // Memory injection (LM03-S2b-1): authoritative egress gate decided here, at the
     // last moment, from the global consent + this thread's toggle. When open, select
@@ -345,6 +381,7 @@ private func companionSend(
     else {
         return .failed(.providerUnavailable)
     }
+    guard !isCancelled() else { return .failed(.cancelled) }
     let plaintextSecret = try? await resolveLearningMaterialSecret(
         endpoint: endpoint,
         profile: profile,
@@ -373,12 +410,14 @@ private func companionSend(
         let priorWatermark = existingSummary?.coversThroughSequence ?? Int.min
         let toFold = history[0 ..< foldBoundary].filter { $0.sequence > priorWatermark }
         if let newWatermark = toFold.last?.sequence {
+            guard !isCancelled() else { return .failed(.cancelled) }
             let summaryOutcome = await engine.summarize(
                 messagesToFold: Array(toFold),
                 existingSummary: existingSummary?.text,
                 targetLanguageCode: space.targetLanguageCode,
                 nativeLanguageCode: space.nativeLanguageCode
             )
+            guard !isCancelled() else { return .failed(.cancelled) }
             if case let .summary(text) = summaryOutcome {
                 try? repository.updateRollingSummary(
                     threadID: threadID, text: text, coversThroughSequence: newWatermark
@@ -405,22 +444,23 @@ private func companionSend(
         styleDescriptor: styleDescriptor,
         onPartial: onPartial
     )
+    guard !isCancelled() else { return .failed(.cancelled) }
 
     switch outcome {
     case let .reply(text, detected):
-        guard
-            let user = try? repository.appendMessage(
-                threadID: threadID, role: .user, content: userInput,
-                detectedLanguage: detected, targetLanguageCode: space.targetLanguageCode
-            ),
-            let assistant = try? repository.appendMessage(
-                threadID: threadID, role: .assistant, content: text,
-                targetLanguageCode: space.targetLanguageCode
-            )
+        guard !isCancelled(),
+              let turn = try? repository.appendTurn(
+                  threadID: threadID,
+                  userInput: userInput,
+                  assistantText: text,
+                  detectedLanguage: detected,
+                  targetLanguageCode: space.targetLanguageCode
+              )
         else {
             return .failed(.other)
         }
-        return .appended(user: user, assistant: assistant)
+        guard !isCancelled() else { return .failed(.cancelled) }
+        return .appended(user: turn.user, assistant: turn.assistant)
     case let .failure(reason):
         return .failed(reason)
     }
