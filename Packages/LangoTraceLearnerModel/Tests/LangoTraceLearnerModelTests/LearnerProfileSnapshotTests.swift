@@ -122,13 +122,13 @@ struct LearnerProfileSnapshotTests {
 }
 
 private struct FailingBlindSpotProvider: LearnerBlindSpotProvider {
-    func blindSpots(languageCode: String) throws -> [BlindSpot] {
+    func blindSpots(languageCode _: String) throws -> [BlindSpot] {
         throw ProfileReadFailure.test
     }
 }
 
 private struct FailingBandProvider: LearnerBandProvider {
-    func band(languageCode: String, seedLevel: LanguageLevel) throws -> LearnerBand {
+    func band(languageCode _: String, seedLevel _: LanguageLevel) throws -> LearnerBand {
         throw ProfileReadFailure.test
     }
 }
