@@ -314,10 +314,10 @@ struct ReadingLibraryPane: View {
                 collectionDrafts: $collectionDrafts,
                 tagDrafts: $tagDrafts,
                 onSaveCollection: { value in
-                        try await store.assignCollection(documentID: document.id, title: value)
+                    try await store.assignCollection(documentID: document.id, title: value)
                 },
                 onSaveTag: { value in
-                        try await store.tagDocument(documentID: document.id, name: value)
+                    try await store.tagDocument(documentID: document.id, name: value)
                 }
             )
         }
