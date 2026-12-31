@@ -163,6 +163,21 @@ struct AIProviderSettingsTests {
         #expect(source.contains("return"))
     }
 
+    @Test("Settings surfaces saved profile load failures without disabling editing")
+    func settingsSurfacesSavedProfileLoadFailures() throws {
+        let source = try String(contentsOf: sourceFileURL(named: "AIProviderSettingsView.swift"), encoding: .utf8)
+        let strings = try String(
+            contentsOf: sourceFileURL(named: "Resources/Localizable.xcstrings"),
+            encoding: .utf8
+        )
+
+        #expect(source.contains("@State private var loadFailure = false"))
+        #expect(source.contains("aiProviderSettings.load.failed"))
+        #expect(source.contains("loadFailure = true"))
+        #expect(source.contains("catch"))
+        #expect(strings.contains("\"aiProviderSettings.load.failed\""))
+    }
+
     @Test("Draft save input maps endpoints and clears plaintext after saved profile")
     func draftSaveInputMapsEndpointsAndClearsPlaintextAfterSavedProfile() throws {
         var draft = AIProviderDraftConfiguration(provider: .openAI)

@@ -1567,6 +1567,23 @@
         }
       }
     },
+    "aiProviderSettings.load.failed": {
+      "comment": "Inline warning shown when saved AI provider configuration cannot be loaded.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to load saved configuration. You can configure it again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法加载已保存的配置，你可以重新配置。"
+          }
+        }
+      }
+    },
     "aiProviderSettings.providerRisk.routed": {
       "comment": "Provider risk note for routed or aggregator providers.",
       "localizations": {
