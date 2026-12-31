@@ -314,10 +314,10 @@ struct ReadingLibraryPane: View {
                 collectionDrafts: $collectionDrafts,
                 tagDrafts: $tagDrafts,
                 onSaveCollection: { value in
-                    try? await store.assignCollection(documentID: document.id, title: value)
+                    try await store.assignCollection(documentID: document.id, title: value)
                 },
                 onSaveTag: { value in
-                    try? await store.tagDocument(documentID: document.id, name: value)
+                    try await store.tagDocument(documentID: document.id, name: value)
                 }
             )
         }
@@ -486,11 +486,21 @@ struct ReadingLibraryMetadataEditors: View {
     let document: ReadingLibraryDocumentSummary
     @Binding var collectionDrafts: [String: String]
     @Binding var tagDrafts: [String: String]
-    let onSaveCollection: (String) async -> Void
-    let onSaveTag: (String) async -> Void
+    let onSaveCollection: (String) async throws -> Void
+    let onSaveTag: (String) async throws -> Void
+    @State private var saveFailure = false
 
     var body: some View {
         VStack(spacing: 8) {
+            if saveFailure {
+                Label {
+                    Text(localizedString("reading.library.metadata.error"))
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle")
+                }
+                .font(.footnote)
+                .foregroundStyle(LangoTraceDesign.ColorToken.stateError)
+            }
             if collectionDrafts[document.id] != nil {
                 metadataEditor(
                     placeholderKey: "reading.library.collection.placeholder",
@@ -516,17 +526,27 @@ struct ReadingLibraryMetadataEditors: View {
 
     private func saveCollection() {
         let value = collectionDrafts[document.id] ?? ""
+        saveFailure = false
         Task {
-            await onSaveCollection(value)
-            collectionDrafts[document.id] = nil
+            do {
+                try await onSaveCollection(value)
+                collectionDrafts[document.id] = nil
+            } catch {
+                saveFailure = true
+            }
         }
     }
 
     private func saveTag() {
         let value = tagDrafts[document.id] ?? ""
+        saveFailure = false
         Task {
-            await onSaveTag(value)
-            tagDrafts[document.id] = nil
+            do {
+                try await onSaveTag(value)
+                tagDrafts[document.id] = nil
+            } catch {
+                saveFailure = true
+            }
         }
     }
 

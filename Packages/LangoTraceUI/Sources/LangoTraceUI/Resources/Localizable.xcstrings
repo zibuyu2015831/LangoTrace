@@ -14964,6 +14964,23 @@
         }
       }
     },
+    "reading.library.metadata.error": {
+      "comment": "Error shown when assigning a collection or tag to a reading document fails.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to update this document. Try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法更新这份资料，请重试。"
+          }
+        }
+      }
+    },
     "reading.library.collection.assign": {
       "comment": "Assign reading document to collection action.",
       "localizations": {

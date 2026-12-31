@@ -315,6 +315,30 @@ struct ReadingLibraryStoreTests {
         #expect(await actions.assignedTags == ["doc-a:space-a:Travel"])
     }
 
+    @Test("collection assignment propagates repository failures")
+    func collectionAssignmentPropagatesRepositoryFailures() async {
+        let store = ReadingLibraryStore(
+            languageSpace: .preview(id: "space-a", targetLanguageCode: "en"),
+            actions: failingMetadataActions()
+        )
+
+        await #expect(throws: ReadingLibraryActionError.unavailable) {
+            try await store.assignCollection(documentID: "doc-a", title: "Essays")
+        }
+    }
+
+    @Test("tag assignment propagates repository failures")
+    func tagAssignmentPropagatesRepositoryFailures() async {
+        let store = ReadingLibraryStore(
+            languageSpace: .preview(id: "space-a", targetLanguageCode: "en"),
+            actions: failingMetadataActions()
+        )
+
+        await #expect(throws: ReadingLibraryActionError.unavailable) {
+            try await store.tagDocument(documentID: "doc-a", name: "Travel")
+        }
+    }
+
     @Test("unsupported file import fails before body import")
     func unsupportedFileImportFailsBeforeImport() async throws {
         let actions = FakeReadingLibraryActions()
@@ -458,6 +482,28 @@ struct ReadingLibraryStoreTests {
             $0.collectionTitle == "Essays" && $0.cursor == nil
         })
     }
+}
+
+private func failingMetadataActions() -> ReadingLibraryActions {
+    ReadingLibraryActions(
+        listDocuments: { _, _, _, _ in [] },
+        importPastedText: { _ in
+            throw ReadingLibraryActionError.unavailable
+        },
+        loadDocument: { _, _ in nil },
+        updateDocument: { _ in
+            throw ReadingLibraryActionError.unavailable
+        },
+        softDeleteDocument: { _, _ in },
+        restoreDocument: { _, _ in },
+        markDocumentOpened: { _, _ in },
+        assignCollection: { _, _, _ in
+            throw ReadingLibraryActionError.unavailable
+        },
+        tagDocument: { _, _, _ in
+            throw ReadingLibraryActionError.unavailable
+        }
+    )
 }
 
 private actor PagedReadingLibraryActions {
