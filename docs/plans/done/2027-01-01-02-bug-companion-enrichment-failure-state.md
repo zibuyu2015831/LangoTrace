@@ -1,6 +1,6 @@
 # 语伴派生上下文读取失败状态修复
 
-状态：In Progress
+状态：Verified
 自审核状态：Reviewed
 类型：bug
 创建日期：2027-01-01
@@ -69,10 +69,16 @@
 
 ## 验证命令
 
-- `xcodebuild test -project LangoTrace.xcodeproj -scheme LangoTrace -destination 'platform=macOS' -only-testing:LangoTraceAppTests/PracticeRecordingConfigurationTests`
+- `xcodebuild test -project LangoTrace.xcodeproj -scheme LangoTrace-macOS -destination 'platform=macOS,arch=arm64' -only-testing:LangoTraceAppTests/PracticeRecordingConfigurationTests/testCompanionEnrichmentReadFailuresStayVisibleToSendPath -parallel-testing-enabled NO -jobs 2`
 - `scripts/check-docs.sh`
 - `git diff --check`
 - 完整 Build & Test 交给 GitHub Actions，不在本机运行全量验证脚本。
+
+## 实施记录
+
+- `4271fe4` 让已启用的 Memory、style / band 和 topic enrichment 读取保留 throwing 语义，发送编排将读取失败映射为 `.failed(.other)`。
+- 聚焦 macOS AppTest `testCompanionEnrichmentReadFailuresStayVisibleToSendPath` 通过。
+- PR #31 已合并，合并提交 `0570096580252eccd50ae148d76b574702c62f54`，Build & Test、Docs & Sanity 均通过。
 
 ## 文档影响检查
 

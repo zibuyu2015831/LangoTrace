@@ -1,6 +1,6 @@
 # 阅读库元数据保存失败状态修复
 
-状态：In Progress
+状态：Verified
 自审核状态：Reviewed
 类型：bug
 创建日期：2027-01-01
@@ -83,7 +83,10 @@
 
 ## 实施记录
 
-- 待实现。
+- `1901cd9` 实现 throwing metadata action、失败保留 draft 和本地化错误提示。
+- `188a441` 修正 throwing action closure 缩进，满足 SwiftFormat。
+- 聚焦 `ReadingLibraryStoreTests` 20/20 通过，元数据 source-boundary 测试通过。
+- PR #30 已合并，合并提交 `f1318212b3a061819645105995cb4cf3a7dd380a`，Build & Test、Docs & Sanity 均通过。
 
 ## 完成标准
 
