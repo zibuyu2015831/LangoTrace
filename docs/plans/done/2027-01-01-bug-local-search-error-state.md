@@ -1,6 +1,6 @@
 # 本地搜索错误状态与重试
 
-状态：Implemented - Pending CI
+状态：Verified - merged
 类型：bug
 创建日期：2027-01-01
 最后更新日期：2027-01-01
