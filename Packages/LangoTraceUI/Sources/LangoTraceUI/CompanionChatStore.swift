@@ -324,7 +324,14 @@ final class CompanionChatStore: ObservableObject {
     func depositAllCandidates() async {
         guard !isDepositing else { return }
         isDepositing = true
-        _ = await actions.depositAllCandidates(spaceID)
+        mutationFailure = nil
+        do {
+            _ = try await actions.depositAllCandidates(spaceID)
+        } catch let failure as CompanionMutationFailure {
+            mutationFailure = failure
+        } catch {
+            mutationFailure = .other
+        }
         depositedCandidateIDs = await actions.depositedCandidateIDs(spaceID)
         isDepositing = false
     }
