@@ -80,6 +80,20 @@ gh workflow run ci.yml --ref dev         # 手动触发
 4. 阶段稳定后开 PR 从 `dev` 合并到 `main`：同样总是触发 CI；`main` 配了分支保护时必须 CI 通过才能合并。
 5. 直接 push 到 `dev`（如文档微调、紧急修复）时，按需在 commit message 加 `[ci]` 决定是否跑远程验证。
 
+### 3.2 按功能点拆分 PR 与堆叠 PR
+
+后续开发按可独立验收的功能点拆分 PR。一个 PR 应对应一个清晰的行为变化、缺陷修复或架构切片，并包含该切片所需的测试、文档和验证记录。与当前功能无关的改动不应顺手塞入同一个 PR。
+
+PR CI 会先判断变更范围。只修改 `docs/`、Markdown 文档或 `.github/workflows/` 的 PR 运行 Ubuntu 上的 `Docs & Sanity` 轻量检查，涉及 Swift、测试、工程配置、脚本或其他生产文件时才运行完整的 macOS `Build & Test`。同一 PR 推送新提交时，旧的运行会自动取消，避免重复消耗 runner。
+
+允许使用堆叠 PR 来拆分存在依赖关系的功能点：
+
+1. 先从目标基线切出父分支并创建父 PR，例如 `feature/reading-query` → `dev`。
+2. 后续切片从父分支继续切出子分支，并把子 PR 的 base 指向父分支，例如 `feature/reading-query-pagination` → `feature/reading-query`。
+3. 子 PR 描述必须写明依赖的父 PR、独立验证范围和预期合并顺序。父 PR 合并后，将子 PR rebase 或改 base 到目标集成分支，再继续按 CI 门禁合并。
+4. 堆叠只表达提交依赖，不改变每个 PR 的功能边界。每个 PR 都必须能够单独审查，并在其目标 base 上通过适用的测试和 `Build & Test` 检查。
+5. 纯文档修正可以单独开 docs PR。与功能行为直接对应的文档应和对应功能 PR 一起提交，避免主干事实源落后于代码。
+
 ### 3.1 合并到 `main` 的标准流程（强制走 PR，禁止本地直接合并）
 
 > 项目里 `main` 即发布主干（用户口中的 master）。**原则上不允许直接 `git merge` 分支到 `main` 再 `git push origin main`**；`main` 的任何变更必须经 PR 且 `Build & Test` 跑绿后合并。

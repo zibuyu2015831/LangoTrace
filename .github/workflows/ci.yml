@@ -8,8 +8,10 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.sha }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # A newer commit on the same PR supersedes the old validation. Do not keep
+  # burning a macOS runner on an obsolete commit.
+  cancel-in-progress: true
 
 # Opt every JavaScript action onto Node.js 24 ahead of GitHub forcing it on
 # 2026-06-16, so checkout/cache (and any other JS action) stop emitting the
@@ -19,8 +21,62 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 jobs:
+  scope:
+    name: Determine validation scope
+    runs-on: ubuntu-latest
+    outputs:
+      full_validation: ${{ steps.scope.outputs.full_validation }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Classify changed paths
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+          CURRENT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            base="$BASE_SHA"
+            head="$HEAD_SHA"
+          elif [ "$EVENT_NAME" = "push" ] && [ -n "$BEFORE_SHA" ] && \
+            [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            base="$BEFORE_SHA"
+            head="$CURRENT_SHA"
+          else
+            # A manual dispatch has no reliable changed-path range. Run the
+            # full validation suite instead of guessing.
+            echo "full_validation=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git diff --name-only "$base" "$head" > changed-files.txt
+          cat changed-files.txt
+
+          full_validation=false
+          while IFS= read -r path; do
+            [ -z "$path" ] && continue
+            case "$path" in
+              docs/*|*.md|*.mdx|.github/workflows/*)
+                ;;
+              *)
+                full_validation=true
+                ;;
+            esac
+          done < changed-files.txt
+
+          echo "full_validation=$full_validation" >> "$GITHUB_OUTPUT"
+
   verify:
     name: Build & Test
+    needs: scope
     runs-on: macos-15
     # Hard backstop so a hung test/build fails fast instead of burning the
     # macOS runner's default 360-minute budget.
@@ -29,8 +85,9 @@ jobs:
     # pull requests and manual workflow_dispatch always run (so branch
     # protection can require this check on PRs).
     if: >-
-      github.event_name != 'push' ||
-      contains(github.event.head_commit.message, '[ci]')
+      needs.scope.outputs.full_validation == 'true' &&
+      (github.event_name != 'push' ||
+      contains(github.event.head_commit.message, '[ci]'))
 
     steps:
       - name: Checkout
@@ -178,9 +235,26 @@ jobs:
             --exclude .build,build,DerivedData,LangoTrace.xcodeproj \
             --cache ignore
 
-      # ── Docs & Sanity Checks ──────────────────────────────────────────────
+  docs:
+    name: Docs & Sanity
+    needs: scope
+    if: >-
+      github.event_name != 'push' ||
+      contains(github.event.head_commit.message, '[ci]')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Install docs tooling
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y ripgrep
+
       - name: Check docs
         run: scripts/check-docs.sh
+
+      - name: Validate workflow YAML
+        run: |
+          ruby -e 'require "yaml"; YAML.load_file(".github/workflows/ci.yml"); puts "workflow YAML: ok"'
 
       - name: Check whitespace
         run: git diff --check
