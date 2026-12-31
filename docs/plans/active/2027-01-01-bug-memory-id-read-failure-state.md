@@ -1,10 +1,10 @@
 # 记忆 ID 读取失败状态
 
-- 状态：In Progress
-- 自审核状态：Reviewed
-- 类型：bug
-- 创建日期：2027-01-01
-- 最后更新日期：2027-01-01
+状态：In Progress
+自审核状态：Reviewed
+类型：bug
+创建日期：2027-01-01
+最后更新日期：2027-01-01
 
 ## 用户确认记录
 
@@ -95,6 +95,15 @@
 3. 在 iPhone Memory、iPhone 时间线和 iPad 时间线加载中捕获错误并展示已有错误面板。
 4. 运行聚焦测试、SwiftFormat 自查和文档检查。
 5. 创建独立 PR，等待 CI 并行运行期间继续审查。
+
+## 实施记录
+
+- 先新增两个 throwing action 失败测试，确认旧签名在红灯阶段拒绝 throwing closure。
+- 将 `MemoryDepositActions` 两类 ID 查询改为 `async throws`，App Shell 映射数据库故障为 `MemoryDepositFailure`。
+- iPhone Memory 页面、iPhone 时间线和 iPad 时间线在读取失败时清空派生集合并显示错误面板。
+- 聚焦测试：`swift test --package-path Packages/LangoTraceUI --filter MemoryDepositActionsTests`，4/4 通过。
+- 文档检查：`scripts/check-docs.sh`，通过。
+- 代码格式自查：`git diff --check`，通过。当前本机未安装 `swiftformat`，完整格式检查交由 CI。
 
 ## 复查方法
 

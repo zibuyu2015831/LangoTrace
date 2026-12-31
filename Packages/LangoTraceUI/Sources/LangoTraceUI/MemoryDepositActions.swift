@@ -7,16 +7,16 @@ import SwiftUI
 public struct MemoryDepositActions: Sendable {
     public var depositCandidate: @Sendable (_ candidateID: String, _ spaceID: String) async throws -> Bool
     public var listDeposited: @Sendable (_ spaceID: String) async throws -> [DepositedMemoryItem]
-    public var depositedCandidateIDs: @Sendable (_ spaceID: String) async -> Set<String>
+    public var depositedCandidateIDs: @Sendable (_ spaceID: String) async throws -> Set<String>
     /// Entry ids with at least one deposited memory item (drives the `settled`
     /// timeline filter).
-    public var depositedEntryIDs: @Sendable (_ spaceID: String) async -> Set<String>
+    public var depositedEntryIDs: @Sendable (_ spaceID: String) async throws -> Set<String>
 
     public init(
         depositCandidate: @escaping @Sendable (String, String) async throws -> Bool,
         listDeposited: @escaping @Sendable (String) async throws -> [DepositedMemoryItem],
-        depositedCandidateIDs: @escaping @Sendable (String) async -> Set<String>,
-        depositedEntryIDs: @escaping @Sendable (String) async -> Set<String> = { _ in [] }
+        depositedCandidateIDs: @escaping @Sendable (String) async throws -> Set<String>,
+        depositedEntryIDs: @escaping @Sendable (String) async throws -> Set<String> = { _ in [] }
     ) {
         self.depositCandidate = depositCandidate
         self.listDeposited = listDeposited
