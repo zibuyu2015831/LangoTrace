@@ -1,6 +1,6 @@
 # Memory 统计读取失败状态
 
-状态：In Progress
+状态：Implemented
 自审核状态：Reviewed
 类型：bug
 创建日期：2027-01-01
@@ -84,6 +84,15 @@ Phone Memory 页面使用 `try?` 读取 `MemoryReviewActions.statistics`，数�
 1. 先为 `MemoryReviewActions.statistics` 增加 throwing 传播测试。
 2. 在 `MemoryView.reloadDeposited()` 中捕获 statistics 失败，清空统计并保留错误状态。
 3. 运行聚焦测试和文档检查，创建独立 PR。
+
+## 实施记录
+
+- 增加 `statisticsFailurePropagates`，验证 `MemoryReviewActions.statistics` 保留本地读取错误。
+- `MemoryView.reloadDeposited()` 捕获统计读取错误，清空统计并复用已有 Memory 失败面板。
+- 列表、候选 ID 和统计错误按先发生的错误保留，避免后续读取覆盖更早的诊断状态。
+- 聚焦测试：`swift test --package-path Packages/LangoTraceUI --filter MemoryDepositActionsTests`，5/5 通过。
+- 文档检查：`scripts/check-docs.sh`，通过。
+- 差异检查：`git diff --check`，通过。
 
 ## 文档影响检查
 

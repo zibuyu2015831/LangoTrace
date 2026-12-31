@@ -358,7 +358,19 @@ struct MemoryView: View {
             depositedCandidateIDs = []
             depositFailure = .other
         }
-        statistics = await (try? memoryReviewActions.statistics(languageSpace.id)) ?? .zero
+        do {
+            statistics = try await memoryReviewActions.statistics(languageSpace.id)
+        } catch let failure as MemoryDepositFailure {
+            statistics = .zero
+            if depositFailure == nil {
+                depositFailure = failure
+            }
+        } catch {
+            statistics = .zero
+            if depositFailure == nil {
+                depositFailure = .other
+            }
+        }
     }
 }
 
