@@ -322,7 +322,16 @@ struct MemoryView: View {
     }
 
     private func reloadDeposited() async {
-        deposited = await memoryDepositActions.listDeposited(languageSpace.id)
+        do {
+            deposited = try await memoryDepositActions.listDeposited(languageSpace.id)
+            depositFailure = nil
+        } catch let failure as MemoryDepositFailure {
+            deposited = []
+            depositFailure = failure
+        } catch {
+            deposited = []
+            depositFailure = .other
+        }
         depositedCandidateIDs = await memoryDepositActions.depositedCandidateIDs(languageSpace.id)
         statistics = await (try? memoryReviewActions.statistics(languageSpace.id)) ?? .zero
     }

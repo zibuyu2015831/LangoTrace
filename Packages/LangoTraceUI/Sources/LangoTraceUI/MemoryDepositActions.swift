@@ -6,7 +6,7 @@ import SwiftUI
 /// App Shell resolves the full candidate and deposits idempotently. Local-only.
 public struct MemoryDepositActions: Sendable {
     public var depositCandidate: @Sendable (_ candidateID: String, _ spaceID: String) async throws -> Bool
-    public var listDeposited: @Sendable (_ spaceID: String) async -> [DepositedMemoryItem]
+    public var listDeposited: @Sendable (_ spaceID: String) async throws -> [DepositedMemoryItem]
     public var depositedCandidateIDs: @Sendable (_ spaceID: String) async -> Set<String>
     /// Entry ids with at least one deposited memory item (drives the `settled`
     /// timeline filter).
@@ -14,7 +14,7 @@ public struct MemoryDepositActions: Sendable {
 
     public init(
         depositCandidate: @escaping @Sendable (String, String) async throws -> Bool,
-        listDeposited: @escaping @Sendable (String) async -> [DepositedMemoryItem],
+        listDeposited: @escaping @Sendable (String) async throws -> [DepositedMemoryItem],
         depositedCandidateIDs: @escaping @Sendable (String) async -> Set<String>,
         depositedEntryIDs: @escaping @Sendable (String) async -> Set<String> = { _ in [] }
     ) {

@@ -152,6 +152,7 @@ struct PadWorkspaceContentView: View {
     @Environment(\.companionFeatureEnabled) private var companionFeatureEnabled
     @Environment(\.memoryDepositActions) private var memoryDepositActions
     @State private var depositedMemory: [DepositedMemoryItem] = []
+    @State private var depositedMemoryFailure: MemoryDepositFailure?
 
     var body: some View {
         Group {
@@ -385,7 +386,13 @@ struct PadWorkspaceContentView: View {
             VStack(alignment: .leading, spacing: 14) {
                 SectionCaption(titleKey: "pad.memory.section.title", subtitleKey: "pad.memory.section.subtitle")
                 SectionCaption(titleKey: "phone.memory.deposited.title", subtitleKey: "phone.memory.deposited.subtitle")
-                if depositedMemory.isEmpty {
+                if depositedMemoryFailure != nil {
+                    LocalizedCompactPanel(
+                        titleKey: "memory.deposit.failed.title",
+                        textKey: "memory.deposit.failed.body",
+                        systemImage: "exclamationmark.triangle"
+                    )
+                } else if depositedMemory.isEmpty {
                     LocalizedCompactPanel(
                         titleKey: "memory.deposited.empty.title",
                         textKey: "memory.deposited.empty.body",
@@ -405,7 +412,16 @@ struct PadWorkspaceContentView: View {
             .padding(26)
             .frame(maxWidth: 820, alignment: .leading)
             .task(id: languageSpace.id) {
-                depositedMemory = await memoryDepositActions.listDeposited(languageSpace.id)
+                do {
+                    depositedMemory = try await memoryDepositActions.listDeposited(languageSpace.id)
+                    depositedMemoryFailure = nil
+                } catch let failure as MemoryDepositFailure {
+                    depositedMemory = []
+                    depositedMemoryFailure = failure
+                } catch {
+                    depositedMemory = []
+                    depositedMemoryFailure = .other
+                }
             }
         }
     }
