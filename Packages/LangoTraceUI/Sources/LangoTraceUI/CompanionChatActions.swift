@@ -104,7 +104,7 @@ public struct CompanionChatActions: Sendable {
     /// Source-candidate ids already deposited in the space — drives the per-candidate
     /// "added" state. Includes all deposit sources; the store intersects it with the
     /// companion candidate ids it displays (LM03-S3b-2).
-    public var depositedCandidateIDs: @Sendable (_ spaceID: String) async -> Set<String>
+    public var depositedCandidateIDs: @Sendable (_ spaceID: String) async throws -> Set<String>
 
     public init(
         loadThread: @escaping @Sendable (String, String?) async -> CompanionLoadedThread?,
@@ -129,7 +129,7 @@ public struct CompanionChatActions: Sendable {
         memoryPreviewProjection: @escaping @Sendable (String) async -> AIRequestPreviewProjection? = { _ in nil },
         recordTopicPreviewProjection: @escaping @Sendable (String) async -> AIRequestPreviewProjection? = { _ in nil },
         depositAllCandidates: @escaping @Sendable (String) async throws -> Int = { _ in 0 },
-        depositedCandidateIDs: @escaping @Sendable (String) async -> Set<String> = { _ in [] }
+        depositedCandidateIDs: @escaping @Sendable (String) async throws -> Set<String> = { _ in [] }
     ) {
         self.loadThread = loadThread
         self.send = send
