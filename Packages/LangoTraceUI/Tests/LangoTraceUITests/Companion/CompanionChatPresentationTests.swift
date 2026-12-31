@@ -19,6 +19,12 @@ struct CompanionChatPresentationTests {
         #expect(CompanionChatCopy.failureKey(.cancelled) == "companion.failure.cancelled")
     }
 
+    @Test("Mutation failure uses local retry copy")
+    func mutationFailureCopyMapping() {
+        #expect(CompanionChatCopy.mutationFailureMessageKey(.unavailable) == "companion.failure.localMutation")
+        #expect(CompanionChatCopy.mutationFailureMessageKey(.other) == "companion.failure.localMutation")
+    }
+
     @Test("Stable localization keys")
     func localizationKeys() {
         #expect(CompanionChatCopy.entryTitleKey == "companion.entry.title")

@@ -21,6 +21,8 @@ final class CompanionChatStore: ObservableObject {
     @Published var draftText: String = ""
     @Published private(set) var isSending = false
     @Published private(set) var failure: CompanionReplyFailure?
+    @Published private(set) var mutationFailure: CompanionMutationFailure?
+    @Published private(set) var isMutating = false
     /// True when the thread has no messages yet — the view shows the local
     /// greeting (idea-03 §3.10), produced without any outbound request.
     @Published private(set) var showsColdStartGreeting = false
@@ -80,6 +82,11 @@ final class CompanionChatStore: ObservableObject {
     private var loadGeneration = 0
     private var operationGeneration = 0
     private var activeCancellation: CompanionOperationCancellation?
+    private enum PendingMutation: Equatable {
+        case delete(messageID: String)
+        case clear(threadID: String)
+    }
+    private var pendingMutation: PendingMutation?
 
     init(
         spaceID: String,
@@ -163,6 +170,7 @@ final class CompanionChatStore: ObservableObject {
             && !draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && !isSending
             && !isExtracting
+            && !isMutating
     }
 
     func load() async {
@@ -249,7 +257,7 @@ final class CompanionChatStore: ObservableObject {
     /// True when extraction can run: the thread has at least one message and no
     /// extraction is in flight.
     var canExtract: Bool {
-        phase == .ready && threadID != nil && !messages.isEmpty && !isExtracting && !isSending
+        phase == .ready && threadID != nil && !messages.isEmpty && !isExtracting && !isSending && !isMutating
     }
 
     /// Explicitly extracts vocabulary / expressions from the current conversation
@@ -306,16 +314,45 @@ final class CompanionChatStore: ObservableObject {
     }
 
     func deleteFrom(id: String) async {
+        guard !isMutating else { return }
+        pendingMutation = .delete(messageID: id)
+        await applyPendingMutation()
+    }
+
+    func retryMutation() async {
+        await applyPendingMutation()
+    }
+
+    var canRetryMutation: Bool {
+        pendingMutation != nil && !isMutating
+    }
+
+    private func applyPendingMutation() async {
+        guard let pendingMutation, !isMutating else { return }
         invalidateActiveOperation()
-        await actions.deleteFrom(id)
-        await load()
+        isMutating = true
+        mutationFailure = nil
+        do {
+            switch pendingMutation {
+            case let .delete(messageID):
+                try await actions.deleteFrom(messageID)
+            case let .clear(threadID):
+                try await actions.clear(threadID)
+            }
+            self.pendingMutation = nil
+            await load()
+        } catch let failure as CompanionMutationFailure {
+            mutationFailure = failure
+        } catch {
+            mutationFailure = .other
+        }
+        isMutating = false
     }
 
     func clear() async {
-        guard let threadID else { return }
-        invalidateActiveOperation()
-        await actions.clear(threadID)
-        await load()
+        guard let threadID, !isMutating else { return }
+        pendingMutation = .clear(threadID: threadID)
+        await applyPendingMutation()
     }
 
     private func invalidateActiveOperation() {

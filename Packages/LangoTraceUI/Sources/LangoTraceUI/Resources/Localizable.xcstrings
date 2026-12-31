@@ -3492,6 +3492,22 @@
         }
       }
     },
+    "companion.failure.localMutation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to update this local conversation. Try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂时无法更新本地会话，请重试。"
+          }
+        }
+      }
+    },
     "companion.greeting.coldStart": {
       "localizations": {
         "en": {

@@ -207,6 +207,146 @@ struct CompanionChatStoreTests {
         await sending.value
         #expect(store.messages.isEmpty)
     }
+
+    @Test("delete failure preserves transcript and offers retry")
+    func deleteFailurePreservesTranscriptAndOffersRetry() async {
+        let original = message("m1", .assistant, "keep me")
+        let actions = CompanionChatActions(
+            loadThread: { _, _ in CompanionLoadedThread(threadID: "t1", messages: [original]) },
+            send: { _, _, _ in .failed(.other) },
+            deleteFrom: { _ in throw MutationTestError.failed },
+            clear: { _ in },
+            extract: { _ in .extracted([]) }
+        )
+        let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
+
+        await store.load()
+        await store.deleteFrom(id: "m1")
+
+        #expect(store.messages.map(\.id) == ["m1"])
+        #expect(store.mutationFailure == .other)
+        #expect(store.canRetryMutation)
+    }
+
+    @Test("clear failure preserves transcript and offers retry")
+    func clearFailurePreservesTranscriptAndOffersRetry() async {
+        let original = message("m1", .assistant, "keep me")
+        let actions = CompanionChatActions(
+            loadThread: { _, _ in CompanionLoadedThread(threadID: "t1", messages: [original]) },
+            send: { _, _, _ in .failed(.other) },
+            deleteFrom: { _ in },
+            clear: { _ in throw MutationTestError.failed },
+            extract: { _ in .extracted([]) }
+        )
+        let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
+
+        await store.load()
+        await store.clear()
+
+        #expect(store.messages.map(\.id) == ["m1"])
+        #expect(store.mutationFailure == .other)
+        #expect(store.canRetryMutation)
+    }
+
+    @Test("retry mutation succeeds and reloads")
+    func retryMutationSucceedsAndReloads() async {
+        let oldMessage = message("old", .assistant, "old")
+        let newMessage = message("new", .assistant, "new")
+        let box = MutationBox()
+        let actions = CompanionChatActions(
+            loadThread: { _, _ in
+                box.loadCount += 1
+                return CompanionLoadedThread(
+                    threadID: "t1",
+                    messages: box.loadCount == 1 ? [oldMessage] : [newMessage]
+                )
+            },
+            send: { _, _, _ in .failed(.other) },
+            deleteFrom: { _ in
+                box.deleteCount += 1
+                if box.deleteCount == 1 { throw MutationTestError.failed }
+            },
+            clear: { _ in },
+            extract: { _ in .extracted([]) }
+        )
+        let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
+
+        await store.load()
+        await store.deleteFrom(id: "old")
+        #expect(store.mutationFailure == .other)
+
+        await store.retryMutation()
+
+        #expect(store.messages.map(\.id) == ["new"])
+        #expect(store.mutationFailure == nil)
+        #expect(store.canRetryMutation == false)
+        #expect(box.loadCount == 2)
+        #expect(box.deleteCount == 2)
+    }
+
+    @Test("repeated mutation while busy is ignored")
+    func repeatedMutationWhileBusyIsIgnored() async {
+        let box = MutationBox()
+        let gate = MutationGate()
+        let initial = message("m1", .assistant, "hi")
+        let actions = CompanionChatActions(
+            loadThread: { _, _ in CompanionLoadedThread(threadID: "t1", messages: [initial]) },
+            send: { _, _, _ in .failed(.other) },
+            deleteFrom: { _ in
+                box.deleteCount += 1
+                await gate.wait()
+            },
+            clear: { _ in },
+            extract: { _ in .extracted([]) }
+        )
+        let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
+        await store.load()
+
+        let first = Task { await store.deleteFrom(id: "m1") }
+        await gate.waitForCall()
+        let second = Task { await store.deleteFrom(id: "m2") }
+        await Task.yield()
+
+        #expect(store.isMutating)
+        #expect(box.deleteCount == 1)
+
+        await gate.resume()
+        await first.value
+        await second.value
+        #expect(box.deleteCount == 1)
+    }
+}
+
+private enum MutationTestError: Error {
+    case failed
+}
+
+private final class MutationBox: @unchecked Sendable {
+    var deleteCount = 0
+    var loadCount = 0
+}
+
+private actor MutationGate {
+    private var callCount = 0
+    private var continuation: CheckedContinuation<Void, Never>?
+
+    func wait() async {
+        callCount += 1
+        await withCheckedContinuation { continuation in
+            self.continuation = continuation
+        }
+    }
+
+    func waitForCall() async {
+        while callCount == 0 {
+            await Task.yield()
+        }
+    }
+
+    func resume() {
+        continuation?.resume()
+        continuation = nil
+    }
 }
 
 private actor LoadGate {

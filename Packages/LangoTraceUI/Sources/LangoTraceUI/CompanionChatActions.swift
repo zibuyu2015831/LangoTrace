@@ -67,8 +67,8 @@ public struct CompanionChatActions: Sendable {
         _ onPartial: @escaping @Sendable (String) -> Void,
         _ isCancelled: @escaping @Sendable () -> Bool
     ) async -> CompanionSendOutcome
-    public var deleteFrom: @Sendable (_ messageID: String) async -> Void
-    public var clear: @Sendable (_ threadID: String) async -> Void
+    public var deleteFrom: @Sendable (_ messageID: String) async throws -> Void
+    public var clear: @Sendable (_ threadID: String) async throws -> Void
     /// Explicit chat reflux: extract vocabulary / expressions from the thread's
     /// conversation and persist them as review candidates (LM03-S2a deliverable A).
     /// A user-triggered action — same shape as generate / re-analyse learning
@@ -117,8 +117,8 @@ public struct CompanionChatActions: Sendable {
             @escaping @Sendable (String) -> Void,
             @escaping @Sendable () -> Bool
         ) async -> CompanionSendOutcome)? = nil,
-        deleteFrom: @escaping @Sendable (String) async -> Void,
-        clear: @escaping @Sendable (String) async -> Void,
+        deleteFrom: @escaping @Sendable (String) async throws -> Void,
+        clear: @escaping @Sendable (String) async throws -> Void,
         extract: @escaping @Sendable (String) async -> CompanionExtractionOutcome,
         extractWithCancellation: (@Sendable (
             String,

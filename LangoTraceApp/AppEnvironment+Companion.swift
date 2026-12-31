@@ -184,17 +184,33 @@ func makeCompanionChatActions(
             )
         },
         deleteFrom: { messageID in
-            guard let database = try? databaseFactory.database() else { return }
-            await mutationGate.withExclusive {
-                try? GRDBCompanionRepository(writer: database.writer)
-                    .deleteMessageAndSubsequent(messageID: messageID)
+            guard let database = try? databaseFactory.database() else {
+                throw CompanionMutationFailure.unavailable
             }
+            let didSucceed = await mutationGate.withExclusive {
+                do {
+                    try GRDBCompanionRepository(writer: database.writer)
+                        .deleteMessageAndSubsequent(messageID: messageID)
+                    return true
+                } catch {
+                    return false
+                }
+            }
+            guard didSucceed else { throw CompanionMutationFailure.other }
         },
         clear: { threadID in
-            guard let database = try? databaseFactory.database() else { return }
-            await mutationGate.withExclusive {
-                try? GRDBCompanionRepository(writer: database.writer).clearThread(threadID: threadID)
+            guard let database = try? databaseFactory.database() else {
+                throw CompanionMutationFailure.unavailable
             }
+            let didSucceed = await mutationGate.withExclusive {
+                do {
+                    try GRDBCompanionRepository(writer: database.writer).clearThread(threadID: threadID)
+                    return true
+                } catch {
+                    return false
+                }
+            }
+            guard didSucceed else { throw CompanionMutationFailure.other }
         },
         extract: { threadID in
             await companionExtract(
