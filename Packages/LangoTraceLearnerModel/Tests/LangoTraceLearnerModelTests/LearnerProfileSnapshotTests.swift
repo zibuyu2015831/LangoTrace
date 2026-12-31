@@ -16,6 +16,7 @@ struct LearnerProfileSnapshotTests {
     private struct Stack {
         let builder: LearnerProfileSnapshotBuilder
         let memoryRepository: GRDBLearnerMemoryRepository
+        let database: AppDatabase
         let queue: DatabaseQueue
     }
 
@@ -26,7 +27,7 @@ struct LearnerProfileSnapshotTests {
         let memoryRepository = GRDBLearnerMemoryRepository(writer: database.writer)
         let itemRepository = GRDBMemoryItemRepository(database: database)
         let builder = LearnerProfileSnapshotBuilder(provider: provider, memoryItemRepository: itemRepository)
-        return Stack(builder: builder, memoryRepository: memoryRepository, queue: queue)
+        return Stack(builder: builder, memoryRepository: memoryRepository, database: database, queue: queue)
     }
 
     private func seedSpaceAndCoverage(_ queue: DatabaseQueue) throws {
@@ -89,4 +90,49 @@ struct LearnerProfileSnapshotTests {
         // Ability coverage (also from memory_items) likewise unaffected.
         #expect(after.abilityCoverage.entries.count == 1)
     }
+
+    @Test("blind-spot read failures are propagated instead of becoming empty")
+    func blindSpotReadFailurePropagates() async throws {
+        let stack = try makeStack()
+        let failingProvider = FailingBlindSpotProvider()
+        let builder = LearnerProfileSnapshotBuilder(
+            provider: GRDBLearnerContextProvider(reader: stack.database.reader, clock: { now }),
+            memoryItemRepository: GRDBMemoryItemRepository(database: stack.database),
+            blindSpotProvider: failingProvider
+        )
+
+        await #expect(throws: ProfileReadFailure.test) {
+            _ = try await builder.snapshot(spaceID: "space-1", languageCode: "ja", seedLevel: .b1, now: now)
+        }
+    }
+
+    @Test("band read failures are propagated instead of becoming absent")
+    func bandReadFailurePropagates() async throws {
+        let stack = try makeStack()
+        let builder = LearnerProfileSnapshotBuilder(
+            provider: GRDBLearnerContextProvider(reader: stack.database.reader, clock: { now }),
+            memoryItemRepository: GRDBMemoryItemRepository(database: stack.database),
+            bandProvider: FailingBandProvider()
+        )
+
+        await #expect(throws: ProfileReadFailure.test) {
+            _ = try await builder.snapshot(spaceID: "space-1", languageCode: "ja", seedLevel: .b1, now: now)
+        }
+    }
+}
+
+private struct FailingBlindSpotProvider: LearnerBlindSpotProvider {
+    func blindSpots(languageCode: String) throws -> [BlindSpot] {
+        throw ProfileReadFailure.test
+    }
+}
+
+private struct FailingBandProvider: LearnerBandProvider {
+    func band(languageCode: String, seedLevel: LanguageLevel) throws -> LearnerBand {
+        throw ProfileReadFailure.test
+    }
+}
+
+private enum ProfileReadFailure: Error, Equatable {
+    case test
 }
