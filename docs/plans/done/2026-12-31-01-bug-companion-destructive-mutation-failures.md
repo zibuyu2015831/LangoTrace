@@ -1,10 +1,10 @@
 # 语伴 destructive mutation 失败传播与重试方案
 
-状态：In Progress
+状态：Verified
 自审核状态：Reviewed
 类型：bug
 创建日期：2026-12-31
-最后更新日期：2026-12-31
+最后更新日期：2027-01-01
 
 ## 用户确认记录
 
@@ -160,6 +160,13 @@ git diff --check
 - Retry 成功后只 reload 一次，清理 failure 和 pending mutation。
 - busy barrier 阻止重复 mutation，不影响 send cancellation gate。
 - 聚焦测试、文档检查、PR CI 和对抗式审查全部通过。
+
+## 最终验证
+
+- 实现提交：`3d9a564`。
+- GitHub PR：#9，Build & Test、Docs & Sanity 和 Determine validation scope 均通过。
+- 聚焦测试：`CompanionChatStoreTests` 覆盖失败、重试、busy barrier 和成功 reload。
+- 后续独立错误传播切片已分别交付 PR #14、#15、#17 和 #27，本方案范围不再扩张。
 
 ## 剩余风险
 
