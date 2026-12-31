@@ -29,4 +29,31 @@ struct MemoryDepositActionsTests {
             _ = try await actions.listDeposited("space")
         }
     }
+
+    @Test("deposited candidate ID read preserves local read failures")
+    func depositedCandidateIDsFailurePropagates() async {
+        let actions = MemoryDepositActions(
+            depositCandidate: { _, _ in true },
+            listDeposited: { _ in [] },
+            depositedCandidateIDs: { _ in throw MemoryDepositFailure.other }
+        )
+
+        await #expect(throws: MemoryDepositFailure.other) {
+            _ = try await actions.depositedCandidateIDs("space")
+        }
+    }
+
+    @Test("deposited entry ID read preserves local read failures")
+    func depositedEntryIDsFailurePropagates() async {
+        let actions = MemoryDepositActions(
+            depositCandidate: { _, _ in true },
+            listDeposited: { _ in [] },
+            depositedCandidateIDs: { _ in [] },
+            depositedEntryIDs: { _ in throw MemoryDepositFailure.other }
+        )
+
+        await #expect(throws: MemoryDepositFailure.other) {
+            _ = try await actions.depositedEntryIDs("space")
+        }
+    }
 }

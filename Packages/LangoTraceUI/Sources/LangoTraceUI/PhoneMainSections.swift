@@ -16,6 +16,7 @@ struct PhoneRecordWorkspaceView: View {
     @State private var selectedFilter: EntryTimelineFilter = .all
     @Environment(\.memoryDepositActions) private var memoryDepositActions
     @State private var depositedEntryIDs: Set<String> = []
+    @State private var depositedEntryFailure: MemoryDepositFailure?
 
     var body: some View {
         PhonePage(
@@ -30,6 +31,13 @@ struct PhoneRecordWorkspaceView: View {
                 onPhotoWriting: onPhotoWriting
             )
             FilterChipRow(selectedFilter: $selectedFilter)
+            if depositedEntryFailure != nil {
+                LocalizedCompactPanel(
+                    titleKey: "memory.deposit.failed.title",
+                    textKey: "memory.deposit.failed.body",
+                    systemImage: "exclamationmark.triangle"
+                )
+            }
             if entries.isEmpty {
                 LocalizedCompactPanel(
                     titleKey: "timeline.empty.title",
@@ -65,7 +73,16 @@ struct PhoneRecordWorkspaceView: View {
             }
         }
         .task(id: languageSpace.id) {
-            depositedEntryIDs = await memoryDepositActions.depositedEntryIDs(languageSpace.id)
+            do {
+                depositedEntryIDs = try await memoryDepositActions.depositedEntryIDs(languageSpace.id)
+                depositedEntryFailure = nil
+            } catch let failure as MemoryDepositFailure {
+                depositedEntryIDs = []
+                depositedEntryFailure = failure
+            } catch {
+                depositedEntryIDs = []
+                depositedEntryFailure = .other
+            }
         }
     }
 
@@ -332,7 +349,15 @@ struct MemoryView: View {
             deposited = []
             depositFailure = .other
         }
-        depositedCandidateIDs = await memoryDepositActions.depositedCandidateIDs(languageSpace.id)
+        do {
+            depositedCandidateIDs = try await memoryDepositActions.depositedCandidateIDs(languageSpace.id)
+        } catch let failure as MemoryDepositFailure {
+            depositedCandidateIDs = []
+            depositFailure = failure
+        } catch {
+            depositedCandidateIDs = []
+            depositFailure = .other
+        }
         statistics = await (try? memoryReviewActions.statistics(languageSpace.id)) ?? .zero
     }
 }

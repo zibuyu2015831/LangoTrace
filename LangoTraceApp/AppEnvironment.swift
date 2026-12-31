@@ -308,12 +308,24 @@ struct AppEnvironment {
                 }
             },
             depositedCandidateIDs: { spaceID in
-                guard let memoryItemRepository else { return [] }
-                return await (try? memoryItemRepository.depositedCandidateIDs(spaceID: spaceID)) ?? []
+                guard let memoryItemRepository else {
+                    throw MemoryDepositFailure.unavailable
+                }
+                do {
+                    return try await memoryItemRepository.depositedCandidateIDs(spaceID: spaceID)
+                } catch {
+                    throw MemoryDepositFailure.other
+                }
             },
             depositedEntryIDs: { spaceID in
-                guard let memoryItemRepository else { return [] }
-                return await (try? memoryItemRepository.depositedEntryIDs(spaceID: spaceID)) ?? []
+                guard let memoryItemRepository else {
+                    throw MemoryDepositFailure.unavailable
+                }
+                do {
+                    return try await memoryItemRepository.depositedEntryIDs(spaceID: spaceID)
+                } catch {
+                    throw MemoryDepositFailure.other
+                }
             }
         )
 

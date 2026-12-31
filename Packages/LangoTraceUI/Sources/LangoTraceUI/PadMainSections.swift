@@ -6,6 +6,7 @@ struct PadSidebarView: View {
     let languageSpace: LanguageSpacePreview
     let entries: [LearningEntry]
     let depositedEntryIDs: Set<String>
+    let depositedEntryFailure: MemoryDepositFailure?
     let filteredEntries: [LearningEntry]
     let practiceReadiness: [String: Bool]
     let renderingForEntry: (LearningEntry) -> LearningRendering?
@@ -29,6 +30,13 @@ struct PadSidebarView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     SidebarSectionTitle("pad.sidebar.timeline")
+                    if depositedEntryFailure != nil {
+                        LocalizedCompactPanel(
+                            titleKey: "memory.deposit.failed.title",
+                            textKey: "memory.deposit.failed.body",
+                            systemImage: "exclamationmark.triangle"
+                        )
+                    }
                     LazyVStack(spacing: 10) {
                         ForEach(dayGroups) { group in
                             ForEach(group.entries) { entry in
