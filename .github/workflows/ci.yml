@@ -252,5 +252,9 @@ jobs:
       - name: Check docs
         run: scripts/check-docs.sh
 
+      - name: Validate workflow YAML
+        run: |
+          ruby -e 'require "yaml"; YAML.load_file(".github/workflows/ci.yml"); puts "workflow YAML: ok"'
+
       - name: Check whitespace
         run: git diff --check
