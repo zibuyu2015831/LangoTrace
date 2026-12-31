@@ -5,7 +5,7 @@ import SwiftUI
 /// backed by `GRDBMemoryItemRepository`. The UI only knows a candidate id; the
 /// App Shell resolves the full candidate and deposits idempotently. Local-only.
 public struct MemoryDepositActions: Sendable {
-    public var depositCandidate: @Sendable (_ candidateID: String, _ spaceID: String) async -> Bool
+    public var depositCandidate: @Sendable (_ candidateID: String, _ spaceID: String) async throws -> Bool
     public var listDeposited: @Sendable (_ spaceID: String) async -> [DepositedMemoryItem]
     public var depositedCandidateIDs: @Sendable (_ spaceID: String) async -> Set<String>
     /// Entry ids with at least one deposited memory item (drives the `settled`
@@ -13,7 +13,7 @@ public struct MemoryDepositActions: Sendable {
     public var depositedEntryIDs: @Sendable (_ spaceID: String) async -> Set<String>
 
     public init(
-        depositCandidate: @escaping @Sendable (String, String) async -> Bool,
+        depositCandidate: @escaping @Sendable (String, String) async throws -> Bool,
         listDeposited: @escaping @Sendable (String) async -> [DepositedMemoryItem],
         depositedCandidateIDs: @escaping @Sendable (String) async -> Set<String>,
         depositedEntryIDs: @escaping @Sendable (String) async -> Set<String> = { _ in [] }

@@ -220,6 +220,7 @@ struct MemoryView: View {
     @State private var deposited: [DepositedMemoryItem] = []
     @State private var depositedCandidateIDs: Set<String> = []
     @State private var depositingCandidateID: String?
+    @State private var depositFailure: MemoryDepositFailure?
     @State private var statistics: MemoryStatistics = .zero
     @State private var isReviewing = false
 
@@ -232,6 +233,13 @@ struct MemoryView: View {
         ) {
             MemoryStatisticsBar(statistics: statistics, onStartReview: { isReviewing = true })
             depositedSection
+            if depositFailure != nil {
+                LocalizedCompactPanel(
+                    titleKey: "memory.deposit.failed.title",
+                    textKey: "memory.deposit.failed.body",
+                    systemImage: "exclamationmark.triangle"
+                )
+            }
             SectionHeader(titleKey: "phone.memory.personal.title", subtitleKey: "phone.memory.personal.subtitle")
             if memoryItems.isEmpty {
                 LocalizedCompactPanel(
@@ -293,7 +301,19 @@ struct MemoryView: View {
 
     private func deposit(_ item: MemoryItem) async {
         depositingCandidateID = item.id
-        let ok = await memoryDepositActions.depositCandidate(item.id, languageSpace.id)
+        depositFailure = nil
+        let ok: Bool
+        do {
+            ok = try await memoryDepositActions.depositCandidate(item.id, languageSpace.id)
+        } catch let failure as MemoryDepositFailure {
+            depositFailure = failure
+            depositingCandidateID = nil
+            return
+        } catch {
+            depositFailure = .other
+            depositingCandidateID = nil
+            return
+        }
         depositingCandidateID = nil
         if ok {
             depositedCandidateIDs.insert(item.id)

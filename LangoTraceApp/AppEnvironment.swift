@@ -288,8 +288,14 @@ struct AppEnvironment {
         }
         let memoryDepositActions = MemoryDepositActions(
             depositCandidate: { candidateID, spaceID in
-                guard let memoryItemRepository else { return false }
-                return await ((try? memoryItemRepository.depositCandidate(candidateID: candidateID, spaceID: spaceID)) ?? nil) != nil
+                guard let memoryItemRepository else {
+                    throw MemoryDepositFailure.unavailable
+                }
+                do {
+                    return try await memoryItemRepository.depositCandidate(candidateID: candidateID, spaceID: spaceID) != nil
+                } catch {
+                    throw MemoryDepositFailure.other
+                }
             },
             listDeposited: { spaceID in
                 guard let memoryItemRepository else { return [] }
