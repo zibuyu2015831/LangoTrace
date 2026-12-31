@@ -67,6 +67,25 @@ final class PracticeRecordingConfigurationTests: XCTestCase {
         XCTAssertTrue(source.contains("fileStore.fileInfo(relativePath:"))
         XCTAssertFalse(source.contains("Data(contentsOf: activeURL)"))
     }
+
+    func testCompanionEnrichmentReadFailuresStayVisibleToSendPath() throws {
+        let root = try repositoryRoot()
+        let sourceURL = root.appendingPathComponent("LangoTraceApp/AppEnvironment+Companion.swift")
+        let source = try String(contentsOf: sourceURL, encoding: .utf8)
+
+        XCTAssertTrue(source.contains("private func companionReplyEnrichment("))
+        XCTAssertTrue(source.contains(") throws -> CompanionReplyEnrichment"))
+        XCTAssertTrue(source.contains("enrichment = try companionReplyEnrichment("))
+        XCTAssertTrue(source.contains("return .failed(.other)"))
+
+        for helper in ["companionMemoryContext", "companionStyleDescriptor", "companionBroughtInRecords"] {
+            let start = try XCTUnwrap(source.range(of: "private func \(helper)"))
+            let remainder = source[start.upperBound...]
+            let end = remainder.range(of: "\nprivate func ")?.lowerBound ?? remainder.endIndex
+            let body = remainder[..<end]
+            XCTAssertFalse(body.contains("try?"), "\(helper) must not silently drop repository failures")
+        }
+    }
 }
 
 private func repositoryRoot() throws -> URL {

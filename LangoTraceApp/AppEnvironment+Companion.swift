@@ -642,14 +642,19 @@ private func companionSend(
     }
     guard !isCancelled() else { return .failed(.cancelled) }
 
-    let enrichment = companionReplyEnrichment(
-        database: state.database,
-        repository: state.repository,
-        thread: state.thread,
-        space: state.space,
-        seedEntryBody: state.seedEntryBody,
-        consents: dependencies.consents
-    )
+    let enrichment: CompanionReplyEnrichment
+    do {
+        enrichment = try companionReplyEnrichment(
+            database: state.database,
+            repository: state.repository,
+            thread: state.thread,
+            space: state.space,
+            seedEntryBody: state.seedEntryBody,
+            consents: dependencies.consents
+        )
+    } catch {
+        return .failed(.other)
+    }
     let engine = CompanionConversationEngine(
         transport: CompanionStreamingTransport(
             service: AIChatStreamingService(httpClient: URLSessionAIProviderHTTPClient()),
@@ -709,16 +714,16 @@ private func companionReplyEnrichment(
     space: CompanionLanguageContext,
     seedEntryBody: String?,
     consents: CompanionInjectionConsents
-) -> CompanionReplyEnrichment {
+) throws -> CompanionReplyEnrichment {
     let profileEnabled = CompanionInjectionGate.shouldInject(
         consent: consents.memory,
         threadUsesProfile: thread.usesLearnerProfile
     )
-    let memoryContext = profileEnabled ? companionMemoryContext(database: database) : []
+    let memoryContext = profileEnabled ? try companionMemoryContext(database: database) : []
     let styleDescriptor = profileEnabled
-        ? companionStyleDescriptor(database: database, space: space)
+        ? try companionStyleDescriptor(database: database, space: space)
         : nil
-    let broughtInRecords = companionBroughtInRecords(
+    let broughtInRecords = try companionBroughtInRecords(
         repository: repository,
         thread: thread,
         seedEntryBody: seedEntryBody,
@@ -731,25 +736,24 @@ private func companionReplyEnrichment(
     )
 }
 
-private func companionMemoryContext(database: AppDatabase) -> [String] {
+private func companionMemoryContext(database: AppDatabase) throws -> [String] {
     let contextProvider = GRDBLearnerContextProvider(reader: database.reader)
-    let facts = (try? contextProvider.memoryFacts(visibility: .global)) ?? []
+    let facts = try contextProvider.memoryFacts(visibility: .global)
     return CompanionMemorySelection.select(facts: facts).map(\.text)
 }
 
-private func companionStyleDescriptor(database: AppDatabase, space: CompanionLanguageContext) -> CompanionStyleDescriptor? {
+private func companionStyleDescriptor(
+    database: AppDatabase,
+    space: CompanionLanguageContext
+) throws -> CompanionStyleDescriptor? {
     let styleProvider = GRDBLearnerStyleProvider(reader: database.reader)
     let bandProvider = GRDBLearnerBandProvider(
         reader: database.reader,
         blindSpotProvider: GRDBLearnerBlindSpotProvider(reader: database.reader)
     )
     let seedLevel = LanguageLevel(rawValue: space.level) ?? .a1
-    guard
-        let imprint = try? styleProvider.styleImprint(),
-        let band = try? bandProvider.band(languageCode: space.targetLanguageCode, seedLevel: seedLevel)
-    else {
-        return nil
-    }
+    let imprint = try styleProvider.styleImprint()
+    let band = try bandProvider.band(languageCode: space.targetLanguageCode, seedLevel: seedLevel)
     return CompanionStyleProjection.project(
         imprint: imprint,
         nativeLanguageCode: space.nativeLanguageCode,
@@ -762,7 +766,7 @@ private func companionBroughtInRecords(
     thread: CompanionThread,
     seedEntryBody: String?,
     topicConsent: CompanionTopicSourcingConsent
-) -> [String] {
+) throws -> [String] {
     guard
         seedEntryBody == nil,
         CompanionInjectionGate.shouldSourceTopic(
@@ -772,6 +776,6 @@ private func companionBroughtInRecords(
     else {
         return []
     }
-    let candidates = (try? repository.recentTopicCandidates(spaceID: thread.languageSpaceID, limit: 1)) ?? []
+    let candidates = try repository.recentTopicCandidates(spaceID: thread.languageSpaceID, limit: 1)
     return CompanionTopicSelection.select(candidates: candidates).map(\.body)
 }
