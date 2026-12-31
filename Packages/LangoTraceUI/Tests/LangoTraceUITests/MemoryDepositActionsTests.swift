@@ -56,6 +56,7 @@ struct MemoryDepositActionsTests {
             _ = try await actions.depositedEntryIDs("space")
         }
     }
+
     @Test("memory statistics read preserves local read failures")
     func statisticsFailurePropagates() async {
         let actions = MemoryReviewActions(
