@@ -95,11 +95,11 @@ public struct LearnerProfileSnapshotBuilder: Sendable {
         let memoryFacts = try provider.memoryFacts(visibility: nil)
         var blindSpots: [BlindSpot] = []
         if let blindSpotProvider {
-            blindSpots = (try? blindSpotProvider.blindSpots(languageCode: languageCode)) ?? []
+            blindSpots = try blindSpotProvider.blindSpots(languageCode: languageCode)
         }
         var band: LearnerBand?
         if let bandProvider {
-            band = try? bandProvider.band(languageCode: languageCode, seedLevel: seedLevel)
+            band = try bandProvider.band(languageCode: languageCode, seedLevel: seedLevel)
         }
         let reviewStatistics = try await memoryItemRepository.memoryStatistics(spaceID: spaceID, now: now)
         let trend = LearnerProfileTrend(
