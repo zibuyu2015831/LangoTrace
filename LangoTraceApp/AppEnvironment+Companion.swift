@@ -168,6 +168,21 @@ private func depositCompanionCandidates(
     }
 }
 
+private func loadCompanionDepositedCandidateIDs(
+    spaceID: String,
+    databaseFactory: SharedAppDatabaseFactory
+) async throws -> Set<String> {
+    guard let database = try? databaseFactory.database() else {
+        throw CompanionMutationFailure.unavailable
+    }
+    do {
+        return try await GRDBMemoryItemRepository(database: database)
+            .depositedCandidateIDs(spaceID: spaceID)
+    } catch {
+        throw CompanionMutationFailure.other
+    }
+}
+
 /// App-level feature switch for the Language Companion (default OFF, ADR-008
 /// §2.6). UserDefaults-backed, mirroring the appearance / interface-language
 /// preference stores.
@@ -347,9 +362,7 @@ func makeCompanionChatActions(
             try await depositCompanionCandidates(spaceID: spaceID, databaseFactory: databaseFactory)
         },
         depositedCandidateIDs: { spaceID in
-            guard let database = try? databaseFactory.database() else { return [] }
-            let memoryRepository = GRDBMemoryItemRepository(database: database)
-            return await (try? memoryRepository.depositedCandidateIDs(spaceID: spaceID)) ?? []
+            try await loadCompanionDepositedCandidateIDs(spaceID: spaceID, databaseFactory: databaseFactory)
         }
     )
 }

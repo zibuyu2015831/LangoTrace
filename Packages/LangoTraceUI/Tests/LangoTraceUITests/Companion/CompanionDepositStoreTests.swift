@@ -99,4 +99,20 @@ struct CompanionDepositStoreTests {
         #expect(!store.isDepositing)
         #expect(store.depositedCandidateIDs.isEmpty)
     }
+
+    @Test("deposited read failure is visible during load")
+    func depositedReadFailureIsVisible() async {
+        let actions = CompanionChatActions(
+            loadThread: { _, _ in CompanionLoadedThread(threadID: "t1", messages: []) },
+            send: { _, _, _ in .failed(.other) },
+            deleteFrom: { _ in }, clear: { _ in }, extract: { _ in .extracted([]) },
+            depositedCandidateIDs: { _ in throw CompanionMutationFailure.unavailable }
+        )
+        let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
+
+        await store.load()
+        #expect(store.phase == .ready)
+        #expect(store.mutationFailure == .unavailable)
+        #expect(store.depositedCandidateIDs.isEmpty)
+    }
 }

@@ -200,7 +200,17 @@ final class CompanionChatStore: ObservableObject {
         gentleRecastEnabled = loaded.correction == .warmRecast
         memoryConsent = consentStore.consent
         topicConsent = topicConsentStore.consent
-        let depositedCandidateIDs = await actions.depositedCandidateIDs(spaceID)
+        let depositedCandidateIDs: Set<String>
+        do {
+            depositedCandidateIDs = try await actions.depositedCandidateIDs(spaceID)
+            mutationFailure = nil
+        } catch let failure as CompanionMutationFailure {
+            depositedCandidateIDs = []
+            mutationFailure = failure
+        } catch {
+            depositedCandidateIDs = []
+            mutationFailure = .other
+        }
         guard generation == loadGeneration else { return }
         self.depositedCandidateIDs = depositedCandidateIDs
         failure = nil
@@ -332,7 +342,13 @@ final class CompanionChatStore: ObservableObject {
         } catch {
             mutationFailure = .other
         }
-        depositedCandidateIDs = await actions.depositedCandidateIDs(spaceID)
+        do {
+            depositedCandidateIDs = try await actions.depositedCandidateIDs(spaceID)
+        } catch let failure as CompanionMutationFailure {
+            mutationFailure = failure
+        } catch {
+            mutationFailure = .other
+        }
         isDepositing = false
     }
 
