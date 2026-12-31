@@ -298,8 +298,14 @@ struct AppEnvironment {
                 }
             },
             listDeposited: { spaceID in
-                guard let memoryItemRepository else { return [] }
-                return await (try? memoryItemRepository.listMemoryItems(spaceID: spaceID)) ?? []
+                guard let memoryItemRepository else {
+                    throw MemoryDepositFailure.unavailable
+                }
+                do {
+                    return try await memoryItemRepository.listMemoryItems(spaceID: spaceID)
+                } catch {
+                    throw MemoryDepositFailure.other
+                }
             },
             depositedCandidateIDs: { spaceID in
                 guard let memoryItemRepository else { return [] }

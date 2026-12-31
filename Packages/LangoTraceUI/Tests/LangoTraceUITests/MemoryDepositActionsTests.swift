@@ -16,4 +16,17 @@ struct MemoryDepositActionsTests {
             _ = try await actions.depositCandidate("candidate", "space")
         }
     }
+
+    @Test("deposited list read preserves local read failures")
+    func listFailurePropagates() async {
+        let actions = MemoryDepositActions(
+            depositCandidate: { _, _ in true },
+            listDeposited: { _ in throw MemoryDepositFailure.other },
+            depositedCandidateIDs: { _ in [] }
+        )
+
+        await #expect(throws: MemoryDepositFailure.other) {
+            _ = try await actions.listDeposited("space")
+        }
+    }
 }
