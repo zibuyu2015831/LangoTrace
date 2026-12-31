@@ -15,6 +15,7 @@ struct PhotoWritingView: View {
     @State private var selectedItem: PhotosPickerItem?
     @State private var selectedImageData: Data?
     @State private var selectedImage: Image?
+    @State private var photoLoadState: PhotoWritingPhotoLoadState = .idle
     @State private var saveError: String?
     @State private var isSaving = false
     @State private var showAssistConfirm = false
@@ -40,6 +41,9 @@ struct PhotoWritingView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     photoArea
+                    if photoLoadState == .failed {
+                        photoLoadFailure
+                    }
                     guidanceChipRow
                     if let chip = draftState.activeGuidanceChip {
                         chipHintPanel(chip: chip)
@@ -75,14 +79,26 @@ struct PhotoWritingView: View {
         .onChange(of: selectedItem) { _, _ in
             selectedImageData = nil
             selectedImage = nil
+            photoLoadState = selectedItem == nil ? .idle : .loading
             photoLoadGeneration += 1
             // A new photo invalidates any prior assist result.
             assist.reset()
         }
         .task(id: photoLoadGeneration) {
-            guard let item = selectedItem, !Task.isCancelled, let data = try? await item.loadTransferable(type: Data.self), !Task.isCancelled else { return }
-            selectedImageData = data
-            selectedImage = loadImage(from: data, maxEdge: 1024)
+            guard let item = selectedItem, !Task.isCancelled else { return }
+            do {
+                let data = try await item.loadTransferable(type: Data.self)
+                guard let data, !Task.isCancelled else { return }
+                selectedImageData = data
+                selectedImage = loadImage(from: data, maxEdge: 1024)
+                photoLoadState = .loaded
+            } catch is CancellationError {
+                // A new selection cancels the previous load.
+            } catch {
+                selectedImageData = nil
+                selectedImage = nil
+                photoLoadState = .failed
+            }
         }
         .confirmationDialog(
             localizedString("photoWriting.assist.confirm.title"),
@@ -106,6 +122,13 @@ struct PhotoWritingView: View {
             PhotoWritingPhotoAreaContent(selectedImage: currentSelectedImage)
         }
         .buttonStyle(.plain)
+    }
+
+    private var photoLoadFailure: some View {
+        localizedText("photoWriting.photoLoadFailed")
+            .font(.callout)
+            .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var guidanceChipRow: some View {

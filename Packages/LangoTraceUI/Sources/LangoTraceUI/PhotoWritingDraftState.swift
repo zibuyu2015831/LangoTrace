@@ -19,6 +19,13 @@ public enum GuidanceChipKind: String, CaseIterable, Hashable, Sendable {
     }
 }
 
+public enum PhotoWritingPhotoLoadState: Equatable, Sendable {
+    case idle
+    case loading
+    case loaded
+    case failed
+}
+
 /// Presentation state for the photo writing compose flow.
 /// Guidance chip selection does NOT write to draftText — chips are prompts only.
 public struct PhotoWritingDraftState: Equatable, Sendable {
