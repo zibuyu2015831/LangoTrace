@@ -1,19 +1,19 @@
 # 架构与性能综合优化阶段收口与手动检查方案
 
-状态：Draft
+状态：Superseded - historical handoff
 自审核状态：Reviewed
 类型：refactor
 创建日期：2026-12-30
-最后更新日期：2026-12-31
+最后更新日期：2027-01-01
 
 ## 用户确认记录
 
-用户要求当前手头任务完成后暂停继续实现，先进行一次手动检查，再决定是否开启剩余任务。本方案是当前阶段的交接记录，不授权在用户手动检查前继续扩大实现范围。
+这份方案记录的是 2026-12-30 至 2026-12-31 的架构与性能阶段交接。该阶段已完成，后续实现已重新按独立任务方案和 PR 推进。本文件保留历史审查证据，不再作为当前开发授权或恢复指针。
 
 ## 当前代码快照
 
-- 分支：`arch/performance-review`
-- 已验证的代码快照：`dc04ab5`
+- 当前主干：`main`
+- 当前主干代码快照：`3d9a564`
 - 文档收口基线：`77eeadd`
 - PR：[#7](https://github.com/zibuyu2015831/LangoTrace/pull/7)，已合并到 `main`
 - 合并提交：`6eeb8df`
@@ -29,6 +29,8 @@
 - `dc04ab5`：拆分语伴发送编排，修复 SwiftLint complexity / parameter count 门禁。
 - `77eeadd`：架构地图、review round、health ledger、CI history 和本交接方案收口。
 - PR #7 已创建并合并。交接方案本身已包含在该 PR 中，`main` 当前已包含本阶段代码和文档收口内容。远程 feature 分支已在合并后删除。
+- PR #9（语伴 destructive mutation 失败传播）已于 2026-12-31 合并。
+- 当前后续切片以独立方案推进。`fix/local-search-error-state` 已创建 PR #10，属于新的本地搜索错误状态修复，不是本交接阶段的未合并残留。
 - 后续功能将按可独立验收的功能点拆分 PR，并允许使用堆叠 PR。具体规则见 [CI 与分支协作 Runbook §3.2](../../development/002-ci-and-branch-workflow.md)。
 
 ## 已完成优化
@@ -89,6 +91,6 @@
 - Memory review、Learner Profile 写入失败后的 retry、快速重复点击和空间等级切换。
 - iPhone、iPad、macOS 的窗口尺寸、键盘、侧栏、VoiceOver、空状态和错误状态。
 
-## 后续启动条件
+## 历史收口说明
 
-用户完成手动检查并确认优先级后，再为选定的剩余项目创建独立 `docs/plans/active/` 方案，完成 TDD、自审核、专项审查和分批 CI。当前方案保持 Draft，暂停继续生产代码实现。
+本阶段的手动检查建议已转为历史记录。后续任务必须创建独立 `docs/plans/active/` 方案，完成 TDD、自审核、专项审查和分批 CI。当前文件保持在 active 目录是为了保留交接上下文，状态字段明确表示它不再是当前执行计划。
