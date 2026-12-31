@@ -307,7 +307,7 @@ func makeCompanionChatActions(
             // Local-only, idempotent (already-deposited candidates return the existing
             // item). App-level orchestration keeps GRDBMemoryItemRepository free of any
             // companion-table coupling.
-            return try await depositCompanionCandidates(spaceID: spaceID, databaseFactory: databaseFactory)
+            try await depositCompanionCandidates(spaceID: spaceID, databaseFactory: databaseFactory)
         },
         depositedCandidateIDs: { spaceID in
             guard let database = try? databaseFactory.database() else { return [] }
