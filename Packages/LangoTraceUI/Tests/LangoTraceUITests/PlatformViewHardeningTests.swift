@@ -1,4 +1,5 @@
 import Foundation
+@testable import LangoTraceUI
 import Testing
 
 @Suite("Platform view hardening")
@@ -81,6 +82,21 @@ struct PlatformViewHardeningTests {
             let source = try source(file)
             #expect(source.contains("LangoTraceDesign.Density.minimumTouchTarget"), "\(file) lacks touch target fix")
         }
+    }
+
+    @Test("Reading metadata save keeps throwing failures visible and drafts retryable")
+    func readingMetadataSaveKeepsFailuresVisibleAndDraftsRetryable() throws {
+        let source = try source("ReadingViewComponents.swift")
+
+        #expect(source.contains("let onSaveCollection: (String) async throws -> Void"))
+        #expect(source.contains("let onSaveTag: (String) async throws -> Void"))
+        #expect(source.contains("try await store.assignCollection(documentID: document.id, title: value)"))
+        #expect(source.contains("try await store.tagDocument(documentID: document.id, name: value)"))
+        #expect(!source.contains("try? await store.assignCollection"))
+        #expect(!source.contains("try? await store.tagDocument"))
+        #expect(source.contains("reading.library.metadata.error"))
+        #expect(source.contains("catch"))
+        #expect(localizedString("reading.library.metadata.error") != "reading.library.metadata.error")
     }
 
     @Test("Settings scene no-space boundary uses its own localization key")
