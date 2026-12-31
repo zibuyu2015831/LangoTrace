@@ -228,9 +228,10 @@ struct AppEnvironment {
             (try? databaseFactory.database()).map { GRDBLocalSearchRepository(database: $0) }
         let localSearchActions = LocalSearchActions(
             search: { query, spaceID, perGroupLimit in
-                guard let localSearchRepository else { return .empty(query: query) }
-                return await (try? localSearchRepository.search(query: query, spaceID: spaceID, perGroupLimit: perGroupLimit))
-                    ?? .empty(query: query)
+                guard let localSearchRepository else {
+                    throw NSError(domain: "LangoTrace.LocalSearch", code: 2)
+                }
+                return try await localSearchRepository.search(query: query, spaceID: spaceID, perGroupLimit: perGroupLimit)
             },
             rebuildIndex: { spaceID in
                 guard let localSearchRepository else {

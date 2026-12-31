@@ -6,13 +6,13 @@ import SwiftUI
 /// `GRDBLocalSearchRepository`. `rebuildIndex` ensures the FTS index is current
 /// and can throw when the local database is unavailable.
 public struct LocalSearchActions: Sendable {
-    public var search: @Sendable (_ query: String, _ spaceID: String, _ perGroupLimit: Int) async -> SearchResults
+    public var search: @Sendable (_ query: String, _ spaceID: String, _ perGroupLimit: Int) async throws -> SearchResults
     /// Compatibility name retained for existing injections. App Shell wires it
     /// to the freshness-aware ensure operation.
     public var rebuildIndex: @Sendable (_ spaceID: String) async throws -> Void
 
     public init(
-        search: @escaping @Sendable (String, String, Int) async -> SearchResults,
+        search: @escaping @Sendable (String, String, Int) async throws -> SearchResults,
         rebuildIndex: @escaping @Sendable (String) async throws -> Void
     ) {
         self.search = search
@@ -39,6 +39,7 @@ final class SearchPaletteStore: ObservableObject {
     @Published private(set) var isSearching = false
     @Published private(set) var isIndexing = false
     @Published private(set) var preparationFailed = false
+    @Published private(set) var searchFailed = false
     @Published private(set) var selectedHitID: String?
 
     private let spaceID: String
@@ -73,6 +74,7 @@ final class SearchPaletteStore: ObservableObject {
     var showsZeroState: Bool {
         !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && !isSearching
+            && !searchFailed
             && results.isEmpty
     }
 
@@ -120,6 +122,7 @@ final class SearchPaletteStore: ObservableObject {
             return
         }
         isSearching = true
+        searchFailed = false
         searchTask = Task { [weak self, debounceMilliseconds] in
             if debounceMilliseconds > 0 {
                 try? await Task.sleep(nanoseconds: UInt64(debounceMilliseconds) * 1_000_000)
@@ -128,16 +131,33 @@ final class SearchPaletteStore: ObservableObject {
                 return
             }
             guard let self else { return }
-            let fetched = await actions.search(newValue, spaceID, perGroupLimit)
-            if Task.isCancelled {
-                return
+            do {
+                let fetched = try await actions.search(newValue, spaceID, perGroupLimit)
+                if Task.isCancelled {
+                    return
+                }
+                // Only the latest query's result is applied (stale results dropped).
+                guard newValue == query else { return }
+                results = fetched
+                searchFailed = false
+                isSearching = false
+                selectedHitID = fetched.groups.first?.hits.first?.id
+            } catch is CancellationError {
+                // Cancellation is an expected part of debounced search.
+            } catch {
+                guard !Task.isCancelled, newValue == query else { return }
+                results = .empty(query: newValue)
+                searchFailed = true
+                isSearching = false
+                selectedHitID = nil
             }
-            // Only the latest query's result is applied (stale results dropped).
-            guard newValue == query else { return }
-            results = fetched
-            isSearching = false
-            selectedHitID = fetched.groups.first?.hits.first?.id
         }
+    }
+
+    func retrySearch() async {
+        guard !isSearching else { return }
+        updateQuery(query)
+        await drainForTesting()
     }
 
     func moveSelectionDown() {
@@ -153,6 +173,7 @@ final class SearchPaletteStore: ObservableObject {
         query = ""
         results = .empty(query: "")
         isSearching = false
+        searchFailed = false
         selectedHitID = nil
     }
 
