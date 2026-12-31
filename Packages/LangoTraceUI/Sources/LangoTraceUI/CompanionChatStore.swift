@@ -149,8 +149,15 @@ final class CompanionChatStore: ObservableObject {
     /// Flips the per-conversation toggle and persists it.
     func setUsesLearnerProfile(_ enabled: Bool) async {
         guard let threadID else { return }
-        await actions.setUsesLearnerProfile(threadID, enabled)
-        usesLearnerProfile = enabled
+        mutationFailure = nil
+        do {
+            try await actions.setUsesLearnerProfile(threadID, enabled)
+            usesLearnerProfile = enabled
+        } catch let failure as CompanionMutationFailure {
+            mutationFailure = failure
+        } catch {
+            mutationFailure = .other
+        }
     }
 
     /// Builds the one-time injection preview from the real "will-send" projection
@@ -252,8 +259,15 @@ final class CompanionChatStore: ObservableObject {
     /// Flips the space persona's gentle-recast posture and persists it (LM03-S3a).
     /// The App does a read-modify-write so tone / formality are preserved.
     func setGentleRecast(_ enabled: Bool) async {
-        await actions.setGentleRecast(spaceID, enabled)
-        gentleRecastEnabled = enabled
+        mutationFailure = nil
+        do {
+            try await actions.setGentleRecast(spaceID, enabled)
+            gentleRecastEnabled = enabled
+        } catch let failure as CompanionMutationFailure {
+            mutationFailure = failure
+        } catch {
+            mutationFailure = .other
+        }
     }
 
     /// True when extraction can run: the thread has at least one message and no

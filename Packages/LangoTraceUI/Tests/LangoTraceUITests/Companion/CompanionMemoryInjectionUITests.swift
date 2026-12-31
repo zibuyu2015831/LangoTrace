@@ -83,6 +83,25 @@ struct CompanionMemoryInjectionUITests {
         #expect(store.usesLearnerProfile == false)
         #expect(store.canInjectMemory == false)
     }
+
+    @Test("per-conversation toggle failure keeps the previous state and surfaces mutation failure")
+    func perConversationToggleFailureIsVisible() async {
+        let actions = CompanionChatActions(
+            loadThread: { _, _ in CompanionLoadedThread(threadID: "t1", messages: [], usesLearnerProfile: true) },
+            send: { _, _, _ in .failed(.other) },
+            deleteFrom: { _ in }, clear: { _ in }, extract: { _ in .extracted([]) },
+            setUsesLearnerProfile: { _, _ in throw CompanionMutationFailure.other }
+        )
+        let store = CompanionChatStore(
+            spaceID: "s1", sourceEntryID: nil, actions: actions,
+            consentStore: FakeConsentStore()
+        )
+        await store.load()
+
+        await store.setUsesLearnerProfile(false)
+        #expect(store.usesLearnerProfile)
+        #expect(store.mutationFailure == .other)
+    }
 }
 
 @Suite("Companion memory preview model (LM03-S2b-1 honest disclosure)")

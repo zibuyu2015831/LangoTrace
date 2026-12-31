@@ -86,6 +86,49 @@ enum CompanionSecretResolution: Equatable, Sendable {
     case unavailable
 }
 
+private func persistCompanionLearnerProfileToggle(
+    threadID: String,
+    enabled: Bool,
+    databaseFactory: SharedAppDatabaseFactory
+) throws {
+    guard let database = try? databaseFactory.database() else {
+        throw CompanionMutationFailure.unavailable
+    }
+    do {
+        try GRDBCompanionRepository(writer: database.writer)
+            .setUsesLearnerProfile(threadID: threadID, enabled)
+    } catch {
+        throw CompanionMutationFailure.other
+    }
+}
+
+private func persistCompanionGentleRecast(
+    spaceID: String,
+    enabled: Bool,
+    databaseFactory: SharedAppDatabaseFactory
+) throws {
+    guard let database = try? databaseFactory.database() else {
+        throw CompanionMutationFailure.unavailable
+    }
+    let repository = GRDBCompanionRepository(writer: database.writer)
+    let current: CompanionPersona
+    do {
+        current = try repository.loadPersona(spaceID: spaceID) ?? .default
+    } catch {
+        throw CompanionMutationFailure.other
+    }
+    let updated = CompanionPersona(
+        tone: current.tone,
+        formality: current.formality,
+        correction: enabled ? .warmRecast : .ifNeeded
+    )
+    do {
+        try repository.savePersona(updated, spaceID: spaceID)
+    } catch {
+        throw CompanionMutationFailure.other
+    }
+}
+
 func resolveCompanionSecret(
     endpoint: AIProviderEndpointInput,
     profile: AIProviderConfigurationProfile,
@@ -231,23 +274,17 @@ func makeCompanionChatActions(
             )
         },
         setUsesLearnerProfile: { threadID, enabled in
-            guard let database = try? databaseFactory.database() else { return }
-            try? GRDBCompanionRepository(writer: database.writer)
-                .setUsesLearnerProfile(threadID: threadID, enabled)
+            try persistCompanionLearnerProfileToggle(
+                threadID: threadID, enabled: enabled, databaseFactory: databaseFactory
+            )
         },
         setGentleRecast: { spaceID, enabled in
             // Read-modify-write: savePersona is a full-field upsert, so load the
             // current persona and change ONLY the correction posture — otherwise we
             // would clobber the user's tone / formality (LM03-S3a).
-            guard let database = try? databaseFactory.database() else { return }
-            let repository = GRDBCompanionRepository(writer: database.writer)
-            let current = (try? repository.loadPersona(spaceID: spaceID)) ?? .default
-            let updated = CompanionPersona(
-                tone: current.tone,
-                formality: current.formality,
-                correction: enabled ? .warmRecast : .ifNeeded
+            try persistCompanionGentleRecast(
+                spaceID: spaceID, enabled: enabled, databaseFactory: databaseFactory
             )
-            try? repository.savePersona(updated, spaceID: spaceID)
         },
         memoryPreviewProjection: { _ in
             // The "will-send-with-injection" disclosure for the one-time learner-
