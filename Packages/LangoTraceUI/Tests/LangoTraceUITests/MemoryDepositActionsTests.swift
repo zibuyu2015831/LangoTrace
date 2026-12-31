@@ -56,4 +56,18 @@ struct MemoryDepositActionsTests {
             _ = try await actions.depositedEntryIDs("space")
         }
     }
+
+    @Test("memory statistics read preserves local read failures")
+    func statisticsFailurePropagates() async {
+        let actions = MemoryReviewActions(
+            loadDueBatch: { _, _ in [] },
+            recordOutcome: { _, _ in },
+            markMastered: { _ in },
+            statistics: { _ in throw MemoryDepositFailure.other }
+        )
+
+        await #expect(throws: MemoryDepositFailure.other) {
+            _ = try await actions.statistics("space")
+        }
+    }
 }
