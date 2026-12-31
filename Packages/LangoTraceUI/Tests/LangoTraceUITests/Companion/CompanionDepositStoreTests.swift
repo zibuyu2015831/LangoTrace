@@ -76,4 +76,27 @@ struct CompanionDepositStoreTests {
         #expect(store.isCandidateDeposited("c1"))
         #expect(store.isCandidateDeposited("c2") == false)
     }
+
+    @Test("deposit failure is visible and deposited read-back still refreshes")
+    func depositFailureIsVisible() async {
+        let extractedCandidate = CompanionMemoryCandidate(
+            id: "c1", kind: .word, text: "c1", explanationNative: "n",
+            exampleTarget: "t", exampleNative: "v", createdAt: .init(timeIntervalSince1970: 0)
+        )
+        let actions = CompanionChatActions(
+            loadThread: { _, _ in CompanionLoadedThread(threadID: "t1", messages: []) },
+            send: { _, _, _ in .failed(.other) },
+            deleteFrom: { _ in }, clear: { _ in }, extract: { _ in .extracted([extractedCandidate]) },
+            depositAllCandidates: { _ in throw CompanionMutationFailure.other },
+            depositedCandidateIDs: { _ in [] }
+        )
+        let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
+        await store.load()
+        await store.extractCandidates()
+
+        await store.depositAllCandidates()
+        #expect(store.mutationFailure == .other)
+        #expect(!store.isDepositing)
+        #expect(store.depositedCandidateIDs.isEmpty)
+    }
 }

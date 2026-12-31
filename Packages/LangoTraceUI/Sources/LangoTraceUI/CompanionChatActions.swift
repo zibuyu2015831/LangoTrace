@@ -100,7 +100,7 @@ public struct CompanionChatActions: Sendable {
     /// review system (LM03-S3b-2 session summary — closes the chat → memory loop). A
     /// purely local action (no provider call); idempotent (already-deposited
     /// candidates are skipped). Returns the count of candidates now deposited.
-    public var depositAllCandidates: @Sendable (_ spaceID: String) async -> Int
+    public var depositAllCandidates: @Sendable (_ spaceID: String) async throws -> Int
     /// Source-candidate ids already deposited in the space — drives the per-candidate
     /// "added" state. Includes all deposit sources; the store intersects it with the
     /// companion candidate ids it displays (LM03-S3b-2).
@@ -128,7 +128,7 @@ public struct CompanionChatActions: Sendable {
         setGentleRecast: @escaping @Sendable (String, Bool) async -> Void = { _, _ in },
         memoryPreviewProjection: @escaping @Sendable (String) async -> AIRequestPreviewProjection? = { _ in nil },
         recordTopicPreviewProjection: @escaping @Sendable (String) async -> AIRequestPreviewProjection? = { _ in nil },
-        depositAllCandidates: @escaping @Sendable (String) async -> Int = { _ in 0 },
+        depositAllCandidates: @escaping @Sendable (String) async throws -> Int = { _ in 0 },
         depositedCandidateIDs: @escaping @Sendable (String) async -> Set<String> = { _ in [] }
     ) {
         self.loadThread = loadThread

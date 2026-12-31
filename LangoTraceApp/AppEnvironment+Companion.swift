@@ -102,6 +102,29 @@ func resolveCompanionSecret(
     }
 }
 
+private func depositCompanionCandidates(
+    spaceID: String,
+    databaseFactory: SharedAppDatabaseFactory
+) async throws -> Int {
+    guard let database = try? databaseFactory.database() else {
+        throw CompanionMutationFailure.unavailable
+    }
+    do {
+        let companionRepository = GRDBCompanionRepository(writer: database.writer)
+        let memoryRepository = GRDBMemoryItemRepository(database: database)
+        let candidates = try companionRepository.companionCandidates(spaceID: spaceID)
+        var count = 0
+        for candidate in candidates {
+            let input = MemoryDepositInput(companionCandidate: candidate, spaceID: spaceID)
+            _ = try await memoryRepository.deposit(input)
+            count += 1
+        }
+        return count
+    } catch {
+        throw CompanionMutationFailure.other
+    }
+}
+
 /// App-level feature switch for the Language Companion (default OFF, ADR-008
 /// §2.6). UserDefaults-backed, mirroring the appearance / interface-language
 /// preference stores.
@@ -284,18 +307,7 @@ func makeCompanionChatActions(
             // Local-only, idempotent (already-deposited candidates return the existing
             // item). App-level orchestration keeps GRDBMemoryItemRepository free of any
             // companion-table coupling.
-            guard let database = try? databaseFactory.database() else { return 0 }
-            let companionRepository = GRDBCompanionRepository(writer: database.writer)
-            let memoryRepository = GRDBMemoryItemRepository(database: database)
-            let candidates = (try? companionRepository.companionCandidates(spaceID: spaceID)) ?? []
-            var count = 0
-            for candidate in candidates {
-                let input = MemoryDepositInput(companionCandidate: candidate, spaceID: spaceID)
-                if await (try? memoryRepository.deposit(input)) != nil {
-                    count += 1
-                }
-            }
-            return count
+            return try await depositCompanionCandidates(spaceID: spaceID, databaseFactory: databaseFactory)
         },
         depositedCandidateIDs: { spaceID in
             guard let database = try? databaseFactory.database() else { return [] }
