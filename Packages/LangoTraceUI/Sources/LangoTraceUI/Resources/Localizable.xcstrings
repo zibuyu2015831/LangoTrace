@@ -11512,6 +11512,22 @@
         }
       }
     },
+    "photoWriting.photoLoadFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The photo could not be loaded. Choose it again to retry."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片加载失败，请重新选择。"
+          }
+        }
+      }
+    },
     "photoWriting.preview.summary": {
       "comment": "Photo writing preview summary.",
       "localizations": {
