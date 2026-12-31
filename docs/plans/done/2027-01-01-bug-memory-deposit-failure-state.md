@@ -1,6 +1,6 @@
 # Memory 手动加入失败状态
 
-状态：Implemented - Pending focused test
+状态：Verified - merged
 类型：bug
 创建日期：2027-01-01
 最后更新日期：2027-01-01
