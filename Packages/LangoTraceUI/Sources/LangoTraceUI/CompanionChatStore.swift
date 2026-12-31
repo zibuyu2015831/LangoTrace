@@ -87,6 +87,7 @@ final class CompanionChatStore: ObservableObject {
         case delete(messageID: String)
         case clear(threadID: String)
     }
+
     private var pendingMutation: PendingMutation?
 
     init(
