@@ -82,6 +82,7 @@ final class CompanionChatStore: ObservableObject {
     private var loadGeneration = 0
     private var operationGeneration = 0
     private var activeCancellation: CompanionOperationCancellation?
+
     private enum PendingMutation: Equatable {
         case delete(messageID: String)
         case clear(threadID: String)
