@@ -84,6 +84,8 @@ gh workflow run ci.yml --ref dev         # 手动触发
 
 后续开发按可独立验收的功能点拆分 PR。一个 PR 应对应一个清晰的行为变化、缺陷修复或架构切片，并包含该切片所需的测试、文档和验证记录。与当前功能无关的改动不应顺手塞入同一个 PR。
 
+PR CI 会先判断变更范围。只修改 `docs/`、Markdown 文档或 `.github/workflows/` 的 PR 运行 Ubuntu 上的 `Docs & Sanity` 轻量检查，涉及 Swift、测试、工程配置、脚本或其他生产文件时才运行完整的 macOS `Build & Test`。同一 PR 推送新提交时，旧的运行会自动取消，避免重复消耗 runner。
+
 允许使用堆叠 PR 来拆分存在依赖关系的功能点：
 
 1. 先从目标基线切出父分支并创建父 PR，例如 `feature/reading-query` → `dev`。
