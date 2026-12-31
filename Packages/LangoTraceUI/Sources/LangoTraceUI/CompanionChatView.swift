@@ -187,6 +187,12 @@ struct CompanionChatView: View {
                 {
                     bubble(text: store.inFlightReply, isUser: false)
                 }
+                if let failure = store.loadFailure {
+                    Text(localizedString(CompanionChatCopy.loadFailureMessageKey(failure)))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                }
                 if let failure = store.failure {
                     Text(localizedString(CompanionChatCopy.failureKey(failure)))
                         .font(.footnote)

@@ -132,6 +132,13 @@ public enum CompanionChatCopy {
             mutationFailureKey
         }
     }
+
+    public static func loadFailureMessageKey(_ failure: CompanionLoadFailure) -> String {
+        switch failure {
+        case .unavailable, .other:
+            "companion.failure.localLoad"
+        }
+    }
 }
 
 /// The single gate every platform's companion entry honors: the entry is shown
