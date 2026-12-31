@@ -1,6 +1,6 @@
 # 语伴线程读取失败状态
 
-状态：Implemented
+状态：Verified
 自审核状态：Reviewed
 类型：bug
 创建日期：2027-01-01
@@ -129,6 +129,12 @@
 - Store / UI 显示稳定的本地读取失败状态。
 - stale load、disabled fixture、既有成功路径保持通过。
 - 聚焦测试、Docs & Sanity 和 Build & Test 通过。
+
+## 最终验证
+
+- GitHub Actions Build & Test：通过。
+- Docs & Sanity：通过。
+- 聚焦 `CompanionChatStoreTests` 14/14、`CompanionChatPresentationTests` 6/6 通过。
 
 ## 剩余风险
 
