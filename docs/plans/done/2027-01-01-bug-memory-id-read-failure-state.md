@@ -121,6 +121,12 @@
 - 受影响页面不再将读取失败显示为空业务结果。
 - 聚焦测试通过，CI Build & Test 通过，文档检查通过。
 
+## 最终验证
+
+- GitHub Actions Build & Test：通过。
+- Docs & Sanity：通过。
+- 运行结果覆盖 Core、Data、AI、Speech、Sync、LearnerModel、UI、iOS、macOS 和 macOS AppTests。
+
 ## 剩余风险
 
 - `MemoryReviewActions.statistics` 仍采用 best-effort fallback，属于独立错误状态切片。
