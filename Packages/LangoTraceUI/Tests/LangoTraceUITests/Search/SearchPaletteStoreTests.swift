@@ -17,7 +17,7 @@ private func makeResults(_ ids: [String]) -> SearchResults {
 @MainActor
 struct SearchPaletteStoreTests {
     private func makeStore(
-        onSearch: @escaping @Sendable (String, String, Int) async -> SearchResults,
+        onSearch: @escaping @Sendable (String, String, Int) async throws -> SearchResults,
         onRebuild: @escaping @Sendable (String) async throws -> Void = { _ in }
     ) -> SearchPaletteStore {
         SearchPaletteStore(
@@ -76,6 +76,27 @@ struct SearchPaletteStoreTests {
         let store = makeStore(onSearch: { query, _, _ in .empty(query: query) })
         store.updateQuery("zzz")
         await store.drainForTesting()
+        #expect(store.showsZeroState)
+    }
+
+    @Test("search failure is distinct from zero results and can be retried")
+    func searchFailureCanRetry() async {
+        let counter = SearchCounter()
+        let store = makeStore(onSearch: { query, _, _ in
+            let attempt = await counter.incrementAndReturn()
+            if attempt == 1 { throw SearchFailure.test }
+            return .empty(query: query)
+        })
+
+        store.updateQuery("broken")
+        await store.drainForTesting()
+        #expect(store.searchFailed)
+        #expect(!store.showsZeroState)
+        #expect(!store.isSearching)
+
+        await store.retrySearch()
+        #expect(await counter.value == 2)
+        #expect(!store.searchFailed)
         #expect(store.showsZeroState)
     }
 
@@ -149,6 +170,19 @@ private actor RebuildCounter {
     }
 }
 
+private actor SearchCounter {
+    private(set) var value = 0
+
+    func incrementAndReturn() -> Int {
+        value += 1
+        return value
+    }
+}
+
 private enum PreparationFailure: Error {
+    case test
+}
+
+private enum SearchFailure: Error {
     case test
 }

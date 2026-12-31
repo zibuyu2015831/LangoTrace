@@ -63,6 +63,7 @@ struct SearchPaletteView: View {
                     .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(localizedString("common.close"))
         }
         .padding(14)
     }
@@ -71,6 +72,8 @@ struct SearchPaletteView: View {
     private var content: some View {
         if store.preparationFailed {
             preparationFailure
+        } else if store.searchFailed {
+            searchFailure
         } else if store.showsZeroState {
             emptyState
         } else {
@@ -143,6 +146,22 @@ struct SearchPaletteView: View {
                 Task { await store.retryPreparation() }
             } label: {
                 localizedText("search.prepareRetry")
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(20)
+    }
+
+    private var searchFailure: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            localizedText("search.failed")
+                .font(.callout)
+                .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
+            Button {
+                Task { await store.retrySearch() }
+            } label: {
+                localizedText("search.retry")
             }
             .buttonStyle(.borderedProminent)
         }
