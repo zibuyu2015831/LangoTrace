@@ -65,7 +65,7 @@ struct CompanionChatView: View {
                 } label: {
                     localizedText(CompanionChatCopy.clearKey)
                 }
-                .disabled(store.messages.isEmpty)
+                .disabled(store.messages.isEmpty || store.isMutating)
             }
         }
         .sheet(isPresented: $isPresentingMemoryPreview) {
@@ -192,6 +192,18 @@ struct CompanionChatView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .center)
+                }
+                if let failure = store.mutationFailure {
+                    VStack(spacing: 8) {
+                        Text(localizedString(CompanionChatCopy.mutationFailureMessageKey(failure)))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        Button(localizedString(CompanionChatCopy.retryKey)) {
+                            Task { await store.retryMutation() }
+                        }
+                        .disabled(!store.canRetryMutation)
+                    }
+                    .frame(maxWidth: .infinity)
                 }
                 extractionResults
             }

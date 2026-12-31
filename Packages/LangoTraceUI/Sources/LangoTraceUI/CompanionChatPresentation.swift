@@ -72,6 +72,7 @@ public enum CompanionChatCopy {
     public static let coldStartGreetingKey = "companion.greeting.coldStart"
     public static let entryDetailActionKey = "companion.entry.talkAboutRecord"
     public static let retryKey = "companion.failure.retry"
+    public static let mutationFailureKey = "companion.failure.localMutation"
     public static let inputPlaceholderKey = "companion.input.placeholder"
     public static let clearKey = "companion.action.clear"
 
@@ -122,6 +123,13 @@ public enum CompanionChatCopy {
         switch error {
         case .invalidStructuredOutput, .providerUnavailable, .rejected, .cancelled, .other:
             extractFailureKey
+        }
+    }
+
+    public static func mutationFailureMessageKey(_ failure: CompanionMutationFailure) -> String {
+        switch failure {
+        case .unavailable, .other:
+            mutationFailureKey
         }
     }
 }
