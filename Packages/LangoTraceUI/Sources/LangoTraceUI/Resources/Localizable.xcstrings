@@ -8043,6 +8043,38 @@
         }
       }
     },
+    "memory.deposit.failed.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not add to memory"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法加入记忆"
+          }
+        }
+      }
+    },
+    "memory.deposit.failed.body": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The local memory store could not save this item. Try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地记忆存储无法保存此项，请重试。"
+          }
+        }
+      }
+    },
     "memory.deposit.added": {
       "localizations": {
         "en": {
