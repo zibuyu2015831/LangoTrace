@@ -17,6 +17,7 @@ final class CompanionChatStore: ObservableObject {
     }
 
     @Published private(set) var phase: Phase = .loading
+    @Published private(set) var loadFailure: CompanionLoadFailure?
     @Published private(set) var messages: [CompanionMessagePresentation] = []
     @Published var draftText: String = ""
     @Published private(set) var isSending = false
@@ -187,9 +188,25 @@ final class CompanionChatStore: ObservableObject {
         loadGeneration &+= 1
         let generation = loadGeneration
         phase = .loading
-        guard let loaded = await actions.loadThread(spaceID, sourceEntryID) else {
+        loadFailure = nil
+        let loaded: CompanionLoadedThread?
+        do {
+            loaded = try await actions.loadThread(spaceID, sourceEntryID)
+        } catch let failure as CompanionLoadFailure {
             guard generation == loadGeneration else { return }
             phase = .unavailable
+            loadFailure = failure
+            return
+        } catch {
+            guard generation == loadGeneration else { return }
+            phase = .unavailable
+            loadFailure = .other
+            return
+        }
+        guard let loaded else {
+            guard generation == loadGeneration else { return }
+            phase = .unavailable
+            loadFailure = .other
             return
         }
         guard generation == loadGeneration else { return }

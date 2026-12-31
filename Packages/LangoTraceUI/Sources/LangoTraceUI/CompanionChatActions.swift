@@ -49,7 +49,7 @@ public enum CompanionExtractionOutcome: Equatable, Sendable {
 /// runs the engine against the persisted history and persists the user + assistant
 /// turns **only on success** — local-first, no system-auto-injection in S1.
 public struct CompanionChatActions: Sendable {
-    public var loadThread: @Sendable (_ spaceID: String, _ sourceEntryID: String?) async -> CompanionLoadedThread?
+    public var loadThread: @Sendable (_ spaceID: String, _ sourceEntryID: String?) async throws -> CompanionLoadedThread?
     /// Runs one turn. `onPartial` streams the cumulative in-flight reply (LM03-S3a)
     /// for a UI-only bubble — it never persists; only the success outcome's full
     /// text is stored. The closure carries the *third* arity, so existing literal
@@ -107,7 +107,7 @@ public struct CompanionChatActions: Sendable {
     public var depositedCandidateIDs: @Sendable (_ spaceID: String) async throws -> Set<String>
 
     public init(
-        loadThread: @escaping @Sendable (String, String?) async -> CompanionLoadedThread?,
+        loadThread: @escaping @Sendable (String, String?) async throws -> CompanionLoadedThread?,
         send: @escaping @Sendable (
             String, String, @escaping @Sendable (String) -> Void
         ) async -> CompanionSendOutcome,

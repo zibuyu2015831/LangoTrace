@@ -209,7 +209,9 @@ func makeCompanionChatActions(
 
     return CompanionChatActions(
         loadThread: { spaceID, sourceEntryID in
-            guard let database = try? databaseFactory.database() else { return nil }
+            guard let database = try? databaseFactory.database() else {
+                throw CompanionLoadFailure.unavailable
+            }
             let repository = GRDBCompanionRepository(writer: database.writer)
             do {
                 let thread = try repository.loadOrCreateThread(spaceID: spaceID, sourceEntryID: sourceEntryID)
@@ -225,7 +227,7 @@ func makeCompanionChatActions(
                     correction: persona.correction
                 )
             } catch {
-                return nil
+                throw CompanionLoadFailure.other
             }
         },
         send: { threadID, userInput, onPartial in

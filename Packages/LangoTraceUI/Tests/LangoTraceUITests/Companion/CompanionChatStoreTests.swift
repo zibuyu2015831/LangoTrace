@@ -81,6 +81,23 @@ struct CompanionChatStoreTests {
         #expect(store.phase == .unavailable)
     }
 
+    @Test("load failure preserves unavailable state")
+    func loadFailurePreservesUnavailableState() async {
+        let actions = CompanionChatActions(
+            loadThread: { _, _ in throw CompanionLoadFailure.other },
+            send: { _, _, _ in .failed(.other) },
+            deleteFrom: { _ in },
+            clear: { _ in },
+            extract: { _ in .extracted([]) }
+        )
+        let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
+
+        await store.load()
+
+        #expect(store.phase == .unavailable)
+        #expect(store.loadFailure == .other)
+    }
+
     @Test("canSend requires non-blank draft and not mid-send")
     func canSendGating() async {
         let actions = CompanionChatActions(

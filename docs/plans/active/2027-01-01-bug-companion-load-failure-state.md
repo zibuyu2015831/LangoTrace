@@ -1,6 +1,6 @@
 # 语伴线程读取失败状态
 
-状态：In Progress
+状态：Implemented
 自审核状态：Reviewed
 类型：bug
 创建日期：2027-01-01
@@ -107,6 +107,17 @@
 3. Store 捕获并暴露 load failure，保留 generation guard。
 4. UI 增加失败文案和本地化 key。
 5. 运行聚焦测试、文档检查，创建独立 PR。
+
+## 实施记录
+
+- 先添加 throwing `loadThread` 失败测试，旧 contract 阶段按预期无法编译。
+- 新增 `CompanionLoadFailure`，App Shell 不再把 database / repository load 错误转换为 nil。
+- `CompanionChatStore` 保留 generation guard，暴露 `loadFailure` 并保持 unavailable phase。
+- UI 增加本地读取失败文案，补充 presentation mapping test。
+- 聚焦测试：`swift test --package-path Packages/LangoTraceUI --filter CompanionChatStoreTests`，14/14 通过。
+- 聚焦测试：`swift test --package-path Packages/LangoTraceUI --filter CompanionChatPresentationTests`，6/6 通过。
+- 文档检查：`scripts/check-docs.sh`，通过。
+- 差异检查：`git diff --check`，通过。
 
 ## 文档影响检查
 
