@@ -95,6 +95,30 @@ struct ReadingLibraryStoreTests {
         #expect(await (actions.importedInputs.first)?.body == "# Heading\n\nBody")
     }
 
+    @Test("file body loader failures surface failed import state")
+    func fileBodyLoaderFailuresSurfaceFailedImportState() async throws {
+        let actions = FakeReadingLibraryActions()
+        let store = ReadingLibraryStore(
+            languageSpace: .preview(id: "space-a", targetLanguageCode: "en"),
+            actions: actions.actions,
+            fileImportLoader: { _, _, _ in
+                throw ReadingLibraryActionError.unavailable
+            }
+        )
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ReadingStore-" + UUID().uuidString)
+            .appendingPathExtension("md")
+        try Data("will fail".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        await #expect(throws: ReadingLibraryActionError.unavailable) {
+            try await store.importFile(url: url)
+        }
+
+        #expect(store.importState == .failed)
+        #expect(await actions.importedInputs.isEmpty)
+    }
+
     @Test("rejects unsupported files before invoking the body loader")
     func rejectsUnsupportedFilesBeforeReadingBody() async throws {
         let actions = FakeReadingLibraryActions()

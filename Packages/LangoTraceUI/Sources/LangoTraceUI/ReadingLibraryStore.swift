@@ -186,6 +186,18 @@ final class ReadingLibraryStore: ObservableObject {
     }
 
     func importFile(url: URL) async throws {
+        do {
+            try await performFileImport(url: url)
+        } catch is CancellationError {
+            importState = .idle
+            throw CancellationError()
+        } catch {
+            importState = .failed
+            throw error
+        }
+    }
+
+    private func performFileImport(url: URL) async throws {
         let hasScopedAccess = url.startAccessingSecurityScopedResource()
         defer {
             if hasScopedAccess {
@@ -226,14 +238,9 @@ final class ReadingLibraryStore: ObservableObject {
             body: body,
             byteSize: decoded.byteSize ?? byteSize
         )
-        do {
-            _ = try await actions.importPastedText(input)
-            importState = .idle
-            await reload()
-        } catch {
-            importState = .failed
-            throw error
-        }
+        _ = try await actions.importPastedText(input)
+        importState = .idle
+        await reload()
     }
 
     func updateCollectionFilter(_ value: String?) {
