@@ -126,4 +126,20 @@ struct CompanionStreamingStoreTests {
         #expect(box.recastEnabled == true)
         #expect(store.gentleRecastEnabled)
     }
+
+    @Test("gentleRecast failure keeps the previous state and surfaces mutation failure")
+    func setGentleRecastFailureIsVisible() async {
+        let actions = CompanionChatActions(
+            loadThread: { _, _ in CompanionLoadedThread(threadID: "t1", messages: [], correction: .ifNeeded) },
+            send: { _, _, _ in .failed(.other) },
+            deleteFrom: { _ in }, clear: { _ in }, extract: { _ in .extracted([]) },
+            setGentleRecast: { _, _ in throw CompanionMutationFailure.unavailable }
+        )
+        let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
+        await store.load()
+
+        await store.setGentleRecast(true)
+        #expect(store.gentleRecastEnabled == false)
+        #expect(store.mutationFailure == .unavailable)
+    }
 }

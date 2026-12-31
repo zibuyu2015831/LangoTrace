@@ -81,12 +81,12 @@ public struct CompanionChatActions: Sendable {
         _ isCancelled: @escaping @Sendable () -> Bool
     ) async -> CompanionExtractionOutcome
     /// Sets the per-conversation learner-profile injection toggle (LM03-S2b-1).
-    public var setUsesLearnerProfile: @Sendable (_ threadID: String, _ usesLearnerProfile: Bool) async -> Void
+    public var setUsesLearnerProfile: @Sendable (_ threadID: String, _ usesLearnerProfile: Bool) async throws -> Void
     /// Toggles the space persona's gentle-recast correction posture (LM03-S3a):
     /// on → `.warmRecast`, off → `.ifNeeded`. Keyed by spaceID because the persona
     /// is per-space (`conversation_companions`), not per-conversation. The App
     /// implements this read-modify-write to preserve tone / formality.
-    public var setGentleRecast: @Sendable (_ spaceID: String, _ enabled: Bool) async -> Void
+    public var setGentleRecast: @Sendable (_ spaceID: String, _ enabled: Bool) async throws -> Void
     /// The "will-send" projection for a companion send *with* Memory injection —
     /// backs the one-time consent preview (discloses the curated subset that is
     /// sent and the full memory store that is not). nil when no provider is
@@ -124,8 +124,8 @@ public struct CompanionChatActions: Sendable {
             String,
             @escaping @Sendable () -> Bool
         ) async -> CompanionExtractionOutcome)? = nil,
-        setUsesLearnerProfile: @escaping @Sendable (String, Bool) async -> Void = { _, _ in },
-        setGentleRecast: @escaping @Sendable (String, Bool) async -> Void = { _, _ in },
+        setUsesLearnerProfile: @escaping @Sendable (String, Bool) async throws -> Void = { _, _ in },
+        setGentleRecast: @escaping @Sendable (String, Bool) async throws -> Void = { _, _ in },
         memoryPreviewProjection: @escaping @Sendable (String) async -> AIRequestPreviewProjection? = { _ in nil },
         recordTopicPreviewProjection: @escaping @Sendable (String) async -> AIRequestPreviewProjection? = { _ in nil },
         depositAllCandidates: @escaping @Sendable (String) async -> Int = { _ in 0 },
