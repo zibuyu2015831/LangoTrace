@@ -1,6 +1,6 @@
 # 阅读导入适配器标识与注册表一致性
 
-状态：User Approved
+状态：Verified
 类型：bug
 自审核状态：Reviewed
 创建日期：2027-01-01
@@ -22,3 +22,7 @@ Core 预检使用 split 的最后一个非空片段，可能把无扩展名的 t
 ## 验证结果
 
 粘贴、md、Md 和 TXT 交给存储的描述符标识四项断言初测失败。另发现 md、txt、.txt、article.md. 通过旧预检，产生八项失败断言。修复后 Core 8 项、UI 45 项通过。核对仅允许启用且适用于内联文本的描述符，PDF、损坏扩展名和空格变体均在读取正文前拒绝。GRDB 原样记录传入标识，详情按文档及空间回读，不依赖旧标识重新解析正文。格式、文档、差异检查通过，既有长文件与长行警告保留。
+
+## 合并与验证
+
+[PR #70](https://github.com/zibuyu2015831/LangoTrace/pull/70) 已合并至 main（`1812c8e`），[Build & Test](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53093099855) 通过。
