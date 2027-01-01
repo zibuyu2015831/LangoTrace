@@ -9,7 +9,7 @@ public struct AppDatabase: @unchecked Sendable {
     /// The migration head stamped into local export manifests and diagnostics.
     /// Keep this value alongside the newest migration registration below so
     /// compatibility metadata cannot silently lag behind the schema.
-    public static let currentSchemaVersion = "v37"
+    public static let currentSchemaVersion = "v38"
     static let localSearchIndexSchemaVersion = 1
 
     /// The backing writer is a queue for ephemeral in-memory databases and a
@@ -42,7 +42,7 @@ public struct AppDatabase: @unchecked Sendable {
         try databaseQueue.writeWithoutTransaction { db in
             try db.execute(sql: "PRAGMA foreign_keys = ON")
         }
-        try Self.migrate(databaseQueue)
+        try Self.makeMigrator().migrate(databaseQueue)
     }
 
     public static func inMemory() throws -> AppDatabase {
@@ -76,8 +76,10 @@ private extension AppDatabase {
         }
         return configuration
     }
+}
 
-    static func migrate(_ databaseQueue: any DatabaseWriter) throws {
+extension AppDatabase {
+    static func makeMigrator() -> DatabaseMigrator {
         var migrator = DatabaseMigrator()
         migrator.registerMigration("v1_create_language_space_infrastructure") { db in
             try createLanguageSpaceInfrastructure(db)
@@ -194,9 +196,14 @@ private extension AppDatabase {
             WHERE soft_deleted_at IS NULL AND visibility = 'global'
             """)
         }
-        try migrator.migrate(databaseQueue)
+        migrator.registerMigration("v38_add_search_index_objects") { db in
+            try createSearchIndexObjects(db)
+        }
+        return migrator
     }
+}
 
+private extension AppDatabase {
     static func createAIProviderConfiguration(_ db: Database) throws {
         try createAIProviderProfiles(db)
         try createAIProviderCredentials(db)

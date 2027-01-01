@@ -80,14 +80,14 @@ private extension GRDBLocalSearchRepository {
     /// Always recheck in the write transaction, including when another query just rebuilt.
     func ensureCurrent(spaceID: String, db: Database, force: Bool = false) throws {
         let fresh = try isCurrent(spaceID: spaceID, db: db)
-        if force || !fresh { try rebuildSearchIndex(spaceID: spaceID, db: db) }
+        guard force || !fresh else { return }
+        try Task.checkCancellation()
+        try SearchIndexRefresh.apply(in: db, spaceID: spaceID, force: force)
+        try Task.checkCancellation()
+        try markCurrent(spaceID: spaceID, db: db)
     }
 
-    func rebuildSearchIndex(spaceID: String, db: Database) throws {
-        try SearchIndexWriter.removeAll(spaceID: spaceID, in: db)
-        try rebuildEntries(db, spaceID: spaceID)
-        try rebuildMemoryItems(db, spaceID: spaceID)
-        try rebuildReadingDocuments(db, spaceID: spaceID)
+    func markCurrent(spaceID: String, db: Database) throws {
         let sourceRevision = try Int.fetchOne(
             db,
             sql: "SELECT COALESCE(source_revision, 0) FROM search_index_space_state WHERE space_id = ?",
@@ -199,117 +199,5 @@ private extension GRDBLocalSearchRepository {
             ?? trimmedBody.endIndex
         let suffix = end < trimmedBody.endIndex ? "…" : ""
         return String(trimmedBody[trimmedBody.startIndex ..< end]) + suffix
-    }
-
-    func rebuildEntries(_ db: Database, spaceID: String) throws {
-        // Fold the current learning text into the entry body so a single entry
-        // row covers both the user's record and its generated learning material.
-        let entries = try Row.fetchCursor(
-            db,
-            sql: """
-            SELECT entries.id, entries.title, entries.body,
-                   COALESCE(learning_materials.learning_text, '') AS learning_text
-            FROM entries
-            LEFT JOIN learning_materials
-              ON learning_materials.entry_id = entries.id
-             AND learning_materials.space_id = entries.space_id
-             AND learning_materials.is_current = 1
-            WHERE entries.space_id = ? AND entries.deleted_at IS NULL
-            ORDER BY entries.id ASC
-            """,
-            arguments: [spaceID]
-        )
-        while let row = try entries.next() {
-            let id = row["id"] as String
-            var body = row["body"] as String
-            let extra = row["learning_text"] as String
-            if !extra.isEmpty {
-                body += "\n" + extra
-            }
-            try SearchIndexWriter.insertForRebuild(
-                SearchIndexRecord(kind: .entry, objectID: id, spaceID: spaceID, title: row["title"], body: body),
-                in: db
-            )
-        }
-    }
-
-    func rebuildMemoryItems(_ db: Database, spaceID: String) throws {
-        let memories = try Row.fetchCursor(
-            db,
-            sql: """
-            SELECT id, space_id, text, note, example_target, example_native
-            FROM memory_items
-            WHERE space_id = ? AND soft_deleted_at IS NULL
-            ORDER BY id ASC
-            """,
-            arguments: [spaceID]
-        )
-        while let row = try memories.next() {
-            let body = [
-                row["note"] as String,
-                row["example_target"] as String,
-                row["example_native"] as String,
-            ]
-            .filter { !$0.isEmpty }
-            .joined(separator: "\n")
-            try SearchIndexWriter.insertForRebuild(
-                SearchIndexRecord(
-                    kind: .memoryItem,
-                    objectID: row["id"],
-                    spaceID: row["space_id"],
-                    title: row["text"],
-                    body: body
-                ),
-                in: db
-            )
-        }
-    }
-
-    func rebuildReadingDocuments(_ db: Database, spaceID: String) throws {
-        let rows = try Row.fetchCursor(
-            db,
-            sql: """
-            SELECT documents.id, documents.title, blocks.plain_text
-            FROM reading_documents AS documents
-            LEFT JOIN reading_structure_blocks AS blocks
-              ON blocks.document_id = documents.id
-             AND blocks.structure_version = documents.structure_version
-            WHERE documents.space_id = ? AND documents.library_status = 'active'
-            ORDER BY documents.id, blocks.block_index
-            """,
-            arguments: [spaceID]
-        )
-
-        var currentDocumentID: String?
-        var currentTitle = ""
-        var currentBlocks: [String] = []
-
-        func flushCurrentDocument() throws {
-            guard let currentDocumentID else { return }
-            try SearchIndexWriter.insertForRebuild(
-                SearchIndexRecord(
-                    kind: .readingDocument,
-                    objectID: currentDocumentID,
-                    spaceID: spaceID,
-                    title: currentTitle,
-                    body: currentBlocks.joined(separator: "\n")
-                ),
-                in: db
-            )
-        }
-
-        while let row = try rows.next() {
-            let documentID: String = row["id"]
-            if documentID != currentDocumentID {
-                try flushCurrentDocument()
-                currentDocumentID = documentID
-                currentTitle = row["title"]
-                currentBlocks.removeAll(keepingCapacity: true)
-            }
-            if let blockText = row["plain_text"] as String? {
-                currentBlocks.append(blockText)
-            }
-        }
-        try flushCurrentDocument()
     }
 }

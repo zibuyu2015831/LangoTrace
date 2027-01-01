@@ -52,7 +52,7 @@ func appDatabaseCurrentSchemaVersionAndPersistentPragmas() throws {
         .appendingPathComponent("LangoTrace.sqlite")
     let database = try AppDatabase.persistent(at: databaseURL)
 
-    #expect(AppDatabase.currentSchemaVersion == "v37")
+    #expect(AppDatabase.currentSchemaVersion == "v38")
     // DatabasePool uses a separate readonly connection for `reader`. Inspect
     // the writer here so this assertion continues to cover the application's
     // configured five-second busy policy instead of GRDB's reader fallback.
@@ -642,10 +642,8 @@ private func insertPracticeRecordingArtifact(_ db: Database) throws {
 @Test("Upgrade existing memory facts and serve per-kind recency directly from the partial index")
 func companionMemoryIndexUpgrade() throws {
     let queue = try DatabaseQueue()
-    _ = try AppDatabase(databaseQueue: queue)
+    try AppDatabase.makeMigrator().migrate(queue, upTo: "v36_add_search_index_freshness")
     try queue.write { db in
-        try db.execute(sql: "DROP INDEX IF EXISTS idx_companion_memory_recency")
-        try db.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = 'v37_add_companion_memory_index'")
         try db.execute(sql: """
         INSERT INTO learner_memory_facts(id, kind, text, created_at, visibility, soft_deleted_at)
         VALUES ('active','lifeFact','one',1,'global',NULL),
