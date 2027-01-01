@@ -231,20 +231,46 @@ public struct GRDBCompanionRepository: Sendable {
     /// only need the provider context avoid materializing older message bodies.
     public func recentMessages(threadID: String, limit: Int) throws -> [CompanionMessage] {
         guard limit > 0 else { return [] }
-        return try writer.read { db in
-            let rows = try Row.fetchAll(
+        return try messageRows(threadID: threadID, beforeSequence: nil, limit: limit)
+            .reversed().compactMap(Self.message(from:))
+    }
+
+    /// One indexed read supplies both the page and its boundary, even during concurrent appends.
+    public func messagePage(
+        threadID: String,
+        beforeSequence: Int? = nil,
+        limit: Int = CompanionMessagePage.size
+    ) throws -> CompanionMessagePage {
+        guard limit > 0 else { return CompanionMessagePage(messages: [], hasEarlierMessages: false) }
+        let size = min(limit, CompanionMessagePage.size)
+        let rows = try messageRows(threadID: threadID, beforeSequence: beforeSequence, limit: size + 1)
+        return CompanionMessagePage(
+            messages: rows.prefix(size).reversed().compactMap(Self.message(from:)),
+            hasEarlierMessages: rows.count > size
+        )
+    }
+
+    private func messageRows(threadID: String, beforeSequence: Int?, limit: Int) throws -> [Row] {
+        try writer.read { db in
+            var arguments: StatementArguments = [threadID]
+            var boundary = ""
+            if let beforeSequence {
+                boundary = "AND sequence < ?"
+                arguments += [beforeSequence]
+            }
+            arguments += [limit]
+            return try Row.fetchAll(
                 db,
                 sql: """
                 SELECT id, thread_id, sequence, role, content, detected_language,
                        target_language_code, input_modality, audio_artifact_id, created_at
                 FROM companion_messages
-                WHERE thread_id = ?
+                WHERE thread_id = ? \(boundary)
                 ORDER BY sequence DESC
                 LIMIT ?
                 """,
-                arguments: [threadID, limit]
+                arguments: arguments
             )
-            return Array(rows.compactMap(Self.message(from:)).reversed())
         }
     }
 

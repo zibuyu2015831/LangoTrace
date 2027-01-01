@@ -215,16 +215,17 @@ func makeCompanionChatActions(
             let repository = GRDBCompanionRepository(writer: database.writer)
             do {
                 let thread = try repository.loadOrCreateThread(spaceID: spaceID, sourceEntryID: sourceEntryID)
-                let messages = try repository.messages(threadID: thread.id)
+                let page = try repository.messagePage(threadID: thread.id)
                 // Carry out the persona correction posture so the gentle-recast toggle
                 // reflects persisted state on load (LM03-S3a) — persona is otherwise
                 // only read inside send.
                 let persona = try repository.loadPersona(spaceID: spaceID)
                 return CompanionLoadedThread(
                     threadID: thread.id,
-                    messages: messages,
+                    messages: page.messages,
                     usesLearnerProfile: thread.usesLearnerProfile,
-                    correction: persona.correction
+                    correction: persona.correction,
+                    hasEarlierMessages: page.hasEarlierMessages
                 )
             } catch {
                 throw CompanionLoadFailure.other
@@ -303,6 +304,17 @@ func makeCompanionChatActions(
                 databaseFactory: databaseFactory,
                 credentialStore: credentialStore
             )
+        },
+        loadEarlierMessages: { threadID, beforeSequence, limit in
+            guard let database = try? databaseFactory.database() else {
+                throw CompanionLoadFailure.unavailable
+            }
+            do {
+                return try GRDBCompanionRepository(writer: database.writer)
+                    .messagePage(threadID: threadID, beforeSequence: beforeSequence, limit: limit)
+            } catch {
+                throw CompanionLoadFailure.other
+            }
         },
         extractWithCancellation: { threadID, isCancelled in
             await companionExtract(

@@ -149,6 +149,77 @@ struct GRDBCompanionRepositoryTests {
         #expect(recent.map(\.sequence) == [3, 4, 5])
     }
 
+    @Test("olderMessages returns one ordered page and whether more history remains")
+    func olderMessagesReturnsOrderedPageAndBoundary() throws {
+        let (database, _) = try makeDatabase()
+        try database.writer.write { try seedSpace($0) }
+        let repository = GRDBCompanionRepository(writer: database.writer)
+        let thread = try repository.loadOrCreateThread(spaceID: "s1", id: "t1")
+        for index in 0 ..< 6 {
+            try repository.appendMessage(
+                threadID: thread.id,
+                role: .user,
+                content: "m\(index)",
+                targetLanguageCode: "en",
+                id: "m\(index)"
+            )
+        }
+
+        let first = try repository.messagePage(threadID: thread.id, limit: 2)
+        #expect(first.messages.map(\.sequence) == [4, 5])
+        #expect(first.hasEarlierMessages)
+        // Appending a new message must not shift the previous page boundary.
+        try repository.appendMessage(threadID: thread.id, role: .user, content: "new", targetLanguageCode: "en")
+        let middle = try repository.messagePage(threadID: thread.id, beforeSequence: 4, limit: 2)
+        let last = try repository.messagePage(threadID: thread.id, beforeSequence: 2, limit: 2)
+        #expect(middle.messages.map(\.sequence) == [2, 3])
+        #expect(middle.hasEarlierMessages)
+        #expect(last.messages.map(\.sequence) == [0, 1])
+        #expect(!last.hasEarlierMessages)
+        let empty = try repository.messagePage(threadID: thread.id, beforeSequence: 0, limit: 2)
+        #expect(empty.messages.isEmpty && !empty.hasEarlierMessages)
+        #expect(try repository.messagePage(threadID: thread.id, limit: 0).messages.isEmpty)
+        #expect(try repository.messagePage(threadID: thread.id, limit: .max).messages.count == 7)
+    }
+
+    @Test("A long transcript reads a bounded tail and keeps other threads out")
+    func longTranscript() throws {
+        let (database, _) = try makeDatabase()
+        let repository = GRDBCompanionRepository(writer: database.writer)
+        try database.writer.write { db in
+            try seedSpace(db)
+            try seedSpace(db, id: "s2")
+        }
+        _ = try repository.loadOrCreateThread(spaceID: "s1", id: "t1")
+        _ = try repository.loadOrCreateThread(spaceID: "s2", id: "t2")
+        try repository.appendMessage(threadID: "t2", role: .user, content: "other", targetLanguageCode: "en")
+        try database.writer.write { db in
+            try db.execute(sql: """
+            WITH RECURSIVE series(n) AS (VALUES(0) UNION ALL SELECT n+1 FROM series WHERE n < 9999)
+            INSERT INTO companion_messages
+            (id, thread_id, sequence, role, content, target_language_code,
+             sync_policy, backup_policy, export_policy, created_at)
+            SELECT 'm' || n, 't1', n, 'user', 'message ' || n, 'en', 'localOnly',
+                   'includedInSystemBackup', 'includedByDefault', 0 FROM series
+            """)
+        }
+        let page = try repository.messagePage(threadID: "t1")
+        #expect(page.messages.map(\.sequence) == Array(9950 ..< 10000))
+        #expect(page.hasEarlierMessages)
+        let other = try repository.messagePage(threadID: "t2", beforeSequence: 1)
+        #expect(other.messages.map(\.content) == ["other"])
+        #expect(!other.hasEarlierMessages)
+        guard ProcessInfo.processInfo.environment["LANGOTRACE_CHAT_BENCHMARK"] == "1" else { return }
+        let clock = ContinuousClock()
+        var full: [Duration] = []
+        var paged: [Duration] = []
+        for _ in 0 ..< 7 {
+            try full.append(clock.measure { _ = try repository.messages(threadID: "t1") })
+            try paged.append(clock.measure { _ = try repository.messagePage(threadID: "t1") })
+        }
+        print("benchmark: 10000 messages, median full=\(full.sorted()[3]), page=\(paged.sorted()[3])")
+    }
+
     @Test("deleteMessageCascadesSubsequent — removes the target and everything after it")
     func deleteMessageCascadesSubsequent() throws {
         let (database, _) = try makeDatabase()

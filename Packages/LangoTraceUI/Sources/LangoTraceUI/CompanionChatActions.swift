@@ -13,17 +13,21 @@ public struct CompanionLoadedThread: Equatable, Sendable {
     /// A struct default keeps every existing `CompanionLoadedThread(...)`
     /// construction source-compatible.
     public var correction: CompanionCorrection
+    /// Whether messages older than the initial recent page remain available.
+    public var hasEarlierMessages: Bool
 
     public init(
         threadID: String,
         messages: [CompanionMessage],
         usesLearnerProfile: Bool = true,
-        correction: CompanionCorrection = .ifNeeded
+        correction: CompanionCorrection = .ifNeeded,
+        hasEarlierMessages: Bool = false
     ) {
         self.threadID = threadID
         self.messages = messages
         self.usesLearnerProfile = usesLearnerProfile
         self.correction = correction
+        self.hasEarlierMessages = hasEarlierMessages
     }
 }
 
@@ -50,6 +54,11 @@ public enum CompanionExtractionOutcome: Equatable, Sendable {
 /// turns **only on success** — local-first, no system-auto-injection in S1.
 public struct CompanionChatActions: Sendable {
     public var loadThread: @Sendable (_ spaceID: String, _ sourceEntryID: String?) async throws -> CompanionLoadedThread?
+    /// Loads one page older than `beforeSequence`, oldest-first. The page seam
+    /// keeps long local transcripts out of the initial view state.
+    public var loadEarlierMessages: @Sendable (
+        _ threadID: String, _ beforeSequence: Int, _ limit: Int
+    ) async throws -> CompanionMessagePage
     /// Runs one turn. `onPartial` streams the cumulative in-flight reply (LM03-S3a)
     /// for a UI-only bubble — it never persists; only the success outcome's full
     /// text is stored. The closure carries the *third* arity, so existing literal
@@ -120,6 +129,9 @@ public struct CompanionChatActions: Sendable {
         deleteFrom: @escaping @Sendable (String) async throws -> Void,
         clear: @escaping @Sendable (String) async throws -> Void,
         extract: @escaping @Sendable (String) async -> CompanionExtractionOutcome,
+        loadEarlierMessages: @escaping @Sendable (String, Int, Int) async throws -> CompanionMessagePage = { _, _, _ in
+            throw CompanionLoadFailure.unavailable
+        },
         extractWithCancellation: (@Sendable (
             String,
             @escaping @Sendable () -> Bool
@@ -132,6 +144,7 @@ public struct CompanionChatActions: Sendable {
         depositedCandidateIDs: @escaping @Sendable (String) async throws -> Set<String> = { _ in [] }
     ) {
         self.loadThread = loadThread
+        self.loadEarlierMessages = loadEarlierMessages
         self.send = send
         self.sendWithCancellation = sendWithCancellation ?? { threadID, userInput, onPartial, _ in
             await send(threadID, userInput, onPartial)

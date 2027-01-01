@@ -4,17 +4,20 @@ import LangoTraceCore
 /// SwiftUI, fully testable.
 public struct CompanionMessagePresentation: Equatable, Sendable, Identifiable {
     public let id: String
+    public let sequence: Int
     public let isUser: Bool
     public let text: String
 
-    public init(id: String, isUser: Bool, text: String) {
+    public init(id: String, sequence: Int = 0, isUser: Bool, text: String) {
         self.id = id
+        self.sequence = sequence
         self.isUser = isUser
         self.text = text
     }
 
     init(_ message: CompanionMessage) {
         id = message.id
+        sequence = message.sequence
         isUser = message.role == .user
         text = message.content
     }
@@ -73,6 +76,8 @@ public enum CompanionChatCopy {
     public static let entryDetailActionKey = "companion.entry.talkAboutRecord"
     public static let retryKey = "companion.failure.retry"
     public static let mutationFailureKey = "companion.failure.localMutation"
+    public static let loadEarlierKey = "companion.history.loadEarlier"
+    public static let loadingEarlierKey = "companion.history.loadingEarlier"
     public static let inputPlaceholderKey = "companion.input.placeholder"
     public static let clearKey = "companion.action.clear"
 
