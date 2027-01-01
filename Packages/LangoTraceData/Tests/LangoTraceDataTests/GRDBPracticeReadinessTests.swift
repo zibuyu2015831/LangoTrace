@@ -23,19 +23,44 @@ struct GRDBPracticeReadinessTests {
         #expect(readiness == ["entry-1": false])
     }
 
-    @Test("Entry with completed recording returns true")
-    func completedRecordingReturnsTrue() throws {
+    enum RecordingCase: CaseIterable, Sendable {
+        case current, invalidatedMedia, deletedSession, wrongMode, wrongSpace, replacedSentence, previousMaterial
+    }
+
+    @Test("Only current shadowing completions count in both timeline readers", arguments: RecordingCase.allCases)
+    func currentRecordingReadiness(scenario: RecordingCase) async throws {
         let (database, repo) = try makeRepositoryWithEntryAndMaterial()
-        try database.databaseQueue.write { db in
+        try await database.databaseQueue.write { db in
             try insertPracticeSession(id: "session-1", entryID: "entry-1", db: db)
             try insertMediaArtifact(id: "artifact-1", db: db)
             try insertPracticeRecording(id: "recording-1", sessionID: "session-1", artifactID: "artifact-1", db: db)
             try db.execute(
-                sql: "UPDATE practice_sessions SET completed_recording_id = 'recording-1', status = 'completed', completed_at = 20 WHERE id = 'session-1'"
+                sql: "UPDATE practice_sessions SET completed_recording_id = 'recording-1', status = 'completed', completed_at = 20"
             )
+            switch scenario {
+            case .current:
+                try db.execute(sql: "UPDATE practice_sessions SET sentence_id = 'sentence-0'")
+            case .invalidatedMedia:
+                try db.execute(sql: "UPDATE media_artifacts SET invalidated_at = 21")
+            case .deletedSession:
+                try db.execute(sql: "UPDATE practice_sessions SET soft_deleted_at = 22")
+            case .wrongSpace:
+                try insertLanguageSpace(id: "space-2", db: db)
+                try db.execute(sql: "UPDATE practice_sessions SET language_space_id = 'space-2'")
+            case .wrongMode:
+                try db.execute(sql: "UPDATE practice_sessions SET exercise_type = 'dictation'")
+            case .replacedSentence:
+                try db.execute(sql: "UPDATE practice_sessions SET target_text_snapshot = 'Replaced'")
+            case .previousMaterial:
+                try db.execute(sql: "UPDATE learning_materials SET is_current = 0")
+                try insertLearningMaterial(id: "replacement", entryID: "entry-1", db: db)
+            }
         }
-        let readiness = try repo.learningPracticeReadiness(for: "space-1")
-        #expect(readiness == ["entry-1": true])
+
+        let expected = ["entry-1": scenario == .current || scenario == .invalidatedMedia]
+        #expect(try repo.learningPracticeReadiness(for: "space-1") == expected)
+        let projection = try await LearningContentProjectionReader(database: database).load(spaceID: "space-1")
+        #expect(projection.practiceReadiness == expected)
     }
 
     @Test("Practice progress aggregates completed and problem sentences across exercise sessions")
@@ -137,7 +162,7 @@ private func makeRepositoryWithEntryAndMaterial() throws -> (AppDatabase, GRDBLe
                 INSERT INTO learning_material_sentences (
                     id, material_id, position, native_sentence, target_sentence, literal_translation,
                     natural_translation, grammar_notes_json, key_points_json, created_at, updated_at
-                ) VALUES (?, 'material-1', ?, 'Native', 'I went to a cafe today.', '', '', '{}', '{}', 1, 1)
+                ) VALUES (?, 'material-1', ?, 'Native', 'I went to a cafe today.', '', '', '{"schemaVersion":1,"values":[]}', '{}', 1, 1)
                 """,
                 arguments: ["sentence-\(position)", position]
             )

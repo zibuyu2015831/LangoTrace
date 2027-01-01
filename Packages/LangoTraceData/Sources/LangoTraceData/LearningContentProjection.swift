@@ -254,31 +254,7 @@ public struct LearningContentProjectionReader: @unchecked Sendable {
                     practiceItemsByEntryID[entryID, default: []].append(item)
                 }
 
-                let readinessCursor = try Row.fetchCursor(
-                    db,
-                    sql: """
-                    SELECT e.id AS entry_id,
-                           EXISTS(
-                               SELECT 1 FROM practice_sessions ps
-                               WHERE ps.entry_id = e.id
-                                 AND ps.completed_recording_id IS NOT NULL
-                           ) AS has_completed_recording
-                    FROM entries e
-                    JOIN learning_materials lm ON lm.entry_id = e.id
-                        AND lm.deleted_at IS NULL
-                        AND lm.is_current = 1
-                        AND lm.space_id = ?
-                    WHERE e.space_id = ? AND e.deleted_at IS NULL
-                    """,
-                    arguments: [spaceID, spaceID]
-                )
-                var practiceReadiness: [String: Bool] = [:]
-                while let row = try readinessCursor.next() {
-                    try Self.checkCancellation()
-                    let entryID: String = row["entry_id"]
-                    practiceReadiness[entryID] = (row["has_completed_recording"] as Int) != 0
-                }
-
+                let practiceReadiness = try PracticeProgressQuery.readiness(db: db, spaceID: spaceID)
                 let practiceProgressByEntryID = try PracticeProgressQuery.fetch(db: db, spaceID: spaceID)
 
                 let selectedEntry = entries.first
