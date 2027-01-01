@@ -54,11 +54,11 @@
             let store = PortableTransferStore(spaceID: "space")
             let actions = PortableTransferActions(
                 export: { _, _ in },
-                preview: { _ in
+                preview: { _, _ in
                     await store.reset()
                     return ImportPreview(entryCount: 1, memoryCount: 0, spaceID: "space")
                 },
-                merge: { _, _ in throw CancellationError() }
+                merge: { _, _, _ in throw CancellationError() }
             )
             await store.preview(using: actions) { Data([1]) }
             #expect(store.phase == .idle)
@@ -70,8 +70,8 @@
             let touches = Mutex(0)
             let actions = PortableTransferActions(
                 export: { _, _ in touches.withLock { $0 += 1 } },
-                preview: { _ in throw CancellationError() },
-                merge: { _, _ in throw CancellationError() }
+                preview: { _, _ in throw CancellationError() },
+                merge: { _, _, _ in throw CancellationError() }
             )
             let store = PortableTransferStore(spaceID: "space")
             let task = Task { @MainActor in
@@ -93,6 +93,7 @@
                 "export", "exportDetail", "save", "import", "importDetail", "choose", "preview", "counts",
                 "mergeDetail", "confirm", "cancel", "working", "result", "exported", "unavailable", "wrongSpace",
                 "tooLarge", "readFailed", "invalid", "saveFailed", "mergeFailed",
+                "estimate", "previewChanged", "noChanges",
             ]
             for suffix in keys {
                 let key = "transfer." + suffix
@@ -107,10 +108,15 @@
         @Test("Only confirmed preview bytes are imported, once, into the selected space")
         func previewAndConfirm() async {
             let calls = Mutex<[Data]>([])
+            let estimate = ImportResult(importedEntries: 1, skippedEntries: 0, importedMemories: 1, skippedMemories: 1)
             let actions = PortableTransferActions(
                 export: { _, _ in },
-                preview: { _ in ImportPreview(entryCount: 1, memoryCount: 2, spaceID: "space") },
-                merge: { data, space in
+                preview: { _, space in
+                    #expect(space == "space")
+                    return ImportPreview(entryCount: 1, memoryCount: 2, spaceID: space, estimate: estimate)
+                },
+                merge: { data, space, expected in
+                    #expect(expected == estimate)
                     #expect(space == "space")
                     calls.withLock { $0.append(data) }
                     return ImportResult(importedEntries: 1, skippedEntries: 0, importedMemories: 1, skippedMemories: 1)
@@ -118,7 +124,7 @@
             )
             let store = PortableTransferStore(spaceID: "space")
             await store.preview(using: actions) { Data([1]) }
-            #expect(store.phase == .preview(ImportPreview(entryCount: 1, memoryCount: 2, spaceID: "space")))
+            #expect(store.phase == .preview(estimate))
             #expect(calls.withLock { $0.isEmpty })
             store.reset()
             #expect(await !store.confirm(using: actions))
@@ -129,13 +135,56 @@
             #expect(store.phase == .imported(added: 2, skipped: 1))
         }
 
+        @Test("Empty and fully skipped previews never trigger writes or block another selection")
+        func noAdditions() async {
+            let store = PortableTransferStore(spaceID: "space")
+            for skipped in [0, 2] {
+                let estimate = ImportResult(
+                    importedEntries: 0, skippedEntries: skipped, importedMemories: 0, skippedMemories: 0
+                )
+                let actions = PortableTransferActions(
+                    export: { _, _ in },
+                    preview: { _, space in
+                        ImportPreview(entryCount: skipped, memoryCount: 0, spaceID: space, estimate: estimate)
+                    },
+                    merge: { _, _, _ in
+                        Issue.record("unexpected write")
+                        throw CancellationError()
+                    }
+                )
+                await store.preview(using: actions) { Data([1]) }
+                #expect(store.phase == .preview(estimate))
+                #expect(store.phase.allowsNewOperation)
+                #expect(await !store.confirm(using: actions))
+            }
+        }
+
+        @Test("A changed destination clears confirmation and requires a new preview")
+        func changedDestination() async {
+            let store = PortableTransferStore(spaceID: "space")
+            let estimate = ImportResult(importedEntries: 1, skippedEntries: 0, importedMemories: 0, skippedMemories: 0)
+            let actions = PortableTransferActions(
+                export: { _, _ in },
+                preview: { _, space in
+                    ImportPreview(entryCount: 1, memoryCount: 0, spaceID: space, estimate: estimate)
+                },
+                merge: { _, _, _ in throw PortableTransferFailure.previewChanged }
+            )
+            await store.preview(using: actions) { Data([1]) }
+            #expect(await !store.confirm(using: actions))
+            #expect(store.phase == .failed(.previewChanged))
+            #expect(await !store.confirm(using: actions))
+            await store.preview(using: actions) { Data([2]) }
+            #expect(store.phase == .preview(estimate))
+        }
+
         @Test("Preview must match the selected SQLite space ID byte for byte")
         func exactSpaceIdentity() async {
             let store = PortableTransferStore(spaceID: "café")
             let actions = PortableTransferActions(
                 export: { _, _ in },
-                preview: { _ in ImportPreview(entryCount: 1, memoryCount: 0, spaceID: "cafe\u{301}") },
-                merge: { _, _ in throw CancellationError() }
+                preview: { _, _ in ImportPreview(entryCount: 1, memoryCount: 0, spaceID: "cafe\u{301}") },
+                merge: { _, _, _ in throw CancellationError() }
             )
             await store.preview(using: actions) { Data([1]) }
             #expect(store.phase == .failed(.wrongSpace))
@@ -146,8 +195,8 @@
         func rejectsWrongSpaceAndStaleWork() async {
             let actions = PortableTransferActions(
                 export: { _, _ in },
-                preview: { _ in ImportPreview(entryCount: 1, memoryCount: 0, spaceID: "other") },
-                merge: { _, _ in throw CancellationError() }
+                preview: { _, _ in ImportPreview(entryCount: 1, memoryCount: 0, spaceID: "other") },
+                merge: { _, _, _ in throw CancellationError() }
             )
             let store = PortableTransferStore(spaceID: "space")
             await store.preview(using: actions) { Data([1]) }
@@ -169,8 +218,8 @@
                     try write(Data([1, 2]))
                     try write(Data([3]))
                 },
-                preview: { _ in throw CancellationError() },
-                merge: { _, _ in throw CancellationError() }
+                preview: { _, _ in throw CancellationError() },
+                merge: { _, _, _ in throw CancellationError() }
             )
             await store.prepareExport(using: actions, limit: 2)
             #expect(store.phase == .failed(.tooLarge))

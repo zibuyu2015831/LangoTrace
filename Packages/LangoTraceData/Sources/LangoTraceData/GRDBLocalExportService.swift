@@ -107,8 +107,30 @@ public struct GRDBLocalExportService: @unchecked Sendable {
         )
     }
 
+    /// Never consult a different destination. The caller can still report a space mismatch.
+    public func preview(packageData: Data, expectedSpaceID: String) async throws -> ImportPreview {
+        let package = try Self.decodeAndVerify(packageData)
+        var preview = ImportPreview(
+            entryCount: package.entries.count, memoryCount: package.memories.count, spaceID: package.manifest.spaceID
+        )
+        guard preview.spaceID.utf8.elementsEqual(expectedSpaceID.utf8) else { return preview }
+        preview.estimate = try await databaseQueue.read { db in
+            try Self.requireActiveSpace(expectedSpaceID, in: db)
+            let entries = try ImportTable.entries.conflicts(in: db, rows: package.entries, id: \.id)
+            let memories = try ImportTable.memories.conflicts(in: db, rows: package.memories, id: \.id)
+            try Task.checkCancellation()
+            return ImportResult(
+                importedEntries: package.entries.count - entries, skippedEntries: entries,
+                importedMemories: package.memories.count - memories, skippedMemories: memories
+            )
+        }
+        return preview
+    }
+
     /// Verifies then merges into the package's space with same-id skip.
-    public func importPackage(packageData: Data, expectedSpaceID: String? = nil) async throws -> ImportResult {
+    public func importPackage(
+        packageData: Data, expectedSpaceID: String? = nil, expectedResult: ImportResult? = nil
+    ) async throws -> ImportResult {
         let package = try Self.decodeAndVerify(packageData)
         if let expectedSpaceID, !package.manifest.spaceID.utf8.elementsEqual(expectedSpaceID.utf8) {
             throw ImportError(reason: .malformed)
@@ -134,12 +156,16 @@ public struct GRDBLocalExportService: @unchecked Sendable {
                 }
             }
             try Task.checkCancellation()
-            return ImportResult(
+            let result = ImportResult(
                 importedEntries: importedEntries,
                 skippedEntries: package.entries.count - importedEntries,
                 importedMemories: importedMemories,
                 skippedMemories: package.memories.count - importedMemories
             )
+            guard expectedResult == nil || expectedResult == result else {
+                throw ImportError(reason: .previewChanged)
+            }
+            return result
         }
     }
 }
@@ -292,7 +318,7 @@ private extension GRDBLocalExportService {
         guard try Int.fetchOne(
             db, sql: "SELECT 1 FROM language_spaces WHERE id = ? AND deleted_at IS NULL", arguments: [spaceID]
         ) == 1 else {
-            throw ImportError(reason: .malformed)
+            throw ImportError(reason: .destinationUnavailable)
         }
     }
 
@@ -367,6 +393,28 @@ private extension GRDBLocalExportService {
                 memory.createdAt.timeIntervalSince1970,
             ]
         )
+    }
+}
+
+private enum ImportTable: String {
+    case entries
+    case memories = "memory_items"
+
+    /// Match ON CONFLICT(id) even for deleted rows and IDs occupied outside this space.
+    /// Only the aggregate is read. The table names are fixed and every ID is bound.
+    func conflicts<Row>(in db: Database, rows: [Row], id: KeyPath<Row, String>) throws -> Int {
+        var count = 0
+        let batchSize = 400
+        for start in stride(from: 0, to: rows.count, by: batchSize) {
+            try Task.checkCancellation()
+            let ids = rows[start ..< min(rows.count, start + batchSize)].map { $0[keyPath: id] }
+            let placeholders = Array(repeating: "?", count: ids.count).joined(separator: ",")
+            count += try Int.fetchOne(
+                db, sql: "SELECT COUNT(*) FROM \(rawValue) WHERE id IN (\(placeholders))",
+                arguments: StatementArguments(ids)
+            ) ?? 0
+        }
+        return count
     }
 }
 

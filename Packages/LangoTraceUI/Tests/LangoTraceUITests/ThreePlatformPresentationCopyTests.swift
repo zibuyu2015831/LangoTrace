@@ -67,7 +67,7 @@ struct ThreePlatformPresentationCopyTests {
         for (key, entry) in catalog.strings where prefixes.contains(where: key.hasPrefix) {
             let values = Dictionary(uniqueKeysWithValues: entry.localizedValues.map { ($0.locale, $0.value) })
             #expect(languages.isSubset(of: values.keys), "Missing translations for \(key)")
-            let expectedCount = ["transfer.counts", "transfer.result"].contains(key) ? 2 : 0
+            let expectedCount = ["transfer.counts", "transfer.result", "transfer.estimate"].contains(key) ? 2 : 0
             for (locale, value) in values {
                 #expect(!value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 #expect(value.components(separatedBy: "%ld").count == expectedCount + 1, "\(key) [\(locale)]")

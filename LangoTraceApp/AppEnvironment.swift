@@ -610,9 +610,29 @@ private func makePortableTransferActions(databaseFactory: SharedAppDatabaseFacto
         export: { spaceID, write in
             _ = try await service.writeExportPackage(spaceID: spaceID, write: write)
         },
-        preview: { data in try service.preview(packageData: data) },
-        merge: { data, spaceID in
-            try await service.importPackage(packageData: data, expectedSpaceID: spaceID)
+        preview: { data, spaceID in
+            do {
+                return try await service.preview(packageData: data, expectedSpaceID: spaceID)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch let error as ImportError where error.reason == .destinationUnavailable {
+                throw PortableTransferFailure.unavailable
+            } catch is ImportError {
+                throw PortableTransferFailure.invalid
+            } catch {
+                throw PortableTransferFailure.unavailable
+            }
+        },
+        merge: { data, spaceID, estimate in
+            do {
+                return try await service.importPackage(
+                    packageData: data, expectedSpaceID: spaceID, expectedResult: estimate
+                )
+            } catch let error as ImportError where error.reason == .previewChanged {
+                throw PortableTransferFailure.previewChanged
+            } catch let error as ImportError where error.reason == .destinationUnavailable {
+                throw PortableTransferFailure.unavailable
+            }
         }
     )
 }

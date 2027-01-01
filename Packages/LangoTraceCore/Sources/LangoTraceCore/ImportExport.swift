@@ -99,11 +99,13 @@ public struct PortableExportPackage: Codable, Equatable, Sendable {
     }
 }
 
-/// Why an import package was rejected before any write (zero-write-before-verify).
+/// Why the import was rejected without committing any changes.
 public enum ImportRejectionReason: String, Equatable, Sendable {
     case malformed
     case checksumMismatch
     case unsupportedFormatVersion
+    case previewChanged
+    case destinationUnavailable
 }
 
 /// Preview of what an import would do, shown before the user confirms.
@@ -112,7 +114,11 @@ public struct ImportPreview: Equatable, Sendable {
     public var memoryCount: Int
     public var spaceID: String
 
-    public init(entryCount: Int, memoryCount: Int, spaceID: String) {
+    /// Available only after checking the selected destination in a read snapshot.
+    public var estimate: ImportResult?
+
+    public init(entryCount: Int, memoryCount: Int, spaceID: String, estimate: ImportResult? = nil) {
+        self.estimate = estimate
         self.entryCount = entryCount
         self.memoryCount = memoryCount
         self.spaceID = spaceID

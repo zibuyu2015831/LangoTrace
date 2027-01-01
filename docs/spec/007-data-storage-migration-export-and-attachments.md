@@ -232,7 +232,7 @@ E10 Slice 1 落地本地非敏感导出/导入引擎（无新 migration，导出
 - 排除保证（有测试断言导出 JSON 不含 keychain/secret/api_key）：凭证/Keychain 列、provider/TTS 配置、ai_request_logs 与 operation 摘要、search_index/向量/cache/tts artifacts 派生、app_state 设备本地。
 - **已落地的性能基础**：`GRDBLocalExportService.writeExportPackage` 在一个 `DatabaseReader.read` 快照内完成 checksum/count cursor pass 和 bounded JSON byte sink pass，保持 v1 checksum、manifest 和旧 Data API 兼容。
 - 预览与合并均检查 v1 格式、载荷校验和、清单计数、记录与记忆的空间归属、同类唯一 ID 和值域。空间、记录和记忆主键拒绝纯空白或含 NUL 的值。同类 ID 仍要求 Swift 字符串唯一，空间归属和来源引用还须按 SQLite 的 UTF-8 字节精确匹配。App 确认导入须绑定预览时的目标空间，写事务内复核空间有效，取消或中途失败回滚。导出仅保留本空间未删除来源，导入仅关联包内且目标空间有效的记录。来源已删除、包内缺失或 ID 被其他空间占用时，沉淀记忆独立保留。JSON 含私人正文，文件需妥善保管。
-- iPhone 设置、iPad 和 macOS 工作台共用原生文件面板。双向 32 MiB 上限防止全包 JSON 预览占用无界内存。预览与确认共享相同字节，空间不匹配拒绝导入，退出或取消清除内存状态。导出不包含附件、学习材料和复习进度。重新导入的记忆按新项目进入复习。
+- iPhone 设置、iPad 和 macOS 工作台共用原生文件面板。双向 32 MiB 上限防止全包 JSON 预览占用无界内存。确认前在只读快照内按类别统计新增和跳过数量，已软删除和被其他空间占用的 ID 均计为跳过，不展示冲突记录详情。无新增时不保留待确认文件且不执行写入。有新增时预览与确认共享相同字节，若写事务内两类实际计数与预览不符则全部回滚并要求重新预览。此检查只保证汇总数量，不锁定单条记录状态。空间不匹配拒绝导入，退出或取消清除内存状态。导出不包含附件、学习材料和复习进度。重新导入的记忆按新项目进入复习。
 - **deferred**（见 `docs/architecture/notes/2026-06-18-export-backup-deferred-slices.md`）：附件文件打包、加密/口令备份包（依赖不存在的 KDF/安全存储）、其余主数据表（learning materials/reading/practice）导出和流式 import。
 
 ## 变更记录补充：学习者模型 Memory 层落地（LM02 Slice 1，2026-06-25）
