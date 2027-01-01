@@ -282,7 +282,8 @@ def run_probe(
             return _result(started, mode, False, "unexpected_model_output", "Model did not reply with exactly OK")
         return _result(started, mode, True, "success", "Model replied with OK")
     except HTTPError as error:
-        return _result(started, mode, False, _category_for_http_status(error.code), _safe_http_error_detail(error))
+        with error:
+            return _result(started, mode, False, _category_for_http_status(error.code), _safe_http_error_detail(error))
     except socket.timeout:
         return _result(started, mode, False, "timeout", "Request timed out")
     except URLError as error:
