@@ -184,7 +184,30 @@ public struct ReadingFragmentSelectionInput: Sendable {
     }
 }
 
-// swiftlint:disable:next file_length
+/// Immutable input for all selections produced during one document render.
+/// Keep empty blocks in place so a block index always addresses the same paragraph.
+public struct ReadingDocumentContext: Sendable {
+    private let shortDocument: String?
+    private let paragraphs: [String]
+
+    public init(paragraphs: [String], fullDocumentText: String) {
+        let normalized = fullDocumentText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if normalized.count <= 1200 {
+            shortDocument = normalized
+            self.paragraphs = []
+        } else {
+            shortDocument = nil
+            self.paragraphs = paragraphs.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        }
+    }
+
+    func window(at index: Int, current: String) -> (mode: ReadingContextMode, text: String) {
+        if let shortDocument { return (.fullDocument, shortDocument) }
+        guard index > 0, index < paragraphs.count - 1 else { return (.currentParagraph, current) }
+        return (.adjacentParagraphs, "\(paragraphs[index - 1])\n\n\(current)\n\n\(paragraphs[index + 1])")
+    }
+}
+
 public enum ReadingTextSegmenter {
     public static func segmentParagraphs(
         _ text: String,
@@ -344,24 +367,12 @@ public enum ReadingTextSegmenter {
             nextSentence = nil
         }
 
-        let allParagraphs = input.paragraphs.map(\.text).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-        let paragraphIndex = input.precomputedSentences.first?.paragraphIndex ?? 0
-        let previousParagraph = paragraphIndex > 0 ? allParagraphs[paragraphIndex - 1] : nil
-        let nextParagraph = paragraphIndex + 1 < allParagraphs.count ? allParagraphs[paragraphIndex + 1] : nil
-
-        let normalizedDocument = input.fullDocumentText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let contextMode: ReadingContextMode
-        let contextText: String
-        if normalizedDocument.count <= 1200 {
-            contextMode = .fullDocument
-            contextText = normalizedDocument
-        } else if let prev = previousParagraph, let next = nextParagraph {
-            contextMode = .adjacentParagraphs
-            contextText = "\(prev)\n\n\(containingSentence)\n\n\(next)"
-        } else {
-            contextMode = .currentParagraph
-            contextText = containingSentence
-        }
+        let context = ReadingDocumentContext(
+            paragraphs: input.paragraphs.map(\.text), fullDocumentText: input.fullDocumentText
+        )
+        let (contextMode, contextText) = context.window(
+            at: input.precomputedSentences.first?.paragraphIndex ?? 0, current: containingSentence
+        )
 
         let selectedTextHash = StableHashing.sha256Hex(input.selectedText)
         return ReadingSelectionContext(
@@ -400,11 +411,22 @@ public enum ReadingTextSegmenter {
         fullDocumentText: String,
         precomputedSentences: [ReadingSentenceSegment]? = nil
     ) -> ReadingSelectionContext {
-        let allParagraphs = paragraphs.map(\.text).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-        let currentParagraph = sentence.containingParagraph
-        let previousParagraph = sentence.paragraphIndex > 0 ? allParagraphs[sentence.paragraphIndex - 1] : nil
-        let nextParagraph = sentence.paragraphIndex + 1 < allParagraphs.count ? allParagraphs[sentence.paragraphIndex + 1] : nil
+        makeSentenceSelectionContext(
+            sentence, documentID: documentID, contentRevision: contentRevision, structureVersion: structureVersion,
+            context: ReadingDocumentContext(paragraphs: paragraphs.map(\.text), fullDocumentText: fullDocumentText),
+            precomputedSentences: precomputedSentences
+        )
+    }
 
+    public static func makeSentenceSelectionContext(
+        _ sentence: ReadingSentenceSegment,
+        documentID: String,
+        contentRevision: Int,
+        structureVersion: Int,
+        context: ReadingDocumentContext,
+        precomputedSentences: [ReadingSentenceSegment]? = nil
+    ) -> ReadingSelectionContext {
+        let currentParagraph = sentence.containingParagraph
         let sentencesInParagraph = precomputedSentences ?? segmentSentences(
             currentParagraph,
             documentID: documentID,
@@ -417,7 +439,9 @@ public enum ReadingTextSegmenter {
         var previousSentence: String?
         var nextSentence: String?
 
-        if let idx = sentencesInParagraph.firstIndex(where: { $0.id == sentence.id }) {
+        let index = sentence.sentenceIndex
+        let matches = sentencesInParagraph.indices.contains(index) && sentencesInParagraph[index].id == sentence.id
+        if let idx = matches ? index : sentencesInParagraph.firstIndex(where: { $0.id == sentence.id }) {
             if idx > 0 {
                 previousSentence = sentencesInParagraph[idx - 1].text
             }
@@ -426,20 +450,7 @@ public enum ReadingTextSegmenter {
             }
         }
 
-        let normalizedDocument = fullDocumentText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let contextMode: ReadingContextMode
-        let contextText: String
-        if normalizedDocument.count <= 1200 {
-            contextMode = .fullDocument
-            contextText = normalizedDocument
-        } else if let prev = previousParagraph, let next = nextParagraph {
-            contextMode = .adjacentParagraphs
-            contextText = "\(prev)\n\n\(currentParagraph)\n\n\(next)"
-        } else {
-            contextMode = .currentParagraph
-            contextText = currentParagraph
-        }
-
+        let (contextMode, contextText) = context.window(at: sentence.paragraphIndex, current: currentParagraph)
         let selectedTextHash = StableHashing.sha256Hex(sentence.text)
         return ReadingSelectionContext(
             sourceAnchorID: sourceAnchorID(

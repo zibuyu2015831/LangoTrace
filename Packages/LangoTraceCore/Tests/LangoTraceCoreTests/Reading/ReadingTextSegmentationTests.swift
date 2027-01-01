@@ -187,3 +187,50 @@ struct ReadingTextSegmentationTests {
         }
     }
 }
+
+extension ReadingTextSegmentationTests {
+    @Test("Prepared contexts count graphemes, preserve paragraph numbering and bound malformed locations")
+    func preparedContextWindow() {
+        let short = String(repeating: "👨‍👩‍👧", count: 1200)
+        let full = ReadingDocumentContext(paragraphs: [], fullDocumentText: " \(short)\n")
+        #expect(full.window(at: 0, current: "local").mode == .fullDocument)
+        #expect(full.window(at: 0, current: "local").text == short)
+        let long = ReadingDocumentContext(
+            paragraphs: [" first ", "middle", " last\n", "", "tail"], fullDocumentText: short + "a"
+        )
+        #expect(long.window(at: 1, current: "middle").mode == .adjacentParagraphs)
+        #expect(long.window(at: 1, current: "middle").text == "first\n\nmiddle\n\nlast")
+        #expect(long.window(at: 2, current: "last").text == "middle\n\nlast\n\n")
+        for index in [Int.min, -1, 0, 4, 5, Int.max] {
+            let fallback = long.window(at: index, current: "only")
+            #expect(fallback.mode == .currentParagraph)
+            #expect(fallback.text == "only")
+        }
+    }
+
+    @Test("A prepared document preserves the legacy sentence, anchor, neighbours and selection scope")
+    func sameSelection() throws {
+        let text = "First. Second. Last."
+        let sentences = ReadingTextSegmenter.segmentSentences(
+            text, documentID: "doc", contentRevision: 2, structureVersion: 4, blockID: "b"
+        )
+        let selected = try #require(sentences.dropFirst().first)
+        let prepared = ReadingDocumentContext(paragraphs: [text], fullDocumentText: text)
+        let actual = ReadingTextSegmenter.makeSentenceSelectionContext(
+            selected, documentID: "doc", contentRevision: 2, structureVersion: 4,
+            context: prepared, precomputedSentences: sentences
+        )
+        let legacy = ReadingTextSegmenter.makeSentenceSelectionContext(
+            selected, documentID: "doc", contentRevision: 2, structureVersion: 4,
+            paragraphs: [], fullDocumentText: text
+        )
+        #expect(actual == legacy)
+        var stale = selected
+        stale.sentenceIndex = Int.max
+        let recovered = ReadingTextSegmenter.makeSentenceSelectionContext(
+            stale, documentID: "doc", contentRevision: 2, structureVersion: 4,
+            context: prepared, precomputedSentences: sentences
+        )
+        #expect(recovered == actual)
+    }
+}
