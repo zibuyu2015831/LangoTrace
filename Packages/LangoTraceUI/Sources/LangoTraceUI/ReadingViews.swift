@@ -16,6 +16,7 @@ struct ReadingLibraryView: View {
     @State private var importBody = ""
     @State private var isImportSheetPresented = false
     @State private var isFileImporterPresented = false
+    @State private var filePickerSession: Int?
     @State private var collectionDrafts: [String: String] = [:]
     @State private var tagDrafts: [String: String] = [:]
     @State private var isInspectorFolded = false
@@ -68,20 +69,32 @@ struct ReadingLibraryView: View {
             await documentStore.evaluateBandForDocumentOpen()
             await store.reload()
         }
+        .onChange(of: store.spaceGeneration) {
+            isFileImporterPresented = false
+            filePickerSession = nil
+            isImportSheetPresented = false
+            importTitle = ""
+            importBody = ""
+            collectionDrafts = [:]
+            tagDrafts = [:]
+        }
         .sheet(isPresented: $isImportSheetPresented) {
             ReadingImportSheetView(
                 importTitle: $importTitle,
                 importBody: $importBody,
+                isImporting: store.importState == .loading,
                 errorTextKey: store.importState == .failed ? "reading.import.error.generic" : nil,
                 onCancel: {
                     isImportSheetPresented = false
                 },
                 onSave: {
-                    Task {
+                    let session = store.spaceGeneration
+                    Task { [importTitle, importBody] in
+                        guard session == store.spaceGeneration else { return }
                         do {
                             try await store.importPastedText(title: importTitle, body: importBody)
-                            importTitle = ""
-                            importBody = ""
+                            self.importTitle = ""
+                            self.importBody = ""
                             isImportSheetPresented = false
                         } catch {
                             // Keep the sheet and draft; store.importState drives the error line.
@@ -95,8 +108,13 @@ struct ReadingLibraryView: View {
             allowedContentTypes: [.plainText, UTType(filenameExtension: "md") ?? .plainText],
             allowsMultipleSelection: false
         ) { result in
-            guard case let .success(urls) = result, let url = urls.first else { return }
-            Task { try? await store.importFile(url: url) }
+            guard case let .success(urls) = result,
+                  let url = urls.first, let session = filePickerSession else { return }
+            filePickerSession = nil
+            Task {
+                guard session == store.spaceGeneration else { return }
+                try? await store.importFile(url: url)
+            }
         }
         .task(id: documentStoreSyncKey) {
             syncDocumentStore()
@@ -121,7 +139,7 @@ struct ReadingLibraryView: View {
         ReadingPhoneLibraryHomeView(
             store: store,
             isImportSheetPresented: $isImportSheetPresented,
-            isFileImporterPresented: $isFileImporterPresented,
+            isFileImporterPresented: filePickerBinding,
             onLanguageSpaceAction: onLanguageSpaceAction,
             onSettingsAction: onSettingsAction,
             onOpenDocument: { documentID in
@@ -259,7 +277,7 @@ struct ReadingLibraryView: View {
             store: store,
             platform: platform,
             isImportSheetPresented: $isImportSheetPresented,
-            isFileImporterPresented: $isFileImporterPresented,
+            isFileImporterPresented: filePickerBinding,
             collectionDrafts: $collectionDrafts,
             tagDrafts: $tagDrafts,
             onOpenDocument: { documentID in
@@ -367,6 +385,16 @@ struct ReadingLibraryView: View {
         let revision = store.selectedDocument?.contentRevision ?? 0
         let space = store.languageSpace
         return "\(space.id)|\(space.nativeLanguageCode)|\(space.targetLanguageCode)|\(space.level.rawValue)|\(selectedID)|\(revision)"
+    }
+
+    private var filePickerBinding: Binding<Bool> {
+        Binding(
+            get: { isFileImporterPresented },
+            set: { presented in
+                if presented { filePickerSession = store.spaceGeneration }
+                isFileImporterPresented = presented
+            }
+        )
     }
 
     private var editorPresentedBinding: Binding<Bool> {
@@ -645,12 +673,15 @@ private struct ReadingPhoneLibraryHomeView: View {
             VStack(alignment: .leading, spacing: 18) {
                 header
                 if showsEmptyLibraryState {
+                    if store.importState == .failed { importFailureNote }
                     ReadingEmptyLibraryCard(
                         onPaste: { isImportSheetPresented = true },
                         onImportFile: { isFileImporterPresented = true }
                     )
+                    .disabled(store.importState == .loading)
                 } else {
                     actionsBar
+                        .disabled(store.importState == .loading)
                     if store.importState == .failed {
                         importFailureNote
                     }

@@ -38,6 +38,12 @@ struct EntryCreationFailureSurfaceTests {
         #expect(!views.contains("try? await store.importPastedText"))
         #expect(views.contains("reading.import.error.generic"))
         #expect(components.contains("var errorTextKey: String?"))
+        #expect(components.contains(".interactiveDismissDisabled(isImporting)"))
+        #expect(views.contains(".onChange(of: store.spaceGeneration)"))
+        #expect(views.contains("session == store.spaceGeneration"))
+        let emptyState = try #require(views.range(of: "if showsEmptyLibraryState {"))
+        let emptyBranch = views[emptyState.upperBound...].components(separatedBy: "} else {").first
+        #expect(emptyBranch?.contains("importFailureNote") == true)
     }
 
     @Test("Photo writing import failures are not swallowed after entry creation")
