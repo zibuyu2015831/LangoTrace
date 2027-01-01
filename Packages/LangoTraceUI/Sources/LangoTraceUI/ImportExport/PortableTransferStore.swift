@@ -100,7 +100,7 @@
         private let spaceID: String
         private let languages: TransferLanguages?
         private var target: PortableTransferTarget { PortableTransferTarget(spaceID: spaceID, mode: mode) }
-        private var pendingImport: Data?
+        private var pendingImport: PortableTransferPlan?
         private var generation = 0
 
         init(spaceID: String, languages: TransferLanguages? = nil) {
@@ -172,11 +172,11 @@
                 try Task.checkCancellation()
                 guard generation == token else { return }
                 failure = .invalid
-                let summary = try await actions.preview(data, target)
+                let plan = try await actions.prepare(data, target)
                 try Task.checkCancellation()
                 guard generation == token else { return }
-                let estimate = try checkedEstimate(summary)
-                pendingImport = estimate.hasAdditions ? data : nil
+                let estimate = try checkedEstimate(plan.preview)
+                pendingImport = estimate.hasAdditions ? plan : nil
                 phase = .preview(estimate)
             } catch {
                 fail(error, token: token, fallback: failure)
@@ -202,14 +202,14 @@
             return estimate
         }
 
-        func confirm(using actions: PortableTransferActions) async -> Bool {
-            guard case let .preview(estimate) = phase, let data = pendingImport else { return false }
+        func confirm() async -> Bool {
+            guard case .preview = phase, let plan = pendingImport else { return false }
             let token = generation
             pendingImport = nil
             phase = .importing
             do {
                 try Task.checkCancellation()
-                let result = try await actions.merge(data, target, estimate)
+                let result = try await plan.confirm()
                 guard token == generation else { return true }
                 if mode.includesReviewProgress { mode = .deviceMigration }
                 phase = .imported(

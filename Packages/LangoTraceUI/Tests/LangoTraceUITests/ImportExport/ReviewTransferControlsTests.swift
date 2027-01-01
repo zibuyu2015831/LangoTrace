@@ -38,7 +38,7 @@
             let pair = try #require(TransferLanguages(native: "zh-Hans", target: "en"))
             let store = PortableTransferStore(spaceID: "here", languages: pair)
             let estimate = ImportResult(importedEntries: 0, skippedEntries: 1, importedMemories: 1, skippedMemories: 2)
-            let actions = PortableTransferActions(
+            let actions = PortableTransferActions.stub(
                 export: { target, write in
                     #expect(target.mode == .migrationWithReviews)
                     try write(Data([3]))
@@ -58,11 +58,11 @@
             store.setMigration(true)
             await store.preview(using: actions) { Data([3]) }
             #expect(store.phase == .failed(.wrongMode))
-            #expect(await !store.confirm(using: actions))
+            #expect(await !store.confirm())
             store.setReviewProgress(true)
             await store.preview(using: actions) { Data([2]) }
             #expect(store.phase == .failed(.wrongMode))
-            #expect(await !store.confirm(using: actions))
+            #expect(await !store.confirm())
             await store.prepareExport(using: actions)
             store.setReviewProgress(false)
             #expect(store.mode == .migrationWithReviews && store.exportFile?.data == Data([3]))
@@ -77,9 +77,9 @@
             store.setMigration(false)
             store.setReviewProgress(false)
             #expect(store.mode == .migrationWithReviews && store.phase == .preview(estimate))
-            #expect(await store.confirm(using: actions))
+            #expect(await store.confirm())
             #expect(store.mode == .deviceMigration)
-            #expect(await !store.confirm(using: actions))
+            #expect(await !store.confirm())
         }
 
         @Test("The single-file panel must reject ambiguous selections and reset on cancellation")

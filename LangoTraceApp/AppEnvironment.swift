@@ -603,24 +603,24 @@ private func makePortableTransferActions(databaseFactory: SharedAppDatabaseFacto
                 throw PortableTransferFailure(error.reason)
             }
         },
-        preview: { data, target in
+        prepare: { data, target in
             do {
-                return try await service.preview(packageData: data, expectedSpaceID: target.spaceID, mode: target.mode)
+                let prepared = try await service.prepareImport(
+                    packageData: data, expectedSpaceID: target.spaceID, mode: target.mode
+                )
+                return PortableTransferPlan(preview: prepared.preview) {
+                    do {
+                        return try await prepared.confirm()
+                    } catch let error as ImportError {
+                        throw PortableTransferFailure(error.reason)
+                    }
+                }
             } catch is CancellationError {
                 throw CancellationError()
             } catch let error as ImportError {
                 throw PortableTransferFailure(error.reason)
             } catch {
                 throw PortableTransferFailure.unavailable
-            }
-        },
-        merge: { data, target, estimate in
-            do {
-                return try await service.importPackage(
-                    packageData: data, expectedSpaceID: target.spaceID, expectedResult: estimate, mode: target.mode
-                )
-            } catch let error as ImportError {
-                throw PortableTransferFailure(error.reason)
             }
         }
     )
