@@ -31,7 +31,7 @@ private struct CompanionReplyEnrichment {
     let broughtInRecords: [String]
 }
 
-private struct CompanionInjectionConsents: Sendable {
+private struct CompanionInjectionConsents: Equatable, Sendable {
     let memory: CompanionMemoryConsent
     let topic: CompanionTopicSourcingConsent
 }
@@ -41,7 +41,7 @@ private struct CompanionSendDependencies: Sendable {
     let databaseFactory: SharedAppDatabaseFactory
     let credentialStore: any AIProviderCredentialStore
     let detectLanguage: @Sendable (String) -> String?
-    let consents: CompanionInjectionConsents
+    let readConsents: @Sendable () -> CompanionInjectionConsents
 }
 
 /// Serializes the small set of Companion database mutations that can race with
@@ -241,10 +241,9 @@ func makeCompanionChatActions(
                     databaseFactory: databaseFactory,
                     credentialStore: credentialStore,
                     detectLanguage: detectLanguage,
-                    consents: CompanionInjectionConsents(
-                        memory: consentStore.consent,
-                        topic: topicConsentStore.consent
-                    )
+                    readConsents: {
+                        CompanionInjectionConsents(memory: consentStore.consent, topic: topicConsentStore.consent)
+                    }
                 )
             )
         },
@@ -465,6 +464,7 @@ struct CompanionSendState: Sendable {
     let space: CompanionLanguageContext
     let persona: CompanionPersona
     let history: [CompanionMessage]
+    let revision: CompanionHistoryRevision
     let existingSummary: CompanionRollingSummary?
     let needsSummaryFold: Bool
     let sourceEntryID: String?
@@ -472,6 +472,7 @@ struct CompanionSendState: Sendable {
 
     /// Provider resolution and a summary fold can suspend after the initial lookup.
     func sourceIsCurrent() -> Bool {
+        guard (try? repository.isCurrent(revision)) == true else { return false }
         guard let sourceEntryID else { return true }
         guard let seedEntryBody,
               let current = try? repository.entryBody(entryID: sourceEntryID, spaceID: thread.languageSpaceID)
@@ -501,7 +502,9 @@ func loadCompanionSendState(
             CompanionConversationEngine.shouldSummarize(
                 messageCount: count, watermark: watermark, recentVerbatimWindow: CompanionSendState.recentVerbatimWindow
             )
-        })
+        }),
+        history.revision.usesLearnerProfile == thread.usesLearnerProfile,
+        history.revision.spaceID.utf8.elementsEqual(context.spaceID.utf8)
     else { return nil }
     let seedEntryBody: String?
     if let sourceEntryID = context.sourceEntryID {
@@ -519,6 +522,7 @@ func loadCompanionSendState(
         space: space,
         persona: persona,
         history: history.messages,
+        revision: history.revision,
         existingSummary: history.summary,
         needsSummaryFold: history.needsSummaryFold,
         sourceEntryID: context.sourceEntryID,
@@ -557,6 +561,7 @@ private func foldCompanionSummaryIfNeeded(
     let toFold = state.history.dropLast(CompanionSendState.recentVerbatimWindow)
     guard let newWatermark = toFold.last?.sequence else { return nil }
     guard !isCancelled() else { return .cancelled }
+    guard state.sourceIsCurrent() else { return .other }
     let summaryOutcome = await engine.summarize(
         messagesToFold: Array(toFold),
         existingSummary: state.existingSummary?.text,
@@ -568,7 +573,7 @@ private func foldCompanionSummaryIfNeeded(
         await dependencies.mutationGate.withExclusive {
             guard !isCancelled() else { return }
             try? state.repository.updateRollingSummary(
-                threadID: threadID, text: text, coversThroughSequence: newWatermark
+                threadID: threadID, text: text, coversThroughSequence: newWatermark, expecting: state.revision
             )
         }
     }
@@ -593,7 +598,8 @@ private func persistCompanionReply(
                 userInput: userInput,
                 assistantText: text,
                 detectedLanguage: detected,
-                targetLanguageCode: state.space.targetLanguageCode
+                targetLanguageCode: state.space.targetLanguageCode,
+                expecting: state.revision
             )
         }
         guard let turn else {
@@ -615,6 +621,7 @@ private func companionSend(
     dependencies: CompanionSendDependencies
 ) async -> CompanionSendOutcome {
     let isCancelled = context.isCancelled
+    let consents = dependencies.readConsents()
     let threadID = context.threadID
     guard !isCancelled() else { return .failed(.cancelled) }
     guard let state = loadCompanionSendState(
@@ -631,19 +638,6 @@ private func companionSend(
     }
     guard !isCancelled() else { return .failed(.cancelled) }
 
-    let enrichment: CompanionReplyEnrichment
-    do {
-        enrichment = try companionReplyEnrichment(
-            database: state.database,
-            repository: state.repository,
-            thread: state.thread,
-            space: state.space,
-            seedEntryBody: state.seedEntryBody,
-            consents: dependencies.consents
-        )
-    } catch {
-        return .failed(.other)
-    }
     let engine = CompanionConversationEngine(
         transport: CompanionStreamingTransport(
             service: AIChatStreamingService(httpClient: URLSessionAIProviderHTTPClient()),
@@ -672,7 +666,21 @@ private func companionSend(
     let replyHistory = summary.map { current in
         state.history.filter { $0.sequence > current.coversThroughSequence }
     } ?? state.history
-    guard state.sourceIsCurrent() else { return .failed(.other) }
+    let enrichment: CompanionReplyEnrichment
+    do {
+        enrichment = try companionReplyEnrichment(
+            database: state.database,
+            repository: state.repository,
+            thread: state.thread,
+            space: state.space,
+            seedEntryBody: state.seedEntryBody,
+            consents: consents
+        )
+    } catch {
+        return .failed(.other)
+    }
+    guard !isCancelled() else { return .failed(.cancelled) }
+    guard state.sourceIsCurrent(), consents == dependencies.readConsents() else { return .failed(.other) }
     let outcome = await engine.reply(
         userInput: userInput,
         history: replyHistory,

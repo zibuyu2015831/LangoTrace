@@ -13,9 +13,11 @@ extension GRDBCompanionRepository {
         assistantText: String,
         detectedLanguage: String? = nil,
         targetLanguageCode: String,
+        expecting revision: CompanionHistoryRevision? = nil,
         now: Date = Date()
     ) throws -> (user: CompanionMessage, assistant: CompanionMessage) {
         try writer.write { db in
+            try Self.requireCurrent(revision, threadID: threadID, in: db)
             let firstSequence = try (Int.fetchOne(
                 db,
                 sql: "SELECT MAX(sequence) FROM companion_messages WHERE thread_id = ?",

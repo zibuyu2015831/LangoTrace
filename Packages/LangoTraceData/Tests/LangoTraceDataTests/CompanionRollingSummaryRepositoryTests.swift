@@ -60,6 +60,78 @@ struct CompanionRollingSummaryRepositoryTests {
         #expect(empty.messages.isEmpty)
     }
 
+    @Test("A cleared or replaced transcript cannot be resurrected", arguments: [false, true])
+    func staleWrites(replace: Bool) throws {
+        let database = try makeDatabase()
+        try database.writer.write { try seedSpace($0) }
+        let repository = GRDBCompanionRepository(writer: database.writer)
+        let (thread, _) = try seedThread(repository, count: 2)
+        let revision = try repository.replyHistory(threadID: thread.id, recentLimit: 20) { _, _ in false }.revision
+        try repository.clearThread(threadID: thread.id)
+        if replace {
+            try repository.appendTurn(threadID: thread.id, userInput: "new", assistantText: "ok", targetLanguageCode: "en")
+        }
+        #expect(try !repository.isCurrent(revision))
+        #expect(throws: CompanionMutationFailure.unavailable) {
+            try repository.updateRollingSummary(
+                threadID: thread.id, text: "obsolete", coversThroughSequence: 0, expecting: revision
+            )
+        }
+        #expect(throws: CompanionMutationFailure.unavailable) {
+            try repository.appendTurn(
+                threadID: thread.id, userInput: "late", assistantText: "late",
+                targetLanguageCode: "en", expecting: revision
+            )
+        }
+        #expect(try repository.loadRollingSummary(threadID: thread.id) == nil)
+        #expect(try repository.messages(threadID: thread.id).map(\.content) == (replace ? ["new", "ok"] : []))
+    }
+
+    @Test("Only one reply can commit against an empty thread, and disabling the profile invalidates pending context")
+    func concurrentReplies() throws {
+        let database = try makeDatabase()
+        try database.writer.write { try seedSpace($0) }
+        let repository = GRDBCompanionRepository(writer: database.writer)
+        let (thread, _) = try seedThread(repository, count: 0)
+        let empty = try repository.replyHistory(threadID: thread.id, recentLimit: 20) { _, _ in false }.revision
+        #expect(try repository.isCurrent(empty))
+        try repository.appendTurn(
+            threadID: thread.id, userInput: "first", assistantText: "ok", targetLanguageCode: "en", expecting: empty
+        )
+        #expect(throws: CompanionMutationFailure.unavailable) {
+            try repository.appendTurn(
+                threadID: thread.id, userInput: "second", assistantText: "stale",
+                targetLanguageCode: "en", expecting: empty
+            )
+        }
+        let latest = try repository.replyHistory(threadID: thread.id, recentLimit: 20) { _, _ in false }.revision
+        try repository.updateRollingSummary(
+            threadID: thread.id, text: "summary", coversThroughSequence: 0, expecting: latest
+        )
+        #expect(try repository.isCurrent(latest))
+        try repository.setUsesLearnerProfile(threadID: thread.id, false)
+        #expect(try !repository.isCurrent(latest))
+    }
+
+    @Test("A soft-deleted space cannot accept a pending turn")
+    func deletedSpace() throws {
+        let database = try makeDatabase()
+        try database.writer.write { try seedSpace($0) }
+        let repository = GRDBCompanionRepository(writer: database.writer)
+        let (thread, _) = try seedThread(repository, count: 1)
+        let latest = try repository.replyHistory(threadID: thread.id, recentLimit: 20) { _, _ in false }.revision
+        try database.writer.write { db in
+            try db.execute(sql: "UPDATE language_spaces SET deleted_at = 1 WHERE id = 's1'")
+        }
+        #expect(throws: CompanionMutationFailure.unavailable) {
+            try repository.appendTurn(
+                threadID: thread.id, userInput: "late", assistantText: "stale",
+                targetLanguageCode: "en", expecting: latest
+            )
+        }
+        #expect(try repository.messageCount(threadID: thread.id) == 1)
+    }
+
     // MARK: - Migration
 
     @Test("v33 adds the rolling-summary columns, defaulting null for existing rows")
