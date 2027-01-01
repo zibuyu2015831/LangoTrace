@@ -5,6 +5,7 @@ import LangoTraceData
 enum PhotoWritingSaveError: Error, Equatable {
     case photoRequired
     case photoImportFailed
+    case rollbackFailed(entryID: String)
 }
 
 struct PhotoWritingSaveCoordinator {
@@ -25,7 +26,11 @@ struct PhotoWritingSaveCoordinator {
         do {
             try importPhoto(imageData, entry.id, spaceID)
         } catch {
-            try? deleteEntry(entry.id)
+            do {
+                try deleteEntry(entry.id)
+            } catch {
+                throw PhotoWritingSaveError.rollbackFailed(entryID: entry.id)
+            }
             throw PhotoWritingSaveError.photoImportFailed
         }
 
