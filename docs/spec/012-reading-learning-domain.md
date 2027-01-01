@@ -10,6 +10,10 @@ The first implementation slice supports pasted text, `.txt` and `.md` documents.
 
 Current implementation entry points are `ReadingLibraryStore`, `ReadingDocumentStore`, `ReadingLibraryView`, `GRDBReadingLibraryRepository`, `ReadingSelectionExplanationService` and `SentenceAudioPlaybackActions` mapping to `readingDocumentSentence`. The current slice supports paste import, `.txt` / `.md` file import, collection / tag assignment, SQL-backed search and favorite / collection / tag filtering, cursor-paginated active library loading with independent facets, title/body editing through a controlled editor sheet, soft delete / restore, explicit selection explanation and explicit reading sentence TTS. iPhone, iPad and macOS load subsequent active pages from the last visible row while preserving generation and cancellation guards.
 
+The active library and the deleted list have independent page cursors, request generations and load states. Search and filters affect only the active list. A full refresh starts both reads concurrently and publishes each current result as it arrives. A failed read leaves the other list usable. Keep the retry notice until the failed list is refreshed, even if the other list succeeds. A space change invalidates both lists, including a switch away and back to the same ID.
+
+After a successful soft delete or restore, remove the affected row from its original list before refreshing both lists. A failed refresh must not offer the already completed action again. A failed write leaves the original row in place. Retrying a refresh only reads the lists.
+
 ## 2. Reading Documents
 
 `ReadingDocument` is primary local data scoped by `language_space_id`. It must have a stable document id, title, source format, source kind, adapter id/version, body storage kind, body hash, content revision, structure version, target language code, timestamps, import status and soft-delete state.

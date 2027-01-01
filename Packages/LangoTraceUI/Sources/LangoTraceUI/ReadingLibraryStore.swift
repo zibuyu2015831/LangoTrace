@@ -13,6 +13,7 @@ final class ReadingLibraryStore: ObservableObject {
     private let searchReloadDebounce: Duration
     private let fileImportLoader: ReadingFileImportLoader
     private var listGeneration = 0
+    private var deletedGeneration = 0
     private var documentGeneration = 0
     private var openingDocumentID: String?
     private(set) var spaceGeneration = 0
@@ -47,7 +48,15 @@ final class ReadingLibraryStore: ObservableObject {
     @Published private(set) var isLoadingMore = false
     @Published private(set) var canLoadMoreDeleted = false
     @Published private(set) var isLoadingMoreDeleted = false
-    @Published private(set) var loadState: ReadingAsyncState = .idle
+    @Published private var activeState: ReadingAsyncState = .idle
+    @Published private var deletedState: ReadingAsyncState = .idle
+
+    var loadState: ReadingAsyncState {
+        if activeState == .failed || deletedState == .failed { return .failed }
+        if activeState == .loading || deletedState == .loading { return .loading }
+        return .idle
+    }
+
     @Published private(set) var importState: ReadingAsyncState = .idle
     @Published private(set) var failedDocumentID: String?
     @Published private(set) var selectedDocument: ReadingLibraryDocumentContent?
@@ -90,7 +99,8 @@ final class ReadingLibraryStore: ObservableObject {
         failedDocumentID = nil
         openingDocumentID = nil
         searchAnchor = nil
-        loadState = .idle
+        activeState = .idle
+        deletedState = .idle
         importState = .idle
         documents = []
         deletedDocuments = []
@@ -104,48 +114,57 @@ final class ReadingLibraryStore: ObservableObject {
     }
 
     func reload(includeDeleted: Bool = true) async {
-        loadState = .loading
-        loadMoreTask?.cancel()
-        loadMoreTask = nil
-        deletedLoadMoreTask?.cancel()
-        deletedLoadMoreTask = nil
-        isLoadingMore = false
-        isLoadingMoreDeleted = false
-        resetActivePagination()
+        // A search replaces only the active query. A full reload also
+        // supersedes pending search work and starts a new recycle bin read.
         if includeDeleted {
-            resetDeletedPagination()
+            searchReloadTask?.cancel()
+            searchReloadTask = nil
         }
-        let token = nextListToken()
+        invalidateActivePages()
+        activeState = .loading
+        let token = listGeneration
         let spaceID = languageSpace.id
         let request = makePageRequest()
+        if includeDeleted {
+            invalidateDeletedPages()
+            deletedState = .loading
+            let deletedToken = deletedGeneration
+            async let deleted: Void = reloadDeleted(spaceID: spaceID, token: deletedToken)
+            await reloadActive(spaceID: spaceID, token: token, request: request)
+            await deleted
+        } else {
+            await reloadActive(spaceID: spaceID, token: token, request: request)
+        }
+    }
+
+    private func reloadActive(spaceID: String, token: Int, request: ReadingLibraryPageRequest) async {
         do {
-            let loadedActive: ReadingLibraryPage
-            let loadedDeleted: ReadingDeletedLibraryPage
-            if includeDeleted {
-                async let active = actions.listDocumentsPage(spaceID, request)
-                async let deleted = actions.listDeletedDocumentsPage(spaceID, makeDeletedPageRequest())
-                loadedActive = try await active
-                loadedDeleted = try await deleted
-            } else {
-                loadedActive = try await actions.listDocumentsPage(spaceID, request)
-                loadedDeleted = ReadingDeletedLibraryPage(
-                    documents: deletedDocuments,
-                    nextCursor: deletedPageCursor
-                )
-            }
+            let page = try await actions.listDocumentsPage(spaceID, request)
             guard isCurrentList(token: token, spaceID: spaceID) else { return }
-            documents = loadedActive.documents
-            deletedDocuments = loadedDeleted.documents
-            pageCursor = loadedActive.nextCursor
-            canLoadMore = loadedActive.nextCursor != nil
-            deletedPageCursor = loadedDeleted.nextCursor
-            canLoadMoreDeleted = loadedDeleted.nextCursor != nil
-            facetCollectionFilters = loadedActive.availableCollectionFilters
-            facetTagFilters = loadedActive.availableTagFilters
-            loadState = .idle
+            documents = page.documents
+            pageCursor = page.nextCursor
+            canLoadMore = page.nextCursor != nil
+            facetCollectionFilters = page.availableCollectionFilters
+            facetTagFilters = page.availableTagFilters
+            activeState = .idle
         } catch {
             guard isCurrentList(token: token, spaceID: spaceID) else { return }
-            loadState = .failed
+            activeState = .failed
+        }
+    }
+
+    private func reloadDeleted(spaceID: String, token: Int) async {
+        guard isCurrentDeletedList(token: token, spaceID: spaceID) else { return }
+        do {
+            let page = try await actions.listDeletedDocumentsPage(spaceID, ReadingDeletedLibraryPageRequest())
+            guard isCurrentDeletedList(token: token, spaceID: spaceID) else { return }
+            deletedDocuments = page.documents
+            deletedPageCursor = page.nextCursor
+            canLoadMoreDeleted = page.nextCursor != nil
+            deletedState = .idle
+        } catch {
+            guard isCurrentDeletedList(token: token, spaceID: spaceID) else { return }
+            deletedState = .failed
         }
     }
 
@@ -156,7 +175,7 @@ final class ReadingLibraryStore: ObservableObject {
             return
         }
         searchText = text
-        invalidateListForPendingReload()
+        invalidateActivePages()
         searchReloadTask?.cancel()
         let debounce = searchReloadDebounce
         searchReloadTask = Task { @MainActor [weak self] in
@@ -252,7 +271,7 @@ final class ReadingLibraryStore: ObservableObject {
               let cursor = deletedPageCursor
         else { return }
         isLoadingMoreDeleted = true
-        let token = listGeneration
+        let token = deletedGeneration
         let spaceID = languageSpace.id
         let request = ReadingDeletedLibraryPageRequest(cursor: cursor)
         let task: Task<Void, Never> = Task { @MainActor [weak self] in
@@ -265,7 +284,7 @@ final class ReadingLibraryStore: ObservableObject {
         }, onCancel: {
             task.cancel()
         })
-        if token == listGeneration {
+        if token == deletedGeneration {
             deletedLoadMoreTask = nil
         }
     }
@@ -282,7 +301,7 @@ final class ReadingLibraryStore: ObservableObject {
                 await loadMore()
             }
         } catch {
-            if session == spaceGeneration { loadState = .failed }
+            if session == spaceGeneration { activeState = .failed }
         }
     }
 
@@ -434,6 +453,8 @@ final class ReadingLibraryStore: ObservableObject {
         do {
             try await actions.softDeleteDocument(id, languageSpace.id)
             guard session == spaceGeneration else { return }
+            // The move committed. A failed refresh must not keep a stale action in both lists.
+            documents.removeAll { $0.id == id }
             if failedDocumentID == id { failedDocumentID = nil }
             // A can still be visible while B is opening. Invalidate only the matching request.
             if openingDocumentID == id || (openingDocumentID == nil && selectedDocument?.id == id) {
@@ -447,7 +468,7 @@ final class ReadingLibraryStore: ObservableObject {
             }
             await reload()
         } catch {
-            if session == spaceGeneration { loadState = .failed }
+            if session == spaceGeneration { activeState = .failed }
         }
     }
 
@@ -456,28 +477,18 @@ final class ReadingLibraryStore: ObservableObject {
         do {
             try await actions.restoreDocument(id, languageSpace.id)
             guard session == spaceGeneration else { return }
+            deletedDocuments.removeAll { $0.id == id }
             await reload()
         } catch {
-            if session == spaceGeneration { loadState = .failed }
+            if session == spaceGeneration { deletedState = .failed }
         }
-    }
-
-    private func nextListToken() -> Int {
-        listGeneration += 1
-        return listGeneration
     }
 
     private func invalidateInFlightWork() {
         searchReloadTask?.cancel()
         searchReloadTask = nil
-        loadMoreTask?.cancel()
-        loadMoreTask = nil
-        deletedLoadMoreTask?.cancel()
-        deletedLoadMoreTask = nil
-        isLoadingMore = false
-        isLoadingMoreDeleted = false
-        resetPagination()
-        listGeneration += 1
+        invalidateActivePages()
+        invalidateDeletedPages()
         documentGeneration += 1
     }
 
@@ -488,6 +499,10 @@ final class ReadingLibraryStore: ObservableObject {
 
     private func isCurrentList(token: Int, spaceID: String) -> Bool {
         token == listGeneration && languageSpace.id == spaceID
+    }
+
+    private func isCurrentDeletedList(token: Int, spaceID: String) -> Bool {
+        token == deletedGeneration && languageSpace.id == spaceID
     }
 
     private func isCurrentDocument(token: Int, spaceID: String) -> Bool {
@@ -530,38 +545,30 @@ final class ReadingLibraryStore: ObservableObject {
     }
 
     private func scheduleFilterReload() {
-        invalidateListForPendingReload()
+        invalidateActivePages()
         searchReloadTask?.cancel()
         searchReloadTask = Task { @MainActor [weak self] in
-            guard let self else { return }
+            guard !Task.isCancelled, let self else { return }
             await reload(includeDeleted: false)
         }
     }
 
-    private func invalidateListForPendingReload() {
+    private func invalidateActivePages() {
+        listGeneration += 1
         loadMoreTask?.cancel()
         loadMoreTask = nil
         isLoadingMore = false
-        deletedLoadMoreTask?.cancel()
-        deletedLoadMoreTask = nil
-        isLoadingMoreDeleted = false
-        resetActivePagination()
-        listGeneration += 1
-    }
-
-    private func resetPagination() {
-        resetActivePagination()
-        resetDeletedPagination()
-    }
-
-    private func resetActivePagination() {
         pageCursor = nil
         canLoadMore = false
         facetCollectionFilters = []
         facetTagFilters = []
     }
 
-    private func resetDeletedPagination() {
+    private func invalidateDeletedPages() {
+        deletedGeneration += 1
+        deletedLoadMoreTask?.cancel()
+        deletedLoadMoreTask = nil
+        isLoadingMoreDeleted = false
         deletedPageCursor = nil
         canLoadMoreDeleted = false
     }
@@ -597,7 +604,7 @@ final class ReadingLibraryStore: ObservableObject {
         } catch {
             guard isCurrentList(token: token, spaceID: spaceID) else { return }
             isLoadingMore = false
-            loadState = .failed
+            activeState = .failed
         }
     }
 
@@ -607,7 +614,7 @@ final class ReadingLibraryStore: ObservableObject {
         request: ReadingDeletedLibraryPageRequest
     ) async {
         defer {
-            if token == listGeneration {
+            if token == deletedGeneration {
                 isLoadingMoreDeleted = false
             }
         }
@@ -615,7 +622,7 @@ final class ReadingLibraryStore: ObservableObject {
             try Task.checkCancellation()
             let page = try await actions.listDeletedDocumentsPage(spaceID, request)
             try Task.checkCancellation()
-            guard isCurrentList(token: token, spaceID: spaceID) else { return }
+            guard isCurrentDeletedList(token: token, spaceID: spaceID) else { return }
             var seenIDs = Set(deletedDocuments.map(\.id))
             let newDocuments = page.documents.filter { seenIDs.insert($0.id).inserted }
             deletedDocuments.append(contentsOf: newDocuments)
@@ -624,9 +631,9 @@ final class ReadingLibraryStore: ObservableObject {
         } catch is CancellationError {
             return
         } catch {
-            guard isCurrentList(token: token, spaceID: spaceID) else { return }
+            guard isCurrentDeletedList(token: token, spaceID: spaceID) else { return }
             isLoadingMoreDeleted = false
-            loadState = .failed
+            deletedState = .failed
         }
     }
 
@@ -638,12 +645,6 @@ final class ReadingLibraryStore: ObservableObject {
             tagName: selectedTagFilter,
             cursor: cursor
         )
-    }
-
-    private func makeDeletedPageRequest(
-        cursor: ReadingDeletedLibraryPageCursor? = nil
-    ) -> ReadingDeletedLibraryPageRequest {
-        ReadingDeletedLibraryPageRequest(cursor: cursor)
     }
 }
 
