@@ -20,7 +20,8 @@ final class CompanionRequestBoundaryTests: XCTestCase {
         )
         let thread = try GRDBCompanionRepository(writer: database.writer).loadOrCreateThread(spaceID: space.id)
         let context = CompanionSendContext(
-            threadID: thread.id, spaceID: space.id, sourceEntryID: entry.id, isCancelled: { false }
+            threadID: thread.id, spaceID: space.id, sourceEntryID: entry.id,
+            lastMessageID: nil, usesLearnerProfile: true, isCancelled: { false }
         )
         let factory = SharedAppDatabaseFactory(preopenedDatabase: database)
         let pending = try XCTUnwrap(loadCompanionSendState(context: context, databaseFactory: factory))
@@ -47,7 +48,8 @@ final class CompanionRequestBoundaryTests: XCTestCase {
         let actions = environment.companionChatActions
         func send(_ spaceID: String, entryID: String? = nil, cancelled: Bool = false) async -> CompanionSendOutcome {
             let context = CompanionSendContext(
-                threadID: thread.id, spaceID: spaceID, sourceEntryID: entryID, isCancelled: { cancelled }
+                threadID: thread.id, spaceID: spaceID, sourceEntryID: entryID,
+                lastMessageID: nil, usesLearnerProfile: true, isCancelled: { cancelled }
             )
             return await actions.send(context, "Hello") { _ in XCTFail("Unexpected partial reply") }
         }
@@ -60,6 +62,38 @@ final class CompanionRequestBoundaryTests: XCTestCase {
         XCTAssertEqual(wrongThread, .failed(.other))
         let wrongRecord = await send(space.id, entryID: entry.id)
         XCTAssertEqual(wrongRecord, .failed(.other))
+        XCTAssertTrue(try repository.messagePage(threadID: thread.id).messages.isEmpty)
+    }
+
+    func testUnseenHistoryOrProfileChangeStopsBeforeProviderResolution() async throws {
+        let database = try AppDatabase.inMemory()
+        let environment = AppEnvironment.bootstrap(preopenedDatabase: database)
+        let space = try makeSpace(environment, target: "en")
+        let repository = GRDBCompanionRepository(writer: database.writer)
+        let thread = try repository.loadOrCreateThread(spaceID: space.id)
+        let actions = environment.companionChatActions
+        func send(tail: String?, profile: Bool) async -> CompanionSendOutcome {
+            let context = CompanionSendContext(
+                threadID: thread.id, spaceID: space.id, sourceEntryID: nil,
+                lastMessageID: tail, usesLearnerProfile: profile, isCancelled: { false }
+            )
+            return await actions.send(context, "Hello") { _ in XCTFail("Unexpected reply") }
+        }
+
+        let message = try repository.appendMessage(
+            threadID: thread.id, role: .user, content: "other window", targetLanguageCode: "en", id: "caf\u{E9}"
+        )
+        let unseen = await send(tail: nil, profile: true)
+        XCTAssertEqual(unseen, .contextChanged)
+        let differentBytes = await send(tail: "cafe\u{301}", profile: true)
+        XCTAssertEqual(differentBytes, .contextChanged)
+        let wrongToggle = await send(tail: message.id, profile: false)
+        XCTAssertEqual(wrongToggle, .contextChanged)
+        let current = await send(tail: message.id, profile: true)
+        XCTAssertEqual(current, .failed(.providerUnavailable))
+        try repository.clearThread(threadID: thread.id, in: space.id, expectingLastMessageID: message.id)
+        let cleared = await send(tail: message.id, profile: true)
+        XCTAssertEqual(cleared, .contextChanged)
         XCTAssertTrue(try repository.messagePage(threadID: thread.id).messages.isEmpty)
     }
 

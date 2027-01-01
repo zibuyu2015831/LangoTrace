@@ -452,6 +452,17 @@ struct CompanionSendState: Sendable {
     let sourceEntryID: String?
     let seedEntryBody: String?
 
+    /// Both reply paths retain the newest message. A stale window must refresh before
+    /// the provider can see a different transcript or newly enabled profile.
+    func matchesWindow(_ context: CompanionSendContext) -> Bool {
+        guard context.usesLearnerProfile == thread.usesLearnerProfile else { return false }
+        switch (context.lastMessageID, history.last?.id) {
+        case (nil, nil): return true
+        case let (visible?, stored?): return visible.utf8.elementsEqual(stored.utf8)
+        default: return false
+        }
+    }
+
     /// Provider resolution and a summary fold can suspend after the initial lookup.
     func sourceIsCurrent() -> Bool {
         guard (try? repository.isCurrent(revision)) == true else { return false }
@@ -480,11 +491,14 @@ func loadCompanionSendState(
         thread.languageSpaceID.utf8.elementsEqual(context.spaceID.utf8),
         let space = try? repository.languageContext(spaceID: thread.languageSpaceID),
         let persona = try? repository.loadPersona(spaceID: thread.languageSpaceID),
-        let history = try? repository.replyHistory(threadID: threadID, recentLimit: 20, shouldFold: { count, watermark in
-            CompanionConversationEngine.shouldSummarize(
-                messageCount: count, watermark: watermark, recentVerbatimWindow: CompanionSendState.recentVerbatimWindow
-            )
-        }),
+        let history = try? repository.replyHistory(
+            threadID: threadID, recentLimit: 20, shouldFold: { count, watermark in
+                CompanionConversationEngine.shouldSummarize(
+                    messageCount: count, watermark: watermark,
+                    recentVerbatimWindow: CompanionSendState.recentVerbatimWindow
+                )
+            }
+        ),
         history.revision.usesLearnerProfile == thread.usesLearnerProfile,
         history.revision.spaceID.utf8.elementsEqual(context.spaceID.utf8)
     else { return nil }
@@ -565,7 +579,6 @@ private func foldCompanionSummaryIfNeeded(
 private func persistCompanionReply(
     _ outcome: CompanionReplyOutcome,
     state: CompanionSendState,
-    threadID: String,
     userInput: String,
     dependencies: CompanionSendDependencies,
     isCancelled: @escaping @Sendable () -> Bool
@@ -573,10 +586,11 @@ private func persistCompanionReply(
     guard !isCancelled() else { return .failed(.cancelled) }
     switch outcome {
     case let .reply(text, detected):
-        let turn: (user: CompanionMessage, assistant: CompanionMessage)? = await dependencies.mutationGate.withExclusive {
+        let gate = dependencies.mutationGate
+        let turn: (user: CompanionMessage, assistant: CompanionMessage)? = await gate.withExclusive {
             guard !isCancelled() else { return nil }
             return try? state.repository.appendTurn(
-                threadID: threadID,
+                threadID: state.thread.id,
                 userInput: userInput,
                 assistantText: text,
                 detectedLanguage: detected,
@@ -612,6 +626,7 @@ private func companionSend(
     ) else {
         return .failed(.other)
     }
+    guard state.matchesWindow(context) else { return .contextChanged }
     guard let provider = await resolveCompanionProvider(
         database: state.database,
         credentialStore: dependencies.credentialStore
@@ -640,27 +655,16 @@ private func companionSend(
     }
     guard !isCancelled() else { return .failed(.cancelled) }
     let summary: CompanionRollingSummary?
+    let enrichment: CompanionReplyEnrichment
     do {
         summary = try state.repository.loadRollingSummary(threadID: threadID)
+        enrichment = try companionReplyEnrichment(state: state, consents: consents)
     } catch {
         return .failed(.other)
     }
     let replyHistory = summary.map { current in
         state.history.filter { $0.sequence > current.coversThroughSequence }
     } ?? state.history
-    let enrichment: CompanionReplyEnrichment
-    do {
-        enrichment = try companionReplyEnrichment(
-            database: state.database,
-            repository: state.repository,
-            thread: state.thread,
-            space: state.space,
-            seedEntryBody: state.seedEntryBody,
-            consents: consents
-        )
-    } catch {
-        return .failed(.other)
-    }
     guard !isCancelled() else { return .failed(.cancelled) }
     guard state.sourceIsCurrent(), consents == dependencies.readConsents() else { return .failed(.other) }
     let outcome = await engine.reply(
@@ -680,7 +684,6 @@ private func companionSend(
     return await persistCompanionReply(
         outcome,
         state: state,
-        threadID: threadID,
         userInput: userInput,
         dependencies: dependencies,
         isCancelled: isCancelled
@@ -688,25 +691,21 @@ private func companionSend(
 }
 
 private func companionReplyEnrichment(
-    database: AppDatabase,
-    repository: GRDBCompanionRepository,
-    thread: CompanionThread,
-    space: CompanionLanguageContext,
-    seedEntryBody: String?,
+    state: CompanionSendState,
     consents: CompanionInjectionConsents
 ) throws -> CompanionReplyEnrichment {
     let profileEnabled = CompanionInjectionGate.shouldInject(
         consent: consents.memory,
-        threadUsesProfile: thread.usesLearnerProfile
+        threadUsesProfile: state.thread.usesLearnerProfile
     )
-    let memoryContext = profileEnabled ? try companionMemoryContext(database: database) : []
+    let memoryContext = profileEnabled ? try companionMemoryContext(database: state.database) : []
     let styleDescriptor = profileEnabled
-        ? try companionStyleDescriptor(database: database, space: space)
+        ? try companionStyleDescriptor(database: state.database, space: state.space)
         : nil
     let broughtInRecords = try companionBroughtInRecords(
-        repository: repository,
-        thread: thread,
-        seedEntryBody: seedEntryBody,
+        repository: state.repository,
+        thread: state.thread,
+        seedEntryBody: state.seedEntryBody,
         topicConsent: consents.topic
     )
     return CompanionReplyEnrichment(

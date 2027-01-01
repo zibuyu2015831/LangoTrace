@@ -205,11 +205,14 @@ final class AppEnvironmentBootstrapTests: XCTestCase {
 
         try repository.updateRollingSummary(threadID: thread.id, text: "earlier", coversThroughSequence: 37)
         let context = CompanionSendContext(
-            threadID: thread.id, spaceID: space.id, sourceEntryID: nil, isCancelled: { false }
+            threadID: thread.id, spaceID: space.id, sourceEntryID: nil,
+            lastMessageID: recent.messages.last?.id, usesLearnerProfile: recent.usesLearnerProfile,
+            isCancelled: { false }
         )
         let state = try XCTUnwrap(loadCompanionSendState(
             context: context, databaseFactory: SharedAppDatabaseFactory(preopenedDatabase: database)
         ))
+        XCTAssertTrue(state.matchesWindow(context))
         XCTAssertTrue(state.needsSummaryFold)
         XCTAssertEqual(state.existingSummary?.text, "earlier")
         XCTAssertEqual(state.history.map(\.sequence), Array(38 ..< 52))
@@ -235,9 +238,11 @@ final class AppEnvironmentBootstrapTests: XCTestCase {
         }
         let repository = GRDBCompanionRepository(writer: database.writer)
         let thread = try repository.loadOrCreateThread(spaceID: space.id, sourceEntryID: entries[0].id)
+        var tail: String?
         func resolve(_ source: String?, in spaceID: String) -> CompanionSendState? {
             let context = CompanionSendContext(
-                threadID: thread.id, spaceID: spaceID, sourceEntryID: source, isCancelled: { false }
+                threadID: thread.id, spaceID: spaceID, sourceEntryID: source,
+                lastMessageID: tail, usesLearnerProfile: thread.usesLearnerProfile, isCancelled: { false }
             )
             return loadCompanionSendState(
                 context: context, databaseFactory: SharedAppDatabaseFactory(preopenedDatabase: database)
@@ -245,7 +250,9 @@ final class AppEnvironmentBootstrapTests: XCTestCase {
         }
         let ordinary = try XCTUnwrap(resolve(nil, in: space.id))
         XCTAssertNil(ordinary.seedEntryBody)
-        _ = try repository.appendTurn(threadID: thread.id, userInput: "A", assistantText: "B", targetLanguageCode: "en")
+        tail = try repository.appendTurn(
+            threadID: thread.id, userInput: "A", assistantText: "B", targetLanguageCode: "en"
+        ).assistant.id
         XCTAssertEqual(try XCTUnwrap(resolve(entries[1].id, in: space.id)).seedEntryBody, "selected")
         XCTAssertNil(resolve("missing", in: space.id))
         XCTAssertNil(resolve(entries[1].id, in: "different"))

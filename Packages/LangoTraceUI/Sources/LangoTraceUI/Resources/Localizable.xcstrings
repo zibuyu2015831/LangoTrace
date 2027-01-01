@@ -3593,6 +3593,58 @@
         }
       }
     },
+    "companion.send.changed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The conversation or profile setting changed. Nothing was sent. Review the conversation before sending again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对话或画像设置有变化，消息未发送。请核对后重新发送。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Unterhaltung oder die Profileinstellung hat sich geändert. Es wurde nichts gesendet. Prüfe die Unterhaltung vor dem erneuten Senden."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La conversación o el ajuste del perfil ha cambiado. No se envió nada. Revisa la conversación antes de volver a enviar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La conversation ou le réglage du profil a changé. Rien n’a été envoyé. Vérifiez la conversation avant de renvoyer le message."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会話またはプロフィール設定が更新されたため、送信しませんでした。会話を確認してから再送信してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대화 또는 프로필 설정이 변경되어 메시지를 보내지 않았습니다. 대화를 확인한 후 다시 보내세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Диалог или настройки профиля изменились. Сообщение не отправлено. Проверьте диалог перед повторной отправкой."
+          }
+        }
+      }
+    },
     "companion.entry.talkAboutRecord": {
       "localizations": {
         "en": {

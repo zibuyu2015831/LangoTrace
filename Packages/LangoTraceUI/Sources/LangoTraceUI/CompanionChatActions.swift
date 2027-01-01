@@ -37,6 +37,7 @@ public struct CompanionLoadedThread: Equatable, Sendable {
 public enum CompanionSendOutcome: Equatable, Sendable {
     case appended(user: CompanionMessage, assistant: CompanionMessage)
     case failed(CompanionReplyFailure)
+    case contextChanged
 }
 
 /// Result of one explicit "extract vocabulary / expressions" action (LM03-S2a).
@@ -62,14 +63,20 @@ public struct CompanionSendContext: Sendable {
     public let threadID: String
     public let spaceID: String
     public let sourceEntryID: String?
+    /// Nil is an observed empty conversation, never a wildcard.
+    public let lastMessageID: String?
+    public let usesLearnerProfile: Bool
     public let isCancelled: @Sendable () -> Bool
 
     public init(
-        threadID: String, spaceID: String, sourceEntryID: String?, isCancelled: @escaping @Sendable () -> Bool
+        threadID: String, spaceID: String, sourceEntryID: String?,
+        lastMessageID: String?, usesLearnerProfile: Bool, isCancelled: @escaping @Sendable () -> Bool
     ) {
         self.threadID = threadID
         self.spaceID = spaceID
         self.sourceEntryID = sourceEntryID
+        self.lastMessageID = lastMessageID
+        self.usesLearnerProfile = usesLearnerProfile
         self.isCancelled = isCancelled
     }
 }
