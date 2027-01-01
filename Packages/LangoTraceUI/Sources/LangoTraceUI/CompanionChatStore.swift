@@ -396,11 +396,9 @@ extension CompanionChatStore {
         failure = nil
         inFlightReply = ""
 
-        // Stream the partial reply through a single AsyncStream consumed by one
-        // ordered MainActor loop: `onPartial` only `yield`s (Sendable, in order),
-        // so the in-flight bubble updates are race-free by construction — no Task
-        // fan-out, no monotonic guard needed (LM03-S3a P0-1).
-        let (partials, continuation) = AsyncStream<String>.makeStream()
+        // Each callback contains the complete reply so far. When rendering falls
+        // behind, replace the pending snapshot without dropping any transport delta.
+        let (partials, continuation) = AsyncStream<String>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let consumer = Task { @MainActor in
             for await partial in partials {
                 guard generation == operationGeneration, !cancellation.isCancelled else { continue }

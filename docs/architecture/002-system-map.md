@@ -361,7 +361,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 ### 4.15 语伴文本流式 UX + 温和复述（LM03-S3a，纯显示 + persona 暴露）
 
 - **定位**：把 S1「缓冲整段再显示」非流式 UX 升级为**逐字流式显示**，并暴露既有温和复述纠错档。**流式只改显示，不改外发**——请求体 / 内容类目 / 隐私闸 / PII scrub 与 S1·S2b 完全一致；**无新 migration、无新 AI capability、无新外发类目**；不碰 band 红线。
-- **流式数据流**：`CompanionConversationEngine.reply(..., onPartial:)` 在既有 delta 循环内逐 token 回调**累积缓冲全文**（传输层早已逐 delta yield，S1 只是缓冲）→ `CompanionChatActions.send` seam **新增 `onPartial` 第三参**（App `companionSend` 透传 → engine）→ `CompanionChatStore.send()` 内建 `AsyncStream<String>`，`onPartial` 仅 `cont.yield`（`@Sendable` 保序），**单 MainActor consumer 顺序消费**更新 `@Published inFlightReply`（correct-by-construction，零 Task fan-out / 无单调守卫）→ `CompanionChatView` 在 `isSending && inFlightReply` 非空白时渲染**进行中 assistant 气泡**。
+- **流式数据流**：传输层每个增量都由 `CompanionConversationEngine.reply` 拼入全文。引擎通过 `onPartial` 提交逐渐增长的完整回复。仅在 Store 的界面队列使用 `AsyncStream.bufferingNewest(1)`，单一 MainActor 消费者忙碌时保留最新的待展示全文。消费中的一份仍可先展示。不能把此策略用于增量传输队列。完成、取消或失败清空临时气泡。
 - **持久化不变量**：`inFlightReply` 纯 UI 派生态，**从不进持久路径**；仅成功 outcome 的**完整缓冲文本**持久（engine `.reply(text:)` 返回全文，App 持久之）；失败 / 取消任何路径无条件清空 `inFlightReply` + 保 draft 不伪装（ADR-008 §7）。
 - **温和复述（persona 暴露）**：v1 暴露既有 `CompanionCorrection.warmRecast` 二元 opt-in（默认 `.ifNeeded` 关），directive `correctionPolicy(.warmRecast)` + 受控片段文本早已映射。`CompanionLoadedThread` 加 `correction`（struct 默认值，不破坏构造）；App `loadThread` 带出 `loadPersona(spaceID).correction`；store `gentleRecastEnabled` 派生 + `setGentleRecast`；toggle 经 App **read-modify-write**——persona 为 per-space（`conversation_companions`），`savePersona` 全字段 upsert，故 `loadPersona`→仅改 correction→save，保 tone/formality。
 - **故障恢复**：先 yield 部分 delta 后抛错 → `onPartial` 已回调但最终 `.failure`，store 据此清空 in-flight、不持久部分回复（honest failure）。
