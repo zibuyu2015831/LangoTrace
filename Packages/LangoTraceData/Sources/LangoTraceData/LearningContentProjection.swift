@@ -279,59 +279,7 @@ public struct LearningContentProjectionReader: @unchecked Sendable {
                     practiceReadiness[entryID] = (row["has_completed_recording"] as Int) != 0
                 }
 
-                let progressCursor = try Row.fetchCursor(
-                    db,
-                    sql: """
-                    SELECT ps.entry_id,
-                           COUNT(DISTINCT CASE
-                               WHEN ps.status = 'completed'
-                                 OR EXISTS (
-                                     SELECT 1 FROM practice_recordings pr
-                                     WHERE pr.session_id = ps.id
-                                       AND pr.status = 'ready'
-                                       AND pr.invalidated_at IS NULL
-                                 )
-                                 OR EXISTS (
-                                     SELECT 1 FROM practice_text_attempts pta
-                                     WHERE pta.session_id = ps.id
-                                       AND pta.soft_deleted_at IS NULL
-                                 )
-                               THEN ps.sentence_index
-                           END) AS completed_count,
-                           COUNT(DISTINCT CASE
-                               WHEN ps.problem_marked = 1
-                                 OR EXISTS (
-                                     SELECT 1 FROM practice_text_attempts pta
-                                     WHERE pta.session_id = ps.id
-                                       AND pta.soft_deleted_at IS NULL
-                                       AND pta.diff_difference_count > 0
-                                 )
-                               THEN ps.sentence_index
-                           END) AS problem_count
-                    FROM practice_sessions ps
-                    JOIN entries e ON e.id = ps.entry_id
-                    JOIN learning_materials lm ON lm.id = ps.learning_material_id
-                        AND lm.entry_id = ps.entry_id
-                        AND lm.space_id = ?
-                        AND lm.is_current = 1
-                        AND lm.deleted_at IS NULL
-                    WHERE ps.language_space_id = ?
-                      AND e.space_id = ?
-                      AND e.deleted_at IS NULL
-                      AND ps.soft_deleted_at IS NULL
-                    GROUP BY ps.entry_id
-                    """,
-                    arguments: [spaceID, spaceID, spaceID]
-                )
-                var practiceProgressByEntryID: [String: PracticeProgress] = [:]
-                while let row = try progressCursor.next() {
-                    try Self.checkCancellation()
-                    let entryID: String = row["entry_id"]
-                    practiceProgressByEntryID[entryID] = PracticeProgress(
-                        completedCount: row["completed_count"],
-                        problemCount: row["problem_count"]
-                    )
-                }
+                let practiceProgressByEntryID = try Self.practiceProgress(db: db, spaceID: spaceID)
 
                 let selectedEntry = entries.first
                 return LearningContentProjection(
@@ -367,6 +315,63 @@ public struct LearningContentProjectionReader: @unchecked Sendable {
 }
 
 private extension LearningContentProjectionReader {
+    static func practiceProgress(db: Database, spaceID: String) throws -> [String: PracticeProgress] {
+        let cursor = try Row.fetchCursor(
+            db,
+            sql: """
+            SELECT ps.entry_id,
+                   COUNT(DISTINCT CASE
+                       WHEN ps.status = 'completed'
+                         OR EXISTS (
+                             SELECT 1 FROM practice_recordings pr
+                             WHERE pr.session_id = ps.id
+                               AND pr.status = 'ready'
+                               AND pr.invalidated_at IS NULL
+                         )
+                         OR EXISTS (
+                             SELECT 1 FROM practice_text_attempts pta
+                             WHERE pta.session_id = ps.id
+                               AND pta.soft_deleted_at IS NULL
+                         )
+                       THEN ps.sentence_index
+                   END) AS completed_count,
+                   COUNT(DISTINCT CASE
+                       WHEN ps.problem_marked = 1
+                         OR EXISTS (
+                             SELECT 1 FROM practice_text_attempts pta
+                             WHERE pta.session_id = ps.id
+                               AND pta.soft_deleted_at IS NULL
+                               AND pta.diff_difference_count > 0
+                         )
+                       THEN ps.sentence_index
+                   END) AS problem_count
+            FROM practice_sessions ps
+            JOIN entries e ON e.id = ps.entry_id
+            JOIN learning_materials lm ON lm.id = ps.learning_material_id
+                AND lm.entry_id = ps.entry_id
+                AND lm.space_id = ?
+                AND lm.is_current = 1
+                AND lm.deleted_at IS NULL
+            WHERE ps.language_space_id = ?
+              AND e.space_id = ?
+              AND e.deleted_at IS NULL
+              AND ps.soft_deleted_at IS NULL
+            GROUP BY ps.entry_id
+            """,
+            arguments: [spaceID, spaceID, spaceID]
+        )
+        var result: [String: PracticeProgress] = [:]
+        while let row = try cursor.next() {
+            try checkCancellation()
+            let entryID: String = row["entry_id"]
+            result[entryID] = PracticeProgress(
+                completedCount: row["completed_count"],
+                problemCount: row["problem_count"]
+            )
+        }
+        return result
+    }
+
     struct VersionedStringList: Codable {
         var schemaVersion: Int
         var values: [String]
