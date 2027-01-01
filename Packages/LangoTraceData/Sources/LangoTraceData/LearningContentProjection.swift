@@ -201,7 +201,7 @@ public struct LearningContentProjectionReader: @unchecked Sendable {
                 outcome: .failed,
                 attributes: [
                     .repositoryReadOperation("learningContentProjection"),
-                    .errorCategory(String(describing: error)),
+                    .errorCategory(DiagnosticErrorCategory.sanitized(error)),
                 ],
                 createdAt: clock()
             )

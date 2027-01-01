@@ -203,7 +203,7 @@ private extension GRDBLearningContentRepositoryBridge {
             outcome: .failed,
             attributes: [
                 .repositoryReadOperation(operation),
-                .errorCategory(String(describing: error)),
+                .errorCategory(DiagnosticErrorCategory.sanitized(error)),
             ],
             createdAt: clock()
         )
