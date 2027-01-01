@@ -181,7 +181,7 @@
 E9 落地本地 FTS5 全文搜索基础设施，作为**本地可重建派生数据**（沿用 §FTS/索引边界与核心决策 12）：
 
 - migration `v25_create_local_search_index`：`search_index` 为 FTS5 `tokenize='trigram'` 虚表（`object_kind`/`object_id`/`space_id`/`reading_block_index` 为 UNINDEXED 元数据列，`title`/`body` 为索引列），trigram 对 CJK 与拉丁文本统一支持子串匹配；附 `search_index_meta` 单行版本表记录 `index_schema_version`。
-- 维护策略（决策 12.1）：应用层集中写入 `SearchIndexWriter`（upsert/remove，同事务）。`GRDBLocalSearchRepository` 通过 `search_index_space_state` 记录每个语言空间的来源 revision 和已索引 revision，搜索浮层打开时调用 `ensureSearchIndex(spaceID:)`，每次有效查询也在同一个读快照内检查空间是否有效和索引版本是否匹配。空间缺失或软删时查询、准备与重建均返回失败。来源未变化时只做状态检查，来源变化或状态缺失时才从 entries、当前 learning_text、active deposited memory 和 reading_documents 当前结构版本的 blocks 全量重建。`rebuildSearchIndex(spaceID:)` 仍保留为显式 repair/backfill 入口，按写路径增量 upsert 仍列为后续优化。
+- 维护策略（决策 12.1）：查询与准备先核对空间和索引版本，缺失或软删的空间拒绝访问。有效索引直接读取，来源变化在写事务复查后按对象刷新。版本失配、显式修复和大批变更按空间重建。当前流程见下文 v38。
 - 查询：`GRDBLocalSearchRepository.search(query:spaceID:perGroupLimit:)` 分组（记录/阅读/记忆）、按 `space_id` 隔离、trigram MATCH（查询 ≥3 字符）/ `LIKE` 降级（<3 字符）、FTS rank 排序、每组截断；高亮区间用 Core `SearchHighlighting`（UTF-safe grapheme 偏移）。
 - 边界：FTS 索引**不同步、导出非必需、可全量重建**；搜索全链路只依赖 GRDB，不接触任何 Provider/网络（约束 1/2）。记忆分组在 E7（`memory_items`）落地前以零态降级，E7 落地后由 rebuild 路径索引 active `memory_items`。
 - tokenizer 可用性：部署目标 iOS 18 / macOS 15 的系统 SQLite 含 FTS5 + trigram；availability 已由 `LocalSearchTests` 在 CI macOS runner 上确认（创建 trigram 虚表 + MATCH 查询成功）。
@@ -207,14 +207,14 @@ E7 落地 `memory_items` 作为用户主数据（§3.1.1），归属语言空间
 - `MemoryItemRepository`（Core 协议）+ `GRDBMemoryItemRepository`：幂等 `depositCandidate`（同候选二次沉淀返回既有项）、`listMemoryItems`、`depositedCandidateIDs`/`depositedEntryIDs`、`softDelete`。
 - UI：iPhone、iPad、macOS 记忆页展示已沉淀列表，共享生活记录候选行的「加入记忆」操作和「已加入」状态。只在有候选时读取当前空间的标记，保存失败在对应行内重试；`EntryTimelineFilter.settled` 由 `depositedEntryIDs` 真实判定（Phone/Pad 时间线与侧栏计数已接线）。
 - 2027-01-01 更新。当前空间的 `MemoryWorkspace` 在本地导入和写入成功后刷新已沉淀筛选、列表、候选 ID 和统计，结束复习只刷新列表与统计。读取失败保留同空间上次成功结果并提供重试，首次读取失败不显示空列表结论，取消或晚到结果不回填。写入未提交时保留候选，单独展示保存失败。
-- 同步/导出：沉淀记忆是主数据，同步（E11）/导出（E10）留对应方案；本切片不含同步/导出。E8 复习队列复用本表 review 列、不新增 migration。E9 已消费本表进入本地搜索重建，索引维护由 v36 的来源 revision freshness gate 负责，显式 rebuild 仍作为 repair 入口，增量写路径列为后续优化。
+- 同步/导出：沉淀记忆是主数据，同步（E11）/导出（E10）留对应方案；本切片不含同步/导出。E8 复习队列复用本表 review 列、不新增 migration。E9 已消费本表进入本地搜索重建，索引维护由 v36 的空间修订号与 v38 的对象映射共同负责。
 
 ## 变更记录补充：本地搜索索引新鲜度收敛（E9，2026-12-30）
 
 本地搜索仍是可重建派生数据，但不再在每次打开搜索面板时无条件执行全量写事务：
 
 - migration `v36_add_search_index_freshness` 新增 `search_index_space_state`，按 `space_id` 保存 `source_revision`、`indexed_source_revision`、`index_schema_version` 和 `updated_at`。SQLite triggers 覆盖 entries、learning_materials、memory_items、reading_documents 和 reading_structure_blocks 的可搜索内容变更，避免通过扫描长文本或长度指纹判断来源是否变化。
-- `ensureSearchIndex(spaceID:)` 在 source revision 与已索引 revision、索引 schema 均一致时跳过 rebuild。首次建立、来源变更或状态缺失时，在同一写事务内清理并 cursor 重建 FTS，成功后同步状态。查询发现版本不一致时在写事务中复查并按需重建，失败不展示旧命中。显式 `rebuildSearchIndex(spaceID:)` 对有效空间始终执行，作为 repair/backfill seam。
+- `ensureSearchIndex(spaceID:)` 在 source revision 与已索引 revision、索引 schema 均一致时跳过 rebuild。v36 首次建立、来源变更或状态缺失时，在同一写事务内清理并 cursor 重建 FTS，成功后同步状态。查询发现版本不一致时在写事务中复查并按需重建，失败不展示旧命中。显式 `rebuildSearchIndex(spaceID:)` 对有效空间始终执行，作为 repair/backfill seam。
 - rebuild 在 `removeAll` 后使用 insert-only writer，避免对同一空间的每一行重复执行 FTS DELETE。FTS 仍不同步、非导出必需，主数据表和 source revision 状态是事实源。
 - SearchPaletteStore 只在 ensure 成功后标记 ready。准备失败保留可见错误和 Retry 操作，重复 prepare 在进行中时不会启动第二个写任务。
 
@@ -320,3 +320,10 @@ LM03-S2b-1 落地语伴 Memory 注入两层隐私控制的第二层（per-conver
 ## 2027-01-01 语伴生活事实读取
 
 `v37_add_companion_memory_index` 为未软删除且可见性为 global 的生活事实建立部分索引 `idx_companion_memory_recency(kind, created_at DESC, id DESC)`。索引不含正文，随单条删除和全局重置自动维护。语伴仅在通过授权后按类别各读至多五条，再轮选合计至多五条。同时间 ID 使用 SQLite 的 UTF-8 字节序决胜。画像总览保留原读取范围。此次迁移只改变索引和导出清单中的数据库版本信息。
+
+## 本地搜索对象级刷新（v38，2027-01-01）
+
+- `v38_add_search_index_objects` 复用 v36 的空间版本表，替换五类来源触发器。新增 `search_index_objects` 按空间、类型、对象 ID 保存 FTS 行号与待处理次数。仅本机派生数据，不导出、不同步，行号不得作为业务 ID。既有空间的索引版本置零，首次访问按空间重建。无完整映射时仅推进空间修订号。
+- 记录合并未删除的当前学习材料。记忆排除软删。阅读文档仅聚合相同空间、相同当前结构的块。空间或父键变化同时标记新旧对象。仅时间戳变化不触发索引更新。
+- 在同一写事务中核对修订差与待处理次数，按对象分批投影，删除不可见内容并尽量保留已有 FTS 行号。变更密集、映射引用不符、版本无效或显式修复时按空间重新投影。失败或取消回滚，不回退到过期内容。直接使用原始维护接口时失效关联空间。显式重建后同分结果顺序可能改变。
+- 新查询检查当前快照，不订阅源变更。映射不替代原始数据。详见[专项审查](../review/rounds/2027-01-01-incremental-search/README.md)。
