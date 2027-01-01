@@ -30,6 +30,9 @@ public protocol LearningContentRepository: AnyObject {
     /// that have a current learning material in the given space.
     /// Entries without any learning material are absent from the result.
     func learningPracticeReadiness(for spaceID: String) -> [String: Bool]
+    /// Returns distinct completed and problem sentence counts for entries with
+    /// current learning material in the given space.
+    func learningPracticeProgress(for spaceID: String) -> [String: PracticeProgress]
     /// Returns the rich per-sentence analysis for a material sentence by its
     /// position, or `nil` if absent. The backtranslation reference card (E5)
     /// reads this lazily on reveal; the lossy `RenderingSentence` projection
@@ -314,6 +317,13 @@ public final class InMemoryLearningContentRepository: LearningContentRepository 
         return result
     }
 
+    public func learningPracticeProgress(for spaceID: String) -> [String: PracticeProgress] {
+        entriesBySpace[spaceID, default: []].reduce(into: [:]) { result, entry in
+            guard renderingsByEntryID[entry.id] != nil else { return }
+            result[entry.id] = .zero
+        }
+    }
+
     /// Maps a stored rendering sentence (keyed by rendering id == materialID,
     /// position == sentenceIndex) to a `LearningSentenceAnalysis`. The mock
     /// rendering only carries `targetText` / `translation` / `note`, so the
@@ -413,6 +423,10 @@ public final class UnavailableLearningContentRepository: LearningContentReposito
     }
 
     public func learningPracticeReadiness(for _: String) -> [String: Bool] {
+        [:]
+    }
+
+    public func learningPracticeProgress(for _: String) -> [String: PracticeProgress] {
         [:]
     }
 

@@ -38,6 +38,25 @@ struct GRDBPracticeReadinessTests {
         #expect(readiness == ["entry-1": true])
     }
 
+    @Test("Practice progress aggregates completed and problem sentences across exercise sessions")
+    func practiceProgressAggregatesCompletedAndProblems() throws {
+        let (database, repo) = try makeRepositoryWithEntryAndMaterial()
+        try database.databaseQueue.write { db in
+            try insertPracticeSession(id: "session-completed", entryID: "entry-1", db: db)
+            try db.execute(sql: "UPDATE practice_sessions SET status = 'completed' WHERE id = 'session-completed'")
+            try insertPracticeSession(id: "session-problem", entryID: "entry-1", db: db)
+            try db.execute(sql: "UPDATE practice_sessions SET sentence_index = 1, problem_marked = 1 WHERE id = 'session-problem'")
+            try insertPracticeSession(id: "session-duplicate", entryID: "entry-1", db: db)
+            try db.execute(sql: "UPDATE practice_sessions SET sentence_index = 1, status = 'completed' WHERE id = 'session-duplicate'")
+            try insertPracticeSession(id: "session-deleted", entryID: "entry-1", db: db)
+            try db.execute(sql: "UPDATE practice_sessions SET sentence_index = 2, status = 'completed', soft_deleted_at = 20 WHERE id = 'session-deleted'")
+        }
+
+        #expect(try repo.learningPracticeProgress(for: "space-1") == [
+            "entry-1": PracticeProgress(completedCount: 2, problemCount: 1),
+        ])
+    }
+
     @Test("Entry without a current learning material is absent from readiness dict")
     func entryWithoutMaterialIsAbsent() throws {
         let database = try AppDatabase.inMemory()
