@@ -44,8 +44,16 @@ public enum CompanionSendOutcome: Equatable, Sendable {
 /// found nothing this run — a success, not a failure); on failure the conversation
 /// is untouched and the error is reported honestly.
 public enum CompanionExtractionOutcome: Equatable, Sendable {
-    case extracted([CompanionMemoryCandidate])
+    case extracted([CompanionMemoryCandidate], addedCount: Int? = nil)
     case failed(CompanionExtractionError)
+}
+
+/// Only the ordered IDs of the selected bubbles can be resolved for extraction.
+public struct CompanionExtractionContext: Sendable {
+    public let threadID: String
+    public let spaceID: String
+    public let messageIDs: [String]
+    public let isCancelled: @Sendable () -> Bool
 }
 
 /// Scoped to one send from one window. A thread's historical origin is not
@@ -87,13 +95,7 @@ public struct CompanionChatActions: Sendable {
     /// conversation and persist them as review candidates (LM03-S2a deliverable A).
     /// A user-triggered action — same shape as generate / re-analyse learning
     /// material (re-send already-stored user content), not a system auto-injection.
-    public var extract: @Sendable (_ threadID: String) async -> CompanionExtractionOutcome
-    /// Cancellable extraction seam used by the production App. Existing
-    /// fixtures keep using `extract` through the compatibility default.
-    public var extractWithCancellation: @Sendable (
-        _ threadID: String,
-        _ isCancelled: @escaping @Sendable () -> Bool
-    ) async -> CompanionExtractionOutcome
+    public var extract: @Sendable (CompanionExtractionContext) async -> CompanionExtractionOutcome
     /// Sets the per-conversation learner-profile injection toggle (LM03-S2b-1).
     public var setUsesLearnerProfile: @Sendable (_ threadID: String, _ usesLearnerProfile: Bool) async throws -> Void
     /// Toggles the space persona's gentle-recast correction posture (LM03-S3a):
@@ -127,14 +129,10 @@ public struct CompanionChatActions: Sendable {
         ) async -> CompanionSendOutcome,
         deleteFrom: @escaping @Sendable (String) async throws -> Void,
         clear: @escaping @Sendable (String) async throws -> Void,
-        extract: @escaping @Sendable (String) async -> CompanionExtractionOutcome,
+        extract: @escaping @Sendable (CompanionExtractionContext) async -> CompanionExtractionOutcome,
         loadEarlierMessages: @escaping @Sendable (String, Int, Int) async throws -> CompanionMessagePage = { _, _, _ in
             throw CompanionLoadFailure.unavailable
         },
-        extractWithCancellation: (@Sendable (
-            String,
-            @escaping @Sendable () -> Bool
-        ) async -> CompanionExtractionOutcome)? = nil,
         setUsesLearnerProfile: @escaping @Sendable (String, Bool) async throws -> Void = { _, _ in },
         setGentleRecast: @escaping @Sendable (String, Bool) async throws -> Void = { _, _ in },
         memoryPreviewProjection: @escaping @Sendable (String) async -> AIRequestPreviewProjection? = { _ in nil },
@@ -148,9 +146,6 @@ public struct CompanionChatActions: Sendable {
         self.deleteFrom = deleteFrom
         self.clear = clear
         self.extract = extract
-        self.extractWithCancellation = extractWithCancellation ?? { threadID, _ in
-            await extract(threadID)
-        }
         self.setUsesLearnerProfile = setUsesLearnerProfile
         self.setGentleRecast = setGentleRecast
         self.memoryPreviewProjection = memoryPreviewProjection

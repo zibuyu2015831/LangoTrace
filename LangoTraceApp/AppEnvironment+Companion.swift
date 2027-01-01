@@ -276,10 +276,9 @@ func makeCompanionChatActions(
             }
             guard didSucceed else { throw CompanionMutationFailure.other }
         },
-        extract: { threadID in
+        extract: { context in
             await companionExtract(
-                threadID: threadID,
-                isCancelled: { false },
+                context: context,
                 mutationGate: mutationGate,
                 databaseFactory: databaseFactory,
                 credentialStore: credentialStore
@@ -295,15 +294,6 @@ func makeCompanionChatActions(
             } catch {
                 throw CompanionLoadFailure.other
             }
-        },
-        extractWithCancellation: { threadID, isCancelled in
-            await companionExtract(
-                threadID: threadID,
-                isCancelled: isCancelled,
-                mutationGate: mutationGate,
-                databaseFactory: databaseFactory,
-                credentialStore: credentialStore
-            )
         },
         setUsesLearnerProfile: { threadID, enabled in
             try persistCompanionLearnerProfileToggle(
@@ -367,31 +357,24 @@ func makeCompanionChatActions(
 /// (newest first, carrying the source-deleted state). Reuses the S1 streaming
 /// transport — same provider path, no system-auto-injection.
 private func companionExtract(
-    threadID: String,
-    isCancelled: @escaping @Sendable () -> Bool,
+    context: CompanionExtractionContext,
     mutationGate: CompanionMutationGate,
     databaseFactory: SharedAppDatabaseFactory,
     credentialStore: any AIProviderCredentialStore
 ) async -> CompanionExtractionOutcome {
+    let threadID = context.threadID
+    let isCancelled = context.isCancelled
     guard !isCancelled() else { return .failed(.cancelled) }
     guard let database = try? databaseFactory.database() else {
         return .failed(.other)
     }
     let repository = GRDBCompanionRepository(writer: database.writer)
     guard
-        let thread = try? repository.thread(id: threadID),
-        let space = try? repository.languageContext(spaceID: thread.languageSpaceID)
-    else {
-        return .failed(.other)
-    }
-    let history: [CompanionMessage]
-    do {
-        history = try repository.messages(threadID: threadID)
-    } catch {
-        return .failed(.other)
-    }
-    // Nothing to mine — an empty success, not an outbound request.
-    guard !history.isEmpty else { return .extracted([]) }
+        let space = try? repository.languageContext(spaceID: context.spaceID),
+        let window = try? repository.extractionWindow(
+            threadID: threadID, spaceID: context.spaceID, messageIDs: context.messageIDs
+        )
+    else { return .failed(.other) }
     guard !isCancelled() else { return .failed(.cancelled) }
 
     // Resolve the provider endpoint + secret (honest failure when not configured).
@@ -416,8 +399,10 @@ private func companionExtract(
         ),
         scrub: PIIScrubber.scrub
     )
+    guard !isCancelled() else { return .failed(.cancelled) }
+    guard (try? repository.isCurrent(window.revision)) == true else { return .failed(.other) }
     let result = await engine.extract(
-        window: history,
+        window: window.messages,
         targetLanguageCode: space.targetLanguageCode,
         nativeLanguageCode: space.nativeLanguageCode,
         idPrefix: "companion-candidate-\(UUID().uuidString)"
@@ -426,14 +411,15 @@ private func companionExtract(
     switch result {
     case let .success(extracted):
         // Anchor the batch to the latest user message (weak link, nulled if deleted).
-        let anchorMessageID = history.last(where: { $0.role == .user })?.id
+        let anchorMessageID = window.messages.last(where: { $0.role == .user })?.id
         let didAppend = await mutationGate.withExclusive {
             guard !isCancelled() else { return false }
             do {
                 try repository.appendCompanionCandidates(
                     threadID: threadID,
                     messageID: anchorMessageID,
-                    candidates: extracted
+                    candidates: extracted,
+                    expecting: window.revision
                 )
                 return !isCancelled()
             } catch {
@@ -447,7 +433,9 @@ private func companionExtract(
             return .failed(.cancelled)
         }
         do {
-            return try .extracted(repository.companionCandidates(spaceID: thread.languageSpaceID))
+            return try .extracted(
+                repository.companionCandidates(spaceID: context.spaceID), addedCount: extracted.count
+            )
         } catch {
             return .failed(.other)
         }

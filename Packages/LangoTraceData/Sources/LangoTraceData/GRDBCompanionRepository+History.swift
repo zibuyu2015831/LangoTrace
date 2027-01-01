@@ -11,6 +11,11 @@ public struct CompanionHistoryRevision: Sendable, Equatable {
     public let usesLearnerProfile: Bool
 }
 
+public struct CompanionExtractionWindow: Sendable {
+    public let revision: CompanionHistoryRevision
+    public let messages: [CompanionMessage]
+}
+
 public struct CompanionReplyHistory: Sendable {
     public let revision: CompanionHistoryRevision
     public let summary: CompanionRollingSummary?
@@ -41,6 +46,32 @@ public extension GRDBCompanionRepository {
             return CompanionReplyHistory(
                 revision: revision, summary: summary, messages: messages, needsSummaryFold: needsFold
             )
+        }
+    }
+
+    /// Resolve exactly the contiguous selection the user saw. Never substitute
+    /// newer messages from another window or silently skip deleted rows.
+    func extractionWindow(
+        threadID: String, spaceID: String, messageIDs: [String]
+    ) throws -> CompanionExtractionWindow {
+        guard let end = messageIDs.last, messageIDs.count <= CompanionMessagePage.size else {
+            throw CompanionLoadFailure.unavailable
+        }
+        return try writer.read { db in
+            let revision = try Self.revision(db, threadID: threadID)
+            guard revision.spaceID.utf8.elementsEqual(spaceID.utf8),
+                  let sequence = try Int.fetchOne(
+                      db, sql: "SELECT sequence FROM companion_messages WHERE thread_id = ? AND id = ?",
+                      arguments: [threadID, end]
+                  )
+            else { throw CompanionLoadFailure.unavailable }
+            let messages = try Self.messageRows(
+                db, threadID: threadID, beforeSequence: sequence == Int.max ? nil : sequence + 1, limit: messageIDs.count
+            ).reversed().compactMap(Self.message(from:))
+            guard messages.elementsEqual(messageIDs, by: { $0.id.utf8.elementsEqual($1.utf8) }) else {
+                throw CompanionLoadFailure.unavailable
+            }
+            return CompanionExtractionWindow(revision: revision, messages: messages)
         }
     }
 
