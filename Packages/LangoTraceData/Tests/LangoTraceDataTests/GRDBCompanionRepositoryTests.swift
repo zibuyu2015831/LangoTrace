@@ -91,6 +91,53 @@ struct GRDBCompanionRepositoryTests {
         #expect(second.id == "t1")
     }
 
+    @Test("A foreign record cannot seed a new or existing conversation")
+    func foreignSource() throws {
+        let (database, _) = try makeDatabase()
+        try database.writer.write { db in
+            try seedSpace(db)
+            try seedSpace(db, id: "s2")
+            try seedEntry(db, space: "s2")
+        }
+        let repository = GRDBCompanionRepository(writer: database.writer)
+        #expect(throws: CompanionLoadFailure.unavailable) {
+            try repository.loadOrCreateThread(spaceID: "s1", sourceEntryID: "e1")
+        }
+        #expect(try repository.entryBody(entryID: "e1", spaceID: "s1") == nil)
+        #expect(try repository.entryBody(entryID: "e1", spaceID: "s2") == "body text")
+        let thread = try repository.loadOrCreateThread(spaceID: "s1")
+        #expect(thread.sourceEntryID == nil)
+        #expect(throws: CompanionLoadFailure.unavailable) {
+            try repository.loadOrCreateThread(spaceID: "s1", sourceEntryID: "e1")
+        }
+    }
+
+    @Test("Soft deletion revokes a record or space before the next request")
+    func deletedSource() throws {
+        let (database, _) = try makeDatabase()
+        try database.writer.write { db in
+            try seedSpace(db)
+            try seedEntry(db)
+        }
+        let repository = GRDBCompanionRepository(writer: database.writer)
+        _ = try repository.loadOrCreateThread(spaceID: "s1", sourceEntryID: "e1")
+        try database.writer.write { db in
+            try db.execute(sql: "UPDATE entries SET deleted_at = 1 WHERE id = 'e1'")
+        }
+        #expect(throws: CompanionLoadFailure.unavailable) {
+            try repository.loadOrCreateThread(spaceID: "s1", sourceEntryID: "e1")
+        }
+        #expect(try repository.entryBody(entryID: "e1", spaceID: "s1") == nil)
+        #expect(try repository.languageContext(spaceID: "s1") != nil)
+        try database.writer.write { db in
+            try db.execute(sql: "UPDATE language_spaces SET deleted_at = 1 WHERE id = 's1'")
+        }
+        #expect(try repository.languageContext(spaceID: "s1") == nil)
+        #expect(throws: CompanionLoadFailure.unavailable) {
+            try repository.loadOrCreateThread(spaceID: "s1")
+        }
+    }
+
     // MARK: - Messages
 
     @Test("Messages persist with linear sequence, ordered on read")

@@ -75,7 +75,7 @@ final class CompanionChatStore: ObservableObject {
     @Published private(set) var topicConsent: CompanionTopicSourcingConsent = .notDecided
 
     private let spaceID: String
-    private let sourceEntryID: String?
+    private var sourceEntryID: String?
     private var actions: CompanionChatActions
     private let consentStore: any CompanionMemoryConsentStore
     private let topicConsentStore: any CompanionTopicSourcingConsentStore
@@ -294,7 +294,7 @@ final class CompanionChatStore: ObservableObject {
 
     func send() async {
         let text = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard phase == .ready, !text.isEmpty, !isSending, !isExtracting, let threadID else { return }
+        guard canSend, let threadID else { return }
         operationGeneration &+= 1
         let generation = operationGeneration
         let cancellation = CompanionOperationCancellation()
@@ -314,7 +314,11 @@ final class CompanionChatStore: ObservableObject {
                 inFlightReply = partial
             }
         }
-        let outcome = await actions.sendWithCancellation(threadID, text, { continuation.yield($0) }, { cancellation.isCancelled })
+        let context = CompanionSendContext(
+            threadID: threadID, spaceID: spaceID, sourceEntryID: sourceEntryID,
+            isCancelled: { cancellation.isCancelled }
+        )
+        let outcome = await actions.send(context, text) { continuation.yield($0) }
         continuation.finish()
         await consumer.value
 
@@ -325,6 +329,7 @@ final class CompanionChatStore: ObservableObject {
 
         switch outcome {
         case let .appended(user, assistant):
+            sourceEntryID = nil
             messages.append(CompanionMessagePresentation(user))
             messages.append(CompanionMessagePresentation(assistant))
             showsColdStartGreeting = false
@@ -454,6 +459,7 @@ final class CompanionChatStore: ObservableObject {
                 try await actions.clear(threadID)
             }
             self.pendingMutation = nil
+            sourceEntryID = nil
             await load()
         } catch let failure as CompanionMutationFailure {
             mutationFailure = failure

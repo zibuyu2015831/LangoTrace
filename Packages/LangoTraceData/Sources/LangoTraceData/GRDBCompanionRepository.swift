@@ -37,9 +37,13 @@ public struct GRDBCompanionRepository: Sendable {
         now: Date = Date()
     ) throws -> CompanionThread {
         try writer.write { db in
+            try Self.validateRoute(db, spaceID: spaceID, sourceEntryID: sourceEntryID)
             if let existing = try Self.thread(from: Row.fetchOne(
                 db,
-                sql: "SELECT id, space_id, source_entry_id, created_at, uses_learner_profile FROM companion_threads WHERE space_id = ? ORDER BY created_at ASC, id ASC LIMIT 1",
+                sql: """
+                SELECT id, space_id, source_entry_id, created_at, uses_learner_profile FROM companion_threads
+                WHERE space_id = ? ORDER BY created_at ASC, id ASC LIMIT 1
+                """,
                 arguments: [spaceID]
             )) {
                 return existing
@@ -63,64 +67,6 @@ public struct GRDBCompanionRepository: Sendable {
                 arguments: [thread.id, thread.languageSpaceID, thread.sourceEntryID, now.timeIntervalSince1970]
             )
             return thread
-        }
-    }
-
-    /// Language-space context the companion engine needs at send time (target /
-    /// native language + the static onboarding level baseline). Kept in the Data
-    /// layer so the App never touches GRDB directly.
-    public func languageContext(spaceID: String) throws -> CompanionLanguageContext? {
-        try writer.read { db in
-            guard let row = try Row.fetchOne(
-                db,
-                sql: "SELECT target_language_code, native_language_code, level FROM language_spaces WHERE id = ?",
-                arguments: [spaceID]
-            ) else { return nil }
-            return CompanionLanguageContext(
-                targetLanguageCode: row["target_language_code"],
-                nativeLanguageCode: row["native_language_code"],
-                level: row["level"]
-            )
-        }
-    }
-
-    /// Plan-B (LM03-S2b-2): the most recent records in this space, as topic
-    /// candidates for the companion to auto-source a conversation topic. Reads the
-    /// raw `entries.body` (the user's own text — never FTS-folded text that mixes in
-    /// AI `learning_text`), excludes soft-deleted rows, and is **space-scoped**
-    /// (decision #10: never draws from other language spaces). Newest first; rides
-    /// the `idx_entries_space_created_at` index.
-    public func recentTopicCandidates(spaceID: String, limit: Int) throws -> [CompanionTopicCandidate] {
-        guard limit > 0 else { return [] }
-        return try writer.read { db in
-            try Row.fetchAll(
-                db,
-                sql: """
-                SELECT id, title, body, created_at FROM entries
-                WHERE space_id = ? AND deleted_at IS NULL
-                ORDER BY created_at DESC, id DESC
-                LIMIT ?
-                """,
-                arguments: [spaceID, limit]
-            ).map { row in
-                CompanionTopicCandidate(
-                    id: row["id"],
-                    title: row["title"],
-                    body: row["body"],
-                    createdAt: Date(timeIntervalSince1970: row["created_at"])
-                )
-            }
-        }
-    }
-
-    /// Plan-A: the body of an explicitly brought-in entry (nil if deleted).
-    public func entryBody(entryID: String) throws -> String? {
-        try writer.read { db in
-            try String.fetchOne(
-                db,
-                sql: "SELECT body FROM entries WHERE id = ? AND deleted_at IS NULL",
-                arguments: [entryID]
-            )
         }
     }
 

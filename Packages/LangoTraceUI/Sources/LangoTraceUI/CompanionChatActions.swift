@@ -48,6 +48,24 @@ public enum CompanionExtractionOutcome: Equatable, Sendable {
     case failed(CompanionExtractionError)
 }
 
+/// Scoped to one send from one window. A thread's historical origin is not
+/// authorization to send a record on subsequent visits.
+public struct CompanionSendContext: Sendable {
+    public let threadID: String
+    public let spaceID: String
+    public let sourceEntryID: String?
+    public let isCancelled: @Sendable () -> Bool
+
+    public init(
+        threadID: String, spaceID: String, sourceEntryID: String?, isCancelled: @escaping @Sendable () -> Bool
+    ) {
+        self.threadID = threadID
+        self.spaceID = spaceID
+        self.sourceEntryID = sourceEntryID
+        self.isCancelled = isCancelled
+    }
+}
+
 /// Companion conversation seam, injected from App Shell and backed by
 /// `GRDBCompanionRepository` + `CompanionConversationEngine`. The `send` closure
 /// runs the engine against the persisted history and persists the user + assistant
@@ -59,22 +77,9 @@ public struct CompanionChatActions: Sendable {
     public var loadEarlierMessages: @Sendable (
         _ threadID: String, _ beforeSequence: Int, _ limit: Int
     ) async throws -> CompanionMessagePage
-    /// Runs one turn. `onPartial` streams the cumulative in-flight reply (LM03-S3a)
-    /// for a UI-only bubble — it never persists; only the success outcome's full
-    /// text is stored. The closure carries the *third* arity, so existing literal
-    /// `{ _, _ in }` fixtures must become `{ _, _, _ in }` (a default value cannot
-    /// rescue a closure literal's arity).
+    /// The UI renders partials transiently. The App checks cancellation before persisting a complete turn.
     public var send: @Sendable (
-        _ threadID: String, _ userInput: String, _ onPartial: @escaping @Sendable (String) -> Void
-    ) async -> CompanionSendOutcome
-    /// Production seam that can stop a late result from committing after a
-    /// destructive UI action. Existing test and preview fixtures use `send`
-    /// through the compatibility default below.
-    public var sendWithCancellation: @Sendable (
-        _ threadID: String,
-        _ userInput: String,
-        _ onPartial: @escaping @Sendable (String) -> Void,
-        _ isCancelled: @escaping @Sendable () -> Bool
+        _ context: CompanionSendContext, _ userInput: String, _ onPartial: @escaping @Sendable (String) -> Void
     ) async -> CompanionSendOutcome
     public var deleteFrom: @Sendable (_ messageID: String) async throws -> Void
     public var clear: @Sendable (_ threadID: String) async throws -> Void
@@ -118,14 +123,8 @@ public struct CompanionChatActions: Sendable {
     public init(
         loadThread: @escaping @Sendable (String, String?) async throws -> CompanionLoadedThread?,
         send: @escaping @Sendable (
-            String, String, @escaping @Sendable (String) -> Void
+            CompanionSendContext, String, @escaping @Sendable (String) -> Void
         ) async -> CompanionSendOutcome,
-        sendWithCancellation: (@Sendable (
-            String,
-            String,
-            @escaping @Sendable (String) -> Void,
-            @escaping @Sendable () -> Bool
-        ) async -> CompanionSendOutcome)? = nil,
         deleteFrom: @escaping @Sendable (String) async throws -> Void,
         clear: @escaping @Sendable (String) async throws -> Void,
         extract: @escaping @Sendable (String) async -> CompanionExtractionOutcome,
@@ -146,9 +145,6 @@ public struct CompanionChatActions: Sendable {
         self.loadThread = loadThread
         self.loadEarlierMessages = loadEarlierMessages
         self.send = send
-        self.sendWithCancellation = sendWithCancellation ?? { threadID, userInput, onPartial, _ in
-            await send(threadID, userInput, onPartial)
-        }
         self.deleteFrom = deleteFrom
         self.clear = clear
         self.extract = extract
