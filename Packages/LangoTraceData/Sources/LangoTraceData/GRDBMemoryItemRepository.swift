@@ -356,3 +356,41 @@ private extension GRDBMemoryItemRepository {
         )
     }
 }
+
+public extension GRDBMemoryItemRepository {
+    func memoryPage(_ request: MemoryPageRequest) async throws -> DepositedMemoryPage {
+        guard request.limit > 0 else { return .empty }
+        return try await databaseQueue.read { db in
+            guard try Self.isActive(request.spaceID, db: db) else { return .empty }
+            var scope = "space_id = ? AND soft_deleted_at IS NULL"
+            if request.filter == .mastered { scope += " AND review_state = 'mastered'" }
+
+            // Resolve the search hit in the same snapshot as the first page.
+            // Exclude it from all regular pages so it never displaces an anchor.
+            var focused: DepositedMemoryItem?
+            if request.after == nil, let id = request.focusedItemID {
+                focused = try Row.fetchOne(
+                    db, sql: "SELECT * FROM memory_items WHERE id = ? AND \(scope)",
+                    arguments: [id, request.spaceID]
+                ).flatMap(Self.item(from:))
+            }
+            var arguments: StatementArguments = [request.spaceID, request.focusedItemID]
+            scope += " AND id IS NOT ?"
+            if let cursor = request.after {
+                scope += " AND (created_at, id) < (?, ?)"
+                arguments += [cursor.createdAt, cursor.id]
+            }
+            arguments += [request.limit + 1]
+            let rows = try Row.fetchAll(
+                db, sql: "SELECT * FROM memory_items WHERE \(scope) ORDER BY created_at DESC, id DESC LIMIT ?",
+                arguments: arguments
+            )
+            let page = rows.prefix(request.limit)
+            var next: MemoryPageRequest?
+            if rows.count > request.limit, let last = page.last {
+                next = request.continuing(after: last["created_at"], id: last["id"])
+            }
+            return DepositedMemoryPage(items: page.compactMap(Self.item(from:)), focused: focused, next: next)
+        }
+    }
+}

@@ -183,6 +183,7 @@ public protocol MemoryItemRepository: Sendable {
     /// returns the existing item (idempotent).
     func deposit(_ input: MemoryDepositInput) async throws -> DepositedMemoryItem
     func listMemoryItems(spaceID: String) async throws -> [DepositedMemoryItem]
+    func memoryPage(_ request: MemoryPageRequest) async throws -> DepositedMemoryPage
     /// Source-candidate ids already deposited in a space (for the "已加入" state).
     func depositedCandidateIDs(spaceID: String) async throws -> Set<String>
     /// Entry ids that have at least one deposited memory item (drives the
