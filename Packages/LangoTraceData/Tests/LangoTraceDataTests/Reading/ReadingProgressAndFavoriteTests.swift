@@ -332,9 +332,11 @@ extension ReadingProgressAndFavoriteTests {
         #expect(updated.contentRevision == original.contentRevision)
         #expect(updated.structureVersion == original.structureVersion)
         #expect(updated.readingPosition?.anchor?.characterOffset == 8)
-        let results = try await search.search(query: "After", spaceID: doc.spaceID, perGroupLimit: 1)
-        #expect(results.groups.first?.hits.first?.objectID == doc.id)
-        #expect(try await search.search(query: "Before", spaceID: doc.spaceID, perGroupLimit: 1).isEmpty)
+        for (fresh, old) in [("Af", "Be"), ("After", "Before")] {
+            let results = try await search.search(query: fresh, spaceID: doc.spaceID, perGroupLimit: 1)
+            #expect(results.groups.first?.hits.first?.objectID == doc.id)
+            #expect(try await search.search(query: old, spaceID: doc.spaceID, perGroupLimit: 1).isEmpty)
+        }
         let matches = try repository.listDocuments(spaceID: doc.spaceID, search: .init(rawValue: "After"))
         #expect(matches.map(\.id) == [doc.id])
         try repository.updateReadingProgress(
