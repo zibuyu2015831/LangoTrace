@@ -1,16 +1,15 @@
+import Foundation
 import LangoTraceCore
 
-/// Presentation model for the companion Memory-injection **one-time** consent
-/// preview (LM03-S2b-1). Built from the real `companionConversation` projection,
-/// so what the card shows is what is sent.
-///
-/// Unlike `RequestPreviewCardModel` (which is bound to a `LearningEntry` and only
-/// renders included labels + a static footer), this renders BOTH the included
-/// categories — including `.curatedLearnerMemory` — AND a few explicit excluded
-/// disclosures (`.longTermMemory` first), so the user honestly sees "sends: the
-/// curated, scrubbed subset" alongside "does not send: your full memory store".
+/// Distinguish the optional disclosure being approved from the normal chat
+/// context. The general conversation descriptor also represents extraction in
+/// other previews, so use the conversation-specific wording here.
 struct CompanionMemoryPreviewModel: Equatable {
-    /// Localized labels for the content categories that WILL be sent.
+    static let context: [AIRequestContentDescriptor] = [
+        .companionConversation, .nativeLanguageProfile, .targetLanguageProfile, .proficiencyLevel,
+    ]
+
+    let contextLabels: [String]
     let includedLabels: [String]
     /// Localized reassurances for notable categories that will NOT be sent.
     let excludedLabels: [String]
@@ -18,7 +17,12 @@ struct CompanionMemoryPreviewModel: Equatable {
     let model: String
 
     init(projection: AIRequestPreviewProjection) {
+        contextLabels = Self.context.filter(projection.includedContent.contains).map { descriptor in
+            descriptor == .companionConversation
+                ? localizedString("companion.preview.context") : RequestPreviewCardModel.label(for: descriptor)
+        }
         includedLabels = projection.includedContent
+            .filter { !Self.context.contains($0) }
             .map(RequestPreviewCardModel.label(for:))
             .filter { !$0.isEmpty }
         // Disclose the headline reassurances (full memory store, photos, audio).
@@ -44,18 +48,27 @@ struct CompanionConsentPreview: Identifiable, Equatable {
     let model: CompanionMemoryPreviewModel
     var id: Kind { kind }
 
+    private static func identifiesRecipient(_ value: String?) -> Bool {
+        guard let name = value?.trimmingCharacters(in: .whitespacesAndNewlines) else { return false }
+        return !name.isEmpty && name != "—"
+    }
+
     init?(kind: Kind, generation: Int, projection: AIRequestPreviewProjection) {
         let required: [AIRequestContentDescriptor] = kind == .memory
             ? [.curatedLearnerMemory, .curatedLearnerStyle] : [.broughtInRecords]
         let excluded: [AIRequestContentDescriptor] = [.longTermMemory, .photoAttachments, .audioRecordings]
+        let allowed = CompanionMemoryPreviewModel.context + required
         guard projection.capability == .companionConversation,
-              projection.includedContent.contains(.companionConversation),
-              required.allSatisfy(projection.includedContent.contains),
+              Self.identifiesRecipient(projection.providerPresetID), Self.identifiesRecipient(projection.modelName),
+              Set(projection.excludedContent).count == projection.excludedContent.count,
+              projection.includedContent.count == allowed.count,
+              allowed.allSatisfy(projection.includedContent.contains),
               excluded.allSatisfy(projection.excludedContent.contains),
               !projection.includedContent.contains(where: projection.excludedContent.contains)
         else { return nil }
         let model = CompanionMemoryPreviewModel(projection: projection)
-        guard model.includedLabels.count == projection.includedContent.count,
+        guard model.includedLabels.count == required.count,
+              model.contextLabels.allSatisfy({ !$0.isEmpty }),
               model.excludedLabels.count == excluded.count
         else { return nil }
         self.kind = kind

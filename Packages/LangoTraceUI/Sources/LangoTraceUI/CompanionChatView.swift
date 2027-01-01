@@ -138,16 +138,12 @@ private struct CompanionConversation: View {
                 Text("\(item.model.provider) · \(item.model.model)")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                localizedText(CompanionChatCopy.memoryPreviewSendsKey)
-                    .font(.subheadline.weight(.semibold))
-                ForEach(item.model.includedLabels, id: \.self) { label in
-                    Text("• \(label)").font(.footnote)
-                }
-                localizedText(CompanionChatCopy.memoryPreviewNotSendsKey)
-                    .font(.subheadline.weight(.semibold))
-                ForEach(item.model.excludedLabels, id: \.self) { label in
-                    Text("• \(label)").font(.footnote).foregroundStyle(.secondary)
-                }
+                disclosureSection(CompanionChatCopy.memoryPreviewSendsKey, labels: item.model.includedLabels)
+                disclosureSection("companion.preview.base", labels: item.model.contextLabels)
+                disclosureSection(CompanionChatCopy.memoryPreviewNotSendsKey, labels: item.model.excludedLabels)
+                localizedText("companion.preview.scope")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 Divider()
                 Button(localizedString(CompanionChatCopy.memoryUseKey)) {
                     store.decide(item, enabled: true)
@@ -163,6 +159,17 @@ private struct CompanionConversation: View {
             .padding()
         }
         .frame(minWidth: 280, minHeight: 260)
+    }
+
+    private func disclosureSection(_ key: String, labels: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            localizedText(key)
+                .font(.subheadline.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+            ForEach(labels, id: \.self) { label in
+                Text("• \(label)").font(.callout)
+            }
+        }
     }
 }
 

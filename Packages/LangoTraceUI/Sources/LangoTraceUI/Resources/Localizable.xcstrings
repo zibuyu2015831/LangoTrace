@@ -4642,13 +4642,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Don't use my profile"
+            "value": "Don’t use my profile"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "不使用学习画像"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profil nicht verwenden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No usar mi perfil"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ne pas utiliser mon profil"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習プロフィールを使わない"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "학습 프로필 사용 안 함"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не использовать мой профиль"
           }
         }
       }
@@ -4658,13 +4694,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Won't send"
+            "value": "Excluded from this request"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "不会发送"
+            "value": "本次请求不包含"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von dieser Anfrage ausgeschlossen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta solicitud excluye"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Éléments exclus de la requête"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このリクエストに含めないもの"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 요청에서 제외되는 정보"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В запрос не входят"
           }
         }
       }
@@ -4674,13 +4746,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Will send"
+            "value": "If you allow it, the provider may receive"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "将会发送"
+            "value": "允许后，服务商还可能收到"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit deiner Zustimmung erhält der Anbieter gegebenenfalls"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si lo permites, el proveedor también puede recibir"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avec votre accord, le fournisseur pourra aussi recevoir"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "許可すると、サービス提供元に次の情報も送信されることがあります"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "허용하면 제공업체에 다음 정보도 전송될 수 있습니다"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С вашего согласия поставщик также может получить"
           }
         }
       }
@@ -4698,6 +4806,42 @@
             "state": "translated",
             "value": "在对话中使用你的学习画像？"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Lernprofil im Gespräch verwenden?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Usar tu perfil de aprendizaje en la conversación?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser votre profil d’apprentissage dans la conversation ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会話で学習プロフィールを使いますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대화에 학습 프로필을 사용할까요?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использовать ваш учебный профиль в разговоре?"
+          }
         }
       }
     },
@@ -4706,13 +4850,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use"
+            "value": "Allow"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用"
+            "value": "允许"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlauben"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitir"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autoriser"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "許可"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "허용"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешить"
           }
         }
       }
@@ -4722,13 +4902,205 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use my content"
+            "value": "Use my permitted content"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用我的内容"
+            "value": "使用我已授权的内容"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Freigegebene Inhalte verwenden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar mi contenido autorizado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser mes contenus autorisés"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "許可した内容を使う"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "허용한 내 콘텐츠 사용"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использовать разрешённые данные"
+          }
+        }
+      }
+    },
+    "companion.preview.context": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your message and chat history, which may include a summary"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你发送的消息及对话历史，可能含早前对话摘要"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Nachricht und der Gesprächsverlauf, ggf. mit einer Zusammenfassung"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu mensaje y el historial de conversación, que puede incluir un resumen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre message et l’historique de la conversation, avec un résumé éventuel"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信するメッセージと会話履歴（過去の会話の要約を含む場合があります）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보내는 메시지와 대화 기록(이전 대화 요약이 포함될 수 있음)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваше сообщение и история разговора, возможно с кратким пересказом"
+          }
+        }
+      }
+    },
+    "companion.preview.base": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regular conversation requests include"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "普通对话请求包含"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übliche Gesprächsanfragen enthalten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las solicitudes de conversación habituales incluyen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contenu des requêtes de conversation habituelles"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通常の会話で送信するもの"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일반 대화 요청에 포함되는 정보"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обычные запросы включают"
+          }
+        }
+      }
+    },
+    "companion.preview.scope": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This choice applies to all language spaces on this device, even if you change providers. You can turn it off for this chat."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择对本机所有语言空间生效，切换服务商后仍有效。你可以在当前对话中单独关闭。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Wahl gilt für alle Sprachbereiche auf diesem Gerät, auch nach einem Anbieterwechsel. Du kannst die Funktion für diesen Chat ausschalten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta elección se aplica a todos los espacios de idioma de este dispositivo, aunque cambies de proveedor. Puedes desactivarla en esta conversación."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce choix vaut pour tous les espaces linguistiques de cet appareil, même si vous changez de fournisseur. Vous pouvez désactiver la fonction pour cette conversation."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この選択はこの端末の全言語スペースに適用され、サービス提供元を変更しても有効です。この会話だけでオフにできます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 선택은 이 기기의 모든 언어 공간에 적용되며 제공업체를 바꿔도 유지됩니다. 이 대화에서만 끌 수 있습니다."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбор действует во всех языковых пространствах на этом устройстве, даже при смене поставщика. Функцию можно отключить для этого разговора."
           }
         }
       }
@@ -4738,13 +5110,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Don't use my records for topics"
+            "value": "Don’t use records for topics"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "不用我的记录找话题"
+            "value": "不用记录找话题"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Themen aus Einträgen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No usar registros para buscar temas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ne pas utiliser mes notes pour trouver des sujets"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記録から話題を探さない"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록에서 주제 찾지 않기"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не искать темы в записях"
           }
         }
       }
@@ -4754,13 +5162,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Let the companion find topics from your records?"
+            "value": "Find conversation topics in your records?"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "让语伴从你的记录里找话题？"
+            "value": "从你的记录中找聊天话题？"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesprächsthemen in deinen Einträgen suchen?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Buscar temas de conversación en tus registros?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chercher des sujets de conversation dans vos notes ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記録から会話の話題を探しますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록에서 대화 주제를 찾을까요?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Искать темы для разговора в ваших записях?"
           }
         }
       }
@@ -19115,13 +19559,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "One of your saved records (as a topic)"
+            "value": "The text of one saved record as a conversation topic"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你保存的 1 条记录（作为话题）"
+            "value": "一条已保存记录的正文，用作聊天话题"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Text eines gespeicherten Eintrags als Gesprächsthema"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El texto de un registro guardado como tema de conversación"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le texte d’une note enregistrée comme sujet de conversation"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "話題に使う、保存済みの記録1件の本文"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대화 주제로 사용할 저장된 기록 한 건의 본문"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Текст одной сохранённой записи в качестве темы"
           }
         }
       }
@@ -19131,13 +19611,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A few of your saved life facts (selected and scrubbed)"
+            "value": "Up to five saved facts about you per request"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你保存的少量生活事实（已挑选并脱敏）"
+            "value": "每次请求最多选取 5 条已保存的个人事实"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bis zu fünf gespeicherte Angaben über dich pro Anfrage"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasta cinco datos guardados sobre ti por solicitud"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jusqu’à cinq informations enregistrées sur vous par requête"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存したあなたに関する情報を1回につき最大5件"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "요청마다 저장된 내 정보 최대 5개"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "До пяти сохранённых фактов о вас за запрос"
           }
         }
       }
@@ -19147,13 +19663,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your writing-style register (categories only, no writing sample)"
+            "value": "Writing style categories and an estimated CEFR ceiling for replies. The style description excludes the original text."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你的写作风格语域（仅类别，不含写作原文）"
+            "value": "写作风格类别和回复难度上限（估计的 CEFR 等级）。风格描述中不含写作原文。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schreibstilkategorien und ein geschätztes GER-Höchstniveau für Antworten. Die Stilbeschreibung enthält keinen Originaltext."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Categorías de estilo y un nivel máximo estimado del MCER para las respuestas. La descripción del estilo excluye el texto original."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Catégories de style et plafond de difficulté estimé des réponses selon le CECRL. La description du style exclut le texte original."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文体の分類と返答の難しさの上限（推定CEFRレベル）。文体の説明に原文は含まれません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "글쓰기 스타일 유형과 답변 난이도 상한(추정 CEFR 등급). 스타일 설명에는 원문이 포함되지 않습니다."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Категории стиля и примерный верхний уровень сложности ответов по CEFR. Описание стиля не содержит исходного текста."
           }
         }
       }
@@ -19201,7 +19753,43 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "母语设置"
+            "value": "你的母语"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Muttersprache"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu lengua materna"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre langue maternelle"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "母語"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모국어"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваш родной язык"
           }
         }
       }
@@ -19227,13 +19815,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Proficiency level"
+            "value": "Your self-assessed level"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "水平自评"
+            "value": "你自评的语言水平"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Selbsteinschätzung"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu nivel autoevaluado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre niveau déclaré"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自己評価したレベル"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자가 평가한 수준"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваша самооценка уровня"
           }
         }
       }
@@ -19282,6 +19906,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "目标语言"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zielsprache"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idioma de destino"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Langue cible"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習言語"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "학습 언어"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изучаемый язык"
           }
         }
       }
@@ -19490,13 +20150,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your voice recordings"
+            "value": "Your recordings"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "你的录音"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Aufnahmen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus grabaciones"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vos enregistrements"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "録音"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "녹음"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваши аудиозаписи"
           }
         }
       }
@@ -19506,13 +20202,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your full long-term memory store"
+            "value": "Saved facts outside the selection"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你的完整长期记忆库"
+            "value": "未被选中的个人事实"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht ausgewählte gespeicherte Angaben"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datos guardados fuera de la selección"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Informations enregistrées hors de la sélection"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選ばれなかった保存済みの情報"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택되지 않은 저장 정보"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранённые факты вне выборки"
           }
         }
       }
@@ -19529,6 +20261,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "你的照片"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Fotos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus fotos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vos photos"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写真"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사진"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваши фотографии"
           }
         }
       }
