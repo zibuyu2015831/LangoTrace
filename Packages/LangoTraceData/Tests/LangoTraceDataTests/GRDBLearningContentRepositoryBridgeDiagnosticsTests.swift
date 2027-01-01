@@ -32,10 +32,7 @@ struct GRDBLearningContentRepositoryBridgeDiagnosticsTests {
 
         #expect(result.isEmpty)
 
-        // Allow fire-and-forget Task to complete
-        try await Task.sleep(for: .milliseconds(50))
-
-        let events = await logger.events()
+        let events = await waitForDiagnosticEvents(logger, count: 1)
         #expect(events.count == 1)
         let event = try #require(events.first)
         #expect(event.name == .learningContentRepositoryReadFailed)
@@ -61,9 +58,7 @@ struct GRDBLearningContentRepositoryBridgeDiagnosticsTests {
 
         #expect(result.isEmpty)
 
-        try await Task.sleep(for: .milliseconds(50))
-
-        let events = await logger.events()
+        let events = await waitForDiagnosticEvents(logger, count: 1)
         #expect(events.count == 1)
         let event = try #require(events.first)
         #expect(event.name == .learningContentRepositoryReadFailed)
@@ -85,9 +80,7 @@ struct GRDBLearningContentRepositoryBridgeDiagnosticsTests {
 
         #expect(result.isEmpty)
 
-        try await Task.sleep(for: .milliseconds(50))
-
-        let events = await logger.events()
+        let events = await waitForDiagnosticEvents(logger, count: 1)
         #expect(events.count == 1)
         let event = try #require(events.first)
         #expect(event.name == .learningContentRepositoryReadFailed)
@@ -126,9 +119,7 @@ struct GRDBLearningContentRepositoryBridgeDiagnosticsTests {
         _ = bridge.practiceItems(for: "entry-1")
         _ = bridge.memoryItems(for: "space-1")
 
-        try await Task.sleep(for: .milliseconds(50))
-
-        let events = await logger.events()
+        let events = await waitForDiagnosticEvents(logger, count: 0)
         #expect(events.isEmpty)
     }
 
@@ -146,6 +137,22 @@ struct GRDBLearningContentRepositoryBridgeDiagnosticsTests {
         #expect(bridge.practiceItems(for: "entry-1").isEmpty)
         #expect(bridge.memoryItems(for: "space-1").isEmpty)
     }
+}
+
+private func waitForDiagnosticEvents(
+    _ logger: InMemoryDiagnosticLogger,
+    count: Int,
+    timeout: Duration = .seconds(1)
+) async -> [DiagnosticEvent] {
+    let deadline = ContinuousClock.now + timeout
+    while ContinuousClock.now < deadline {
+        let events = await logger.events()
+        if events.count >= count {
+            return events
+        }
+        await Task.yield()
+    }
+    return await logger.events()
 }
 
 /// A repository that throws on read operations,
