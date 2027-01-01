@@ -71,23 +71,16 @@ final class CompanionChatStore: ObservableObject {
 
     // MARK: - Memory injection two-layer privacy (LM03-S2b-1)
 
-    /// Global, three-state consent for injecting the learner's life facts. The
-    /// authorization UX is a one-time preview (not per-send): `notDecided` surfaces
-    /// the preview once, then never again.
-    @Published private(set) var memoryConsent: CompanionMemoryConsent = .notDecided
+    private let consents: CompanionConsentSettings
+    private var visitConsents: CompanionConsentSettings.Snapshot?
     /// Per-conversation toggle (the second privacy layer), from the loaded thread.
     /// Shared by Memory injection (S2b-1) and record topic-sourcing (S2b-2):
     /// off → both disabled.
     @Published private(set) var usesLearnerProfile = true
-    /// Global, three-state consent for the companion to draw a topic from the
-    /// user's records (S2b-2). One-time preview, like Memory consent.
-    @Published private(set) var topicConsent: CompanionTopicSourcingConsent = .notDecided
 
     private let spaceID: String
     private var sourceEntryID: String?
     private var actions: CompanionChatActions
-    private let consentStore: any CompanionMemoryConsentStore
-    private let topicConsentStore: any CompanionTopicSourcingConsentStore
     private var threadID: String?
     /// Monotonic token for async loads. Companion pages can reload after clear or
     /// delete while an earlier read is still in flight. Only the newest load may
@@ -116,59 +109,34 @@ final class CompanionChatStore: ObservableObject {
         spaceID: String,
         sourceEntryID: String?,
         actions: CompanionChatActions,
-        consentStore: any CompanionMemoryConsentStore = UserDefaultsCompanionMemoryConsentStore(),
-        topicConsentStore: any CompanionTopicSourcingConsentStore = UserDefaultsCompanionTopicSourcingConsentStore()
+        consents: CompanionConsentSettings = .standard
     ) {
         self.spaceID = spaceID
         self.sourceEntryID = sourceEntryID
         self.actions = actions
-        self.consentStore = consentStore
-        self.topicConsentStore = topicConsentStore
+        self.consents = consents
     }
 
-    /// UI-only derived state: would a send inject Memory right now? Authoritative
-    /// egress gating happens in the App send path, never here.
     var canInjectMemory: Bool {
-        memoryConsent == .enabled && usesLearnerProfile
+        usesLearnerProfile && consents.control(.memory).status == .allowed
     }
 
-    /// True when the one-time injection preview must be shown (consent undecided).
-    /// Not a per-send check — it stops surfacing once the user decides.
-    var needsMemoryConsentPreview: Bool {
-        memoryConsent == .notDecided
-    }
-
-    /// Records the user's one-time decision from the preview.
-    func setMemoryConsent(_ consent: CompanionMemoryConsent) {
-        consentStore.consent = consent
-        memoryConsent = consent
-    }
-
-    /// UI-only: would a send auto-source a topic from records right now?
-    /// Authoritative egress gating happens in the App send path, never here.
     var canSourceTopic: Bool {
-        topicConsent == .enabled && usesLearnerProfile
+        usesLearnerProfile && consents.control(.topic).status == .allowed
     }
 
-    /// True when the one-time topic-sourcing preview must be shown (undecided).
+    var needsMemoryConsentPreview: Bool {
+        consents.control(.memory).status == .pending
+    }
+
     var needsTopicSourcingPreview: Bool {
-        topicConsent == .notDecided
-    }
-
-    /// Records the user's one-time topic-sourcing decision.
-    func setTopicConsent(_ consent: CompanionTopicSourcingConsent) {
-        topicConsentStore.consent = consent
-        topicConsent = consent
+        consents.control(.topic).status == .pending
     }
 
     private var pendingConsent: CompanionConsentPreview.Kind? {
-        guard phase == .ready, usesLearnerProfile, !isMutating else { return nil }
-        if needsMemoryConsentPreview {
-            return consentStore.consent == .notDecided ? .memory : nil
-        }
-        guard consentStore.consent == memoryConsent, needsTopicSourcingPreview,
-              topicConsentStore.consent == .notDecided else { return nil }
-        return .topic
+        guard phase == .ready, usesLearnerProfile, !isMutating,
+              let visitConsents, visitConsents == consents.snapshot else { return nil }
+        return visitConsents.pending?.kind
     }
 
     func consentPreview() async -> CompanionConsentPreview? {
@@ -181,11 +149,9 @@ final class CompanionChatStore: ObservableObject {
     }
 
     func decide(_ preview: CompanionConsentPreview, enabled: Bool) {
-        guard preview.generation == loadGeneration, preview.kind == pendingConsent else { return }
-        switch preview.kind {
-        case .memory: setMemoryConsent(enabled ? .enabled : .disabled)
-        case .topic: setTopicConsent(enabled ? .enabled : .disabled)
-        }
+        guard preview.generation == loadGeneration, preview.kind == pendingConsent,
+              let visitConsent = visitConsents?.pending else { return }
+        consents.record(preview, for: visitConsent, enabled: enabled)
     }
 
     var canChangePreferences: Bool {
@@ -294,8 +260,7 @@ final class CompanionChatStore: ObservableObject {
         showsColdStartGreeting = loaded.messages.isEmpty
         usesLearnerProfile = loaded.usesLearnerProfile
         gentleRecastEnabled = loaded.correction == .warmRecast
-        memoryConsent = consentStore.consent
-        topicConsent = topicConsentStore.consent
+        visitConsents = consents.snapshot
         failure = nil
         phase = .ready
     }

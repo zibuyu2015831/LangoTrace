@@ -34,7 +34,7 @@ struct CompanionMemoryInjectionUITests {
         let consent = FakeConsentStore()
         let store = CompanionChatStore(
             spaceID: "s1", sourceEntryID: nil, actions: actions(box: Box(), usesLearnerProfile: true),
-            consentStore: consent
+            consents: CompanionConsentSettings(memory: consent)
         )
         await store.load()
         #expect(store.needsMemoryConsentPreview)
@@ -44,25 +44,26 @@ struct CompanionMemoryInjectionUITests {
     @Test("consentEnabledWithToggleOnInjects — only this state injects; decision is sticky")
     func consentEnabledWithToggleOnInjects() async {
         let consent = FakeConsentStore()
+        consent.consent = .enabled
         let store = CompanionChatStore(
             spaceID: "s1", sourceEntryID: nil, actions: actions(box: Box(), usesLearnerProfile: true),
-            consentStore: consent
+            consents: CompanionConsentSettings(memory: consent)
         )
         await store.load()
-        store.setMemoryConsent(.enabled)
         #expect(store.needsMemoryConsentPreview == false)
         #expect(store.canInjectMemory)
-        #expect(consent.consent == .enabled) // persisted to the store
+        #expect(consent.consent == .enabled)
     }
 
     @Test("disabledConsentBlocksInjection — global off never injects")
     func disabledConsentBlocksInjection() async {
+        let consent = FakeConsentStore()
+        consent.consent = .disabled
         let store = CompanionChatStore(
             spaceID: "s1", sourceEntryID: nil, actions: actions(box: Box(), usesLearnerProfile: true),
-            consentStore: FakeConsentStore()
+            consents: CompanionConsentSettings(memory: consent)
         )
         await store.load()
-        store.setMemoryConsent(.disabled)
         #expect(store.canInjectMemory == false)
         #expect(store.needsMemoryConsentPreview == false)
     }
@@ -70,12 +71,13 @@ struct CompanionMemoryInjectionUITests {
     @Test("perConversationTogglePersistsAndBlocks — toggle off blocks even when consented")
     func perConversationTogglePersistsAndBlocks() async {
         let box = Box()
+        let consent = FakeConsentStore()
+        consent.consent = .enabled
         let store = CompanionChatStore(
             spaceID: "s1", sourceEntryID: nil, actions: actions(box: box, usesLearnerProfile: true),
-            consentStore: FakeConsentStore()
+            consents: CompanionConsentSettings(memory: consent)
         )
         await store.load()
-        store.setMemoryConsent(.enabled)
         #expect(store.canInjectMemory)
 
         await store.setUsesLearnerProfile(false)
@@ -94,7 +96,7 @@ struct CompanionMemoryInjectionUITests {
         )
         let store = CompanionChatStore(
             spaceID: "s1", sourceEntryID: nil, actions: actions,
-            consentStore: FakeConsentStore()
+            consents: CompanionConsentSettings(memory: FakeConsentStore())
         )
         await store.load()
 

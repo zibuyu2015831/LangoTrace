@@ -17,7 +17,8 @@ struct CompanionConsentPreviewTests {
 
     private func makeStore(_ actions: CompanionChatActions) -> CompanionChatStore {
         CompanionChatStore(
-            spaceID: "s", sourceEntryID: nil, actions: actions, consentStore: memory, topicConsentStore: topic
+            spaceID: "s", sourceEntryID: nil, actions: actions,
+            consents: CompanionConsentSettings(memory: memory, topic: topic)
         )
     }
 
@@ -38,6 +39,53 @@ struct CompanionConsentPreviewTests {
         actions.memoryPreviewProjection = { _ in Self.projection([.curatedLearnerMemory, .curatedLearnerStyle]) }
         actions.recordTopicPreviewProjection = { _ in Self.projection([.broughtInRecords]) }
         return actions
+    }
+
+    @Test("Settings can revoke each grant and request another preview, never enable directly")
+    func controls() {
+        defer { memory.reset(); topic.reset() }
+        memory.consent = .enabled
+        topic.consent = .enabled
+        let settings = CompanionConsentSettings(memory: memory, topic: topic)
+        let stale = settings.control(.memory)
+        #expect(stale.status == .allowed)
+        settings.apply(stale)
+        #expect(memory.consent == .disabled)
+        #expect(topic.consent == .enabled)
+        settings.apply(stale)
+        #expect(memory.consent == .disabled)
+        #expect(settings.control(.memory).status == .off)
+        settings.apply(settings.control(.memory))
+        #expect(memory.consent == .notDecided)
+        #expect(settings.control(.memory).status == .pending)
+        settings.apply(settings.control(.topic))
+        #expect(topic.consent == .disabled)
+        settings.apply(settings.control(.topic))
+        #expect(topic.consent == .notDecided)
+        #expect(memory.consent == .notDecided)
+    }
+
+    @Test("Disabling then asking again cannot revive a preview open in another window")
+    func rearmedPreview() async throws {
+        defer { memory.reset(); topic.reset() }
+        let settings = CompanionConsentSettings(memory: memory, topic: topic)
+        let store = CompanionChatStore(spaceID: "s", sourceEntryID: nil, actions: actions, consents: settings)
+        for kind in [CompanionConsentPreview.Kind.memory, .topic] {
+            await store.load()
+            let stale = try #require(await store.consentPreview())
+            #expect(stale.kind == kind)
+            settings.apply(settings.control(kind))
+            #expect(settings.control(kind).status == .off)
+            settings.apply(settings.control(kind))
+            store.decide(stale, enabled: true)
+            #expect(settings.control(kind).status == .pending)
+            #expect(await store.consentPreview() == nil)
+            await store.load()
+            let fresh = try #require(await store.consentPreview())
+            #expect(fresh.kind == kind)
+            store.decide(fresh, enabled: true)
+            #expect(settings.control(kind).status == .allowed)
+        }
     }
 
     @Test("Missing or incomplete profile disclosure cannot be replaced with the topic sheet")
@@ -88,6 +136,35 @@ struct CompanionConsentPreviewTests {
         store.decide(next, enabled: true)
         #expect(topic.consent == .enabled)
         #expect(await store.consentPreview() == nil)
+    }
+
+    @Test("A topic preview also requires the same profile choice when another client edits the underlying preference")
+    func changedProfileDuringTopic() async throws {
+        defer { memory.reset(); topic.reset() }
+        memory.consent = .enabled
+        let store = makeStore(actions)
+        await store.load()
+        let stale = try #require(await store.consentPreview())
+        #expect(stale.kind == .topic)
+        memory.consent = .disabled
+        store.decide(stale, enabled: true)
+        #expect(topic.consent == .notDecided)
+    }
+
+    @Test("A stale settings action cannot rearm consent after a new refusal")
+    func staleRearm() async throws {
+        defer { memory.reset(); topic.reset() }
+        memory.consent = .disabled
+        let settings = CompanionConsentSettings(memory: memory, topic: topic)
+        let stale = settings.control(.memory)
+        settings.apply(stale)
+        let store = CompanionChatStore(spaceID: "s", sourceEntryID: nil, actions: actions, consents: settings)
+        await store.load()
+        let preview = try #require(await store.consentPreview())
+        store.decide(preview, enabled: false)
+        settings.apply(stale)
+        #expect(memory.consent == .disabled)
+        #expect(topic.consent == .notDecided)
     }
 
     @Test("The topic preview must disclose that a record can be sent")
@@ -165,6 +242,9 @@ struct CompanionConsentPreviewTests {
             CompanionChatCopy.memoryPreviewSendsKey, CompanionChatCopy.memoryPreviewNotSendsKey,
             CompanionChatCopy.memoryDeclineKey, CompanionChatCopy.topicDeclineKey,
             CompanionChatCopy.memoryUseKey, CompanionChatCopy.memoryToggleKey,
+            "settings.companion.privacy", "settings.companion.memory", "settings.companion.topic",
+            "settings.companion.pending", "settings.companion.off", "settings.companion.allowed",
+            "settings.companion.disable", "settings.companion.ask", "settings.companion.nextRequirement",
             "companion.preview.context", "companion.preview.base", "companion.preview.scope",
             "requestPreview.content.nativeLanguageProfile", "requestPreview.content.targetLanguageProfile",
             "requestPreview.content.proficiencyLevel", "requestPreview.content.curatedLearnerMemory",
