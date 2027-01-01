@@ -1,6 +1,6 @@
 # 阅读文件选择器失败状态
 
-状态：User Approved
+状态：Verified
 自审核状态：Reviewed
 类型：bug
 创建日期：2027-01-02
@@ -88,3 +88,16 @@
 ## 剩余风险
 
 不同文件访问错误共用通用错误文案，暂不区分具体系统原因。
+
+
+## 实施与验证记录
+
+- 已在 PR #143 实现并合并，提交 `74e03e9e3f8df0251ba32f214045a3c909381db4`。
+- 聚焦测试通过：`swift test --package-path Packages/LangoTraceUI --jobs 2 --no-parallel --filter 'ReadingFilePickerFailureTests|EntryCreationFailureSurfaceTests'`，42 tests passed。
+- `swiftlint`、`scripts/check-docs.sh` 和 `git diff --check` 通过。
+- GitHub Actions run `53186588589` 的 Determine validation scope、Docs & Sanity 和 Build & Test 均通过。
+- 本机未安装 `swiftformat`，格式检查由 CI 使用仓库固定工具完成。
+
+## 结果
+
+文件选择器失败现在会进入现有失败态，用户取消保持空闲态，过期 session 被忽略。阅读相关实现地图与架构边界未发生变化。
