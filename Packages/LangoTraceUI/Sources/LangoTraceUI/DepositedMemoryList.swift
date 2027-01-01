@@ -35,7 +35,10 @@ struct DepositedMemoryList: View {
                     )
                 } else {
                     ForEach(items) { item in
-                        CompactPanel(title: item.text, text: item.note, systemImage: item.id == workspace.focusedItemID ? "magnifyingglass" : "checkmark.seal")
+                        CompactPanel(
+                            title: item.text, text: item.note,
+                            systemImage: item.id == workspace.focusedItemID ? "magnifyingglass" : "checkmark.seal"
+                        )
                     }
                 }
             } else if state.failure == nil {
@@ -43,6 +46,6 @@ struct DepositedMemoryList: View {
             }
         }
         .onDisappear { workspace.focusedItemID = nil }
-        .task(id: state.revision) { await state.refresh(actions.listDeposited) }
+        .task(id: state.request) { await state.refresh(actions.listDeposited) }
     }
 }

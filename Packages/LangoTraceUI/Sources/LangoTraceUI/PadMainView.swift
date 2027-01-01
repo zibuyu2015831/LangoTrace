@@ -128,7 +128,7 @@ struct PadMainView: View {
             selectedEntryID = selectedEntryID ?? contentStore.selectedEntry?.id
             applyAdaptivePanelVisibility()
         }
-        .task(id: contentStore.memoryWorkspace.entries.revision) {
+        .task(id: contentStore.memoryWorkspace.entries.request) {
             await contentStore.memoryWorkspace.entries.refresh(memoryDepositActions.depositedEntryIDs)
         }
         .onChange(of: horizontalSizeClass) {

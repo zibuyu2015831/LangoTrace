@@ -226,8 +226,6 @@ struct MemoryView: View {
     var onSettingsAction: (() -> Void)?
 
     @Environment(\.memoryDepositActions) private var memoryDepositActions
-    @Environment(\.memoryReviewActions) private var memoryReviewActions
-    @State private var isReviewing = false
 
     var body: some View {
         PhonePage(
@@ -236,10 +234,7 @@ struct MemoryView: View {
             onLanguageSpaceAction: onLanguageSpaceAction,
             onSettingsAction: onSettingsAction
         ) {
-            MemoryReadError(state: workspace.statistics)
-            if let statistics = workspace.statistics.value {
-                MemoryStatisticsBar(statistics: statistics, onStartReview: { isReviewing = true })
-            }
+            MemoryReviewDashboard(workspace: workspace)
             SectionHeader(titleKey: "phone.memory.deposited.title", subtitleKey: "phone.memory.deposited.subtitle")
             DepositedMemoryList(workspace: workspace)
             if workspace.depositFailure != nil {
@@ -263,14 +258,8 @@ struct MemoryView: View {
                 }
             }
         }
-        .task(id: workspace.candidates.revision) {
+        .task(id: workspace.candidates.request) {
             await workspace.candidates.refresh(memoryDepositActions.depositedCandidateIDs)
-        }
-        .task(id: workspace.statistics.revision) {
-            await workspace.statistics.refresh(memoryReviewActions.statistics)
-        }
-        .sheet(isPresented: $isReviewing, onDismiss: workspace.didReview) {
-            MemoryReviewSessionView(spaceID: languageSpace.id, onClose: { isReviewing = false })
         }
     }
 
@@ -293,44 +282,6 @@ struct MemoryView: View {
                 .foregroundStyle(LangoTraceDesign.ColorToken.accent)
                 .disabled(workspace.isDepositing || workspace.candidates.value == nil)
             }
-        }
-    }
-}
-
-/// Shared low-pressure memory dashboard bar (E8): this-week deposited, due, and
-/// mastered counts plus the "start review" entry. Used on all three platforms.
-struct MemoryStatisticsBar: View {
-    let statistics: MemoryStatistics
-    let onStartReview: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 16) {
-                statColumn(titleKey: "memory.stats.deposited", value: statistics.depositedThisWeek)
-                statColumn(titleKey: "memory.stats.due", value: statistics.dueCount)
-                statColumn(titleKey: "memory.stats.mastered", value: statistics.masteredCount)
-            }
-            Button(action: onStartReview) {
-                Label(localizedString("memory.review.start"), systemImage: "play.circle")
-                    .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(LangoTraceDesign.ColorToken.whiteInk)
-            .background(LangoTraceDesign.ColorToken.accent)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-        .langoPanel()
-    }
-
-    private func statColumn(titleKey: String, value: Int) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("\(value)")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(LangoTraceDesign.ColorToken.textPrimary)
-            localizedText(titleKey)
-                .font(.caption)
-                .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
         }
     }
 }

@@ -7,6 +7,8 @@ struct MemoryReviewSessionView: View {
     let spaceID: String
     let onClose: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.locale) private var locale
     @Environment(\.memoryReviewActions) private var memoryReviewActions
     @StateObject private var store: MemoryReviewSessionViewModel
 
@@ -19,21 +21,28 @@ struct MemoryReviewSessionView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             header
-            switch store.phase {
-            case .loading:
-                ProgressView()
-            case .empty:
-                emptyState
-            case .reviewing:
-                if store.failure != nil { failureState }
-                reviewCard
-            case .finished:
-                finishedState
-            case .failed:
-                failureState
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    switch store.phase {
+                    case .loading:
+                        ProgressView()
+                    case .empty:
+                        emptyState
+                    case .reviewing:
+                        if store.failure != nil { failureState }
+                        reviewCard
+                    case .finished:
+                        finishedState
+                    case .failed:
+                        failureState
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Spacer(minLength: 0)
+            .id(store.currentItem?.id)
+            .scrollBounceBehavior(.basedOnSize)
         }
+        .interactiveDismissDisabled(store.isMutating)
         .padding(24)
         .frame(maxWidth: 560, maxHeight: .infinity, alignment: .topLeading)
         .task {
@@ -44,7 +53,7 @@ struct MemoryReviewSessionView: View {
 
     private var header: some View {
         HStack {
-            localizedText("memory.review.title")
+            LocalizedText("memory.review.title")
                 .font(.headline)
             Spacer()
             if store.phase == .reviewing {
@@ -56,9 +65,14 @@ struct MemoryReviewSessionView: View {
                 onClose()
             } label: {
                 Image(systemName: "xmark.circle.fill")
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
                     .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
             }
             .buttonStyle(.plain)
+            .keyboardShortcut(.cancelAction)
+            .disabled(store.isMutating)
+            .accessibilityLabel(Text(localizedString("common.close", locale: locale)))
         }
     }
 
@@ -77,21 +91,27 @@ struct MemoryReviewSessionView: View {
                 textKey: "memory.review.finished.body",
                 systemImage: "sparkles"
             )
-            Button(localizedString("memory.review.done")) { onClose() }
-                .buttonStyle(.plain)
-                .foregroundStyle(LangoTraceDesign.ColorToken.accent)
+            Button(action: onClose) {
+                LocalizedText("memory.review.done")
+                    .frame(minHeight: LangoTraceDesign.Density.minimumTouchTarget)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(LangoTraceDesign.ColorToken.accent)
         }
     }
 
     private var failureState: some View {
         VStack(alignment: .leading, spacing: 12) {
             LocalizedText(store.failure?.messageKey ?? "memory.review.loadFailed")
+                .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
             Button {
                 Task { await store.retry() }
             } label: {
                 LocalizedText(store.failure == .changed ? "memory.review.reload" : "learningContent.retry")
+                    .frame(minHeight: LangoTraceDesign.Density.minimumTouchTarget)
             }
+            .buttonStyle(.borderless)
             .disabled(store.isMutating)
         }
     }
@@ -111,7 +131,7 @@ struct MemoryReviewSessionView: View {
                     Button {
                         store.reveal()
                     } label: {
-                        localizedText("memory.review.reveal")
+                        LocalizedText("memory.review.reveal")
                             .font(.subheadline.weight(.semibold))
                             .frame(minHeight: 44)
                             .frame(maxWidth: .infinity)
@@ -155,8 +175,9 @@ struct MemoryReviewSessionView: View {
             Button {
                 Task { await store.master(item) }
             } label: {
-                localizedText("memory.review.markMastered")
-                    .font(.caption.weight(.semibold))
+                LocalizedText("memory.review.markMastered")
+                    .frame(minHeight: 44)
+                    .font(.subheadline.weight(.semibold))
             }
             .buttonStyle(.plain)
             .foregroundStyle(LangoTraceDesign.ColorToken.accent)
@@ -168,7 +189,9 @@ struct MemoryReviewSessionView: View {
         Button {
             Task { await action() }
         } label: {
-            localizedText(titleKey)
+            LocalizedText(titleKey)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .font(.subheadline.weight(.semibold))
                 .frame(minHeight: 44)
                 .frame(maxWidth: .infinity)

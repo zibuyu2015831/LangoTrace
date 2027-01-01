@@ -155,7 +155,12 @@ struct MemoryReviewSessionTests {
         for key in [
             MemoryReviewSessionViewModel.Failure.load.messageKey,
             MemoryReviewSessionViewModel.Failure.changed.messageKey,
-            "memory.review.reload",
+            "memory.review.reload", MemoryReviewSessionViewModel.Failure.save.messageKey,
+            "memory.review.title", "memory.review.done", "memory.review.reveal", "memory.review.remembered",
+            "memory.review.needsAnotherLook", "memory.review.markMastered", "memory.review.start",
+            "memory.review.empty.title", "memory.review.empty.body",
+            "memory.review.finished.title", "memory.review.finished.body",
+            "memory.stats.deposited", "memory.stats.due", "memory.stats.mastered", "common.close",
         ] {
             let localized = try #require(strings[key]?["localizations"] as? [String: [String: Any]])
             for code in InterfaceLanguagePreference.supportedLanguageCodes {
@@ -163,6 +168,19 @@ struct MemoryReviewSessionTests {
                 #expect(unit["value"]?.isEmpty == false)
             }
         }
+    }
+
+    @Test("Equal revisions in separate workspaces do not share a SwiftUI refresh task")
+    func taskIdentity() {
+        let first = MemoryWorkspace(spaceID: "a")
+        let other = MemoryWorkspace(spaceID: "b")
+        let fresh = MemoryWorkspace(spaceID: "a")
+        let request = first.entries.request
+        #expect(request == first.entries.request)
+        #expect(request != fresh.entries.request)
+        #expect(request != other.entries.request)
+        first.entries.invalidate()
+        #expect(request != first.entries.request)
     }
 
     @Test("Older loads cannot replace a fresh batch", .timeLimit(.minutes(1)))

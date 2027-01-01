@@ -7,6 +7,16 @@ final class MemoryReadState<Value: Sendable> {
     private let spaceID: String
     @ObservationIgnored private var generation = 0
     private(set) var revision = 0
+
+    struct Request: Equatable {
+        let owner: ObjectIdentifier
+        let revision: Int
+    }
+
+    var request: Request {
+        Request(owner: ObjectIdentifier(self), revision: revision)
+    }
+
     private(set) var value: Value?
     private(set) var failure: MemoryDepositFailure?
 
@@ -45,7 +55,7 @@ extension MemoryReadState where Value == Set<String> {
 
 @MainActor @Observable
 final class MemoryWorkspace {
-    private let spaceID: String
+    let spaceID: String
     private(set) var isDepositing = false
     private(set) var depositFailure: MemoryDepositFailure?
 

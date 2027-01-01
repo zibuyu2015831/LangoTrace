@@ -379,6 +379,7 @@ struct PadWorkspaceContentView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 SectionCaption(titleKey: "pad.memory.section.title", subtitleKey: "pad.memory.section.subtitle")
+                MemoryReviewDashboard(workspace: contentStore.memoryWorkspace)
                 SectionCaption(titleKey: "phone.memory.deposited.title", subtitleKey: "phone.memory.deposited.subtitle")
                 DepositedMemoryList(workspace: contentStore.memoryWorkspace)
                 MemoryLayerSummaryView(memoryItems: memoryItems)
