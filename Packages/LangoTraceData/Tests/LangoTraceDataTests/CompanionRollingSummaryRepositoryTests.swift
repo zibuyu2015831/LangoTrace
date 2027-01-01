@@ -37,6 +37,29 @@ struct CompanionRollingSummaryRepositoryTests {
         return (thread, ids)
     }
 
+    @Test("Incremental reads match full filtering even after deleting a covered message")
+    func incrementalReadsAfterDeletion() throws {
+        let database = try makeDatabase()
+        try database.writer.write { try seedSpace($0) }
+        let repository = GRDBCompanionRepository(writer: database.writer)
+        let (thread, ids) = try seedThread(repository, count: 42)
+        try repository.updateRollingSummary(threadID: thread.id, text: "past", coversThroughSequence: 28)
+        let tail = try repository.replyHistory(threadID: thread.id, recentLimit: 20) { _, _ in true }
+        let all = try repository.messages(threadID: thread.id)
+        #expect(Array(tail.messages.dropLast(12)) == all.dropLast(12).filter { $0.sequence > 28 })
+        try repository.deleteMessageAndSubsequent(messageID: ids[28])
+        let rebuilt = try repository.replyHistory(threadID: thread.id, recentLimit: 20) { count, watermark in
+            count > 24 && watermark == nil
+        }
+        #expect(rebuilt.needsSummaryFold)
+        #expect(rebuilt.summary == nil)
+        #expect(rebuilt.messages == Array(all.prefix(28)))
+        try repository.clearThread(threadID: thread.id)
+        let empty = try repository.replyHistory(threadID: thread.id, recentLimit: 20) { count, _ in count > 24 }
+        #expect(!empty.needsSummaryFold)
+        #expect(empty.messages.isEmpty)
+    }
+
     // MARK: - Migration
 
     @Test("v33 adds the rolling-summary columns, defaulting null for existing rows")

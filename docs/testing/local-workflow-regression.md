@@ -11,7 +11,7 @@
 | 文件读写、目标空间、回滚和本地检索 | `swift test --package-path Packages/LangoTraceData --jobs 3 --filter 'LocalExportServiceTests|LocalSearchTests'` |
 | 重新分析和练习记录 | `swift test --package-path Packages/LangoTraceData --jobs 3 --filter 'GRDBPracticeRepositoryTests|PracticeTextAttemptRepositoryTests|GRDBPracticeReadinessTests'`；UI 进度读取与重试使用 `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter 'PracticeListRefreshTests|LearningContentStoreTests'` |
 | 文件选择、确认和多语言提示 | `swift test --package-path Packages/LangoTraceUI --jobs 3 --filter 'PortableTransferTests|ThreePlatformPresentationCopyTests'` |
-| 语伴历史 | 分页查询用 `swift test --package-path Packages/LangoTraceData --jobs 2 --filter GRDBCompanionRepositoryTests`，加 `LANGOTRACE_CHAT_BENCHMARK=1` 可复测万条历史。界面状态用 `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter CompanionHistoryTests`。 |
+| 语伴历史 | 分页查询用 `swift test --package-path Packages/LangoTraceData --jobs 2 --filter GRDBCompanionRepositoryTests`，加 `LANGOTRACE_CHAT_BENCHMARK=1` 可复测万条历史的首屏与增量摘要查询。另用 `--filter CompanionRollingSummaryRepositoryTests` 检查删除后重建。界面状态用 `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter CompanionHistoryTests`。 |
 | 记忆与筛选 | `swift test --package-path Packages/LangoTraceUI --jobs 3 --filter 'TimelineDepositTests|EntryTimeline|MemoryReviewSessionTests'` |
 | 查询与导航 | `swift test --package-path Packages/LangoTraceUI --jobs 3 --filter 'SearchPaletteStoreTests|SearchNavigationTests|PhoneTabNavigationModelTests|InterfaceLanguageReactivityTests'` |
 | 阅读位置投影 | `swift test --package-path Packages/LangoTraceData --jobs 3 --filter 'ReadingProgressAndFavoriteTests|GRDBReadingLibraryRepositoryTests'` |

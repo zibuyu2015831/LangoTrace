@@ -256,14 +256,37 @@ struct GRDBCompanionRepositoryTests {
         let other = try repository.messagePage(threadID: "t2", beforeSequence: 1)
         #expect(other.messages.map(\.content) == ["other"])
         #expect(!other.hasEarlierMessages)
+        let beforeSummary = try repository.replyHistory(threadID: "t1", recentLimit: 20) { _, _ in false }
+        #expect(beforeSummary.summary == nil)
+        #expect(beforeSummary.messages.map(\.sequence) == Array(9980 ..< 10000))
+        for watermark in [9985, 9987, 9988, 9999] {
+            try repository.updateRollingSummary(threadID: "t1", text: "past", coversThroughSequence: watermark)
+            let tail = try repository.replyHistory(threadID: "t1", recentLimit: 20) { count, covered in
+                #expect(count == 10000)
+                #expect(covered == watermark)
+                return true
+            }
+            #expect(tail.summary?.coversThroughSequence == watermark)
+            #expect(tail.messages.map(\.sequence) == Array((watermark + 1) ..< 10000))
+            #expect(tail.messages.dropLast(12).map(\.sequence) == Array((watermark + 1) ..< max(9988, watermark + 1)))
+        }
+        let otherHistory = try repository.replyHistory(threadID: "t2", recentLimit: 20) { _, _ in true }
+        #expect(otherHistory.summary == nil)
+        #expect(otherHistory.messages.map(\.content) == ["other"])
+        try repository.updateRollingSummary(threadID: "t1", text: "past", coversThroughSequence: 9985)
         guard ProcessInfo.processInfo.environment["LANGOTRACE_CHAT_BENCHMARK"] == "1" else { return }
         let clock = ContinuousClock()
         var full: [Duration] = []
         var paged: [Duration] = []
+        var incremental: [Duration] = []
         for _ in 0 ..< 7 {
             try full.append(clock.measure { _ = try repository.messages(threadID: "t1") })
             try paged.append(clock.measure { _ = try repository.messagePage(threadID: "t1") })
+            try incremental.append(clock.measure {
+                _ = try repository.replyHistory(threadID: "t1", recentLimit: 20) { _, _ in true }
+            })
         }
+        print("benchmark: incremental summary read with 14 uncovered rows=\(incremental.sorted()[3])")
         print("benchmark: 10000 messages, median full=\(full.sorted()[3]), page=\(paged.sorted()[3])")
     }
 

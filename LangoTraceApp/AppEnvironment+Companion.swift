@@ -458,6 +458,7 @@ private func companionExtract(
 }
 
 struct CompanionSendState: Sendable {
+    static let recentVerbatimWindow = 12
     let database: AppDatabase
     let repository: GRDBCompanionRepository
     let thread: CompanionThread
@@ -496,32 +497,12 @@ func loadCompanionSendState(
         thread.languageSpaceID.utf8.elementsEqual(context.spaceID.utf8),
         let space = try? repository.languageContext(spaceID: thread.languageSpaceID),
         let persona = try? repository.loadPersona(spaceID: thread.languageSpaceID),
-        let messageCount = try? repository.messageCount(threadID: threadID)
-    else {
-        return nil
-    }
-    let existingSummary: CompanionRollingSummary?
-    do {
-        existingSummary = try repository.loadRollingSummary(threadID: threadID)
-    } catch {
-        return nil
-    }
-    let recentVerbatimWindow = 12
-    let needsSummaryFold = CompanionConversationEngine.shouldSummarize(
-        messageCount: messageCount,
-        watermark: existingSummary?.coversThroughSequence,
-        recentVerbatimWindow: recentVerbatimWindow
-    )
-    let history: [CompanionMessage]
-    do {
-        history = if needsSummaryFold {
-            try repository.messages(threadID: threadID)
-        } else {
-            try repository.recentMessages(threadID: threadID, limit: 20)
-        }
-    } catch {
-        return nil
-    }
+        let history = try? repository.replyHistory(threadID: threadID, recentLimit: 20, shouldFold: { count, watermark in
+            CompanionConversationEngine.shouldSummarize(
+                messageCount: count, watermark: watermark, recentVerbatimWindow: CompanionSendState.recentVerbatimWindow
+            )
+        })
+    else { return nil }
     let seedEntryBody: String?
     if let sourceEntryID = context.sourceEntryID {
         guard let entryBody = try? repository.entryBody(entryID: sourceEntryID, spaceID: context.spaceID) else {
@@ -537,9 +518,9 @@ func loadCompanionSendState(
         thread: thread,
         space: space,
         persona: persona,
-        history: history,
-        existingSummary: existingSummary,
-        needsSummaryFold: needsSummaryFold,
+        history: history.messages,
+        existingSummary: history.summary,
+        needsSummaryFold: history.needsSummaryFold,
         sourceEntryID: context.sourceEntryID,
         seedEntryBody: seedEntryBody
     )
@@ -572,9 +553,8 @@ private func foldCompanionSummaryIfNeeded(
     isCancelled: @escaping @Sendable () -> Bool
 ) async -> CompanionReplyFailure? {
     guard state.needsSummaryFold else { return nil }
-    let foldBoundary = max(0, state.history.count - 12)
-    let priorWatermark = state.existingSummary?.coversThroughSequence ?? Int.min
-    let toFold = state.history[0 ..< foldBoundary].filter { $0.sequence > priorWatermark }
+    // The snapshot already excludes every message covered by its summary.
+    let toFold = state.history.dropLast(CompanionSendState.recentVerbatimWindow)
     guard let newWatermark = toFold.last?.sequence else { return nil }
     guard !isCancelled() else { return .cancelled }
     let summaryOutcome = await engine.summarize(
