@@ -143,83 +143,6 @@ public struct GRDBCompanionRepository: Sendable {
         }
     }
 
-    /// All messages of a thread, ordered by sequence.
-    public func messages(threadID: String) throws -> [CompanionMessage] {
-        try writer.read { db in
-            let rows = try Row.fetchAll(
-                db,
-                sql: """
-                SELECT id, thread_id, sequence, role, content, detected_language,
-                       target_language_code, input_modality, audio_artifact_id, created_at
-                FROM companion_messages
-                WHERE thread_id = ?
-                ORDER BY sequence ASC
-                """,
-                arguments: [threadID]
-            )
-            return rows.compactMap(Self.message(from:))
-        }
-    }
-
-    /// Returns the persisted message count without materializing message bodies.
-    public func messageCount(threadID: String) throws -> Int {
-        try writer.read { db in
-            try Int.fetchOne(
-                db,
-                sql: "SELECT COUNT(*) FROM companion_messages WHERE thread_id = ?",
-                arguments: [threadID]
-            ) ?? 0
-        }
-    }
-
-    /// Returns the newest `limit` messages in the same ascending sequence order
-    /// as `messages(threadID:)`. The SQL reads the tail first so callers that
-    /// only need the provider context avoid materializing older message bodies.
-    public func recentMessages(threadID: String, limit: Int) throws -> [CompanionMessage] {
-        guard limit > 0 else { return [] }
-        return try messageRows(threadID: threadID, beforeSequence: nil, limit: limit)
-            .reversed().compactMap(Self.message(from:))
-    }
-
-    /// One indexed read supplies both the page and its boundary, even during concurrent appends.
-    public func messagePage(
-        threadID: String,
-        beforeSequence: Int? = nil,
-        limit: Int = CompanionMessagePage.size
-    ) throws -> CompanionMessagePage {
-        guard limit > 0 else { return CompanionMessagePage(messages: [], hasEarlierMessages: false) }
-        let size = min(limit, CompanionMessagePage.size)
-        let rows = try messageRows(threadID: threadID, beforeSequence: beforeSequence, limit: size + 1)
-        return CompanionMessagePage(
-            messages: rows.prefix(size).reversed().compactMap(Self.message(from:)),
-            hasEarlierMessages: rows.count > size
-        )
-    }
-
-    private func messageRows(threadID: String, beforeSequence: Int?, limit: Int) throws -> [Row] {
-        try writer.read { db in
-            var arguments: StatementArguments = [threadID]
-            var boundary = ""
-            if let beforeSequence {
-                boundary = "AND sequence < ?"
-                arguments += [beforeSequence]
-            }
-            arguments += [limit]
-            return try Row.fetchAll(
-                db,
-                sql: """
-                SELECT id, thread_id, sequence, role, content, detected_language,
-                       target_language_code, input_modality, audio_artifact_id, created_at
-                FROM companion_messages
-                WHERE thread_id = ? \(boundary)
-                ORDER BY sequence DESC
-                LIMIT ?
-                """,
-                arguments: arguments
-            )
-        }
-    }
-
     /// Deletes a message AND every message after it (linear-context self-consistency).
     ///
     /// Within the **same write transaction** it also invalidates the rolling
@@ -261,30 +184,6 @@ public struct GRDBCompanionRepository: Sendable {
     }
 
     // MARK: - Rolling summary (LM03-S3b-1 对话记忆)
-
-    /// Loads the thread's rolling summary, or nil when none is stored / it was
-    /// invalidated (any of the three columns NULL ⇒ no usable summary).
-    public func loadRollingSummary(threadID: String) throws -> CompanionRollingSummary? {
-        try writer.read { db in
-            guard let row = try Row.fetchOne(
-                db,
-                sql: """
-                SELECT rolling_summary, summary_covers_through_sequence, summary_updated_at
-                FROM companion_threads WHERE id = ?
-                """,
-                arguments: [threadID]
-            ) else { return nil }
-            let text: String? = row["rolling_summary"]
-            let covers: Int? = row["summary_covers_through_sequence"]
-            let updatedAt: Double? = row["summary_updated_at"]
-            guard let text, let covers, let updatedAt else { return nil }
-            return CompanionRollingSummary(
-                text: text,
-                coversThroughSequence: covers,
-                updatedAt: Date(timeIntervalSince1970: updatedAt)
-            )
-        }
-    }
 
     /// Persists / replaces the thread's rolling summary and its watermark.
     public func updateRollingSummary(
@@ -473,25 +372,6 @@ public struct GRDBCompanionRepository: Sendable {
             sourceEntryID: row["source_entry_id"],
             createdAt: Date(timeIntervalSince1970: row["created_at"]),
             usesLearnerProfile: usesProfile
-        )
-    }
-
-    private static func message(from row: Row) -> CompanionMessage? {
-        guard
-            let role = CompanionMessageRole(rawValue: row["role"]),
-            let modality = CompanionInputModality(rawValue: row["input_modality"])
-        else { return nil }
-        return CompanionMessage(
-            id: row["id"],
-            threadID: row["thread_id"],
-            sequence: row["sequence"],
-            role: role,
-            content: row["content"],
-            detectedLanguage: row["detected_language"],
-            targetLanguageCode: row["target_language_code"],
-            inputModality: modality,
-            audioArtifactID: row["audio_artifact_id"],
-            createdAt: Date(timeIntervalSince1970: row["created_at"])
         )
     }
 

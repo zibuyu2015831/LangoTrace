@@ -202,6 +202,17 @@ final class AppEnvironmentBootstrapTests: XCTestCase {
         let previous = try await actions.loadEarlierMessages(thread.id, 2, 50)
         XCTAssertEqual(previous.messages.map(\.sequence), [0, 1])
         XCTAssertFalse(previous.hasEarlierMessages)
+
+        try repository.updateRollingSummary(threadID: thread.id, text: "earlier", coversThroughSequence: 37)
+        let context = CompanionSendContext(
+            threadID: thread.id, spaceID: space.id, sourceEntryID: nil, isCancelled: { false }
+        )
+        let state = try XCTUnwrap(loadCompanionSendState(
+            context: context, databaseFactory: SharedAppDatabaseFactory(preopenedDatabase: database)
+        ))
+        XCTAssertTrue(state.needsSummaryFold)
+        XCTAssertEqual(state.existingSummary?.text, "earlier")
+        XCTAssertEqual(state.history.map(\.sequence), Array(38 ..< 52))
     }
 
     func testCompanionSeedComesOnlyFromTheExplicitRoute() throws {
