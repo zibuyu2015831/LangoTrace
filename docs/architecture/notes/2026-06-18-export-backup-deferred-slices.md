@@ -12,7 +12,7 @@ E10 在批量 run 中按切片落地。**Slice 1 已实现并 CI 绿**：Core `I
 
 以下 **deferred**，各有明确恢复入口：
 
-1. **macOS 文件面板 UI（Slice 2，需 macOS runner 验证）**：`fileExporter`/`fileImporter`、`com.apple.security.files.user-selected.read-write` entitlement、security-scoped URL、目录包写盘。接线点 `MacWorkspaceContentView.swift` 的 `.importExport` case（当前仍 unavailable 占位）。引擎 `GRDBLocalExportService.exportPackageData`/`importPackage(packageData:)` 已就绪，Slice 2 只需把 Data 接到文件面板。
+1. **macOS 文件面板 UI（2027-01-01 已接入，下述为原计划）**：`fileExporter`/`fileImporter`、`com.apple.security.files.user-selected.read-write` entitlement、security-scoped URL、目录包写盘。接线点 `MacWorkspaceContentView.swift` 的 `.importExport` case（当前仍 unavailable 占位）。引擎 `GRDBLocalExportService.exportPackageData`/`importPackage(packageData:)` 已就绪，Slice 2 只需把 Data 接到文件面板。
 2. **附件文件打包（Slice 2）**：照片原图 / 练习录音的 `attachments/` 打包是对 `media_artifacts` 默认 excluded-from-export policy 的显式用户授权覆盖；缩略图 + TTS 文件不打包（可重建）。需 macOS 文件 IO + 逐文件 SHA-256。
 3. **加密 / 口令备份包（独立方案）**：依赖当前**不存在**的 KDF / 密钥管理 / 加密-at-rest 安全存储（现仅有 Keychain 存 AI key 引用）。在该基础设施落地前不实现；凭证永不进导出包（决策 9）。
 4. **其余主数据表导出**：learning_materials(+sentences/revision_notes)、reading 域主表、practice_sessions/practice_text_attempts、entry_photo_attachments 元数据。Slice 1 引擎格式（manifest + snapshot 家族 + checksum + 同 id skip）已证明，扩展为机械添加 snapshot 类型 + 读/写 SQL。
@@ -32,3 +32,7 @@ E10 在批量 run 中按切片落地。**Slice 1 已实现并 CI 绿**：Core `I
 
 - `docs/plans/done/2026-12-30-refactor-streaming-export-foundation.md`
 - `docs/review/rounds/2026-12-30-streaming-export-foundation/README.md`
+
+## 2027-01-01 文件面板与空间隔离
+
+Mac 工作台通过系统文件面板读写单个 JSON，沙盒权限仅限用户选择的文件。按规范 007 采用 32 MiB 上限，同空间确认导入，双向均排除附件和凭证。导出前按当前可见记录筛选记忆关联。导入旧文件时保留独立记忆，不复活已删除来源。后续大文件支持需同时处理流式导入、用户确认期间的不可变快照和取消清理。

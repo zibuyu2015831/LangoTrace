@@ -1,0 +1,150 @@
+#if os(macOS)
+    import CoreTransferable
+    import Foundation
+    import LangoTraceCore
+    import SwiftUI
+    import Synchronization
+    import UniformTypeIdentifiers
+
+    enum PortableTransferFailure: Error, Equatable {
+        case wrongSpace, tooLarge, read, invalid, save, merge
+    }
+
+    struct PortableTransferFile: Transferable {
+        static let byteLimit = 32 * 1024 * 1024
+        let data: Data
+
+        static var transferRepresentation: some TransferRepresentation {
+            DataRepresentation(exportedContentType: .json) { $0.data }
+        }
+
+        static func read(_ url: URL, limit: Int = byteLimit) async throws -> Data {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let metadata = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+            guard metadata.isRegularFile == true else { throw PortableTransferFailure.read }
+            guard (metadata.fileSize ?? 0) <= limit else { throw PortableTransferFailure.tooLarge }
+            let handle = try FileHandle(forReadingFrom: url)
+            defer { try? handle.close() }
+            var data = Data()
+            while let chunk = try handle.read(upToCount: min(64 * 1024, limit - data.count + 1)), !chunk.isEmpty {
+                try Task.checkCancellation()
+                guard chunk.count <= limit - data.count else { throw PortableTransferFailure.tooLarge }
+                data.append(chunk)
+            }
+            return data
+        }
+    }
+
+    @MainActor
+    final class MacPortableTransferStore: ObservableObject {
+        enum Phase: Equatable {
+            case idle, preparing, saving, reading, importing, exported
+            case preview(ImportPreview)
+            case imported(added: Int, skipped: Int)
+            case failed(PortableTransferFailure)
+
+            var allowsNewOperation: Bool {
+                switch self {
+                case .idle, .exported, .imported, .failed: true
+                default: false
+                }
+            }
+        }
+
+        @Published private(set) var phase: Phase = .idle
+        private(set) var exportFile: PortableTransferFile?
+        private let spaceID: String
+        private var pendingImport: Data?
+        private var generation = 0
+
+        init(spaceID: String) {
+            self.spaceID = spaceID
+        }
+
+        func reset() {
+            generation += 1
+            exportFile = nil
+            pendingImport = nil
+            phase = .idle
+        }
+
+        func prepareExport(using actions: PortableTransferActions, limit: Int = PortableTransferFile.byteLimit) async {
+            guard phase.allowsNewOperation else { return }
+            let token = generation
+            phase = .preparing
+            let buffer = Mutex(Data())
+            do {
+                try await actions.export(spaceID) { chunk in
+                    try Task.checkCancellation()
+                    try buffer.withLock { data in
+                        guard chunk.count <= limit - data.count else { throw PortableTransferFailure.tooLarge }
+                        data.append(chunk)
+                    }
+                }
+                try Task.checkCancellation()
+                guard generation == token else { return }
+                exportFile = PortableTransferFile(data: buffer.withLock { $0 })
+                phase = .saving
+            } catch {
+                fail(error, token: token, fallback: .save)
+            }
+        }
+
+        func finishExport(success: Bool) {
+            guard phase == .saving else { return }
+            exportFile = nil
+            phase = success ? .exported : .failed(.save)
+        }
+
+        func preview(using actions: PortableTransferActions, read: @Sendable () async throws -> Data) async {
+            guard phase.allowsNewOperation else { return }
+            let token = generation
+            phase = .reading
+            var failure: PortableTransferFailure = .read
+            do {
+                let data = try await read()
+                try Task.checkCancellation()
+                guard generation == token else { return }
+                failure = .invalid
+                let summary = try await actions.preview(data)
+                try Task.checkCancellation()
+                guard generation == token else { return }
+                guard summary.spaceID == spaceID else { throw PortableTransferFailure.wrongSpace }
+                pendingImport = data
+                phase = .preview(summary)
+            } catch {
+                fail(error, token: token, fallback: failure)
+            }
+        }
+
+        func confirm(using actions: PortableTransferActions) async -> Bool {
+            guard case .preview = phase, let data = pendingImport else { return false }
+            let token = generation
+            pendingImport = nil
+            phase = .importing
+            do {
+                try Task.checkCancellation()
+                let result = try await actions.merge(data, spaceID)
+                guard token == generation else { return true }
+                phase = .imported(
+                    added: result.importedEntries + result.importedMemories,
+                    skipped: result.skippedEntries + result.skippedMemories
+                )
+                return true
+            } catch {
+                fail(error, token: token, fallback: .merge)
+                return false
+            }
+        }
+
+        private func fail(_ error: any Error, token: Int, fallback: PortableTransferFailure) {
+            guard token == generation else { return }
+            if error is CancellationError || Task.isCancelled {
+                reset()
+            } else {
+                phase = .failed(error as? PortableTransferFailure ?? fallback)
+            }
+        }
+    }
+#endif

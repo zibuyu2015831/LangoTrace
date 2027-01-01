@@ -138,6 +138,7 @@ struct LangoTraceApp: App {
         .environment(\.photoDisplayActions, environment.photoDisplayActions)
         .environment(\.aiRequestPreviewActions, environment.aiRequestPreviewActions)
         .environment(\.aiRequestLogActions, environment.aiRequestLogActions)
+        .environment(\.portableTransferActions, environment.portableTransferActions)
         .environment(\.localSearchActions, environment.localSearchActions)
         .environment(\.memoryDepositActions, environment.memoryDepositActions)
         .environment(\.memoryReviewActions, environment.memoryReviewActions)

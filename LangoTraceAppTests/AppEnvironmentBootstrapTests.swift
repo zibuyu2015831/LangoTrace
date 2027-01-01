@@ -5,6 +5,8 @@ import LangoTraceCore
 import LangoTraceData
 import LangoTraceSpeech
 import LangoTraceSync
+import LangoTraceUI
+import Synchronization
 import XCTest
 
 final class AppEnvironmentBootstrapTests: XCTestCase {
@@ -33,6 +35,36 @@ final class AppEnvironmentBootstrapTests: XCTestCase {
         XCTAssertEqual(repositoryType, "GRDBLearningContentRepositoryBridge")
         XCTAssertFalse(repositoryType.contains("InMemory"))
         XCTAssertFalse(repositoryType.contains("Unavailable"))
+    }
+
+    func testPortableTransferActionsShareCurrentDatabaseAndRespectConfirmedSpace() async throws {
+        let database = try AppDatabase.inMemory()
+        let environment = AppEnvironment.bootstrap(preopenedDatabase: database)
+        let actions = try XCTUnwrap(environment.portableTransferActions)
+        let space = try environment.makeLanguageSpaceRepository().createLanguageSpace(
+            input: CreateLanguageSpaceInput(
+                nativeLanguageCode: "zh-Hans", targetLanguageCode: "en", level: .b1, displayName: "English"
+            )
+        )
+        _ = try GRDBLearningContentRepository(database: database).createEntry(
+            NewLearningEntryDraft(title: "A", body: "Journal", source: .typedText, scene: "Daily"),
+            in: space.id
+        )
+        let buffer = Mutex(Data())
+        try await actions.export(space.id) { chunk in buffer.withLock { $0.append(chunk) } }
+        let data = buffer.withLock { $0 }
+        let preview = try await actions.preview(data)
+        XCTAssertEqual(preview.spaceID, space.id)
+        XCTAssertEqual(preview.entryCount, 1)
+        do {
+            _ = try await actions.merge(data, "not-this-space")
+            XCTFail("Mismatched space must fail")
+        } catch let failure as LangoTraceData.ImportError {
+            XCTAssertEqual(failure.reason, .malformed)
+        }
+        let result = try await actions.merge(data, space.id)
+        XCTAssertEqual(result.skippedEntries, 1)
+        XCTAssertEqual(result.importedEntries, 0)
     }
 
     func testBootstrapKeepsUnimplementedExternalServicesDisabled() {
