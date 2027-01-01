@@ -120,7 +120,9 @@ struct CompanionChatStoreTests {
     func staleLoadResultCannotOverwriteLatestLoad() async {
         let loadGate = LoadGate()
         let old = CompanionLoadedThread(threadID: "old", messages: [message("old-message", .assistant, "old")])
-        let latest = CompanionLoadedThread(threadID: "latest", messages: [message("latest-message", .assistant, "latest")])
+        let latest = CompanionLoadedThread(
+            threadID: "latest", messages: [message("latest-message", .assistant, "latest")]
+        )
         let actions = CompanionChatActions(
             loadThread: { _, _ in await loadGate.suspend() },
             send: { _, _, _ in .failed(.other) },
@@ -260,7 +262,9 @@ struct CompanionChatStoreTests {
         await sending.value
         #expect(store.messages.isEmpty)
     }
+}
 
+extension CompanionChatStoreTests {
     @Test("delete failure preserves transcript and offers retry")
     func deleteFailurePreservesTranscriptAndOffersRetry() async {
         let original = message("m1", .assistant, "keep me")
@@ -340,7 +344,7 @@ struct CompanionChatStoreTests {
     @Test("repeated mutation while busy is ignored")
     func repeatedMutationWhileBusyIsIgnored() async {
         let box = MutationBox()
-        let gate = MutationGate()
+        let gate = CompanionMutationTestGate()
         let initial = message("m1", .assistant, "hi")
         let actions = CompanionChatActions(
             loadThread: { _, _ in CompanionLoadedThread(threadID: "t1", messages: [initial]) },
@@ -427,7 +431,7 @@ extension CompanionChatStoreTests {
     @Test("A clear failure arriving after reload cannot restore destructive retry")
     func staleClear() async {
         var actions = CompanionChatActions.disabled
-        let gate = MutationGate()
+        let gate = CompanionMutationTestGate()
         actions.loadThread = { _, _ in CompanionLoadedThread(threadID: "t1", messages: []) }
         actions.clear = { _ in
             await gate.wait()
@@ -455,7 +459,7 @@ private final class MutationBox: @unchecked Sendable {
     var loadCount = 0
 }
 
-private actor MutationGate {
+actor CompanionMutationTestGate {
     private var callCount = 0
     private var continuation: CheckedContinuation<Void, Never>?
 
