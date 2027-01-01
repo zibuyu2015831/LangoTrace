@@ -51,12 +51,12 @@
 
 ## 严格方案自审核记录
 
-审核日期：2027-01-01  
-审核方式：隔离性能审计 + 主会话核对 Package.swift、workflow 和验证规范  
-审核轮次：双轮  
-发现摘要：P1 是分类器若漏掉未知路径会跳过必要验证，已将未知路径、workflow、脚本、App 和工程文件归入 full validation。P1 是 package API 变化可能破坏 App 装配，已保留 package-only 的 macOS App build/test。P2 是 package 测试执行顺序仍较慢，暂不并行以避免 runner 资源争用。P2 是 iOS/iPad 构建对纯 AI/Speech/Sync package 的边际收益较低，先降为 macOS App build/test，main/manual 仍全量覆盖。  
-写回修改：新增纯 Python scope 分类器和测试，workflow 使用 JSON 输出生成矩阵式 package steps，并保留 full-validation backstop。  
-仍需用户确认的问题：无。  
+- 审核日期：2027-01-01
+- 审核方式：隔离性能审计 + 主会话核对 Package.swift、workflow 和验证规范
+- 审核轮次：双轮
+- 发现摘要：P1 是分类器若漏掉未知路径会跳过必要验证，已将未知路径、workflow、脚本、App 和工程文件归入 full validation。P1 是 package API 变化可能破坏 App 装配，已保留 package-only 的 macOS App build/test。P2 是 package 测试执行顺序仍较慢，暂不并行以避免 runner 资源争用。P2 是 iOS/iPad 构建对纯 AI/Speech/Sync package 的边际收益较低，先降为 macOS App build/test，带 `[ci]` 的主干推送和手动触发仍全量覆盖。
+- 写回修改：新增纯 Python scope 分类器和测试，workflow 按分类器输出依次执行包测试，并保留 full-validation backstop。
+- 仍需用户确认的问题：无。
 是否允许进入实现：是。
 
 ## TDD / 测试落点

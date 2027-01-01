@@ -39,12 +39,12 @@
 
 ## 严格方案自审核记录
 
-审核日期：2027-01-01  
-审核方式：隔离产品审计 + 主会话核对 UI、Data schema、repository 和 projection reader  
-审核轮次：双轮  
-发现摘要：P1 是 UI 硬编码造成事实误报，必须以 Data 聚合为 source of truth。P1 是完成语义若只看 status 会遗漏 ready recording/text attempt，已明确复用现有 completedSentenceIDs 语义。P2 是问题句定义需要避免回译误判，已限定为 problem_marked 或正 diff。P2 是同步 fallback repository 需要兼容，新增 protocol 默认实现并在 GRDB / InMemory 提供结果。  
-写回修改：新增 `PracticeProgress` value object、GRDB 聚合、projection/store seam 和行为测试。  
-仍需用户确认的问题：无。  
+- 审核日期：2027-01-01
+- 审核方式：隔离产品审计 + 主会话核对 UI、Data schema、repository 和 projection reader
+- 审核轮次：双轮
+- 发现摘要：P1 是 UI 硬编码造成事实误报，必须以 Data 聚合为 source of truth。P1 是完成语义若只看 status 会遗漏 ready recording/text attempt，已明确复用现有 completedSentenceIDs 语义。P2 是问题句定义需要避免回译误判，已限定为 problem_marked 或正 diff。P2 是同步 fallback repository 需要兼容，新增 protocol 默认实现并在 GRDB / InMemory 提供结果。
+- 写回修改：新增 `PracticeProgress` value object、GRDB 聚合、projection/store seam 和行为测试。
+- 仍需用户确认的问题：无。
 是否允许进入实现：是。
 
 ## TDD / 测试落点
