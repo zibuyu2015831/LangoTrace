@@ -104,6 +104,12 @@ final class MemoryWorkspace {
         statistics.invalidate()
     }
 
+    func resume(_ item: DepositedMemoryItem, using write: MemoryLibraryState.Resume) async {
+        if await items.resume(item, using: write) {
+            statistics.invalidate()
+        }
+    }
+
     func didReview() {
         items.invalidate()
         statistics.invalidate()

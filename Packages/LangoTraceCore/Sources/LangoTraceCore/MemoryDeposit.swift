@@ -206,7 +206,7 @@ public protocol MemoryItemRepository: Sendable {
         item: DepositedMemoryItem, outcome: MemoryReviewOutcome, now: Date
     ) async throws -> DepositedMemoryItem
     func markMastered(item: DepositedMemoryItem, now: Date) async throws
-    func resumeReview(item: DepositedMemoryItem, now: Date) async throws
+    func resumeReview(item: DepositedMemoryItem, now: Date) async throws -> DepositedMemoryItem
     /// Low-pressure dashboard counts for a space.
     func memoryStatistics(spaceID: String, now: Date) async throws -> MemoryStatistics
 }

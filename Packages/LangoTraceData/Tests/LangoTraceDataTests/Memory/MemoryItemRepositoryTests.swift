@@ -297,10 +297,21 @@ struct MemoryItemRepositoryTests {
         let now = Date(timeIntervalSince1970: 1_000_000)
         let repository = try GRDBMemoryItemRepository(database: makeDatabase())
         let deposited = try await repository.deposit(input())
-        try await repository.markMastered(item: deposited, now: now)
+        let earlier = try await repository.recordReviewOutcome(
+            item: deposited, outcome: .remembered, now: now.addingTimeInterval(-2 * 86400)
+        )
+        let completionTime = now.addingTimeInterval(-3600)
+        try await repository.markMastered(item: earlier, now: completionTime)
         #expect(try await repository.dueItems(spaceID: "space-1", limit: 10, now: now).isEmpty)
         let completed = try #require(try await repository.listMemoryItems(spaceID: "space-1").first)
-        try await repository.resumeReview(item: completed, now: now)
+        let resumed = try await repository.resumeReview(item: completed, now: now)
+        #expect(resumed.reviewState == .scheduled)
+        #expect(resumed.reviewDueAt == now.addingTimeInterval(86400))
+        #expect(resumed.masteredAt == nil)
+        #expect(resumed.reviewCount == 1)
+        #expect(resumed.lastReviewedAt == completionTime)
+        #expect(try await repository.listMemoryItems(spaceID: "space-1") == [resumed])
+        #expect(try await repository.dueItems(spaceID: "space-1", limit: 10, now: now).isEmpty)
         await #expect(throws: MemoryReviewError.changed) {
             try await repository.resumeReview(item: completed, now: now)
         }

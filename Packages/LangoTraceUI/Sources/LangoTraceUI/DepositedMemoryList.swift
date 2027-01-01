@@ -47,15 +47,12 @@ struct DepositedMemoryList: View {
                     LocalizedText("memory.library.missing")
                         .foregroundStyle(.secondary)
                 }
-                if items.isEmpty, state.failure == nil {
+                if items.isEmpty, state.failure == nil, state.more == nil {
                     emptyState
                 } else {
                     LazyVStack(alignment: .leading, spacing: 12) {
                         ForEach(items, id: \.libraryID) { item in
-                            CompactPanel(
-                                title: item.text, text: item.note,
-                                systemImage: item.libraryID == state.focusedID ? "magnifyingglass" : "checkmark.seal"
-                            )
+                            MemoryLibraryCard(item: item, workspace: workspace)
                         }
                     }
                 }
@@ -105,5 +102,75 @@ struct DepositedMemoryList: View {
         }
         .buttonStyle(.borderless)
         .disabled(state.loadingMore)
+    }
+}
+
+private struct MemoryLibraryCard: View {
+    let item: DepositedMemoryItem
+    let workspace: MemoryWorkspace
+    @Environment(\.memoryReviewActions) private var actions
+    @Environment(\.locale) private var locale
+
+    private var state: MemoryLibraryState { workspace.items }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: item.libraryID == state.focusedID ? "magnifyingglass" : "checkmark.seal")
+                .font(.headline)
+                .foregroundStyle(LangoTraceDesign.ColorToken.accent)
+                .frame(width: 34, height: 34)
+                .background(LangoTraceDesign.ColorToken.surfaceAccentMuted)
+                .clipShape(Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(item.text).font(.headline)
+                if !item.note.isEmpty {
+                    Text(item.note)
+                        .font(.callout)
+                        .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
+                }
+                if item.reviewState == .mastered {
+                    resumeControls
+                } else if let date = item.reviewDueAt {
+                    VStack(alignment: .leading, spacing: 2) {
+                        LocalizedText("memory.library.nextReview")
+                        Text(date, format: .dateTime.year().month().day().hour().minute())
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .langoPanel(padding: 16)
+    }
+
+    @ViewBuilder
+    private var resumeControls: some View {
+        LocalizedText("memory.stats.mastered")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        if state.resumeFailureID == item.libraryID {
+            LocalizedText("memory.library.resumeFailed")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+        Button {
+            Task { await workspace.resume(item, using: actions.resumeReview) }
+        } label: {
+            HStack {
+                if state.resumingID == item.libraryID { ProgressView().controlSize(.small) }
+                LocalizedText("memory.library.resume")
+                    .multilineTextAlignment(.leading)
+            }
+            .frame(minHeight: LangoTraceDesign.Density.minimumTouchTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .disabled(!state.isCurrent || state.resumingID != nil)
+        .accessibilityLabel(Text("\(localizedString("memory.library.resume", locale: locale)), \(item.text)"))
     }
 }

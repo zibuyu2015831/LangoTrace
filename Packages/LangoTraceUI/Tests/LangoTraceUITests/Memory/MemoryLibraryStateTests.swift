@@ -107,12 +107,85 @@ struct MemoryLibraryStateTests {
         #expect(state.failure == .other)
     }
 
+    @Test("Resume updates the card in place and refreshes only statistics")
+    func resume() async throws {
+        let workspace = MemoryWorkspace(spaceID: "s")
+        let state = workspace.items
+        await state.refresh { request in
+            DepositedMemoryPage(
+                items: [card("a"), knownCard("b")], next: request.continuing(after: 1, id: "b")
+            )
+        }
+        let token = try #require(state.more)
+        await workspace.resume(knownCard("b")) { item in
+            await workspace.resume(item) { _ in
+                Issue.record("Duplicate write")
+                throw MemoryDepositFailure.other
+            }
+            return scheduled(item)
+        }
+        #expect(state.value == [card("a"), scheduled(knownCard("b"))])
+        #expect(state.more == token)
+        #expect(workspace.statistics.revision == 1)
+        #expect(workspace.candidates.revision == 0)
+        await workspace.resume(knownCard("b")) { _ in
+            Issue.record("Stale row")
+            throw MemoryDepositFailure.other
+        }
+    }
+
+    @Test("The mastered filter retains its continuation through a failed write and successful retry")
+    func resumeRetry() async throws {
+        let workspace = MemoryWorkspace(spaceID: "s")
+        let state = workspace.items
+        state.setFilter(.mastered)
+        await state.refresh { request in
+            DepositedMemoryPage(items: [knownCard("b")], next: request.continuing(after: 1, id: "b"))
+        }
+        let token = try #require(state.more)
+        await workspace.resume(knownCard("b")) { _ in throw MemoryReviewActionError.unavailable }
+        #expect(state.resumeFailureID == knownCard("b").libraryID)
+        #expect(state.value == [knownCard("b")])
+        #expect(workspace.statistics.revision == 0)
+        await workspace.resume(knownCard("b")) { scheduled($0) }
+        #expect(state.resumeFailureID == nil)
+        #expect(state.value == [])
+        #expect(state.more == token)
+        await state.loadMore(token) { _ in DepositedMemoryPage(items: [knownCard("c")]) }
+        #expect(state.value == [knownCard("c")])
+    }
+
+    @Test("Conflicts and scope changes never restore stale cards")
+    func staleResume() async {
+        let workspace = MemoryWorkspace(spaceID: "s")
+        let state = workspace.items
+        await state.refresh { _ in DepositedMemoryPage(items: [knownCard("a")]) }
+        await workspace.resume(knownCard("a")) { _ in throw MemoryReviewError.changed }
+        #expect(state.revision == 1)
+        #expect(state.resumeFailureID == nil)
+        #expect(workspace.statistics.revision == 1)
+        await workspace.resume(knownCard("a")) { _ in
+            Issue.record("Conflict was replayed")
+            throw MemoryDepositFailure.other
+        }
+        await state.refresh { _ in DepositedMemoryPage(items: [knownCard("a")]) }
+        await workspace.resume(knownCard("a")) { item in
+            await state.setFilter(.mastered)
+            return scheduled(item)
+        }
+        #expect(state.filter == .mastered)
+        #expect(state.value == nil)
+        #expect(workspace.statistics.revision == 2)
+    }
+
     @Test("Paging and filter controls have text in every interface language")
     func translations() throws {
         let url = langoTraceUISourceFileURL(named: "Resources/Localizable.xcstrings")
         let root = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         let strings = try #require(root["strings"] as? [String: [String: Any]])
-        for key in ["filter", "all", "more", "retryMore", "noneKnown", "missing"] {
+        for key in [
+            "filter", "all", "more", "retryMore", "noneKnown", "missing", "resume", "nextReview", "resumeFailed",
+        ] {
             let localized = try #require(strings["memory.library." + key]?["localizations"] as? [String: Any])
             for code in InterfaceLanguagePreference.supportedLanguageCodes {
                 #expect(localized[code] != nil)
@@ -127,4 +200,19 @@ private func card(_ id: String) -> DepositedMemoryItem {
         kind: .sentence, text: id, note: "", exampleTarget: "", exampleNative: "", difficulty: .easy,
         createdAt: Date(timeIntervalSince1970: 1)
     )
+}
+
+private func knownCard(_ id: String) -> DepositedMemoryItem {
+    var item = card(id)
+    item.reviewState = .mastered
+    item.masteredAt = Date(timeIntervalSince1970: 2)
+    return item
+}
+
+private func scheduled(_ item: DepositedMemoryItem) -> DepositedMemoryItem {
+    var updated = item
+    updated.reviewState = .scheduled
+    updated.reviewDueAt = Date(timeIntervalSince1970: 86402)
+    updated.masteredAt = nil
+    return updated
 }

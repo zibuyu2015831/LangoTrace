@@ -4,7 +4,7 @@
 
 ## 最新状态摘要
 
-- 最近审查轮次：`2027-01-01-memory-library-ui`。
+- 最近审查轮次：`2027-01-01-memory-resume-review`。
 - 最近完成时间：2027-01-01。
 - 待用户澄清的问题数：0。
 - 延后项：1。
@@ -13,6 +13,7 @@
 
 | 轮次 ID | 类型 | 启动时间 | 完成时间 | 状态 | 当前事实源 | 后续覆盖记录 | 可作为依据 | 链接 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `2027-01-01-memory-resume-review` | 专项审查 | 2027-01-01 | 2027-01-01 | Verified | 规范 007、回归手册 | none | Yes | [README](rounds/2027-01-01-memory-resume-review/README.md) |
 | `2027-01-01-memory-library-ui` | 专项审查 | 2027-01-01 | 2027-01-01 | Verified | 系统地图、页面清单、手动回归 | none | Yes | [README](rounds/2027-01-01-memory-library-ui/README.md) |
 | `2027-01-01-memory-library-pages` | 专项审查 | 2027-01-01 | 2027-01-01 | Verified | 规范 007、任务方案 83 | none | Yes | [README](rounds/2027-01-01-memory-library-pages/README.md) |
 | `2027-01-01-review-queue-index` | 专项审查 | 2027-01-01 | 2027-01-01 | Verified | 规范 007、任务方案 81 | none | Yes | [README](rounds/2027-01-01-review-queue-index/README.md) |

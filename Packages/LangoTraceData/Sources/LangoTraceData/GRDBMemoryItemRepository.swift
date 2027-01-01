@@ -184,9 +184,9 @@ public struct GRDBMemoryItemRepository: MemoryItemRepository, @unchecked Sendabl
         _ = try await applySchedule(MemoryReviewScheduler.markMastered(now: now), to: item, now: now)
     }
 
-    public func resumeReview(item: DepositedMemoryItem, now: Date) async throws {
+    public func resumeReview(item: DepositedMemoryItem, now: Date) async throws -> DepositedMemoryItem {
         guard item.reviewState == .mastered else { throw MemoryReviewError.changed }
-        _ = try await applySchedule(MemoryReviewScheduler.resumeReview(now: now), to: item, now: nil)
+        return try await applySchedule(MemoryReviewScheduler.resumeReview(now: now), to: item, now: nil)
     }
 
     public func memoryStatistics(spaceID: String, now: Date) async throws -> MemoryStatistics {

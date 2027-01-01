@@ -7,17 +7,22 @@ public struct MemoryReviewActions: Sendable {
     public var loadDueBatch: @Sendable (_ spaceID: String, _ limit: Int) async throws -> [DepositedMemoryItem]
     public var recordOutcome: @Sendable (DepositedMemoryItem, MemoryReviewOutcome) async throws -> Void
     public var markMastered: @Sendable (_ item: DepositedMemoryItem) async throws -> Void
+    public var resumeReview: @Sendable (DepositedMemoryItem) async throws -> DepositedMemoryItem
     public var statistics: @Sendable (_ spaceID: String) async throws -> MemoryStatistics
 
     public init(
         loadDueBatch: @escaping @Sendable (String, Int) async throws -> [DepositedMemoryItem],
         recordOutcome: @escaping @Sendable (DepositedMemoryItem, MemoryReviewOutcome) async throws -> Void,
         markMastered: @escaping @Sendable (DepositedMemoryItem) async throws -> Void,
+        resumeReview: @escaping @Sendable (DepositedMemoryItem) async throws -> DepositedMemoryItem = { _ in
+            throw MemoryReviewActionError.unavailable
+        },
         statistics: @escaping @Sendable (String) async throws -> MemoryStatistics
     ) {
         self.loadDueBatch = loadDueBatch
         self.recordOutcome = recordOutcome
         self.markMastered = markMastered
+        self.resumeReview = resumeReview
         self.statistics = statistics
     }
 
