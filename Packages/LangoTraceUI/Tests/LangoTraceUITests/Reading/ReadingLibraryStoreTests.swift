@@ -984,3 +984,47 @@ extension ReadingLibraryStoreTests {
         #expect(store.documents.first?.readingProgressState == .unstarted)
     }
 }
+
+extension ReadingLibraryStoreTests {
+    @Test("A body search resolves the current rendered block exactly once with Swift Character offsets")
+    func readingSearchJump() async throws {
+        let doc = ReadingLibraryDocumentContent.content(
+            id: "d", spaceID: "s", title: "Title", body: "Intro.\n\n👩🏽‍💻 **Needle** here.\n\nAnother needle."
+        )
+        let fake = FakeReadingLibraryActions(loadedDocuments: ["d": doc])
+        let store = ReadingLibraryStore(
+            languageSpace: .preview(id: "s", targetLanguageCode: "en"), actions: fake.actions
+        )
+        await store.openDocument("d", searchQuery: "needle")
+        let first = store.readingOpenToken
+        let source = ReadingSourceVersion(doc)
+        let foreign = ReadingSourceVersion(documentID: "d", spaceID: "other", revision: 1, structure: 1)
+        #expect(store.takeSearchAnchor(for: foreign, token: first) == nil)
+        let anchor = try #require(store.takeSearchAnchor(for: source, token: first))
+        #expect(anchor.blockIndex == 1)
+        let blocks = try #require(store.selectedPresentation?.blocks)
+        let paragraph = try #require(blocks.dropFirst().first?.text)
+        #expect(paragraph.dropFirst(anchor.characterOffset).hasPrefix("Needle"))
+        #expect(source.matches(anchor))
+        #expect(store.takeSearchAnchor(for: source, token: first) == nil)
+        await store.openDocument("d", searchQuery: "another")
+        #expect(store.readingOpenToken != first)
+        #expect(store.takeSearchAnchor(for: source, token: first) == nil)
+        #expect(store.takeSearchAnchor(for: source, token: store.readingOpenToken)?.blockIndex == 2)
+        await store.openDocument("d", searchQuery: "Title")
+        #expect(store.takeSearchAnchor(for: source, token: store.readingOpenToken) == nil)
+        #expect(store.selectedDocument?.readingPosition == nil)
+    }
+
+    @Test("A document returned for a different identity cannot take over the reader")
+    func wrongReadingIdentity() async {
+        let other = ReadingLibraryDocumentContent.content(id: "other", spaceID: "other", title: "Doc", body: "One")
+        let fake = FakeReadingLibraryActions(loadedDocuments: ["d": other])
+        let store = ReadingLibraryStore(
+            languageSpace: .preview(id: "s", targetLanguageCode: "en"), actions: fake.actions
+        )
+        await store.openDocument("d")
+        #expect(store.selectedDocument == nil)
+        #expect(store.selectedPresentation == nil)
+    }
+}

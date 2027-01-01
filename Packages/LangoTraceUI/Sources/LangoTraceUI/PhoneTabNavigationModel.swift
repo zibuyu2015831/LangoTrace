@@ -14,9 +14,9 @@ final class PhoneTabNavigationModel {
         case let .entry(id):
             selectedTab = .entries
             push(.entryDetail(id), on: .entries)
-        case let .readingDocument(id):
+        case let .readingDocument(id, _):
             selectedTab = .reading
-            push(.readingDocument(id), on: .reading)
+            readingPath = [.readingDocument(id)]
         case .memoryItem:
             memoryPath.removeAll()
             selectedTab = .memory
