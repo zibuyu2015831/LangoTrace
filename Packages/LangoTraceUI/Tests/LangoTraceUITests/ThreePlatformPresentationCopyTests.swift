@@ -67,7 +67,7 @@ struct ThreePlatformPresentationCopyTests {
         for (key, entry) in catalog.strings where prefixes.contains(where: key.hasPrefix) {
             let values = Dictionary(uniqueKeysWithValues: entry.localizedValues.map { ($0.locale, $0.value) })
             #expect(languages.isSubset(of: values.keys), "Missing translations for \(key)")
-            let expectedCount = ["transfer.counts", "transfer.result", "transfer.estimate"].contains(key) ? 2 : 0
+            let expectedCount = key == "transfer.counts" ? 3 : (key == "transfer.result" || key == "transfer.estimate" ? 2 : 0)
             for (locale, value) in values {
                 #expect(!value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 #expect(value.components(separatedBy: "%ld").count == expectedCount + 1, "\(key) [\(locale)]")
@@ -80,6 +80,11 @@ struct ThreePlatformPresentationCopyTests {
             #expect(title == localizedString("mac.section.importExport", locale: locale))
             if language != "en" { #expect(title != "Import / Export") }
         }
+        let transferViewSource = try String(
+            contentsOf: sourceFileURL(named: "ImportExport/PortableTransferView.swift"),
+            encoding: .utf8
+        )
+        #expect(transferViewSource.contains("estimate.importedReadingDocuments"))
     }
 
     @Test("Main platform SwiftUI surfaces avoid hard-coded engineering-stage wording")

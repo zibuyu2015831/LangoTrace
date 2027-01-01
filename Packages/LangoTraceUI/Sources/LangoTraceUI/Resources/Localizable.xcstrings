@@ -11058,49 +11058,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Entries %ld · Saved memories %ld"
+            "value": "Entries %ld · Saved memories %ld · Reading documents %ld"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "记录 %ld 条 · 沉淀记忆 %ld 条"
+            "value": "记录 %ld 条 · 沉淀记忆 %ld 条 · 阅读资料 %ld 份"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Entradas %ld · Recuerdos %ld"
+            "value": "Entradas %ld · Recuerdos %ld · Documentos de lectura %ld"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "記録 %ld 件 · 保存済みの表現 %ld 件"
+            "value": "記録 %ld 件 · 保存済みの表現 %ld 件 · 読み物 %ld 件"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Entrées %ld · Éléments mémorisés %ld"
+            "value": "Entrées %ld · Éléments mémorisés %ld · Documents de lecture %ld"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Einträge %ld · Gespeicherte Inhalte %ld"
+            "value": "Einträge %ld · Gespeicherte Inhalte %ld · Lesedokumente %ld"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "기록 %ld개 · 저장한 표현 %ld개"
+            "value": "기록 %ld개 · 저장한 표현 %ld개 · 읽기 자료 %ld개"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Записей %ld · Сохранённых выражений %ld"
+            "value": "Записей %ld · Сохранённых выражений %ld · Материалов для чтения %ld"
           }
         }
       }
