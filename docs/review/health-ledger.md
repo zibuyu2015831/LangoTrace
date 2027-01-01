@@ -21,6 +21,7 @@
 
 | 日期 | Commit | Trigger | Metrics | Verdict | Notes |
 | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `d0ae53b` | 记忆卡片跨层流程 | 同时间戳 53 张翻页后重复 0 张，过期提交计入复习 0 次。回归手册中显式指定包路径的 41 个过滤项均可匹配所在包的测试声明 | Verified | [阶段审查](rounds/2027-01-01-memory-workflow-milestone/README.md)保留对照样本与真机验证边界。 |
 | 2027-01-01 | `d0f4c9e` | 阅读位置、导入、选区与并行操作 | 已拆分的测试套件误引 1 处，修正后抽查 42 个过滤项均有对应源码。阅读提示 8 键 × 8 语言都有值 | Verified | [专项审查](rounds/2027-01-01-reading-resume-and-context/README.md)核对主干合并证据、性能边界和三端验收。 |
 | 2027-01-01 | `a6b1ed0` | 练习、文件交换、搜索与工具预检 | 记忆索引故障注入触发 3 项断言，恢复后通过。单改 Data 测试触发 0 次应用构建 | Verified | [专项审查](rounds/2027-01-01-practice-transfer-search/README.md)记录性能分布、设备验收与测试跳过项。 |
 | 2027-01-01 | `668d058` | 练习、AI 与验证范围 | 8 组基准进度相等，旧材料等 8 次错误判定归零，仅改 Data 测试触发 0 次应用构建 | Verified | [专项审查](rounds/2027-01-01-practice-and-validation/README.md)记录运行条件、适用范围和设备验证缺口。 |

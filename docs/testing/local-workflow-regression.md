@@ -14,6 +14,7 @@
 | 文件选择、确认和多语言提示 | `swift test --package-path Packages/LangoTraceUI --jobs 3 --filter 'PortableTransferTests|ThreePlatformPresentationCopyTests'` |
 | 语伴历史 | 分页查询用 `swift test --package-path Packages/LangoTraceData --jobs 2 --filter GRDBCompanionRepositoryTests`，加 `LANGOTRACE_CHAT_BENCHMARK=1` 可复测万条历史的首屏与增量摘要查询。另用 `--filter CompanionRollingSummaryRepositoryTests` 检查删除后重建。界面状态用 `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter CompanionHistoryTests`。 |
 | 记忆与筛选 | `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter 'TimelineDepositTests|EntryTimeline|MemoryReviewSessionTests|MemoryReviewHosting|MemoryLibraryState'` |
+| 记忆流程跨层回归 | `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter MemoryWorkflowTests`。内存库验证候选更新、来源删除、分页去重、过期提交和恢复复习。使用真实仓储和两个复习模型，系统窗口与辅助功能仍需手动检查。见[阶段审查](../review/rounds/2027-01-01-memory-workflow-milestone/README.md)。 |
 | 记录候选来源与标记 | `swift test --package-path Packages/LangoTraceData --jobs 2 --filter 'MemoryItemRepository|candidateIdentityAcrossReanalysis|CompanionBatchDepositTests'` |
 | 查询与导航 | `swift test --package-path Packages/LangoTraceUI --jobs 3 --filter 'SearchPaletteStoreTests|SearchNavigationTests|PhoneTabNavigationModelTests|InterfaceLanguageReactivityTests'` |
 | 阅读位置投影 | `swift test --package-path Packages/LangoTraceData --jobs 3 --filter 'ReadingProgressAndFavoriteTests|GRDBReadingLibraryRepositoryTests'` |
