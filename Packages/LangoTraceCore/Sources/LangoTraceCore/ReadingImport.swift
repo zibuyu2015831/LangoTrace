@@ -94,7 +94,7 @@ public enum ReadingImportPreflight {
         byteSize: Int,
         limits: ReadingImportPreflightLimits
     ) -> ReadingImportPreflightResult {
-        guard isSupportedFileExtension(filename) else {
+        guard textFileAdapter(for: filename) != nil else {
             return ReadingImportPreflightResult(
                 decision: .reject(.unsupportedFormat),
                 byteSize: byteSize,
@@ -144,9 +144,16 @@ public enum ReadingImportPreflight {
         return result
     }
 
-    private static func isSupportedFileExtension(_ filename: String) -> Bool {
-        let ext = filename.split(separator: ".").last.map { String($0).lowercased() }
-        return ext == "txt" || ext == "md"
+    private static let registry = ReadingImportFormatRegistry.verticalSliceDefaults()
+
+    /// Resolve only adapters that the inline text decoder can actually process.
+    public static func textFileAdapter(for filename: String) -> ReadingImportAdapterDescriptor? {
+        let ext = (filename as NSString).pathExtension
+        guard !ext.isEmpty, ext == ext.trimmingCharacters(in: .whitespacesAndNewlines),
+              let adapter = registry.adapter(forFileExtension: ext),
+              adapter.sourceFormat == .plainText || adapter.sourceFormat == .markdown
+        else { return nil }
+        return adapter
     }
 
     private static func isValidDecodedText(_ text: String) -> Bool {

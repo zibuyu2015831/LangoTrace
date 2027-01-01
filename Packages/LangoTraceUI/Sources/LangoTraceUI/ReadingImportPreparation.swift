@@ -15,7 +15,9 @@ enum ReadingImportPreparation {
             body,
             limits: .verticalSliceDefaults
         )
-        guard result.decision == .accept else {
+        guard result.decision == .accept,
+              let adapter = ReadingImportFormatRegistry.verticalSliceDefaults().adapter(for: .pastedText)
+        else {
             throw ReadingLibraryStoreError.preflightRejected
         }
 
@@ -25,9 +27,9 @@ enum ReadingImportPreparation {
                 ? String(body.prefix(40))
                 : title.trimmingCharacters(in: .whitespacesAndNewlines),
             body: body,
-            sourceFormat: .pastedText,
-            adapterID: "builtin.pasted_text",
-            adapterVersion: 1,
+            sourceFormat: adapter.sourceFormat,
+            adapterID: adapter.id,
+            adapterVersion: adapter.version,
             targetLanguageCode: space.targetLanguageCode,
             originalFilename: nil,
             originalFileExtension: nil,
@@ -69,7 +71,9 @@ enum ReadingImportPreparation {
             byteSize: byteSize,
             limits: .verticalSliceDefaults
         )
-        guard metadata.decision == .accept, metadata.shouldReadFileBody else {
+        guard metadata.decision == .accept, metadata.shouldReadFileBody,
+              let adapter = ReadingImportPreflight.textFileAdapter(for: filename)
+        else {
             throw ReadingLibraryStoreError.preflightRejected
         }
 
@@ -80,8 +84,7 @@ enum ReadingImportPreparation {
             throw ReadingLibraryStoreError.preflightRejected
         }
 
-        let ext = url.pathExtension.lowercased()
-        let sourceFormat: ReadingSourceFormat = ext == "md" ? .markdown : .plainText
+        let sourceFormat = adapter.sourceFormat
         let fallbackUTI = sourceFormat == .markdown
             ? "net.daringfireball.markdown"
             : "public.plain-text"
@@ -90,11 +93,11 @@ enum ReadingImportPreparation {
             title: url.deletingPathExtension().lastPathComponent,
             body: body,
             sourceFormat: sourceFormat,
-            adapterID: sourceFormat == .markdown ? "builtin.markdown" : "builtin.plain_text",
-            adapterVersion: 1,
+            adapterID: adapter.id,
+            adapterVersion: adapter.version,
             targetLanguageCode: space.targetLanguageCode,
             originalFilename: filename,
-            originalFileExtension: ext.isEmpty ? nil : ext,
+            originalFileExtension: (filename as NSString).pathExtension.lowercased(),
             originalMimeType: sourceFormat == .markdown ? "text/markdown" : "text/plain",
             originalUTI: values.typeIdentifier ?? fallbackUTI,
             originalByteSize: decoded.byteSize ?? byteSize

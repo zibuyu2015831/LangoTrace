@@ -61,3 +61,16 @@ struct ReadingImportPreflightTests {
         #expect(result.text == nil)
     }
 }
+
+extension ReadingImportPreflightTests {
+    @Test("A text-like filename needs an actual supported extension", arguments: [
+        "md", "txt", "article.md.", ".txt", "note.txt ", "note. md", "book.pdf",
+    ])
+    func rejectsMissingOrMalformedExtension(filename: String) {
+        let result = ReadingImportPreflight.evaluateFileMetadata(
+            filename: filename, byteSize: 20, limits: .verticalSliceDefaults
+        )
+        #expect(result.decision == .reject(.unsupportedFormat))
+        #expect(!result.shouldReadFileBody)
+    }
+}
