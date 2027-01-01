@@ -40,6 +40,7 @@ final class LearningContentStore: ObservableObject {
     @Published private(set) var activeSequenceSentenceID: String?
     /// entryID → hasCompletedRecording; only entries with a current learning material appear here.
     @Published private(set) var practiceReadiness: [String: Bool] = [:]
+    @Published private(set) var practiceProgressByEntryID: [String: PracticeProgress] = [:]
     /// E12 settings row values (AI / sync / local data). Defaults to the truthful fresh state
     /// until `refreshSettingsStatus()` runs off the main thread when a settings surface appears.
     @Published private(set) var settingsStatus = SettingsStatusProjection()
@@ -125,6 +126,7 @@ final class LearningContentStore: ObservableObject {
         missingRenderingIDs.insert(id)
         practiceItemsByEntryID[id] = nil
         practiceReadiness[id] = nil
+        practiceProgressByEntryID[id] = nil
         if selectedEntry?.id == id {
             selectedEntry = entries.first
         }
@@ -198,6 +200,10 @@ final class LearningContentStore: ObservableObject {
             return practiceItemsByEntryID[entryID, default: []]
         }
         return repository.practiceItems(for: entryID)
+    }
+
+    func practiceProgress(for entryID: String) -> PracticeProgress {
+        practiceProgressByEntryID[entryID, default: .zero]
     }
 
     func practiceSession(for entry: LearningEntry) -> PracticeSessionState? {
@@ -456,11 +462,13 @@ final class LearningContentStore: ObservableObject {
         renderingCache.removeAll(keepingCapacity: true)
         missingRenderingIDs.removeAll(keepingCapacity: true)
         practiceItemsByEntryID.removeAll(keepingCapacity: true)
+        practiceProgressByEntryID.removeAll(keepingCapacity: true)
         entries = repository.entries(for: spaceID)
         selectedEntry = repository.selectedEntry(for: spaceID)
         memoryItems = repository.memoryItems(for: spaceID)
         settingsCapabilities = repository.settingsCapabilities(for: spaceID)
         practiceReadiness = repository.learningPracticeReadiness(for: spaceID)
+        practiceProgressByEntryID = repository.learningPracticeProgress(for: spaceID)
         loadState = .ready
     }
 
@@ -472,6 +480,7 @@ final class LearningContentStore: ObservableObject {
         memoryItems = projection.memoryItems
         settingsCapabilities = projection.settingsCapabilities
         practiceReadiness = projection.practiceReadiness
+        practiceProgressByEntryID = projection.practiceProgressByEntryID
         practiceItemsByEntryID = projection.practiceItemsByEntryID
         renderingCache = projection.renderingsByEntryID
         missingRenderingIDs.removeAll(keepingCapacity: true)

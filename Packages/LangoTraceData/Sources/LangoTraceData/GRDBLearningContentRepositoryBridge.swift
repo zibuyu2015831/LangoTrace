@@ -13,9 +13,16 @@ protocol GRDBLearningContentRepositoryProtocol: Sendable {
     func deleteEntry(id: String) throws
     func updateEntryBody(entryID: String, spaceID: String, body: String) throws -> LearningEntry
     func learningPracticeReadiness(for spaceID: String) throws -> [String: Bool]
+    func learningPracticeProgress(for spaceID: String) throws -> [String: PracticeProgress]
 }
 
 extension GRDBLearningContentRepository: GRDBLearningContentRepositoryProtocol {}
+
+extension GRDBLearningContentRepositoryProtocol {
+    func learningPracticeProgress(for _: String) throws -> [String: PracticeProgress] {
+        [:]
+    }
+}
 
 public final class GRDBLearningContentRepositoryBridge: LearningContentRepository {
     private let repository: any GRDBLearningContentRepositoryProtocol
@@ -151,6 +158,15 @@ public final class GRDBLearningContentRepositoryBridge: LearningContentRepositor
             return try repository.learningPracticeReadiness(for: spaceID)
         } catch {
             emitReadFailed(operation: "learningPracticeReadiness", error: error)
+            return [:]
+        }
+    }
+
+    public func learningPracticeProgress(for spaceID: String) -> [String: PracticeProgress] {
+        do {
+            return try repository.learningPracticeProgress(for: spaceID)
+        } catch {
+            emitReadFailed(operation: "learningPracticeProgress", error: error)
             return [:]
         }
     }

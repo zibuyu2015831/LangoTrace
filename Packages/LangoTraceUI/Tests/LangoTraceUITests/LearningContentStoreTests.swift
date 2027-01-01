@@ -12,7 +12,11 @@ struct LearningContentStoreTests {
     @Test("Store applies one async projection snapshot to rendering and practice caches")
     func storeAppliesAsyncProjectionSnapshot() async throws {
         let repository = InMemoryLearningContentRepository(seedEntries: [])
-        let projection = testLearningContentProjection(entryID: "projected-entry", targetText: "Projected")
+        let projection = testLearningContentProjection(
+            entryID: "projected-entry",
+            targetText: "Projected",
+            practiceProgress: PracticeProgress(completedCount: 2, problemCount: 1)
+        )
         let store = LearningContentStore(
             repository: repository,
             spaceID: "en",
@@ -33,6 +37,7 @@ struct LearningContentStoreTests {
         #expect(store.rendering(for: entry)?.targetText == "Projected")
         #expect(store.practiceItems(for: entry).map(\.id) == ["projected-practice"])
         #expect(store.practiceReadiness[entry.id] == true)
+        #expect(store.practiceProgress(for: entry.id) == PracticeProgress(completedCount: 2, problemCount: 1))
         #expect(store.practiceSession(for: entry)?.targetText == "Projected")
     }
 
@@ -648,7 +653,11 @@ struct LearningContentStoreTests {
     }
 }
 
-private func testLearningContentProjection(entryID: String, targetText: String) -> LearningContentProjection {
+private func testLearningContentProjection(
+    entryID: String,
+    targetText: String,
+    practiceProgress: PracticeProgress = .zero
+) -> LearningContentProjection {
     let entry = LearningEntry(
         id: entryID,
         spaceID: "en",
@@ -684,7 +693,8 @@ private func testLearningContentProjection(entryID: String, targetText: String) 
         settingsCapabilities: LearningContentProjection.defaultSettingsCapabilities,
         practiceReadiness: [entryID: true],
         practiceItemsByEntryID: [entryID: [practice]],
-        renderingsByEntryID: [entryID: rendering]
+        renderingsByEntryID: [entryID: rendering],
+        practiceProgressByEntryID: [entryID: practiceProgress]
     )
 }
 
