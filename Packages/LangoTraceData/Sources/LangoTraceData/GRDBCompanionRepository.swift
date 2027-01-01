@@ -385,7 +385,7 @@ public extension GRDBCompanionRepository {
         )
     }
 
-    private static func candidate(from row: Row) -> CompanionMemoryCandidate? {
+    internal static func candidate(from row: Row) -> CompanionMemoryCandidate? {
         guard let kind = LearningMemoryCandidate.Kind(rawValue: row["kind"]) else { return nil }
         return CompanionMemoryCandidate(
             id: row["id"],
