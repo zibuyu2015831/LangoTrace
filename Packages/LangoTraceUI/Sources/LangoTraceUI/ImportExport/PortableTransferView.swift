@@ -106,10 +106,28 @@
             case .preparing, .reading, .importing:
                 ProgressView { LocalizedText("transfer.working") }
                     .controlSize(.small)
-            case let .preview(summary):
-                VStack(alignment: .leading, spacing: 12) {
-                    LocalizedText("transfer.preview").font(.headline)
-                    counts("transfer.counts", summary.entryCount, summary.memoryCount)
+            case let .preview(estimate):
+                preview(estimate, actions: actions)
+            case let .imported(added, skipped):
+                Label { counts("transfer.result", added, skipped) } icon: { Image(systemName: "checkmark.circle") }
+            case .exported:
+                message("transfer.exported", icon: "checkmark.circle")
+            case let .failed(reason):
+                message(reason.messageKey, icon: "exclamationmark.triangle")
+            }
+        }
+
+        private func preview(_ estimate: ImportResult, actions: PortableTransferActions) -> some View {
+            VStack(alignment: .leading, spacing: 12) {
+                LocalizedText(estimate.hasAdditions ? "transfer.preview" : "transfer.noChanges")
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                counts(
+                    "transfer.counts", estimate.importedEntries + estimate.skippedEntries,
+                    estimate.importedMemories + estimate.skippedMemories
+                )
+                counts("transfer.estimate", estimate.added, estimate.skipped).fontWeight(.medium)
+                if estimate.hasAdditions {
                     LocalizedText("transfer.mergeDetail").foregroundStyle(.secondary)
                     ViewThatFits(in: .horizontal) {
                         HStack { confirmationButtons(actions) }.fixedSize(horizontal: true, vertical: false)
@@ -119,15 +137,10 @@
                     .controlSize(.large)
                     #endif
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .langoPanel()
-            case let .imported(added, skipped):
-                Label { counts("transfer.result", added, skipped) } icon: { Image(systemName: "checkmark.circle") }
-            case .exported:
-                message("transfer.exported", icon: "checkmark.circle")
-            case let .failed(reason):
-                message(reason.messageKey, icon: "exclamationmark.triangle")
             }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .langoPanel()
         }
 
         @ViewBuilder
@@ -162,6 +175,8 @@
             case .invalid: "transfer.invalid"
             case .save: "transfer.saveFailed"
             case .merge: "transfer.mergeFailed"
+            case .previewChanged: "transfer.previewChanged"
+            case .unavailable: "transfer.unavailable"
             }
         }
     }

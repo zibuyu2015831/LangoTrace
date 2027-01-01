@@ -53,16 +53,20 @@ final class AppEnvironmentBootstrapTests: XCTestCase {
         let buffer = Mutex(Data())
         try await actions.export(space.id) { chunk in buffer.withLock { $0.append(chunk) } }
         let data = buffer.withLock { $0 }
-        let preview = try await actions.preview(data)
+        let preview = try await actions.preview(data, space.id)
+        let estimate = try XCTUnwrap(preview.estimate)
+        XCTAssertEqual(estimate.skippedEntries, 1)
+        XCTAssertEqual(estimate.importedEntries, 0)
         XCTAssertEqual(preview.spaceID, space.id)
         XCTAssertEqual(preview.entryCount, 1)
         do {
-            _ = try await actions.merge(data, "not-this-space")
+            _ = try await actions.merge(data, "not-this-space", estimate)
             XCTFail("Mismatched space must fail")
         } catch let failure as LangoTraceData.ImportError {
             XCTAssertEqual(failure.reason, .malformed)
         }
-        let result = try await actions.merge(data, space.id)
+        let result = try await actions.merge(data, space.id, estimate)
+        XCTAssertEqual(result, estimate)
         XCTAssertEqual(result.skippedEntries, 1)
         XCTAssertEqual(result.importedEntries, 0)
     }

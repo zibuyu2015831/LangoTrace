@@ -221,7 +221,7 @@ struct LocalExportServiceTests {
         try await target.databaseQueue.write { db in
             try db.execute(sql: "UPDATE language_spaces SET deleted_at = 2")
         }
-        await #expect(throws: ImportError(reason: .malformed)) {
+        await #expect(throws: ImportError(reason: .destinationUnavailable)) {
             try await importer.importPackage(packageData: data)
         }
         let count = try await target.databaseQueue.read { db in
@@ -248,7 +248,11 @@ struct LocalExportServiceTests {
         await #expect(throws: ImportError(reason: .malformed)) {
             try await importer.importPackage(packageData: data, expectedSpaceID: "other")
         }
+        let foreign = try await importer.preview(packageData: data, expectedSpaceID: "other")
+        #expect(foreign.estimate == nil)
+        let local = try await importer.preview(packageData: data, expectedSpaceID: "space-1")
         let result = try await importer.importPackage(packageData: data, expectedSpaceID: "space-1")
+        #expect(local.estimate == result)
         #expect(result.skippedEntries == 1)
         #expect(result.importedMemories == 1)
         let references = try await target.databaseQueue.read { db in
@@ -512,5 +516,60 @@ private final class ChunkCollector: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return chunks
+    }
+}
+
+extension LocalExportServiceTests {
+    @Test("Read-only preview includes soft-deleted IDs and conflicts across batch boundaries")
+    func mergePreviewBatches() async throws {
+        let database = try makeDatabase()
+        let service = GRDBLocalExportService(database: database)
+        let batch = try await makeBatch(count: 1001)
+        var partial = batch
+        partial.entries = [batch.entries[0], batch.entries[400], batch.entries[1000]]
+        partial.memories = [batch.memories[400]]
+        partial.manifest.entryCount = 3
+        partial.manifest.memoryCount = 1
+        _ = try await service.importPackage(packageData: encodePackage(partial))
+        try await database.databaseQueue.write { db in
+            try db.execute(sql: "UPDATE entries SET deleted_at = 1 WHERE id = 'entry-400'")
+            try db.execute(sql: "UPDATE memory_items SET soft_deleted_at = 1")
+        }
+        let data = try encodePackage(batch)
+        let summary = try await service.preview(packageData: data, expectedSpaceID: "space-1")
+        let estimate = try #require(summary.estimate)
+        #expect(estimate == ImportResult(
+            importedEntries: 998, skippedEntries: 3, importedMemories: 1000, skippedMemories: 1
+        ))
+        let untouched = try await service.exportPackage(spaceID: "space-1")
+        #expect(untouched.entries.count == 2 && untouched.memories.isEmpty)
+        let applied = try await service.importPackage(
+            packageData: data, expectedSpaceID: "space-1", expectedResult: estimate
+        )
+        #expect(applied == estimate)
+        let repeated = try await service.preview(packageData: data, expectedSpaceID: "space-1")
+        #expect(repeated.estimate?.skippedEntries == 1001)
+        #expect(repeated.estimate?.skippedMemories == 1001)
+    }
+
+    @Test("A conflict after preview rolls back all additions and allows a fresh preview")
+    func mergePreviewDrift() async throws {
+        let database = try makeDatabase()
+        let service = GRDBLocalExportService(database: database)
+        let data = try await encodePackage(makeBatch(count: 2))
+        let summary = try await service.preview(packageData: data, expectedSpaceID: "space-1")
+        let estimate = try #require(summary.estimate)
+        try await database.databaseQueue.write { try seedEntry($0, id: "entry-0") }
+        await #expect(throws: ImportError(reason: .previewChanged)) {
+            try await service.importPackage(packageData: data, expectedSpaceID: "space-1", expectedResult: estimate)
+        }
+        let current = try await service.exportPackage(spaceID: "space-1")
+        #expect(current.entries.count == 1 && current.memories.isEmpty)
+        let fresh = try await service.preview(packageData: data, expectedSpaceID: "space-1")
+        #expect(fresh.estimate?.importedEntries == 1)
+        try await database.databaseQueue.write { try $0.execute(sql: "UPDATE language_spaces SET deleted_at = 1") }
+        await #expect(throws: ImportError(reason: .destinationUnavailable)) {
+            try await service.preview(packageData: data, expectedSpaceID: "space-1")
+        }
     }
 }

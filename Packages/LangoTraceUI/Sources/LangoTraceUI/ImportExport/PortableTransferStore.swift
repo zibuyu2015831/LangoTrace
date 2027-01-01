@@ -6,8 +6,8 @@
     import Synchronization
     import UniformTypeIdentifiers
 
-    enum PortableTransferFailure: Error, Equatable {
-        case wrongSpace, tooLarge, read, invalid, save, merge
+    public enum PortableTransferFailure: Error, Equatable {
+        case wrongSpace, tooLarge, read, invalid, save, merge, previewChanged, unavailable
     }
 
     struct PortableTransferFile: Transferable {
@@ -37,17 +37,24 @@
         }
     }
 
+    extension ImportResult {
+        var added: Int { importedEntries + importedMemories }
+        var skipped: Int { skippedEntries + skippedMemories }
+        var hasAdditions: Bool { added > 0 }
+    }
+
     @MainActor
     final class PortableTransferStore: ObservableObject {
         enum Phase: Equatable {
             case idle, preparing, saving, reading, importing, exported
-            case preview(ImportPreview)
+            case preview(ImportResult)
             case imported(added: Int, skipped: Int)
             case failed(PortableTransferFailure)
 
             var allowsNewOperation: Bool {
                 switch self {
                 case .idle, .exported, .imported, .failed: true
+                case let .preview(estimate): !estimate.hasAdditions
                 default: false
                 }
             }
@@ -108,29 +115,30 @@
                 try Task.checkCancellation()
                 guard generation == token else { return }
                 failure = .invalid
-                let summary = try await actions.preview(data)
+                let summary = try await actions.preview(data, spaceID)
                 try Task.checkCancellation()
                 guard generation == token else { return }
                 guard summary.spaceID.utf8.elementsEqual(spaceID.utf8) else { throw PortableTransferFailure.wrongSpace }
-                pendingImport = data
-                phase = .preview(summary)
+                guard let estimate = summary.estimate else { throw PortableTransferFailure.unavailable }
+                pendingImport = estimate.hasAdditions ? data : nil
+                phase = .preview(estimate)
             } catch {
                 fail(error, token: token, fallback: failure)
             }
         }
 
         func confirm(using actions: PortableTransferActions) async -> Bool {
-            guard case .preview = phase, let data = pendingImport else { return false }
+            guard case let .preview(estimate) = phase, let data = pendingImport else { return false }
             let token = generation
             pendingImport = nil
             phase = .importing
             do {
                 try Task.checkCancellation()
-                let result = try await actions.merge(data, spaceID)
+                let result = try await actions.merge(data, spaceID, estimate)
                 guard token == generation else { return true }
                 phase = .imported(
-                    added: result.importedEntries + result.importedMemories,
-                    skipped: result.skippedEntries + result.skippedMemories
+                    added: result.added,
+                    skipped: result.skipped
                 )
                 return true
             } catch {
