@@ -214,7 +214,8 @@ final class AppEnvironmentBootstrapTests: XCTestCase {
         XCTAssertEqual(state.existingSummary?.text, "earlier")
         XCTAssertEqual(state.history.map(\.sequence), Array(38 ..< 52))
         XCTAssertTrue(state.sourceIsCurrent())
-        try repository.clearThread(threadID: thread.id)
+        let last = try XCTUnwrap(recent.messages.last)
+        try repository.clearThread(threadID: thread.id, in: space.id, expectingLastMessageID: last.id)
         XCTAssertFalse(state.sourceIsCurrent())
     }
 

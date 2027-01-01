@@ -222,8 +222,13 @@ struct CompanionChatStoreTests {
         let gate = SendGate()
         let user = message("u1", .user, "old")
         let assistant = message("a1", .assistant, "late")
+        let initial = message("m1", .user, "visible")
+        let box = MutationBox()
         let actions = CompanionChatActions(
-            loadThread: { _, _ in CompanionLoadedThread(threadID: "t1", messages: []) },
+            loadThread: { _, _ in
+                box.loadCount += 1
+                return CompanionLoadedThread(threadID: "t1", messages: box.loadCount == 1 ? [initial] : [])
+            },
             send: { _, _, _ in await gate.waitForOutcome() ?? .failed(.other) },
             deleteFrom: { _ in },
             clear: { _ in },
@@ -234,7 +239,7 @@ struct CompanionChatStoreTests {
         store.draftText = "old"
         let sending = Task { await store.send() }
         await gate.waitForCall()
-        await store.clear()
+        await store.confirmVisibleDeletion(.clear)
         await gate.resume(.appended(user: user, assistant: assistant))
         await sending.value
         #expect(store.messages.isEmpty)
@@ -245,8 +250,13 @@ struct CompanionChatStoreTests {
         let gate = SendGate()
         let user = message("u1", .user, "old")
         let assistant = message("a1", .assistant, "late")
+        let initial = message("m1", .user, "visible")
+        let box = MutationBox()
         let actions = CompanionChatActions(
-            loadThread: { _, _ in CompanionLoadedThread(threadID: "t1", messages: []) },
+            loadThread: { _, _ in
+                box.loadCount += 1
+                return CompanionLoadedThread(threadID: "t1", messages: box.loadCount == 1 ? [initial] : [])
+            },
             send: { _, _, _ in await gate.waitForOutcome() ?? .failed(.other) },
             deleteFrom: { _ in },
             clear: { _ in },
@@ -257,7 +267,7 @@ struct CompanionChatStoreTests {
         store.draftText = "old"
         let sending = Task { await store.send() }
         await gate.waitForCall()
-        await store.deleteFrom(id: "m1")
+        await store.confirmVisibleDeletion(.from("m1"))
         await gate.resume(.appended(user: user, assistant: assistant))
         await sending.value
         #expect(store.messages.isEmpty)
@@ -278,7 +288,7 @@ extension CompanionChatStoreTests {
         let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
 
         await store.load()
-        await store.deleteFrom(id: "m1")
+        await store.confirmVisibleDeletion(.from("m1"))
 
         #expect(store.messages.map(\.id) == ["m1"])
         #expect(store.mutationFailure == .other)
@@ -298,7 +308,7 @@ extension CompanionChatStoreTests {
         let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
 
         await store.load()
-        await store.clear()
+        await store.confirmVisibleDeletion(.clear)
 
         #expect(store.messages.map(\.id) == ["m1"])
         #expect(store.mutationFailure == .other)
@@ -329,10 +339,10 @@ extension CompanionChatStoreTests {
         let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
 
         await store.load()
-        await store.deleteFrom(id: "old")
+        await store.confirmVisibleDeletion(.from("old"))
         #expect(store.mutationFailure == .other)
 
-        await store.retryMutation()
+        if let retry = store.retryDeletion { await store.confirmDeletion(retry) }
 
         #expect(store.messages.map(\.id) == ["new"])
         #expect(store.mutationFailure == nil)
@@ -359,9 +369,9 @@ extension CompanionChatStoreTests {
         let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
         await store.load()
 
-        let first = Task { await store.deleteFrom(id: "m1") }
+        let first = Task { await store.confirmVisibleDeletion(.from("m1")) }
         await gate.waitForCall()
-        let second = Task { await store.deleteFrom(id: "m2") }
+        let second = Task { await store.confirmVisibleDeletion(.from("m1")) }
         await Task.yield()
 
         #expect(store.isMutating)
@@ -379,21 +389,22 @@ extension CompanionChatStoreTests {
     func outdatedConfirmation() async throws {
         let box = MutationBox()
         var actions = CompanionChatActions.disabled
-        actions.loadThread = { _, _ in CompanionLoadedThread(threadID: "t1", messages: []) }
+        let initial = message("m1", .user, "visible")
+        actions.loadThread = { _, _ in CompanionLoadedThread(threadID: "t1", messages: [initial]) }
         actions.clear = { _ in
             box.deleteCount += 1
             if box.deleteCount < 3 { throw CompanionMutationFailure.other }
         }
         let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
         await store.load()
-        await store.clear()
-        let first = try #require(store.clearRetryID)
-        await store.retryClear(id: first)
-        let second = try #require(store.clearRetryID)
+        await store.confirmVisibleDeletion(.clear)
+        let first = try #require(store.retryDeletion)
+        await store.confirmDeletion(first)
+        let second = try #require(store.retryDeletion)
         #expect(first != second)
-        await store.retryClear(id: first)
+        await store.confirmDeletion(first)
         #expect(box.deleteCount == 2)
-        await store.retryClear(id: second)
+        await store.confirmDeletion(second)
         #expect(box.deleteCount == 3)
         #expect(store.mutationFailure == nil)
     }
@@ -402,7 +413,8 @@ extension CompanionChatStoreTests {
     func retryIsScoped(_ next: String) async {
         let box = MutationBox()
         var actions = CompanionChatActions.disabled
-        actions.loadThread = { _, _ in CompanionLoadedThread(threadID: "t1", messages: []) }
+        let initial = message("m1", .user, "visible")
+        actions.loadThread = { _, _ in CompanionLoadedThread(threadID: "t1", messages: [initial]) }
         actions.clear = { _ in
             box.deleteCount += 1
             throw CompanionMutationFailure.other
@@ -412,7 +424,7 @@ extension CompanionChatStoreTests {
         actions.depositAllCandidates = { _ in throw CompanionMutationFailure.unavailable }
         let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
         await store.load()
-        await store.clear()
+        await store.confirmVisibleDeletion(.clear)
         #expect(store.canRetryMutation)
         switch next {
         case "profile": await store.setUsesLearnerProfile(false)
@@ -424,7 +436,7 @@ extension CompanionChatStoreTests {
             await store.send()
         }
         #expect(!store.canRetryMutation)
-        await store.retryMutation()
+        if let retry = store.retryDeletion { await store.confirmDeletion(retry) }
         #expect(box.deleteCount == 1)
     }
 
@@ -432,14 +444,15 @@ extension CompanionChatStoreTests {
     func staleClear() async {
         var actions = CompanionChatActions.disabled
         let gate = CompanionMutationTestGate()
-        actions.loadThread = { _, _ in CompanionLoadedThread(threadID: "t1", messages: []) }
+        let initial = message("m1", .user, "visible")
+        actions.loadThread = { _, _ in CompanionLoadedThread(threadID: "t1", messages: [initial]) }
         actions.clear = { _ in
             await gate.wait()
             throw CompanionMutationFailure.other
         }
         let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
         await store.load()
-        let clear = Task { await store.clear() }
+        let clear = Task { await store.confirmVisibleDeletion(.clear) }
         await gate.waitForCall()
         await store.load()
         await gate.resume()
