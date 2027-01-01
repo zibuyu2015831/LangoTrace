@@ -67,6 +67,32 @@ func learningMaterialLengthEstimatorCountsKanaAndHangulPerCharacter() {
     )
 }
 
+@Test("learning material inputs carry an optional prompt preset id")
+func learningMaterialInputsCarryOptionalPromptPresetID() {
+    let generation = LearningMaterialGenerationInput(
+        entryID: "entry-1",
+        spaceID: "space-1",
+        sourceText: "今天下雨。",
+        entrySource: .typedText,
+        nativeLanguageCode: "zh-Hans",
+        targetLanguageCode: "en",
+        proficiencyLevelCode: "b1",
+        promptMode: .automaticLearningMaterial,
+        promptPresetID: "builtin.learning_material.generate.v1"
+    )
+    let analysis = LearningMaterialAnalysisInput(
+        materialID: "material-1",
+        learningText: "It is raining today.",
+        nativeLanguageCode: "zh-Hans",
+        targetLanguageCode: "en",
+        proficiencyLevelCode: "b1",
+        promptPresetID: "builtin.learning_material.analyze_current_text.v1"
+    )
+
+    #expect(generation.promptPresetID == "builtin.learning_material.generate.v1")
+    #expect(analysis.promptPresetID == "builtin.learning_material.analyze_current_text.v1")
+}
+
 @Test("Learning material generation state prevents duplicate operations for same entry")
 func learningMaterialGenerationStatePreventsDuplicateOperations() {
     let operationID = DiagnosticOperationID(rawValue: "op-generate")
