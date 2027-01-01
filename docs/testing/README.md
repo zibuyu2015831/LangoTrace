@@ -348,3 +348,7 @@ xcodebuild test -scheme LangoTrace-macOS -destination 'platform=macOS,arch=arm64
 - 选择 English 或 简体中文后，语迹自有 SwiftUI chrome 文案刷新。
 - 当前语言空间、选中记录、练习步骤和 mock 内容不被界面语言设置重写。
 - 系统弹窗、StoreKit、文件选择器和第三方 UI 不作为 App 内语言设置的即时覆盖范围。
+
+## 异步诊断测试
+
+诊断事件测试等待内存 logger 的事件数量，不使用固定墙钟睡眠，以免把调度延迟误判为缺少事件。
