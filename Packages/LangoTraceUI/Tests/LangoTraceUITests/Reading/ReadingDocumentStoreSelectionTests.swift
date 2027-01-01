@@ -1,3 +1,4 @@
+import Foundation
 import LangoTraceCore
 @testable import LangoTraceUI
 import Testing
@@ -197,5 +198,43 @@ struct ReadingDocumentStoreSelectionTests {
         #expect(store.selectedText == nil)
         #expect(store.selectedSentenceID == nil)
         #expect(store.explanationState == .idle)
+    }
+}
+
+extension ReadingDocumentStoreSelectionTests {
+    @Test("A committed fragment and an explained sentence highlight the correct native ranges")
+    func mixedSelectionUnits() throws {
+        let text = "Second 👩🏽‍💻. Second word. Last."
+        let presentation = ReadingMarkdownBlockRenderer.render(
+            document: ReadingMarkdownParser.parse(text, sourceFormat: .plainText),
+            appearance: .default, platform: .phone,
+            identity: .init(documentID: "doc-1", contentRevision: 1, structureVersion: 1)
+        )
+        let block = try #require(presentation.blocks.first)
+        let second = try #require(block.sentences.dropFirst().first)
+        let expected = (text as NSString).range(of: "Second word.")
+        #expect(second.selection.nativeRange(in: text) == expected)
+        #expect(second.selection.nativeRange(in: "This changed elsewhere.") == nil)
+        let word = (text as NSString).range(of: "Second", options: .backwards)
+        let fragment = try #require(characterRange(from: word, in: text))
+        let store = Self.makeStore()
+        store.selectTextFragment(
+            selectedText: "Second", blockID: block.id,
+            characterOffset: fragment.offset, characterLength: fragment.length,
+            sentencePresentations: block.sentences, blockText: text
+        )
+        var selection = try #require(store.selectedSelection)
+        #expect(selection.sentenceID == second.id)
+        #expect(selection.containingSentence == "Second word.")
+        #expect(selection.nativeRange(in: text) == word)
+        #expect(selection.nativeRange(in: text.replacingOccurrences(of: "Second", with: "Before")) == nil)
+        selection.characterOffset = -1
+        #expect(selection.nativeRange(in: text) == nil)
+        var broken = second.selection
+        broken.characterOffset = (text as NSString).range(of: "👩🏽‍💻").location + 1
+        broken.characterLength = 1
+        #expect(broken.nativeRange(in: text) == nil)
+        broken.characterOffset = Int.max
+        #expect(broken.nativeRange(in: text) == nil)
     }
 }

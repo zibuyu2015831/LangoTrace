@@ -937,35 +937,12 @@ private struct ReadingDocumentCanvas: View {
     }
 
     private func selectableBlock(_ block: ReadingBlockPresentation) -> some View {
-        let committedRange: NSRange? = {
-            guard let sel = selectedSelection, sel.blockID == block.id else { return nil }
-            let text = block.text
-            guard
-                let startIdx = text.index(
-                    text.startIndex,
-                    offsetBy: sel.characterOffset,
-                    limitedBy: text.endIndex
-                ),
-                let endIdx = text.index(
-                    startIdx,
-                    offsetBy: sel.characterLength,
-                    limitedBy: text.endIndex
-                )
-            else { return nil }
-            return NSRange(startIdx ..< endIdx, in: text)
-        }()
-
-        let explainedRanges: [NSRange] = block.sentences
+        let committedRange = selectedSelection.flatMap {
+            $0.blockID == block.id ? $0.nativeRange(in: block.text) : nil
+        }
+        let explainedRanges = block.sentences
             .filter { explainedSentenceIDs.contains($0.id) }
-            .compactMap { sentence in
-                let text = block.text
-                let sel = sentence.selection
-                guard
-                    let start = text.index(text.startIndex, offsetBy: sel.characterOffset, limitedBy: text.endIndex),
-                    let end = text.index(start, offsetBy: sel.characterLength, limitedBy: text.endIndex)
-                else { return nil }
-                return NSRange(start ..< end, in: text)
-            }
+            .compactMap { $0.selection.nativeRange(in: block.text) }
 
         return ReadingSelectableTextView(
             blockText: block.text,

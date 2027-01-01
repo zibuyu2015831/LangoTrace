@@ -238,3 +238,36 @@ struct ReadingSelectionContextTests {
         #expect(context.nextSentence == nil)
     }
 }
+
+extension ReadingSelectionContextTests {
+    @Test("Grapheme offsets identify the selected sentence after composed text", arguments: [
+        "👩🏽‍💻", "e\u{301}e\u{301}e\u{301}", "🇨🇦🇯🇵", "👨‍👩‍👧",
+    ])
+    func unicodeFragment(_ prefix: String) throws {
+        let body = "Hello \(prefix). Second sentence. Last sentence."
+        let start = try #require(body.range(of: "Second")?.lowerBound)
+        let offset = body.distance(from: body.startIndex, to: start)
+        let segments = ReadingTextSegmenter.segmentSentences(
+            body, documentID: "doc", contentRevision: 1, structureVersion: 2, blockID: "b"
+        )
+        let second = try #require(segments.dropFirst().first)
+        #expect(second.characterOffset == start.utf16Offset(in: body))
+        let context = ReadingTextSegmenter.makeFragmentSelectionContext(input: .init(
+            selectedText: "Second", blockID: "b", characterOffset: offset, characterLength: 6,
+            precomputedSentences: segments, documentID: "doc", contentRevision: 1, structureVersion: 2,
+            paragraphs: [], fullDocumentText: body
+        ))
+        #expect(context.characterOffset == offset)
+        #expect(context.containingSentence == "Second sentence.")
+        #expect(context.previousSentence == "Hello \(prefix).")
+        #expect(context.nextSentence == "Last sentence.")
+        #expect(context.sentenceID == second.id)
+
+        let fromGap = ReadingTextSegmenter.makeFragmentSelectionContext(input: .init(
+            selectedText: " Second", blockID: "b", characterOffset: offset - 1, characterLength: 7,
+            precomputedSentences: segments, documentID: "doc", contentRevision: 1, structureVersion: 2,
+            paragraphs: [], fullDocumentText: body
+        ))
+        #expect(fromGap.sentenceID == second.id)
+    }
+}

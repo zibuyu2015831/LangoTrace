@@ -23,6 +23,28 @@ func characterRange(from nsRange: NSRange, in text: String) -> (offset: Int, len
     return (offset, length)
 }
 
+extension ReadingSelectionContext {
+    /// Map a block selection back to UIKit/AppKit, ignoring stale or malformed highlights.
+    func nativeRange(in text: String) -> NSRange? {
+        guard characterOffset >= 0, characterLength > 0, characterOffset <= text.utf8.count,
+              characterLength <= text.utf8.count - characterOffset else { return nil }
+        let range: Range<String.Index>
+        switch selectionScope {
+        case .sentence:
+            let native = NSRange(location: characterOffset, length: characterLength)
+            guard let converted = Range(native, in: text) else { return nil }
+            range = converted
+        case .textFragment:
+            guard let start = text.index(text.startIndex, offsetBy: characterOffset, limitedBy: text.endIndex),
+                  let end = text.index(start, offsetBy: characterLength, limitedBy: text.endIndex)
+            else { return nil }
+            range = start ..< end
+        }
+        guard text[range] == selectedText else { return nil }
+        return NSRange(range, in: text)
+    }
+}
+
 // MARK: - Platform implementations
 
 #if canImport(UIKit)

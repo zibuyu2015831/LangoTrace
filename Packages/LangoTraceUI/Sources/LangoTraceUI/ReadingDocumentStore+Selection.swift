@@ -13,7 +13,7 @@ public extension ReadingDocumentStore {
                 sentenceID: sentenceIdentifier,
                 selectedTextHash: StableHashing.sha256Hex(text),
                 characterOffset: 0,
-                characterLength: text.count
+                characterLength: text.utf16.count
             ),
             blockID: sentenceIdentifier,
             sentenceID: sentenceIdentifier,
@@ -21,7 +21,7 @@ public extension ReadingDocumentStore {
             selectedText: text,
             selectedTextHash: StableHashing.sha256Hex(text),
             characterOffset: 0,
-            characterLength: text.count,
+            characterLength: text.utf16.count,
             containingSentence: containingSentence.isEmpty ? text : containingSentence,
             previousSentence: nil,
             nextSentence: nil,
@@ -154,7 +154,7 @@ public extension ReadingDocumentStore {
                 sentenceID: selectedSentenceID,
                 selectedTextHash: StableHashing.sha256Hex(selectedText),
                 characterOffset: 0,
-                characterLength: selectedText.count
+                characterLength: selectedText.utf16.count
             ),
             blockID: selectedSentenceID,
             sentenceID: selectedSentenceID,
@@ -162,7 +162,7 @@ public extension ReadingDocumentStore {
             selectedText: selectedText,
             selectedTextHash: StableHashing.sha256Hex(selectedText),
             characterOffset: 0,
-            characterLength: selectedText.count,
+            characterLength: selectedText.utf16.count,
             containingSentence: containingSentence.isEmpty ? selectedText : containingSentence,
             previousSentence: nil,
             nextSentence: nil,
