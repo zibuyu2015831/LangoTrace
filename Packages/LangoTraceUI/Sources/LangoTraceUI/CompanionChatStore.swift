@@ -200,7 +200,7 @@ final class CompanionChatStore: ObservableObject {
     }
 
     var canChangePreferences: Bool {
-        phase == .ready && threadID != nil && !isMutating
+        phase == .ready && threadID != nil && !isMutating && !isDepositing
     }
 
     func setUsesLearnerProfile(_ enabled: Bool) async {
@@ -426,7 +426,8 @@ extension CompanionChatStore {
     /// True when extraction can run: the thread has at least one message and no
     /// extraction is in flight.
     var canExtract: Bool {
-        phase == .ready && threadID != nil && !messages.isEmpty && !isExtracting && !isSending && !isMutating
+        phase == .ready && threadID != nil && !messages.isEmpty
+            && !isExtracting && !isSending && !isMutating && !isDepositing
     }
 
     /// Explicitly extracts vocabulary / expressions from the current conversation
@@ -474,32 +475,33 @@ extension CompanionChatStore {
         depositedCandidateIDs.contains(id)
     }
 
-    /// True when there are extracted candidates and no deposit is in flight.
     var canDeposit: Bool {
-        !candidates.isEmpty && !isDepositing
+        phase == .ready && !candidates.isEmpty && !isDepositing && !isMutating
+            && !isExtracting && extractionFailure == nil
     }
 
-    /// Batch-deposits all of this space's companion candidates into the memory
-    /// review system (LM03-S3b-2 — closes the chat → memory loop). Idempotent;
-    /// refreshes the deposited set afterwards.
     func depositAllCandidates() async {
-        guard !isDepositing else { return }
+        guard canDeposit else { return }
+        let generation = loadGeneration
+        let request = CompanionDepositRequest(spaceID: spaceID, candidateIDs: candidates.map(\.id))
         isDepositing = true
         mutationFailure = nil
+        var failure: CompanionMutationFailure?
         do {
-            _ = try await actions.depositAllCandidates(spaceID)
-        } catch let failure as CompanionMutationFailure {
-            mutationFailure = failure
+            _ = try await actions.depositAllCandidates(request)
         } catch {
-            mutationFailure = .other
+            failure = error as? CompanionMutationFailure ?? .other
         }
+        guard generation == loadGeneration else { return }
         do {
-            depositedCandidateIDs = try await actions.depositedCandidateIDs(spaceID)
-        } catch let failure as CompanionMutationFailure {
-            mutationFailure = failure
+            let current = try await actions.depositedCandidateIDs(spaceID)
+            guard generation == loadGeneration else { return }
+            depositedCandidateIDs = current
         } catch {
-            mutationFailure = .other
+            guard generation == loadGeneration else { return }
+            failure = failure ?? (error as? CompanionMutationFailure ?? .other)
         }
+        mutationFailure = failure
         isDepositing = false
     }
 
@@ -553,6 +555,7 @@ extension CompanionChatStore {
     private func invalidateActiveOperation() {
         mutationIssue = nil
         isMutating = false
+        isDepositing = false
         operationGeneration &+= 1
         loadGeneration &+= 1
         activeCancellation?.cancel()

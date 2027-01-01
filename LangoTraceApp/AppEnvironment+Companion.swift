@@ -164,23 +164,17 @@ func resolveCompanionSecret(
 }
 
 private func depositCompanionCandidates(
-    spaceID: String,
+    _ request: CompanionDepositRequest,
     databaseFactory: SharedAppDatabaseFactory
 ) async throws -> Int {
     guard let database = try? databaseFactory.database() else {
         throw CompanionMutationFailure.unavailable
     }
     do {
-        let companionRepository = GRDBCompanionRepository(writer: database.writer)
-        let memoryRepository = GRDBMemoryItemRepository(database: database)
-        let candidates = try companionRepository.companionCandidates(spaceID: spaceID)
-        var count = 0
-        for candidate in candidates {
-            let input = MemoryDepositInput(companionCandidate: candidate, spaceID: spaceID)
-            _ = try await memoryRepository.deposit(input)
-            count += 1
-        }
-        return count
+        return try await GRDBCompanionRepository(writer: database.writer)
+            .depositCandidates(spaceID: request.spaceID, candidateIDs: request.candidateIDs)
+    } catch let failure as CompanionMutationFailure {
+        throw failure
     } catch {
         throw CompanionMutationFailure.other
     }
@@ -342,13 +336,8 @@ func makeCompanionChatActions(
                 endpoint: endpoint, lengthBucket: .medium, hasMemoryInjection: false, hasBroughtInRecords: true
             )
         },
-        depositAllCandidates: { spaceID in
-            // Session summary (LM03-S3b-2): batch-deposit every companion candidate
-            // into the E7/E8 memory review system, closing the chat → memory loop.
-            // Local-only, idempotent (already-deposited candidates return the existing
-            // item). App-level orchestration keeps GRDBMemoryItemRepository free of any
-            // companion-table coupling.
-            try await depositCompanionCandidates(spaceID: spaceID, databaseFactory: databaseFactory)
+        depositAllCandidates: { request in
+            try await depositCompanionCandidates(request, databaseFactory: databaseFactory)
         },
         depositedCandidateIDs: { spaceID in
             try await loadCompanionDepositedCandidateIDs(spaceID: spaceID, databaseFactory: databaseFactory)

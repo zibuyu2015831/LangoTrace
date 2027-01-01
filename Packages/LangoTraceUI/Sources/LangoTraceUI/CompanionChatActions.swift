@@ -91,6 +91,17 @@ public struct CompanionTranscriptChanged: Error, Sendable {
     public init() {}
 }
 
+/// Only IDs from the current results, never candidate text or a blanket space request.
+public struct CompanionDepositRequest: Sendable {
+    public let spaceID: String
+    public let candidateIDs: [String]
+
+    public init(spaceID: String, candidateIDs: [String]) {
+        self.spaceID = spaceID
+        self.candidateIDs = candidateIDs
+    }
+}
+
 /// Companion conversation seam, injected from App Shell and backed by
 /// `GRDBCompanionRepository` + `CompanionConversationEngine`. The `send` closure
 /// runs the engine against the persisted history and persists the user + assistant
@@ -131,11 +142,8 @@ public struct CompanionChatActions: Sendable {
     /// from records (LM03-S2b-2) — backs the one-time topic-sourcing preview
     /// (discloses that a record body is sent). nil when no provider is configured.
     public var recordTopicPreviewProjection: @Sendable (_ threadID: String) async -> AIRequestPreviewProjection?
-    /// Batch-deposits all of the space's companion chat candidates into the memory
-    /// review system (LM03-S3b-2 session summary — closes the chat → memory loop). A
-    /// purely local action (no provider call); idempotent (already-deposited
-    /// candidates are skipped). Returns the count of candidates now deposited.
-    public var depositAllCandidates: @Sendable (_ spaceID: String) async throws -> Int
+    /// Atomically deposits the displayed selection and returns the number of new items.
+    public var depositAllCandidates: @Sendable (CompanionDepositRequest) async throws -> Int
     /// Source-candidate ids already deposited in the space — drives the per-candidate
     /// "added" state. Includes all deposit sources; the store intersects it with the
     /// companion candidate ids it displays (LM03-S3b-2).
@@ -156,7 +164,7 @@ public struct CompanionChatActions: Sendable {
         setGentleRecast: @escaping @Sendable (String, Bool) async throws -> Void = { _, _ in },
         memoryPreviewProjection: @escaping @Sendable (String) async -> AIRequestPreviewProjection? = { _ in nil },
         recordTopicPreviewProjection: @escaping @Sendable (String) async -> AIRequestPreviewProjection? = { _ in nil },
-        depositAllCandidates: @escaping @Sendable (String) async throws -> Int = { _ in 0 },
+        depositAllCandidates: @escaping @Sendable (CompanionDepositRequest) async throws -> Int = { _ in 0 },
         depositedCandidateIDs: @escaping @Sendable (String) async throws -> Set<String> = { _ in [] }
     ) {
         self.loadThread = loadThread

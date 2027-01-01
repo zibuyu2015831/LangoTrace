@@ -38,7 +38,9 @@ struct CompanionDepositStoreTests {
             deleteFrom: { _ in },
             clear: { _ in },
             extract: { _ in .extracted(extracted) },
-            depositAllCandidates: { _ in
+            depositAllCandidates: { request in
+                #expect(request.spaceID == "s1")
+                #expect(request.candidateIDs == ["c1", "c2"])
                 box.depositCalls += 1
                 box.deposited.formUnion(["c1", "c2"])
                 return 2
@@ -109,6 +111,54 @@ struct CompanionDepositStoreTests {
         #expect(store.depositedCandidateIDs.isEmpty)
     }
 
+    @Test("Queued taps cannot save candidates that are no longer shown")
+    func invisibleCandidates() async {
+        let box = Box()
+        let store = makeStore(box)
+        await store.load()
+        await store.depositAllCandidates()
+        await store.extractCandidates()
+        await store.load()
+        await store.depositAllCandidates()
+        #expect(box.depositCalls == 0)
+        #expect(!store.canDeposit)
+    }
+
+    @Test("A late deposit write or read cannot replace the next load", arguments: [false, true])
+    func lateDeposit(read: Bool) async {
+        let gate = CompanionMutationTestGate()
+        let item = candidate("old")
+        var actions = CompanionChatActions.disabled
+        actions.loadThread = { _, _ in Self.transcript() }
+        actions.extract = { _ in .extracted([item]) }
+        actions.depositAllCandidates = { _ in
+            if read { return 1 }
+            await gate.wait()
+            throw CompanionMutationFailure.other
+        }
+        let reads = ReadCount()
+        actions.depositedCandidateIDs = { _ in
+            if await reads.next() == 1 { return [] }
+            if read { await gate.wait() }
+            return ["old"]
+        }
+        let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
+        await store.load()
+        await store.extractCandidates()
+        let write = Task { await store.depositAllCandidates() }
+        await gate.waitForCall()
+        #expect(!store.canDeposit)
+        actions.depositedCandidateIDs = { _ in throw CompanionMutationFailure.unavailable }
+        store.reconnect(actions)
+        await store.load()
+        #expect(!store.isDepositing)
+        await gate.resume()
+        await write.value
+        #expect(store.mutationFailure == .unavailable)
+        #expect(store.depositedCandidateIDs.isEmpty)
+        #expect(await reads.count == (read ? 2 : 1))
+    }
+
     @Test("deposited read failure is visible during load")
     func depositedReadFailureIsVisible() async {
         let actions = CompanionChatActions(
@@ -123,5 +173,14 @@ struct CompanionDepositStoreTests {
         #expect(store.phase == .ready)
         #expect(store.mutationFailure == .unavailable)
         #expect(store.depositedCandidateIDs.isEmpty)
+    }
+}
+
+private actor ReadCount {
+    private(set) var count = 0
+
+    func next() -> Int {
+        count += 1
+        return count
     }
 }
