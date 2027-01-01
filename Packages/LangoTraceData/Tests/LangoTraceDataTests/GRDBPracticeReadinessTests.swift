@@ -38,7 +38,6 @@ struct GRDBPracticeReadinessTests {
         #expect(readiness == ["entry-1": true])
     }
 
-
     @Test("Practice progress aggregates completed and problem sentences across exercise sessions")
     func practiceProgressAggregatesCompletedAndProblems() throws {
         let (database, repo) = try makeRepositoryWithEntryAndMaterial()
@@ -54,7 +53,7 @@ struct GRDBPracticeReadinessTests {
         }
 
         #expect(try repo.learningPracticeProgress(for: "space-1") == [
-            "entry-1": PracticeProgress(completedCount: 2, problemCount: 1)
+            "entry-1": PracticeProgress(completedCount: 2, problemCount: 1),
         ])
     }
 
