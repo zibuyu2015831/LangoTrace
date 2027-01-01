@@ -549,7 +549,7 @@ private extension AIProviderConfigurationService {
 
         return try await configurationProbeService.probeSavedConfiguration(
             AIProviderConfigurationProbeSavedInput(
-                endpoint: endpoint.makeProbeInput(),
+                endpoint: endpoint.makeRequestInput(),
                 plaintextSecret: resolvedSecret,
                 languageContext: languageContext,
                 operationID: operationID
@@ -633,7 +633,7 @@ private extension AIProviderConfigurationService {
             )
             let speechResult = await ttsConfigurationProbeService.probeDraftTTSConfiguration(
                 TTSDraftProbeInput(
-                    endpoint: normalized.endpoint.makeProbeInput(),
+                    endpoint: normalized.endpoint.makeRequestInput(),
                     settings: normalized.settings,
                     voiceProfile: normalized.voiceProfile,
                     plaintextSecret: secret,
@@ -770,7 +770,7 @@ private extension AIProviderConfigurationService {
             )
         }
         let result = await embeddingConfigurationProbeService.probeDraftEmbeddingConfiguration(
-            EmbeddingDraftProbeInput(endpoint: embeddingEndpoint.makeProbeInput(), plaintextSecret: secret)
+            EmbeddingDraftProbeInput(endpoint: embeddingEndpoint.makeRequestInput(), plaintextSecret: secret)
         )
         return current.replacingCapabilityResult(result)
     }
@@ -1369,24 +1369,5 @@ private extension AIProviderConfigurationService {
                 cleanupFailure: cleanupFailure
             )
         }
-    }
-}
-
-private extension AIProviderEndpointConfiguration {
-    func makeProbeInput() -> AIProviderEndpointInput {
-        AIProviderEndpointInput(
-            id: id,
-            profileID: profileID,
-            purpose: purpose,
-            isEnabled: isEnabled,
-            providerPresetID: providerPresetID,
-            adapterKind: adapterKind,
-            baseURL: baseURL,
-            modelName: modelName,
-            credentialID: credentialID,
-            supportsImageInput: supportsImageInput,
-            imageInputEnabled: imageInputEnabled,
-            requestTimeoutSeconds: requestTimeoutSeconds
-        )
     }
 }
