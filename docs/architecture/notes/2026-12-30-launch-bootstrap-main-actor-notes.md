@@ -9,7 +9,7 @@
 
 ## 已确认事实
 
-`LangoTraceApp` 现在先创建 `AppBootstrapState`。production 首次数据库打开由 utility detached task 执行 `AppDatabase.persistent(at:)`，包括目录创建、`DatabasePool` 打开、PRAGMA 和 v1–v35 migration。MainActor 收到已打开的 `AppDatabase` 后再组装 `AppEnvironment`。
+`LangoTraceApp` 现在先创建 `AppBootstrapState`。production 首次数据库打开由 utility detached task 执行 `AppDatabase.persistent(at:)`，包括目录创建、`DatabasePool` 打开、PRAGMA 和 AppDatabase 注册的迁移。MainActor 收到已打开的 `AppDatabase` 后再组装 `AppEnvironment`。
 
 语言空间恢复的查询继续通过 `AppSessionState.restoreLanguageSpaceAsync()` 移到 detached utility task。`AppBootstrapState` 负责 loading / ready / failed / retry / cancellation generation，WindowGroup 和 Settings 共享同一 environment / session。数据库 opener task 会被显式保存和取消，新的 retry 先等待上一轮 bootstrap task 结束，再开始下一次 SQLite open / migration；重复 retry 通过 request ID 合并，旧任务不会清理新任务的引用。preopened database graph 继续接收原始 database URL，settings usage projection 不会回退到默认路径。
 

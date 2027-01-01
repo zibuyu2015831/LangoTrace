@@ -12,6 +12,7 @@ import LangoTraceCore
 /// local — no Provider/network dependency.
 public struct GRDBLocalSearchRepository: LocalSearchRepository, @unchecked Sendable {
     private let databaseQueue: any DatabaseWriter
+
     /// Queries shorter than this (in characters) use the LIKE fallback.
     private let minimumTrigramLength = 3
 
@@ -109,45 +110,63 @@ private extension GRDBLocalSearchRepository {
     }
 
     func fetchRows(_ db: Database, query: String, spaceID: String, perGroupLimit: Int) throws -> [SearchHit] {
-        let useTrigram = query.count >= minimumTrigramLength
-        let sql: String
-        let arguments: StatementArguments
-        if useTrigram {
-            sql = """
-            WITH ranked AS (
-              SELECT rowid AS hit_row, ROW_NUMBER() OVER (
-                PARTITION BY object_kind ORDER BY rank, rowid
-              ) AS group_rank
-              FROM search_index
-              WHERE space_id = ? AND search_index MATCH ?
-            )
-            SELECT s.object_kind, s.object_id, s.space_id, s.reading_block_index, s.title, s.body
-            FROM ranked CROSS JOIN search_index AS s ON s.rowid = ranked.hit_row
-            WHERE ranked.group_rank <= ?
-            ORDER BY s.object_kind, ranked.group_rank
-            """
-            arguments = [spaceID, trigramMatch(query), perGroupLimit]
-        } else {
-            let like = "%\(escapeLike(query))%"
-            sql = """
-            SELECT object_kind, object_id, space_id, reading_block_index, title, body
-            FROM search_index
-            WHERE space_id = ? AND (title LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')
-            ORDER BY rowid
-            """
-            arguments = [spaceID, like, like]
+        if query.count < minimumTrigramLength {
+            var hits: [SearchHit] = []
+            for kind in SearchObjectKind.allCases {
+                hits += try shortHits(db, query: query, spaceID: spaceID, kind: kind, limit: perGroupLimit)
+            }
+            return hits
         }
-        var perGroupCount: [SearchObjectKind: Int] = [:]
+
+        let rows = try Row.fetchCursor(db, sql: """
+        WITH ranked AS (
+          SELECT rowid AS hit_row, ROW_NUMBER() OVER (
+            PARTITION BY object_kind ORDER BY rank, rowid
+          ) AS group_rank
+          FROM search_index
+          WHERE space_id = ? AND search_index MATCH ?
+        )
+        SELECT s.object_kind, s.object_id, s.space_id, s.reading_block_index, s.title, s.body
+        FROM ranked CROSS JOIN search_index AS s ON s.rowid = ranked.hit_row
+        WHERE ranked.group_rank <= ?
+        ORDER BY s.object_kind, ranked.group_rank
+        """, arguments: [spaceID, trigramMatch(query), perGroupLimit])
+        return try readHits(rows, query: query)
+    }
+
+    func shortHits(
+        _ db: Database, query: String, spaceID: String, kind: SearchObjectKind, limit: Int
+    ) throws -> [SearchHit] {
+        let like = escapeLike(query)
+        let window = try db.cachedStatement(sql: Self.shortWindowSQL)
+        var lower = Int64.min
         var hits: [SearchHit] = []
-        var remainingGroups = SearchObjectKind.allCases.count
-        let rows = try Row.fetchCursor(db, sql: sql, arguments: arguments)
-        while remainingGroups > 0, let row = try rows.next() {
+        while hits.count < limit {
+            try Task.checkCancellation()
+            guard let first = try Int64.fetchOne(window, arguments: [spaceID, kind.rawValue, lower, 0]) else { break }
+            // The upper probe visits at most one window of narrow index keys.
+            // With no upper bound the remaining tail fits a single sparse pass.
+            let offset = Self.shortWindowSize - 1
+            let end = try Int64.fetchOne(window, arguments: [spaceID, kind.rawValue, lower, offset])
+            let last = end ?? Int64.max
+            let contiguous = end != nil && first <= Int64.max - offset && first + offset == last
+            let sql = contiguous ? Self.contiguousSearchSQL : Self.sparseSearchSQL
+            let rows = try Row.fetchCursor(
+                db.cachedStatement(sql: sql),
+                arguments: [first, last, like, spaceID, kind.rawValue, limit - hits.count]
+            )
+            hits += try readHits(rows, query: query)
+            guard let end, end < Int64.max else { break }
+            lower = end + 1
+        }
+        return hits
+    }
+
+    func readHits(_ rows: RowCursor, query: String) throws -> [SearchHit] {
+        var hits: [SearchHit] = []
+        while let row = try rows.next() {
             try Task.checkCancellation()
             guard let kind = SearchObjectKind(rawValue: row["object_kind"] as String) else { continue }
-            let count = perGroupCount[kind] ?? 0
-            guard count < perGroupLimit else { continue }
-            perGroupCount[kind] = count + 1
-            if count + 1 == perGroupLimit { remainingGroups -= 1 }
             let title = row["title"] as String
             let body = row["body"] as String
             let snippet = Self.snippet(from: body, query: query)
@@ -200,4 +219,38 @@ private extension GRDBLocalSearchRepository {
         let suffix = end < trimmedBody.endIndex ? "…" : ""
         return String(trimmedBody[trimmedBody.startIndex ..< end]) + suffix
     }
+}
+
+extension GRDBLocalSearchRepository {
+    static let shortWindowSize: Int64 = 1024
+
+    /// Read a bounded slice of the ordered map. After a rebuild, most
+    /// objects of the same kind occupy adjacent rows in the FTS table.
+    static let shortWindowSQL = """
+    SELECT fts_rowid FROM search_index_objects
+    WHERE space_id = ? AND object_kind = ? AND fts_rowid >= ?
+    ORDER BY fts_rowid LIMIT 1 OFFSET ?
+    """
+
+    static let contiguousSearchSQL = """
+    SELECT s.object_kind, s.object_id, s.space_id, s.reading_block_index, s.title, s.body
+    FROM search_index AS s
+    WHERE s.rowid BETWEEN ?1 AND ?2
+      AND (s.title LIKE '%' || ?3 || '%' ESCAPE '\\' OR s.body LIKE '%' || ?3 || '%' ESCAPE '\\')
+      AND s.space_id = ?4 AND s.object_kind = ?5
+      AND EXISTS (
+        SELECT 1 FROM search_index_objects AS o
+        WHERE o.space_id = ?4 AND o.object_kind = ?5 AND o.object_id = s.object_id AND o.fts_rowid = s.rowid
+      )
+    ORDER BY s.rowid LIMIT ?6
+    """
+
+    static let sparseSearchSQL = """
+    SELECT s.object_kind, s.object_id, s.space_id, s.reading_block_index, s.title, s.body
+    FROM search_index_objects AS o CROSS JOIN search_index AS s ON s.rowid = o.fts_rowid
+    WHERE o.fts_rowid BETWEEN ?1 AND ?2 AND o.space_id = ?4 AND o.object_kind = ?5
+      AND (s.title LIKE '%' || ?3 || '%' ESCAPE '\\' OR s.body LIKE '%' || ?3 || '%' ESCAPE '\\')
+      AND s.space_id = o.space_id AND s.object_kind = o.object_kind AND s.object_id = o.object_id
+    ORDER BY o.fts_rowid LIMIT ?6
+    """
 }
