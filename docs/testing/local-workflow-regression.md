@@ -1,0 +1,41 @@
+# 本地记录、搜索与文件交换验收
+
+以[当前实现状态](../README.md#2-当前实现状态)、[导航规范](../spec/002-navigation-and-routing.md)和[存储规范](../spec/007-data-storage-migration-export-and-attachments.md)为准。下表是待执行用例，自动化通过不能填作设备实测。
+
+## 按改动选择测试
+
+本机一次选择一行。日常测试保留默认关闭的性能样本。需要复测性能时单独打开对应环境变量，并核实输出中实际通过、失败与跳过数量。
+
+| 改动 | 选择的聚焦命令 |
+| --- | --- |
+| 文件读写、目标空间、回滚和本地检索 | `swift test --package-path Packages/LangoTraceData --jobs 3 --filter 'LocalExportServiceTests|LocalSearchTests'` |
+| 重新分析和练习记录 | `swift test --package-path Packages/LangoTraceData --jobs 3 --filter 'GRDBPracticeRepositoryTests|PracticeTextAttemptRepositoryTests|GRDBPracticeReadinessTests'` |
+| 文件选择、确认和多语言提示 | `swift test --package-path Packages/LangoTraceUI --jobs 3 --filter 'PortableTransferTests|ThreePlatformPresentationCopyTests'` |
+| 记忆与筛选 | `swift test --package-path Packages/LangoTraceUI --jobs 3 --filter 'TimelineDepositTests|EntryTimeline|MemoryReviewSessionTests'` |
+| 查询与导航 | `swift test --package-path Packages/LangoTraceUI --jobs 3 --filter 'SearchPaletteStoreTests|SearchNavigationTests|PhoneTabNavigationModelTests'` |
+| 仅复测批量导入 | `LANGOTRACE_IMPORT_BENCHMARK=1 swift test --package-path Packages/LangoTraceData --jobs 3 --filter benchmarkImport` |
+| 仅复测日期分组 | `LANGOTRACE_TIMELINE_BENCHMARK=1 swift test --package-path Packages/LangoTraceUI --jobs 3 --filter benchmarkGrouping` |
+
+涉及生产代码时核对该 PR 的 CI 分类和实际执行步骤。文件权限、App 组装与设备编译要查看平台构建步骤。仅修改包测试时，CI 只测试对应的包，不应推断为当次运行已完成三端构建。
+
+## 准备
+
+使用隔离测试库，准备两个不同 ID 的语言空间 A、B。只使用合成内容，在 A 创建一条含独有检索词的记录，准备一条已沉淀记忆和一份阅读文档。在 B 用不同检索词。加入跨日记录与包含相同目标句的练习样本。文件测试只使用可丢弃的本地文件。不要将个人记录、图片、录音、账号或凭证写入测试证据。
+
+## 三端验收
+
+| 场景 | 操作和预期结果 |
+| --- | --- |
+| 打开文件页 | iPhone 进入设置 → 导入导出。iPad 使用左栏或设置。Mac 使用侧栏、今日页或工作台设置。核对当前空间、明文提醒和文件范围。独立 Mac 设置窗口给出工作台入口提示。 |
+| 导出和取消 | 先取消保存，再存储副本。仅系统面板确认成功后展示已保存。JSON 可读，含记录和已沉淀记忆，不含照片、音频、生成材料、复习进度、请求日志和凭证。验收结束移除合成文件。 |
+| 预览与确认 | 在 A 选择 A 的文件。先核对两类数量并取消，数据保持不变。再次预览后替换磁盘上的测试副本，确认时应导入原预览字节。重复导入跳过同 ID，保留原有内容和复习进度。 |
+| 错误与隔离 | 在 B 选择 A 的文件，禁止合并。同名空间也不能替代原 ID。分别选择损坏、版本不支持、超过 32 MiB 的输入。提示应可恢复，返回重选后不保留前次待确认内容。不得将文件正文写入诊断日志。 |
+| 事务失败 | 在自动化的内存库中模拟写入中途失败，核实记录和记忆均回滚。避免在真实用户库中制造失败。恢复、跨设备迁移和附件打包不在 v1 验收范围内。 |
+| 时间线 | 核对全部、照片写作、待练习、已入记忆。iPad 数量和可见记录一致。导入只新增记忆时，无需切换空间即可在筛选中看到关联记录。日历跨夏令时边界时以当地午夜分组。 |
+| 记忆与重试 | iPhone 连续点击加入记忆，核对仅提交一次。读取失败时保留旧快照并可重试。候选写入失败时仍能重试加入。复习结束更新列表和统计。 |
+| 搜索 | iPhone 点时间线筛选条旁的放大镜，iPad 点工具栏，Mac 依次从工具栏、菜单和今日页打开。试短词、长词和中文，确保 A 查不到 B 的结果。更改查询后立即回车，不能打开上一轮命中。取消后重新打开，清除旧选择。 |
+| 跳转 | 记录命中进入详情，阅读命中打开对应文档，记忆命中临时置顶。退出记忆列表恢复原顺序。阅读验收到文档级，段落定位未实现。 |
+| 练习历史 | 在同一句完成跟读、听写和回译，卡片按句去重。重新分析后相同位置且目标文本一致的句子应能找回匹配历史。修改目标句、软删记录或切换空间后不可误用。录音回放依赖设备上的可用文件。 |
+| 交互与可访问性 | iPhone 窄屏、iPad 分屏与 Mac 窄窗口分别验证长文案、动态字体、按钮可达性和 VoiceOver。Mac 验证方向键跨组选择、滚动跟随、回车和 Esc。抽查八种界面语言的隐私提示和两个计数。 |
+
+记录设备型号、系统版本、界面语言、验证的 commit、通过与未通过场景和复现步骤。记录本地文件提供者或其他提供者的差异。系统面板的语言由系统决定。故障定位沿用[日志采集流程](README.md#运行时日志采集)。
