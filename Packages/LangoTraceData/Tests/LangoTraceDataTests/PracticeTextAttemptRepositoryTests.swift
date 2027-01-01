@@ -251,6 +251,67 @@ struct PracticeTextAttemptRepositoryTests {
         #expect(dictationDone.isEmpty)
     }
 
+    @Test("Reanalysis preserves prior attempts for the same sentence, never for a replacement")
+    func resumesAfterReanalysis() async throws {
+        let database = try await makeSeededDatabase()
+        let repository = GRDBPracticeRepository(database: database)
+        let content = GRDBLearningContentRepository(database: database)
+        var snapshot = dictationSnapshot()
+        let original = try await repository.createOrRestoreSession(languageSpaceID: "space-1", snapshot: snapshot)
+        let attempt = try await repository.recordTextAttempt(
+            draft: attemptDraft(sessionID: original.id, text: "Train", differenceCount: 1)
+        )
+
+        for _ in 0 ..< 2 {
+            let analysis = replacementAnalysis(target: snapshot.targetTextSnapshot)
+            _ = try content.replaceAnalysis(analysis, materialID: "material-1")
+            snapshot.sentenceID = "material-1-new"
+            let completed = try await repository.completedSentenceIDs(materialID: "material-1", exerciseType: .dictation)
+            #expect(completed == ["material-1-new"])
+            let resumed = try await repository.createOrRestoreSession(languageSpaceID: "space-1", snapshot: snapshot)
+            #expect(resumed.id == original.id)
+            #expect(resumed.snapshot.sentenceID == snapshot.sentenceID)
+            #expect(try await repository.latestTextAttempt(sessionID: resumed.id)?.id == attempt.id)
+        }
+
+        _ = try content.replaceAnalysis(replacementAnalysis(target: "A different sentence."), materialID: "material-1")
+        #expect(try await repository.completedSentenceIDs(materialID: "material-1", exerciseType: .dictation).isEmpty)
+        await #expect(throws: PracticeRepositoryError.sessionNotFound) {
+            _ = try await repository.createOrRestoreSession(languageSpaceID: "space-1", snapshot: snapshot)
+        }
+        snapshot.targetTextSnapshot = "A different sentence."
+        snapshot.targetTextHash = "changed"
+        let fresh = try await repository.createOrRestoreSession(languageSpaceID: "space-1", snapshot: snapshot)
+        #expect(fresh.id != original.id)
+        #expect(try await repository.latestTextAttempt(sessionID: fresh.id) == nil)
+        #expect(try await repository.latestTextAttempt(sessionID: original.id)?.id == attempt.id)
+    }
+
+    @Test("A draft cannot put a dictation answer in another exercise or language space")
+    func refusesMismatchedAttempts() async throws {
+        let database = try await makeSeededDatabase()
+        try await database.databaseQueue.write { db in
+            try db.execute(sql: """
+            INSERT INTO language_spaces (id, native_language_code, target_language_code, level,
+                display_name, display_name_normalized, created_at, updated_at)
+            VALUES ('other', 'zh-Hans', 'fr', 'b1', 'French', 'french', 1, 1)
+            """)
+        }
+        let repository = GRDBPracticeRepository(database: database)
+        let session = try await repository.createOrRestoreSession(languageSpaceID: "space-1", snapshot: dictationSnapshot())
+        var draft = attemptDraft(sessionID: session.id, text: "Answer", differenceCount: 0)
+        draft.languageSpaceID = "other"
+        await #expect(throws: PracticeRepositoryError.sessionNotFound) {
+            _ = try await repository.recordTextAttempt(draft: draft)
+        }
+        draft.languageSpaceID = "space-1"
+        draft.exerciseType = .backtranslation
+        await #expect(throws: PracticeRepositoryError.sessionNotFound) {
+            _ = try await repository.recordTextAttempt(draft: draft)
+        }
+        #expect(try await repository.latestTextAttempt(sessionID: session.id) == nil)
+    }
+
     @Test("Recording an attempt for a missing session fails without writing a row")
     func recordingAttemptForMissingSessionFails() async throws {
         let database = try await makeSeededDatabase()
@@ -281,7 +342,7 @@ private func makeSeededDatabase() async throws -> AppDatabase {
             ) VALUES (
                 'sentence-1', 'material-1', 0, '我今天早上订了火车票。',
                 'I booked the train this morning.', 'I booked the train this morning.',
-                '我今天早上订了火车票。', '[]', '[]', 1, 1
+                '我今天早上订了火车票。', '{"schemaVersion":1,"values":[]}', '{"schemaVersion":1,"values":[]}', 1, 1
             )
             """
         )
@@ -335,4 +396,23 @@ private final class SequentialIDGenerator: @unchecked Sendable {
         counter += 1
         return "\(prefix)-\(counter)"
     }
+}
+
+private func replacementAnalysis(target: String) -> LearningMaterialAnalysisResult {
+    LearningMaterialAnalysisResult(
+        materialID: "material-1",
+        analysis: LearningMaterialAnalysis(
+            status: .fresh,
+            sourceTextHash: "",
+            sentences: [
+                LearningSentenceAnalysis(
+                    id: "new", nativeSentence: "题面", targetSentence: target,
+                    literalTranslation: target, naturalTranslation: target,
+                    grammarNotes: [], keyPoints: [], position: 0
+                ),
+            ],
+            memoryCandidates: [],
+            practiceCandidates: []
+        )
+    )
 }

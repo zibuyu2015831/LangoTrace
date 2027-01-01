@@ -32,6 +32,25 @@ struct GRDBPracticeRepositoryTests {
         #expect(restored?.snapshot.translationSnapshot == "我今天早上订了火车票。")
     }
 
+    @Test("Active practice routes cannot restore a different space or a deleted entry")
+    func rejectsStalePracticeRoute() async throws {
+        let database = try AppDatabase.inMemory()
+        try await MediaArtifactTestFixtures.seedPrerequisites(in: database)
+        try await MediaArtifactTestFixtures.seedPracticeSessionSourceSentence(in: database)
+        let repository = GRDBPracticeRepository(database: database)
+        let original = try await repository.createOrRestoreSession(languageSpaceID: "space-1", snapshot: practiceSnapshot())
+        await #expect(throws: PracticeRepositoryError.sessionNotFound) {
+            _ = try await repository.createOrRestoreSession(languageSpaceID: "different-space", snapshot: practiceSnapshot())
+        }
+        try await database.databaseQueue.write { db in
+            try db.execute(sql: "UPDATE entries SET deleted_at = 2")
+        }
+        await #expect(throws: PracticeRepositoryError.sessionNotFound) {
+            _ = try await repository.createOrRestoreSession(languageSpaceID: "space-1", snapshot: practiceSnapshot())
+        }
+        #expect(try await repository.session(id: original.id) != nil)
+    }
+
     @Test("Repository completes only ready recordings and keeps completed recording stable")
     func repositoryCompletesOnlyReadyRecordingsAndKeepsCompletedRecordingStable() async throws {
         let database = try AppDatabase.inMemory()
@@ -73,6 +92,39 @@ struct GRDBPracticeRepositoryTests {
         #expect(completed.completedRecordingID == "recording-1")
         #expect(restored?.completedRecordingID == "recording-1")
         #expect(restored?.latestReadyRecordingID == "recording-2")
+    }
+
+    @Test("Reanalysis restores playback without reviving deleted sessions or losing completed evidence")
+    func restoresRecordingAfterReanalysis() async throws {
+        let database = try AppDatabase.inMemory()
+        try await MediaArtifactTestFixtures.seedPrerequisites(in: database)
+        try await MediaArtifactTestFixtures.seedPracticeSessionSourceSentence(in: database)
+        let repository = GRDBPracticeRepository(database: database, idGenerator: { "session-1" })
+        let snapshot = practiceSnapshot()
+        let session = try await repository.createOrRestoreSession(languageSpaceID: "space-1", snapshot: snapshot)
+        let media = GRDBMediaArtifactRepository(database: database, idGenerator: MediaArtifactIDGenerator().next)
+        _ = try await media.commitPracticeRecordingArtifact(MediaArtifactTestFixtures.practiceRecordingCommitInput())
+        _ = try await repository.completeSession(id: session.id, recordingID: "recording-1")
+        try await database.databaseQueue.write { db in
+            try db.execute(sql: "DELETE FROM learning_material_sentences")
+        }
+        try await MediaArtifactTestFixtures.seedPracticeSessionSourceSentence(in: database)
+
+        let ids = try await repository.completedSentenceIDs(materialID: "material-1", exerciseType: .shadowing)
+        #expect(ids == ["sentence-1"])
+        let resumed = try await repository.createOrRestoreSession(languageSpaceID: "space-1", snapshot: snapshot)
+        #expect(resumed.id == session.id)
+        #expect(resumed.latestReadyRecordingID == "recording-1")
+        #expect(resumed.completedRecordingID == "recording-1")
+
+        try await database.databaseQueue.write { db in
+            try db.execute(sql: "UPDATE practice_sessions SET sentence_id = NULL, soft_deleted_at = 200")
+        }
+        let fresh = GRDBPracticeRepository(database: database)
+        let newSession = try await fresh.createOrRestoreSession(languageSpaceID: "space-1", snapshot: snapshot)
+        #expect(newSession.id != session.id)
+        #expect(newSession.latestReadyRecordingID == nil)
+        #expect(try await fresh.completedSentenceIDs(materialID: "material-1", exerciseType: .shadowing).isEmpty)
     }
 
     @Test("Repository resolves ready practice recording artifact for playback")

@@ -20,6 +20,8 @@
 ## 2. 练习会话与录音模型
 
 - `practice_sessions` 保存单句练习内容快照（`PracticeSentenceSnapshot`）、exercise type、status 和 completed recording reference。
+- 创建或续练前核对有效空间、记录、当前材料与句子位置、目标原文和调用方提供的句子 ID。重新分析清空句子引用后，列表按相同位置和目标句找到旧进度，续练优先使用已关联会话，其次关联最近更新的同模式匹配快照，仅回写句子外键。不同文本不继承原答案，旧会话仍可按 ID 查询。
+- 写入文本作答必须同时匹配未删除会话的语言空间和练习方式，禁止将回译写到听写会话或跨空间保存。
 - `practice_sessions.exercise_type` 的稳定值为 `shadowing / dictation / backtranslation`；v18 migration 已扩展 CHECK 约束。当前 shadowing（录音）、dictation（文本 attempt）与 backtranslation（文本 attempt）会话均真实启用。
 - `practice_recordings` 保存录音 attempt metadata；完成态只允许引用 ready recording。
 - `practice_text_attempts`（v23 migration）保存文本作答 attempt（听写、回译），schema 一次性覆盖两种方式：`exercise_type` CHECK 为 `('dictation','backtranslation')`，`diff_difference_count` / `diff_summary_json` 仅听写写入、回译恒 NULL（回译参考不判对错），`listen_count` 为低权重信息。**该“恒 NULL”由 `recordTextAttempt` 的 repository 级不变量强制（E5-D3）**：`recordTextAttempt` 是该表唯一写入路径，对 `backtranslation` 强制 diff 列写 NULL、listen_count 写 0，不依赖调用方自觉；理想形态 schema CHECK（L3）deferred 到下一次自然触及该表的迁移（见架构备忘录 §2.3）。attempt 文本是用户练习证据、本地主数据，不参与同步 / 默认导出 / 备份 / 诊断 / 任何外发路径，也不参与 TTS cache 清理 / LRU。
