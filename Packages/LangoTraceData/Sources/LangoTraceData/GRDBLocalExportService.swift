@@ -39,9 +39,10 @@ public struct GRDBLocalExportService: @unchecked Sendable {
             let entries = try Row.fetchAll(
                 db, sql: Self.entryExportSQL(orderByID: false), arguments: [spaceID]
             ).map(Self.entrySnapshot)
+            let rows = PortableMemoryRows(mode: .sameSpace)
             let memories = try Row.fetchAll(
-                db, sql: Self.memoryExportSQL(orderByID: false), arguments: [spaceID]
-            ).map(Self.memorySnapshot)
+                db, sql: rows.select(orderByID: false), arguments: [spaceID]
+            ).map(rows.snapshot)
             let manifest = ExportManifest(
                 formatVersion: PortableTransferMode.sameSpace.rawValue,
                 schemaVersion: Self.schemaVersion,
@@ -77,21 +78,23 @@ public struct GRDBLocalExportService: @unchecked Sendable {
 
         return try await databaseQueue.read { db in
             let origin = try Self.requireActiveSpace(spaceID, in: db)
-            let languages = mode == .deviceMigration ? origin : nil
+            let languages = mode.isMigration ? origin : nil
             guard mode == .sameSpace || languages != nil else { throw ImportError(reason: .languageMismatch) }
-            let scan = try Self.scanExportPayload(in: db, spaceID: spaceID)
+            let rows = PortableMemoryRows(mode: mode)
+            let scan = try Self.scanExportPayload(in: db, spaceID: spaceID, rows: rows)
             let manifest = try ExportManifest(
                 formatVersion: mode.rawValue,
                 schemaVersion: Self.schemaVersion,
                 spaceID: spaceID,
                 entryCount: scan.entryCount,
                 memoryCount: scan.memoryCount,
-                payloadChecksum: languages?.migrationChecksum(spaceID: spaceID, payload: scan.payloadChecksum)
-                    ?? scan.payloadChecksum,
+                payloadChecksum: languages?.migrationChecksum(
+                    spaceID: spaceID, payload: scan.payloadChecksum, includesReviewProgress: mode.includesReviewProgress
+                ) ?? scan.payloadChecksum,
                 languages: languages
             )
             var writer = ExportChunkWriter(chunkSize: chunkSize, write: write)
-            try Self.writeExportPayload(in: db, spaceID: spaceID, manifest: manifest, to: &writer)
+            try Self.writeExportPayload(in: db, spaceID: spaceID, manifest: manifest, rows: rows, to: &writer)
             try writer.finish()
             return ExportStreamResult(
                 entryCount: scan.entryCount,
@@ -119,7 +122,7 @@ public struct GRDBLocalExportService: @unchecked Sendable {
         let package = try Self.decodeAndVerify(packageData, mode: mode)
         var preview = ImportPreview(
             entryCount: package.entries.count, memoryCount: package.memories.count, spaceID: package.manifest.spaceID,
-            languages: package.manifest.languages
+            languages: package.manifest.languages, includesReviewProgress: mode.includesReviewProgress
         )
         if mode == .sameSpace, !preview.spaceID.utf8.elementsEqual(expectedSpaceID.utf8) { return preview }
         preview.estimate = try await databaseQueue.read { db in
@@ -147,7 +150,7 @@ public struct GRDBLocalExportService: @unchecked Sendable {
             guard package.manifest.spaceID.utf8.elementsEqual(destination.utf8) else {
                 throw ImportError(reason: .malformed)
             }
-        case .deviceMigration:
+        case .deviceMigration, .migrationWithReviews:
             guard expectedSpaceID != nil, expectedResult != nil else { throw ImportError(reason: .malformed) }
         }
         return try await databaseQueue.write { db in
@@ -163,10 +166,10 @@ public struct GRDBLocalExportService: @unchecked Sendable {
             }
             var importedMemories = 0
             if !package.memories.isEmpty {
-                let statement = try db.makeStatement(sql: Self.insertMemorySQL)
+                let statement = try db.makeStatement(sql: PortableMemoryRows.insertSQL)
                 for memory in package.memories {
                     try Task.checkCancellation()
-                    try Self.insertMemory(memory, into: destination, using: statement)
+                    try PortableMemoryRows.insert(memory, into: destination, using: statement)
                     importedMemories += db.changesCount
                 }
             }
@@ -186,7 +189,9 @@ public struct GRDBLocalExportService: @unchecked Sendable {
 }
 
 private extension GRDBLocalExportService {
-    static func scanExportPayload(in db: Database, spaceID: String) throws -> ExportScanResult {
+    static func scanExportPayload(
+        in db: Database, spaceID: String, rows: PortableMemoryRows
+    ) throws -> ExportScanResult {
         var payloadHasher = LangoTraceExportPayloadHasher()
         let arguments: StatementArguments = [spaceID]
         var entryCount = 0
@@ -199,10 +204,10 @@ private extension GRDBLocalExportService {
             entryCount += 1
         }
 
-        let memoryCursor = try Row.fetchCursor(db, sql: memoryExportSQL(orderByID: true), arguments: arguments)
+        let memoryCursor = try Row.fetchCursor(db, sql: rows.select(orderByID: true), arguments: arguments)
         while let row = try memoryCursor.next() {
             try Task<Never, Never>.checkCancellation()
-            try payloadHasher.appendMemory(memorySnapshot(from: row))
+            try payloadHasher.appendMemory(rows.snapshot(row))
             memoryCount += 1
         }
 
@@ -217,6 +222,7 @@ private extension GRDBLocalExportService {
         in db: Database,
         spaceID: String,
         manifest: ExportManifest,
+        rows: PortableMemoryRows,
         to writer: inout ExportChunkWriter
     ) throws {
         let arguments: StatementArguments = [spaceID]
@@ -225,7 +231,7 @@ private extension GRDBLocalExportService {
         try writer.appendUTF8("],\"manifest\":")
         try writer.append(encodeCompact(manifest))
         try writer.appendUTF8(",\"memories\":[")
-        try appendMemories(in: db, arguments: arguments, to: &writer)
+        try appendMemories(in: db, rows: rows, arguments: arguments, to: &writer)
         try writer.appendUTF8("]}")
     }
 
@@ -248,18 +254,19 @@ private extension GRDBLocalExportService {
 
     static func appendMemories(
         in db: Database,
+        rows: PortableMemoryRows,
         arguments: StatementArguments,
         to writer: inout ExportChunkWriter
     ) throws {
         var first = true
-        let cursor = try Row.fetchCursor(db, sql: memoryExportSQL(orderByID: false), arguments: arguments)
+        let cursor = try Row.fetchCursor(db, sql: rows.select(orderByID: false), arguments: arguments)
         while let row = try cursor.next() {
             try Task<Never, Never>.checkCancellation()
             if !first {
                 try writer.appendUTF8(",")
             }
             first = false
-            try writer.append(encodeCompact(memorySnapshot(from: row)))
+            try writer.append(encodeCompact(rows.snapshot(row)))
         }
     }
 
@@ -273,32 +280,12 @@ private extension GRDBLocalExportService {
         """
     }
 
-    static func memoryExportSQL(orderByID: Bool) -> String {
-        """
-        SELECT m.id, m.space_id, e.id AS entry_id, m.kind, m.text, m.note, m.example_target, m.example_native,
-               m.difficulty, m.created_at
-        FROM memory_items m
-        LEFT JOIN entries e ON e.id = m.entry_id AND e.space_id = m.space_id AND e.deleted_at IS NULL
-        WHERE m.space_id = ? AND m.soft_deleted_at IS NULL
-        ORDER BY \(orderByID ? "m.id COLLATE swiftCompare ASC" : "m.created_at ASC, m.id ASC")
-        """
-    }
-
     static func entrySnapshot(from row: Row) -> PortableEntrySnapshot {
         PortableEntrySnapshot(
             id: row["id"], spaceID: row["space_id"], title: row["title"], body: row["body"],
             source: row["source"], scene: row["scene"],
             createdAt: Date(timeIntervalSince1970: row["created_at"]),
             updatedAt: Date(timeIntervalSince1970: row["updated_at"])
-        )
-    }
-
-    static func memorySnapshot(from row: Row) -> PortableMemorySnapshot {
-        PortableMemorySnapshot(
-            id: row["id"], spaceID: row["space_id"], entryID: row["entry_id"], kind: row["kind"],
-            text: row["text"], note: row["note"], exampleTarget: row["example_target"],
-            exampleNative: row["example_native"], difficulty: row["difficulty"],
-            createdAt: Date(timeIntervalSince1970: row["created_at"])
         )
     }
 
@@ -324,16 +311,18 @@ private extension GRDBLocalExportService {
             throw ImportError(reason: .unsupportedFormatVersion)
         }
         guard format == mode else { throw ImportError(reason: .wrongTransferMode) }
-        guard (manifest.languages != nil) == (mode == .deviceMigration) else {
+        guard (manifest.languages != nil) == (mode.isMigration) else {
             throw ImportError(reason: .malformed)
         }
         let payload = LangoTraceExportFormat.payloadChecksum(entries: package.entries, memories: package.memories)
-        let checksum = try manifest.languages?.migrationChecksum(spaceID: manifest.spaceID, payload: payload) ?? payload
+        let checksum = try manifest.languages?.migrationChecksum(
+            spaceID: manifest.spaceID, payload: payload, includesReviewProgress: mode.includesReviewProgress
+        ) ?? payload
         try Task.checkCancellation()
         guard checksum == package.manifest.payloadChecksum else {
             throw ImportError(reason: .checksumMismatch)
         }
-        return try validatedPackage(package)
+        return try validatedPackage(package, mode: mode)
     }
 
     static func checkDestination(_ id: String, for manifest: ExportManifest, in db: Database) throws {
@@ -357,7 +346,9 @@ private extension GRDBLocalExportService {
         !id.utf8.contains(0) && !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    static func validatedPackage(_ package: PortableExportPackage) throws -> PortableExportPackage {
+    static func validatedPackage(
+        _ package: PortableExportPackage, mode: PortableTransferMode
+    ) throws -> PortableExportPackage {
         let manifest = package.manifest
         guard validIdentifier(manifest.spaceID),
               manifest.entryCount == package.entries.count,
@@ -379,6 +370,7 @@ private extension GRDBLocalExportService {
             try Task.checkCancellation()
             guard memory.spaceID.utf8.elementsEqual(manifest.spaceID.utf8), validIdentifier(memory.id),
                   memoryIDs.insert(memory.id).inserted,
+                  (memory.review != nil) == mode.includesReviewProgress, memory.review?.isValid != false,
                   MemoryItemKind(rawValue: memory.kind) != nil,
                   LearningMemoryCandidate.Difficulty(rawValue: memory.difficulty) != nil
             else { throw ImportError(reason: .malformed) }
@@ -402,28 +394,6 @@ private extension GRDBLocalExportService {
             arguments: [
                 entry.id, spaceID, entry.title, entry.body, entry.source, entry.scene,
                 entry.createdAt.timeIntervalSince1970, entry.updatedAt.timeIntervalSince1970,
-            ]
-        )
-    }
-
-    static let insertMemorySQL = """
-    INSERT INTO memory_items
-    (id, space_id, entry_id, source_kind, source_candidate_id, kind, text, note,
-     example_target, example_native, difficulty, review_state, review_rung,
-     review_due_at, last_reviewed_at, review_count, mastered_at, created_at)
-    VALUES (?, ?, (SELECT id FROM entries WHERE id = ? AND space_id = ? AND deleted_at IS NULL),
-            'candidate', NULL, ?, ?, ?, ?, ?, ?, 'new', 0, NULL, NULL, 0, NULL, ?)
-    ON CONFLICT(id) DO NOTHING
-    """
-
-    static func insertMemory(
-        _ memory: PortableMemorySnapshot, into spaceID: String, using statement: Statement
-    ) throws {
-        try statement.execute(
-            arguments: [
-                memory.id, spaceID, memory.entryID, spaceID, memory.kind, memory.text, memory.note,
-                memory.exampleTarget, memory.exampleNative, memory.difficulty,
-                memory.createdAt.timeIntervalSince1970,
             ]
         )
     }

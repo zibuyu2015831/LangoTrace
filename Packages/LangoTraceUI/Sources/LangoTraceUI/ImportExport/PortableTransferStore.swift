@@ -139,23 +139,31 @@
                 let summary = try await actions.preview(data, target)
                 try Task.checkCancellation()
                 guard generation == token else { return }
-                switch mode {
-                case .sameSpace:
-                    guard summary.languages == nil else { throw PortableTransferFailure.wrongMode }
-                    guard summary.spaceID.utf8.elementsEqual(spaceID.utf8) else {
-                        throw PortableTransferFailure.wrongSpace
-                    }
-                case .deviceMigration:
-                    guard let languages, summary.languages == languages else {
-                        throw PortableTransferFailure.languageMismatch
-                    }
-                }
-                guard let estimate = summary.estimate else { throw PortableTransferFailure.unavailable }
+                let estimate = try checkedEstimate(summary)
                 pendingImport = estimate.hasAdditions ? data : nil
                 phase = .preview(estimate)
             } catch {
                 fail(error, token: token, fallback: failure)
             }
+        }
+
+        private func checkedEstimate(_ summary: ImportPreview) throws -> ImportResult {
+            guard summary.includesReviewProgress == mode.includesReviewProgress else {
+                throw PortableTransferFailure.wrongMode
+            }
+            switch mode {
+            case .sameSpace:
+                guard summary.languages == nil else { throw PortableTransferFailure.wrongMode }
+                guard summary.spaceID.utf8.elementsEqual(spaceID.utf8) else {
+                    throw PortableTransferFailure.wrongSpace
+                }
+            case .deviceMigration, .migrationWithReviews:
+                guard let languages, summary.languages == languages else {
+                    throw PortableTransferFailure.languageMismatch
+                }
+            }
+            guard let estimate = summary.estimate else { throw PortableTransferFailure.unavailable }
+            return estimate
         }
 
         func confirm(using actions: PortableTransferActions) async -> Bool {
