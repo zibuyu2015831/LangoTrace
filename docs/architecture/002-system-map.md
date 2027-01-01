@@ -247,7 +247,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 ### 4.7 同步、导出、权限和 StoreKit
 
 - `SyncEngine` 通过 `SyncAdapter` 和本地存储协议处理修订与删除，由 `SyncConflictResolver` 处理冲突。`FakeSyncAdapter` 用于测试。App 和设置页均装配 `DisabledSyncService`，尚无真实远端同步。
-- `GRDBLocalExportService` 支持记录与沉淀记忆的明文 JSON 包、校验后导入和分块导出。即使排除凭证，正文仍属于私人数据。三端通过 `PortableTransferActions` 接入原生文件面板，`PortableTransferStore` 管理预览、确认和取消。只授权用户所选文件，输入与输出均限制 32 MiB。选择文件后读取一次，校验后每批最多绑定 400 个 ID，在同一个只读快照内核对记录和记忆的冲突数量。空文件或全重复时释放文件数据。确认后合并同空间数据并在事务内复核各类增量，成功后刷新内容投影。附件包与可恢复备份尚未完成。
+- `GRDBLocalExportService` 支持记录与沉淀记忆的明文 JSON 包、校验后导入和分块导出。即使排除凭证，正文仍属于私人数据。三端通过 `PortableTransferActions` 接入原生文件面板，`PortableTransferStore` 管理预览、确认和取消。只授权用户所选文件，输入与输出均限制 32 MiB。选择文件后读取一次，校验后每批最多绑定 400 个 ID，在同一个只读快照内核对记录和记忆的冲突数量。空文件或全重复时释放文件数据。默认只合并同空间 v1 文件。换机模式单独读写 v2，附母语和目标语，明确确认目标后保留对象 ID 并映射空间 ID。写事务内复核目标空间、换机语言对及各类增量，成功后刷新内容投影。附件包与可恢复备份尚未完成。
 - 跟读接入麦克风授权。照片通过系统选择器导入，不要求完整相册访问。相机、语音识别与 OCR 仍待接入。
 - StoreKit 购买和恢复、发布材料和隐私标签仍待完成。
 
@@ -453,7 +453,7 @@ LearnerModel -> Core / Data
 | 多轮 / 流式聊天传输 | 流中途网络失败、取消、超时、4xx 配额、非 2xx、响应超体积上限、不支持的 Provider kind | `AIChatStreamingService` 将错误映射到既有分类后令 `AsyncThrowingStream` 安全终止；已 yield 的 delta 已交付（流式本义，非泄漏）；超 `maximumResponseBytes` 以 `responseTooLarge` 终止 | 语伴会话处理流式回复与中断，见 §4.15 | 不记录消息正文 / persona / 密钥；对话级 log 写入归 LM03 | Yes | `AIChatStreamingServiceTests.swift`、`ServerSentEventParserTests.swift`；真实 URLSession 流式行为经 CI Build & Test | `docs/architecture/notes/2026-06-25-chat-streaming-provider-seam-notes.md`；`docs/spec/005-ai-provider-prompt-and-privacy.md` |
 | 同步 | 远端适配器未接入 | App 保持 disabled | 不承诺跨端同步 | 无真实同步日志 | Partial | `SyncBoundaryTests.swift`、`SyncEngineTests.swift` | `docs/technical-framework-roadmap.md` |
 | 未来权限 | 相机、语音识别、OCR 未接入 | 保持未实现说明 | 不误报已授权 | 无真实权限日志 | No | 真机验证待接入 | `docs/spec/008-permissions-local-privacy-and-diagnostics.md` |
-| 本地导出与导入 | 包损坏、版本不支持 | 写入前验证格式与校验和 | 不承诺完整恢复 | 不记录包正文 | Partial | `LocalExportServiceTests.swift` | `docs/spec/007-data-storage-migration-export-and-attachments.md` |
+| 本地导出与导入 | 包损坏、模式或语言不符、预览数量变化 | 写前验证文件，写事务内复核目标与增量 | 数量变化回滚后重选，不承诺完整恢复 | 不记录包正文 | Partial | `LocalExportServiceTests.swift` | `docs/spec/007-data-storage-migration-export-and-attachments.md` |
 | 未来 StoreKit | 买断制购买 / 恢复购买未实现 | 保持未实现，发布前另建 StoreKit plan | 不显示已购买或可恢复购买 | 无 StoreKit 日志 | No | 当前无 StoreKit 测试 | `docs/release/README.md` |
 
 ## 8. 验证入口

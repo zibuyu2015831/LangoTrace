@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-/// Portable snapshot of one entry (E10 export). Plain, non-sensitive user
+/// Portable snapshot of one entry (E10 export). Plaintext private user
 /// main data — no credentials, no derived/diagnostic fields. Decoding tolerates
 /// unknown future fields (JSONDecoder ignores extras), so older readers survive
 /// newer packages on the same format version.
@@ -60,6 +60,43 @@ public struct PortableMemorySnapshot: Codable, Equatable, Sendable {
     }
 }
 
+/// Only the user-selected migration mode may map a file to a different space.
+public enum PortableTransferMode: Int, Sendable {
+    case sameSpace = 1
+    case deviceMigration = 2
+}
+
+public struct TransferLanguages: Codable, Equatable, Sendable {
+    public let native: String
+    public let target: String
+
+    public init?(native: String, target: String) {
+        guard LearningLanguage.supportedNativeLanguages.contains(where: { $0.code == native }),
+              LearningLanguage.targetLanguages(excludingNativeCode: native).contains(where: { $0.code == target })
+        else { return nil }
+        self.native = native
+        self.target = target
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        guard let pair = try Self(
+            native: values.decode(String.self, forKey: .native), target: values.decode(String.self, forKey: .target)
+        ) else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .target, in: values, debugDescription: "Unsupported transfer language pair"
+            )
+        }
+        self = pair
+    }
+
+    /// Detect accidental metadata changes. A plaintext file has no authenticity guarantee.
+    public func migrationChecksum(spaceID: String, payload: String) throws -> String {
+        let bytes = try JSONEncoder().encode(["LangoTrace-v2", spaceID, native, target, payload])
+        return SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
 /// Export package manifest: format version (gates import compatibility), the
 /// DB schema version it was taken from (informational), the source space, object
 /// counts, and a SHA-256 over the canonical payload for tamper/corruption checks.
@@ -70,10 +107,11 @@ public struct ExportManifest: Codable, Equatable, Sendable {
     public var entryCount: Int
     public var memoryCount: Int
     public var payloadChecksum: String
+    public var languages: TransferLanguages?
 
     public init(
         formatVersion: Int, schemaVersion: String, spaceID: String, entryCount: Int, memoryCount: Int,
-        payloadChecksum: String
+        payloadChecksum: String, languages: TransferLanguages? = nil
     ) {
         self.formatVersion = formatVersion
         self.schemaVersion = schemaVersion
@@ -81,10 +119,11 @@ public struct ExportManifest: Codable, Equatable, Sendable {
         self.entryCount = entryCount
         self.memoryCount = memoryCount
         self.payloadChecksum = payloadChecksum
+        self.languages = languages
     }
 }
 
-/// A complete portable export package: manifest + the non-sensitive main-data
+/// A complete portable export package: manifest + private main-data
 /// snapshots. Secrets (Keychain), derived indexes (FTS/vector), diagnostic logs,
 /// and device-local state are deliberately absent (核心决策 9/12; spec 007 §4).
 public struct PortableExportPackage: Codable, Equatable, Sendable {
@@ -106,6 +145,8 @@ public enum ImportRejectionReason: String, Equatable, Sendable {
     case unsupportedFormatVersion
     case previewChanged
     case destinationUnavailable
+    case languageMismatch
+    case wrongTransferMode
 }
 
 /// Preview of what an import would do, shown before the user confirms.
@@ -116,8 +157,13 @@ public struct ImportPreview: Equatable, Sendable {
 
     /// Available only after checking the selected destination in a read snapshot.
     public var estimate: ImportResult?
+    public var languages: TransferLanguages?
 
-    public init(entryCount: Int, memoryCount: Int, spaceID: String, estimate: ImportResult? = nil) {
+    public init(
+        entryCount: Int, memoryCount: Int, spaceID: String, estimate: ImportResult? = nil,
+        languages: TransferLanguages? = nil
+    ) {
+        self.languages = languages
         self.estimate = estimate
         self.entryCount = entryCount
         self.memoryCount = memoryCount
@@ -199,7 +245,7 @@ public struct LangoTraceExportPayloadHasher: Sendable {
 /// Shared export-format constants + canonical checksum (used by writer + reader).
 public enum LangoTraceExportFormat {
     /// Bumped only on incompatible package layout changes. Import rejects higher.
-    public static let currentFormatVersion = 1
+    public static let currentFormatVersion = PortableTransferMode.deviceMigration.rawValue
 
     /// Deterministic SHA-256 (hex) over the payload snapshots — sorted by id so
     /// the checksum is stable regardless of row order.

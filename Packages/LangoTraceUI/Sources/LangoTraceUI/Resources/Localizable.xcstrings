@@ -8762,6 +8762,59 @@
         }
       }
     },
+    "transfer.languageMismatch": {
+      "comment": "Local JSON file transfer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a space with the same native and target languages as the file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择与文件母语和目标语一致的空间。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige un espacio con la misma lengua materna y el mismo idioma de estudio que el archivo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルと母語・学習言語が一致するスペースを選んでください。"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez un espace dont la langue maternelle et la langue étudiée correspondent au fichier."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle einen Bereich mit derselben Mutter- und Lernsprache wie in der Datei."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일의 모국어와 학습 언어가 모두 일치하는 공간을 선택하세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите пространство, где родной и изучаемый языки совпадают с указанными в файле."
+          }
+        }
+      }
+    },
     "transfer.mergeDetail": {
       "comment": "Local JSON file transfer.",
       "localizations": {
@@ -8864,6 +8917,218 @@
           "stringUnit": {
             "state": "translated",
             "value": "Не удалось импортировать данные. Изменения не сохранены. Проверьте пространство и повторите попытку."
+          }
+        }
+      }
+    },
+    "transfer.migration": {
+      "comment": "Local JSON file transfer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to another device"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "换机迁移"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar de dispositivo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "機種変更"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changer d’appareil"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerätewechsel"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기기 변경"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перенос на другое устройство"
+          }
+        }
+      }
+    },
+    "transfer.migrationHelp": {
+      "comment": "Local JSON file transfer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable this option on both devices. The file also includes your native and target languages."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在新旧设备上都开启此选项。文件会额外包含母语和目标语。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activa esta opción en ambos dispositivos. El archivo también incluye tu lengua materna y el idioma que estudias."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "両方の端末でオンにしてください。ファイルには母語と学習言語も含まれます。"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activez cette option sur les deux appareils. Le fichier inclut aussi votre langue maternelle et la langue étudiée."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktiviere die Option auf beiden Geräten. Die Datei enthält auch deine Mutter- und Lernsprache."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "두 기기에서 모두 켜세요. 파일에는 모국어와 학습 언어도 포함됩니다."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включите эту опцию на обоих устройствах. Файл также содержит сведения о родном и изучаемом языках."
+          }
+        }
+      }
+    },
+    "transfer.migrationImport": {
+      "comment": "Local JSON file transfer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose your own migration file (up to 32 MB). Both languages must match this space."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择自己导出的换机文件，最大 32 MB。母语和目标语都需与当前空间一致。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige tu archivo de traslado (hasta 32 MB). Ambos idiomas deben coincidir con los de este espacio."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自分で書き出した機種変更用ファイル（最大32 MB）を選びます。両方の言語がこのスペースと一致する必要があります。"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez votre fichier de transfert (32 Mo maximum). Les deux langues doivent correspondre à celles de cet espace."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle deine eigene Übertragungsdatei (bis 32 MB). Beide Sprachen müssen mit diesem Bereich übereinstimmen."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "직접 내보낸 기기 변경용 파일을 선택하세요(최대 32MB). 두 언어가 모두 이 공간과 일치해야 합니다."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите свой файл переноса (до 32 МБ). Оба языка должны совпадать с языками этого пространства."
+          }
+        }
+      }
+    },
+    "transfer.migrationConfirm": {
+      "comment": "Local JSON file transfer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy to this space"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制到当前空间"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar a este espacio"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このスペースにコピー"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copier dans cet espace"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In diesen Bereich kopieren"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 공간에 복사"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать в это пространство"
           }
         }
       }
@@ -9394,6 +9659,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "Обработка на этом устройстве…"
+          }
+        }
+      }
+    },
+    "transfer.wrongMode": {
+      "comment": "Local JSON file transfer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file uses the other mode. Switch the device transfer setting and choose it again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件类型与当前模式不符。请切换“换机迁移”选项后重新选择文件。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo usa el otro modo. Cambia la opción de traslado y vuelve a elegir el archivo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルの種類が異なります。「機種変更」を切り替え、もう一度ファイルを選んでください。"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce fichier utilise l’autre mode. Modifiez l’option de transfert et choisissez à nouveau le fichier."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei gehört zum anderen Modus. Schalte „Gerätewechsel“ um und wähle die Datei erneut aus."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일 형식이 다릅니다. ‘기기 변경’ 설정을 전환한 후 파일을 다시 선택하세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл создан в другом режиме. Измените настройку переноса и выберите файл снова."
           }
         }
       }

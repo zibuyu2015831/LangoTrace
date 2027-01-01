@@ -6,26 +6,56 @@
     struct PortableTransferView: View {
         let space: LanguageSpacePreview
         let onImported: () -> Void
+        var body: some View {
+            PortableTransferPanel(space: space, onImported: onImported)
+                .id([space.id, space.nativeLanguageCode, space.targetLanguageCode].map { Data($0.utf8) })
+        }
+    }
+
+    private struct PortableTransferPanel: View {
+        let space: LanguageSpacePreview
+        let onImported: () -> Void
         @Environment(\.portableTransferActions) private var actions
         @Environment(\.locale) private var locale
         @StateObject private var store: PortableTransferStore
         @State private var choosingFile = false
+        @State private var selectionActive = false
         @State private var savingFile = false
         @State private var operation: Task<Void, Never>?
 
         init(space: LanguageSpacePreview, onImported: @escaping () -> Void) {
             self.space = space
             self.onImported = onImported
-            _store = StateObject(wrappedValue: PortableTransferStore(spaceID: space.id))
+            _store = StateObject(wrappedValue: PortableTransferStore(
+                spaceID: space.id,
+                languages: TransferLanguages(native: space.nativeLanguageCode, target: space.targetLanguageCode)
+            ))
+        }
+
+        private var migrating: Bool { store.mode == .deviceMigration }
+
+        private var destination: some View {
+            VStack(alignment: .leading, spacing: 4) {
+                Label(space.name, systemImage: "globe").font(.headline)
+                if migrating {
+                    let native = LearningLanguage.find(code: space.nativeLanguageCode)?.nativeName
+                        ?? space.nativeLanguage
+                    let target = LearningLanguage.find(code: space.targetLanguageCode)?.nativeName
+                        ?? space.targetLanguage
+                    Text(verbatim: "\(native) → \(target)").foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityElement(children: .combine)
         }
 
         var body: some View {
             VStack(alignment: .leading, spacing: 18) {
-                Label(space.name, systemImage: "globe")
-                    .font(.headline)
+                destination
                 if let actions {
-                    transferOptions(actions)
                     feedback(actions)
+                    if store.phase.allowsNewOperation {
+                        transferOptions(actions)
+                    }
                 } else {
                     message("transfer.unavailable", icon: "exclamationmark.triangle")
                 }
@@ -35,7 +65,7 @@
                 isPresented: $savingFile,
                 item: store.exportFile,
                 contentTypes: [.json],
-                defaultFilename: "LangoTrace.json",
+                defaultFilename: migrating ? "LangoTrace-Migration.json" : "LangoTrace.json",
                 onCompletion: { result in
                     switch result {
                     case .success: store.finishExport(success: true)
@@ -45,7 +75,8 @@
                 onCancellation: { store.reset() }
             )
             .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.json]) { result in
-                guard let actions else { return }
+                guard let actions, selectionActive else { return }
+                selectionActive = false
                 operation = Task {
                     await store.preview(using: actions) {
                         try await PortableTransferFile.read(result.get())
@@ -53,6 +84,7 @@
                 }
             }
             .onDisappear {
+                selectionActive = false
                 operation?.cancel()
                 store.reset()
             }
@@ -60,6 +92,19 @@
 
         private func transferOptions(_ actions: PortableTransferActions) -> some View {
             VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle(isOn: Binding(
+                        get: { migrating },
+                        set: { store.selectMode($0 ? .deviceMigration : .sameSpace) }
+                    )) { LocalizedText("transfer.migration") }
+                        .toggleStyle(.switch)
+                    if migrating {
+                        LocalizedText("transfer.migrationHelp")
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Divider()
                 option("transfer.export", detail: "transfer.exportDetail", icon: "square.and.arrow.up") {
                     Button {
                         operation = Task {
@@ -69,11 +114,17 @@
                     } label: { LocalizedText("transfer.save") }
                 }
                 Divider()
-                option("transfer.import", detail: "transfer.importDetail", icon: "square.and.arrow.down") {
-                    Button { choosingFile = true } label: { LocalizedText("transfer.choose") }
+                option(
+                    "transfer.import", detail: migrating ? "transfer.migrationImport" : "transfer.importDetail",
+                    icon: "square.and.arrow.down"
+                ) {
+                    Button {
+                        selectionActive = true
+                        choosingFile = true
+                    } label: { LocalizedText("transfer.choose") }
                 }
             }
-            .disabled(!store.phase.allowsNewOperation)
+            .disabled(choosingFile)
             .langoPanel()
         }
 
@@ -152,7 +203,7 @@
                 operation = Task {
                     if await store.confirm(using: actions) { onImported() }
                 }
-            } label: { LocalizedText("transfer.confirm") }
+            } label: { LocalizedText(migrating ? "transfer.migrationConfirm" : "transfer.confirm") }
                 .buttonStyle(.borderedProminent)
         }
 
@@ -170,6 +221,8 @@
         var messageKey: String {
             switch self {
             case .wrongSpace: "transfer.wrongSpace"
+            case .wrongMode: "transfer.wrongMode"
+            case .languageMismatch: "transfer.languageMismatch"
             case .tooLarge: "transfer.tooLarge"
             case .read: "transfer.readFailed"
             case .invalid: "transfer.invalid"

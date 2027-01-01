@@ -43,7 +43,7 @@ public struct GRDBLocalExportService: @unchecked Sendable {
                 db, sql: Self.memoryExportSQL(orderByID: false), arguments: [spaceID]
             ).map(Self.memorySnapshot)
             let manifest = ExportManifest(
-                formatVersion: LangoTraceExportFormat.currentFormatVersion,
+                formatVersion: PortableTransferMode.sameSpace.rawValue,
                 schemaVersion: Self.schemaVersion,
                 spaceID: spaceID,
                 entryCount: entries.count,
@@ -62,28 +62,33 @@ public struct GRDBLocalExportService: @unchecked Sendable {
         return try encoder.encode(package)
     }
 
-    /// Writes the existing v1 package layout through a bounded byte sink.
+    /// Writes a same-space file by default. Device migration requires explicit selection.
     ///
     /// Both cursor passes run inside one database read snapshot. The first pass
     /// computes the legacy canonical checksum and counts, while the second pass
     /// emits the user-facing order without retaining all snapshots in memory.
     public func writeExportPackage(
         spaceID: String,
+        mode: PortableTransferMode = .sameSpace,
         chunkSize: Int = 64 * 1024,
         write: @escaping @Sendable (Data) throws -> Void
     ) async throws -> ExportStreamResult {
         guard chunkSize > 0 else { throw ExportStreamError.invalidChunkSize }
 
         return try await databaseQueue.read { db in
-            try Self.requireActiveSpace(spaceID, in: db)
+            let origin = try Self.requireActiveSpace(spaceID, in: db)
+            let languages = mode == .deviceMigration ? origin : nil
+            guard mode == .sameSpace || languages != nil else { throw ImportError(reason: .languageMismatch) }
             let scan = try Self.scanExportPayload(in: db, spaceID: spaceID)
-            let manifest = ExportManifest(
-                formatVersion: LangoTraceExportFormat.currentFormatVersion,
+            let manifest = try ExportManifest(
+                formatVersion: mode.rawValue,
                 schemaVersion: Self.schemaVersion,
                 spaceID: spaceID,
                 entryCount: scan.entryCount,
                 memoryCount: scan.memoryCount,
-                payloadChecksum: scan.payloadChecksum
+                payloadChecksum: languages?.migrationChecksum(spaceID: spaceID, payload: scan.payloadChecksum)
+                    ?? scan.payloadChecksum,
+                languages: languages
             )
             var writer = ExportChunkWriter(chunkSize: chunkSize, write: write)
             try Self.writeExportPayload(in: db, spaceID: spaceID, manifest: manifest, to: &writer)
@@ -107,15 +112,18 @@ public struct GRDBLocalExportService: @unchecked Sendable {
         )
     }
 
-    /// Never consult a different destination. The caller can still report a space mismatch.
-    public func preview(packageData: Data, expectedSpaceID: String) async throws -> ImportPreview {
-        let package = try Self.decodeAndVerify(packageData)
+    /// Check only the space selected by the user, never a destination chosen by the file.
+    public func preview(
+        packageData: Data, expectedSpaceID: String, mode: PortableTransferMode = .sameSpace
+    ) async throws -> ImportPreview {
+        let package = try Self.decodeAndVerify(packageData, mode: mode)
         var preview = ImportPreview(
-            entryCount: package.entries.count, memoryCount: package.memories.count, spaceID: package.manifest.spaceID
+            entryCount: package.entries.count, memoryCount: package.memories.count, spaceID: package.manifest.spaceID,
+            languages: package.manifest.languages
         )
-        guard preview.spaceID.utf8.elementsEqual(expectedSpaceID.utf8) else { return preview }
+        if mode == .sameSpace, !preview.spaceID.utf8.elementsEqual(expectedSpaceID.utf8) { return preview }
         preview.estimate = try await databaseQueue.read { db in
-            try Self.requireActiveSpace(expectedSpaceID, in: db)
+            try Self.checkDestination(expectedSpaceID, for: package.manifest, in: db)
             let entries = try ImportTable.entries.conflicts(in: db, rows: package.entries, id: \.id)
             let memories = try ImportTable.memories.conflicts(in: db, rows: package.memories, id: \.id)
             try Task.checkCancellation()
@@ -127,22 +135,29 @@ public struct GRDBLocalExportService: @unchecked Sendable {
         return preview
     }
 
-    /// Verifies then merges into the package's space with same-id skip.
+    /// Object IDs stay stable across installations. Only space ownership is remapped.
     public func importPackage(
-        packageData: Data, expectedSpaceID: String? = nil, expectedResult: ImportResult? = nil
+        packageData: Data, expectedSpaceID: String? = nil, expectedResult: ImportResult? = nil,
+        mode: PortableTransferMode = .sameSpace
     ) async throws -> ImportResult {
-        let package = try Self.decodeAndVerify(packageData)
-        if let expectedSpaceID, !package.manifest.spaceID.utf8.elementsEqual(expectedSpaceID.utf8) {
-            throw ImportError(reason: .malformed)
+        let package = try Self.decodeAndVerify(packageData, mode: mode)
+        let destination = expectedSpaceID ?? package.manifest.spaceID
+        switch mode {
+        case .sameSpace:
+            guard package.manifest.spaceID.utf8.elementsEqual(destination.utf8) else {
+                throw ImportError(reason: .malformed)
+            }
+        case .deviceMigration:
+            guard expectedSpaceID != nil, expectedResult != nil else { throw ImportError(reason: .malformed) }
         }
         return try await databaseQueue.write { db in
-            try Self.requireActiveSpace(package.manifest.spaceID, in: db)
+            try Self.checkDestination(destination, for: package.manifest, in: db)
             var importedEntries = 0
             if !package.entries.isEmpty {
                 let statement = try db.makeStatement(sql: Self.insertEntrySQL)
                 for entry in package.entries {
                     try Task.checkCancellation()
-                    try Self.insertEntry(entry, using: statement)
+                    try Self.insertEntry(entry, into: destination, using: statement)
                     importedEntries += db.changesCount
                 }
             }
@@ -151,7 +166,7 @@ public struct GRDBLocalExportService: @unchecked Sendable {
                 let statement = try db.makeStatement(sql: Self.insertMemorySQL)
                 for memory in package.memories {
                     try Task.checkCancellation()
-                    try Self.insertMemory(memory, using: statement)
+                    try Self.insertMemory(memory, into: destination, using: statement)
                     importedMemories += db.changesCount
                 }
             }
@@ -294,7 +309,9 @@ private extension GRDBLocalExportService {
         return try encoder.encode(value)
     }
 
-    static func decodeAndVerify(_ data: Data) throws -> PortableExportPackage {
+    static func decodeAndVerify(
+        _ data: Data, mode: PortableTransferMode = .sameSpace
+    ) throws -> PortableExportPackage {
         try Task.checkCancellation()
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .secondsSince1970
@@ -302,10 +319,16 @@ private extension GRDBLocalExportService {
             throw ImportError(reason: .malformed)
         }
         try Task.checkCancellation()
-        guard package.manifest.formatVersion == LangoTraceExportFormat.currentFormatVersion else {
+        let manifest = package.manifest
+        guard let format = PortableTransferMode(rawValue: manifest.formatVersion) else {
             throw ImportError(reason: .unsupportedFormatVersion)
         }
-        let checksum = LangoTraceExportFormat.payloadChecksum(entries: package.entries, memories: package.memories)
+        guard format == mode else { throw ImportError(reason: .wrongTransferMode) }
+        guard (manifest.languages != nil) == (mode == .deviceMigration) else {
+            throw ImportError(reason: .malformed)
+        }
+        let payload = LangoTraceExportFormat.payloadChecksum(entries: package.entries, memories: package.memories)
+        let checksum = try manifest.languages?.migrationChecksum(spaceID: manifest.spaceID, payload: payload) ?? payload
         try Task.checkCancellation()
         guard checksum == package.manifest.payloadChecksum else {
             throw ImportError(reason: .checksumMismatch)
@@ -313,13 +336,21 @@ private extension GRDBLocalExportService {
         return try validatedPackage(package)
     }
 
-    static func requireActiveSpace(_ spaceID: String, in db: Database) throws {
+    static func checkDestination(_ id: String, for manifest: ExportManifest, in db: Database) throws {
+        let languages = try requireActiveSpace(id, in: db)
+        if let origin = manifest.languages, origin != languages { throw ImportError(reason: .languageMismatch) }
+    }
+
+    @discardableResult
+    static func requireActiveSpace(_ spaceID: String, in db: Database) throws -> TransferLanguages? {
         try Task.checkCancellation()
-        guard try Int.fetchOne(
-            db, sql: "SELECT 1 FROM language_spaces WHERE id = ? AND deleted_at IS NULL", arguments: [spaceID]
-        ) == 1 else {
-            throw ImportError(reason: .destinationUnavailable)
-        }
+        guard validIdentifier(spaceID), let row = try Row.fetchOne(
+            db, sql: """
+            SELECT native_language_code, target_language_code FROM language_spaces
+            WHERE id = ? AND deleted_at IS NULL
+            """, arguments: [spaceID]
+        ) else { throw ImportError(reason: .destinationUnavailable) }
+        return TransferLanguages(native: row["native_language_code"], target: row["target_language_code"])
     }
 
     static func validIdentifier(_ id: String) -> Bool {
@@ -366,10 +397,10 @@ private extension GRDBLocalExportService {
     ON CONFLICT(id) DO NOTHING
     """
 
-    static func insertEntry(_ entry: PortableEntrySnapshot, using statement: Statement) throws {
+    static func insertEntry(_ entry: PortableEntrySnapshot, into spaceID: String, using statement: Statement) throws {
         try statement.execute(
             arguments: [
-                entry.id, entry.spaceID, entry.title, entry.body, entry.source, entry.scene,
+                entry.id, spaceID, entry.title, entry.body, entry.source, entry.scene,
                 entry.createdAt.timeIntervalSince1970, entry.updatedAt.timeIntervalSince1970,
             ]
         )
@@ -385,10 +416,12 @@ private extension GRDBLocalExportService {
     ON CONFLICT(id) DO NOTHING
     """
 
-    static func insertMemory(_ memory: PortableMemorySnapshot, using statement: Statement) throws {
+    static func insertMemory(
+        _ memory: PortableMemorySnapshot, into spaceID: String, using statement: Statement
+    ) throws {
         try statement.execute(
             arguments: [
-                memory.id, memory.spaceID, memory.entryID, memory.spaceID, memory.kind, memory.text, memory.note,
+                memory.id, spaceID, memory.entryID, spaceID, memory.kind, memory.text, memory.note,
                 memory.exampleTarget, memory.exampleNative, memory.difficulty,
                 memory.createdAt.timeIntervalSince1970,
             ]

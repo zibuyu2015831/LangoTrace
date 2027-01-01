@@ -9,7 +9,7 @@ import Testing
 /// exclusion guarantee.
 @Suite("Local export/import service")
 struct LocalExportServiceTests {
-    private func makeDatabase(space: String = "space-1") throws -> AppDatabase {
+    func makeDatabase(space: String = "space-1") throws -> AppDatabase {
         let database = try AppDatabase.inMemory()
         try database.databaseQueue.write { db in
             try db.execute(
@@ -25,7 +25,7 @@ struct LocalExportServiceTests {
         return database
     }
 
-    private func seedEntry(_ db: Database, id: String, space: String = "space-1") throws {
+    func seedEntry(_ db: Database, id: String, space: String = "space-1") throws {
         try db.execute(
             sql: """
             INSERT INTO entries (id, space_id, title, body, source, scene, created_at, updated_at)
@@ -316,7 +316,7 @@ struct LocalExportServiceTests {
         #expect(package.memories.isEmpty)
     }
 
-    private func seedDeposit(in database: AppDatabase) async throws {
+    func seedDeposit(in database: AppDatabase) async throws {
         try await database.databaseQueue.write { db in try seedEntry(db, id: "e1") }
         _ = try await GRDBMemoryItemRepository(database: database).deposit(MemoryDepositInput(
             spaceID: "space-1", entryID: "e1", sourceCandidateID: "c1", kind: .wordPhrase,
@@ -502,7 +502,7 @@ extension LocalExportServiceTests {
     }
 }
 
-private final class ChunkCollector: @unchecked Sendable {
+final class ChunkCollector: @unchecked Sendable {
     private let lock = NSLock()
     private var chunks: [Data] = []
 

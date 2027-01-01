@@ -47,3 +47,20 @@ struct ImportExportTests {
         #expect(hasher.finalize() == LangoTraceExportFormat.payloadChecksum(entries: [], memories: []))
     }
 }
+
+extension ImportExportTests {
+    @Test("Migration integrity covers source identity, language direction and the payload")
+    func migrationMetadata() throws {
+        let pair = try #require(TransferLanguages(native: "zh-Hans", target: "en"))
+        let reverse = try #require(TransferLanguages(native: "en", target: "zh-Hans"))
+        #expect(TransferLanguages(native: "en", target: "en") == nil)
+        #expect(TransferLanguages(native: "unknown", target: "en") == nil)
+        let checksum = try pair.migrationChecksum(spaceID: "a", payload: "1")
+        #expect(try checksum == pair.migrationChecksum(spaceID: "a", payload: "1"))
+        #expect(try checksum != pair.migrationChecksum(spaceID: "b", payload: "1"))
+        #expect(try checksum != pair.migrationChecksum(spaceID: "a", payload: "2"))
+        #expect(try checksum != reverse.migrationChecksum(spaceID: "a", payload: "1"))
+        let json = Data(#"{"native":"en","target":"unknown"}"#.utf8)
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(TransferLanguages.self, from: json) }
+    }
+}

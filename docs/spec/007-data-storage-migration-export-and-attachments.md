@@ -223,9 +223,9 @@ E8 在 E7 `memory_items`（v26）的 review 列上落地本地固定间隔复习
 - UI：三端记忆面顶部统计条（本周沉淀/待复习/已掌握）+「开始复习」入口；共享 `MemoryReviewSessionView` 小批量（默认 10）复习会话：目标文本先行→看释义→记得/还要再看→标记已掌握，中途退出安全（已提交反馈已落库，未复习项留队列）。
 - 边界：全程本地、不发外部请求、不建向量/检索（守核心决策 12 + embedding 红线），低压力文案不暴露算法概念。复习数据是主数据；同步/导出留 E10/E11。
 
-## 变更记录补充：非敏感导出/导入引擎落地（E10 Slice 1，2026-06-18）
+## 变更记录补充：本地导出/导入引擎落地（E10 Slice 1，2026-06-18）
 
-E10 Slice 1 落地本地非敏感导出/导入引擎（无新 migration，导出只读、导入仅跳过已有 ID）：
+E10 Slice 1 落地本地明文导出/导入引擎（无新 migration，导出只读、导入仅跳过已有 ID）：
 
 - Core `ImportExport`：`PortableEntrySnapshot`/`PortableMemorySnapshot`/`ExportManifest`/`PortableExportPackage` + 确定性 SHA-256 payload checksum（按 id 排序，与行序无关）+ `formatVersion` 兼容门。
 - Data `GRDBLocalExportService`：`exportPackage(spaceID:)`/`exportPackageData` 导出 entries + deposited memory_items（用户主数据）；`preview`/`importPackage` verify-before-write（先校验受支持版本、校验和及内容，再同 ID 跳过合并）。明文开放格式，**无加密**——secrets 是排除而非保护（核心决策 9）；manifest `schemaVersion` 自动读取 `AppDatabase.currentSchemaVersion`，当前为 `v36`（informational），不会再与迁移头漂移。
@@ -234,6 +234,13 @@ E10 Slice 1 落地本地非敏感导出/导入引擎（无新 migration，导出
 - 预览与合并均检查 v1 格式、载荷校验和、清单计数、记录与记忆的空间归属、同类唯一 ID 和值域。空间、记录和记忆主键拒绝纯空白或含 NUL 的值。同类 ID 仍要求 Swift 字符串唯一，空间归属和来源引用还须按 SQLite 的 UTF-8 字节精确匹配。App 确认导入须绑定预览时的目标空间，写事务内复核空间有效，取消或中途失败回滚。导出仅保留本空间未删除来源，导入仅关联包内且目标空间有效的记录。来源已删除、包内缺失或 ID 被其他空间占用时，沉淀记忆独立保留。JSON 含私人正文，文件需妥善保管。
 - iPhone 设置、iPad 和 macOS 工作台共用原生文件面板。双向 32 MiB 上限防止全包 JSON 预览占用无界内存。确认前在只读快照内按类别统计新增和跳过数量，已软删除和被其他空间占用的 ID 均计为跳过，不展示冲突记录详情。无新增时不保留待确认文件且不执行写入。有新增时预览与确认共享相同字节，若写事务内两类实际计数与预览不符则全部回滚并要求重新预览。此检查只保证汇总数量，不锁定单条记录状态。空间不匹配拒绝导入，退出或取消清除内存状态。导出不包含附件、学习材料和复习进度。重新导入的记忆按新项目进入复习。
 - **deferred**（见 `docs/architecture/notes/2026-06-18-export-backup-deferred-slices.md`）：附件文件打包、加密/口令备份包（依赖不存在的 KDF/安全存储）、其余主数据表（learning materials/reading/practice）导出和流式 import。
+
+### 换机文件 v2（2027-01-01）
+
+- 默认同空间模式继续读写 v1。仅显式选择换机模式才可生成或合并 v2，两个模式不可相互回退。v2 同样只含个人记录和已沉淀记忆，额外包含来源母语与目标语代码。文件没有密码，用户应自行保管且仅导入可信来源。
+- 在来源快照内取语言对。校验值为 JSON 字符串数组 `["LangoTrace-v2", spaceID, native, target, v1PayloadChecksum]` 的 UTF-8 SHA-256 小写十六进制值，使用 Foundation JSONEncoder 默认转义。该校验只用于发现意外损坏，不能认证来源。语言代码必须受支持且不同。
+- 预览和确认均显式指定目标空间。v2 要求预览统计，写入事务内重新验证空间活跃、母语和目标语方向完全匹配、计数不变。只有空间 ID 被重映射。记录与记忆 ID 保持稳定，已有 ID 一律跳过，来源仅允许关联包内且在目标空间有效的记录。设备间重复搬移不会覆盖本地修改。
+- 不自动创建空间，不更改当前空间，不导入另一空间的复习记录。换机文件不具备完整恢复、合并修订、附件打包或持续同步能力。
 
 ## 变更记录补充：学习者模型 Memory 层落地（LM02 Slice 1，2026-06-25）
 
