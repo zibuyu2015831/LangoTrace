@@ -71,6 +71,7 @@ final class SearchPaletteStore: ObservableObject {
     private let perGroupLimit: Int
     private let debounceMilliseconds: Int
     private var searchTask: Task<Void, Never>?
+    private var preparationTask: Task<Void, Error>?
 
     init(
         spaceID: String,
@@ -112,13 +113,26 @@ final class SearchPaletteStore: ObservableObject {
     func prepare() async {
         guard !Task.isCancelled, !isReady, !isIndexing else { return }
         preparation = .indexing
-        do {
-            try await actions.rebuildIndex(spaceID)
+        let task = Task { [actions, spaceID] in
             try Task.checkCancellation()
-            preparation = .ready
-        } catch {
-            // An interrupted database operation still needs a retry affordance in a live palette.
-            preparation = Task.isCancelled ? .idle : .failed
+            try await actions.rebuildIndex(spaceID)
+        }
+        preparationTask = task
+        let result = await withTaskCancellationHandler {
+            await task.result
+        } onCancel: {
+            task.cancel()
+        }
+        // A close and reopen may already have started a different preparation.
+        guard preparationTask == task else { return }
+        preparationTask = nil
+        guard !Task.isCancelled else {
+            preparation = .idle
+            return
+        }
+        switch result {
+        case .success: preparation = .ready
+        case .failure: preparation = .failed
         }
     }
 
@@ -201,7 +215,11 @@ final class SearchPaletteStore: ObservableObject {
     }
 
     func close() {
+        preparationTask?.cancel()
+        preparationTask = nil
+        preparation = .idle
         searchTask?.cancel()
+        searchTask = nil
         query = ""
         results = .empty(query: "")
         isSearching = false
