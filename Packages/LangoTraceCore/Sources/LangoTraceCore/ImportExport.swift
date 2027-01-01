@@ -41,11 +41,13 @@ public struct PortableMemorySnapshot: Codable, Equatable, Sendable {
     public var exampleTarget: String
     public var exampleNative: String
     public var difficulty: String
+    public var review: PortableReviewProgress?
     public var createdAt: Date
 
     public init(
         id: String, spaceID: String, entryID: String?, kind: String, text: String, note: String,
-        exampleTarget: String, exampleNative: String, difficulty: String, createdAt: Date
+        exampleTarget: String, exampleNative: String, difficulty: String, createdAt: Date,
+        review: PortableReviewProgress? = nil
     ) {
         self.id = id
         self.spaceID = spaceID
@@ -55,6 +57,7 @@ public struct PortableMemorySnapshot: Codable, Equatable, Sendable {
         self.note = note
         self.exampleTarget = exampleTarget
         self.exampleNative = exampleNative
+        self.review = review
         self.difficulty = difficulty
         self.createdAt = createdAt
     }
@@ -64,6 +67,10 @@ public struct PortableMemorySnapshot: Codable, Equatable, Sendable {
 public enum PortableTransferMode: Int, Sendable {
     case sameSpace = 1
     case deviceMigration = 2
+    case migrationWithReviews = 3
+
+    public var isMigration: Bool { self != .sameSpace }
+    public var includesReviewProgress: Bool { self == .migrationWithReviews }
 }
 
 public struct TransferLanguages: Codable, Equatable, Sendable {
@@ -91,8 +98,11 @@ public struct TransferLanguages: Codable, Equatable, Sendable {
     }
 
     /// Detect accidental metadata changes. A plaintext file has no authenticity guarantee.
-    public func migrationChecksum(spaceID: String, payload: String) throws -> String {
-        let bytes = try JSONEncoder().encode(["LangoTrace-v2", spaceID, native, target, payload])
+    public func migrationChecksum(
+        spaceID: String, payload: String, includesReviewProgress: Bool = false
+    ) throws -> String {
+        let format = includesReviewProgress ? "LangoTrace-v3" : "LangoTrace-v2"
+        let bytes = try JSONEncoder().encode([format, spaceID, native, target, payload])
         return SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
     }
 }
@@ -155,14 +165,16 @@ public struct ImportPreview: Equatable, Sendable {
     public var memoryCount: Int
     public var spaceID: String
 
+    public var includesReviewProgress: Bool
     /// Available only after checking the selected destination in a read snapshot.
     public var estimate: ImportResult?
     public var languages: TransferLanguages?
 
     public init(
         entryCount: Int, memoryCount: Int, spaceID: String, estimate: ImportResult? = nil,
-        languages: TransferLanguages? = nil
+        languages: TransferLanguages? = nil, includesReviewProgress: Bool = false
     ) {
+        self.includesReviewProgress = includesReviewProgress
         self.languages = languages
         self.estimate = estimate
         self.entryCount = entryCount
@@ -245,7 +257,7 @@ public struct LangoTraceExportPayloadHasher: Sendable {
 /// Shared export-format constants + canonical checksum (used by writer + reader).
 public enum LangoTraceExportFormat {
     /// Bumped only on incompatible package layout changes. Import rejects higher.
-    public static let currentFormatVersion = PortableTransferMode.deviceMigration.rawValue
+    public static let currentFormatVersion = PortableTransferMode.migrationWithReviews.rawValue
 
     /// Deterministic SHA-256 (hex) over the payload snapshots — sorted by id so
     /// the checksum is stable regardless of row order.
