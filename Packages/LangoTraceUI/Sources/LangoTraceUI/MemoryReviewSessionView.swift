@@ -2,8 +2,7 @@ import LangoTraceCore
 import SwiftUI
 
 /// Shared low-pressure review session (E8): target text first, reveal note +
-/// example, then a two-option feedback. Used as a full-screen push on iPhone and
-/// a centered sheet on iPad / macOS. Fully local.
+/// examples, then feedback. Fully local.
 struct MemoryReviewSessionView: View {
     let spaceID: String
     let onClose: () -> Void
@@ -86,12 +85,12 @@ struct MemoryReviewSessionView: View {
 
     private var failureState: some View {
         VStack(alignment: .leading, spacing: 12) {
-            localizedText("common.errorSaveFailedRetry")
+            LocalizedText(store.failure?.messageKey ?? "memory.review.loadFailed")
                 .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
             Button {
                 Task { await store.retry() }
             } label: {
-                localizedText("learningContent.retry")
+                LocalizedText(store.failure == .changed ? "memory.review.reload" : "learningContent.retry")
             }
             .disabled(store.isMutating)
         }
@@ -107,7 +106,7 @@ struct MemoryReviewSessionView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if store.isRevealed {
                     revealedDetail(item)
-                    feedbackButtons
+                    feedbackButtons(item)
                 } else {
                     Button {
                         store.reveal()
@@ -147,14 +146,14 @@ struct MemoryReviewSessionView: View {
         }
     }
 
-    private var feedbackButtons: some View {
+    private func feedbackButtons(_ item: DepositedMemoryItem) -> some View {
         VStack(spacing: 10) {
             HStack(spacing: 10) {
-                feedbackButton("memory.review.needsAnotherLook") { await store.submit(.needsAnotherLook) }
-                feedbackButton("memory.review.remembered") { await store.submit(.remembered) }
+                feedbackButton("memory.review.needsAnotherLook") { await store.submit(.needsAnotherLook, for: item) }
+                feedbackButton("memory.review.remembered") { await store.submit(.remembered, for: item) }
             }
             Button {
-                Task { await store.masterCurrent() }
+                Task { await store.master(item) }
             } label: {
                 localizedText("memory.review.markMastered")
                     .font(.caption.weight(.semibold))

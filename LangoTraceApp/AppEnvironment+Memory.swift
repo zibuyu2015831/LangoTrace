@@ -11,13 +11,13 @@ func makeMemoryReviewActions(memoryItemRepository: (any MemoryItemRepository)?) 
             guard let memoryItemRepository else { throw MemoryReviewActionError.unavailable }
             return try await memoryItemRepository.dueItems(spaceID: spaceID, limit: limit, now: Date())
         },
-        recordOutcome: { id, outcome in
+        recordOutcome: { item, outcome in
             guard let memoryItemRepository else { throw MemoryReviewActionError.unavailable }
-            _ = try await memoryItemRepository.recordReviewOutcome(id: id, outcome: outcome, now: Date())
+            _ = try await memoryItemRepository.recordReviewOutcome(item: item, outcome: outcome, now: Date())
         },
-        markMastered: { id in
+        markMastered: { item in
             guard let memoryItemRepository else { throw MemoryReviewActionError.unavailable }
-            try await memoryItemRepository.markMastered(id: id, now: Date())
+            try await memoryItemRepository.markMastered(item: item, now: Date())
         },
         statistics: { spaceID in
             guard let memoryItemRepository else { throw MemoryReviewActionError.unavailable }
