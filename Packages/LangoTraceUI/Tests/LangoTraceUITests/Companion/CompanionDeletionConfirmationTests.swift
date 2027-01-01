@@ -46,7 +46,7 @@ struct CompanionDeletionConfirmationTests {
         store.draftText = "keep"
         let request = try #require(store.confirmation(for: .from("first")))
         await store.confirmDeletion(request)
-        #expect(store.transcriptChanged)
+        #expect(store.changeNotice == .deletion)
         #expect(!store.canRetryMutation)
         #expect(store.draftText == "keep")
         #expect(!store.isMutating)
@@ -87,7 +87,9 @@ struct CompanionDeletionConfirmationTests {
         let keys = [
             CompanionChatStore.DeletionTarget.clear.actionKey,
             CompanionChatStore.DeletionTarget.from("last").actionKey,
-            "companion.deletion.consequence", "companion.deletion.changed",
+            "companion.deletion.consequence",
+            CompanionChatStore.ChangeNotice.deletion.key,
+            CompanionChatStore.ChangeNotice.send.key,
         ]
         for key in keys {
             let languages = try #require(strings[key]?["localizations"] as? [String: Any])

@@ -96,7 +96,19 @@ final class CompanionChatStore: ObservableObject {
     private var operationGeneration = 0
     private var activeCancellation: CompanionOperationCancellation?
 
-    @Published private(set) var transcriptChanged = false
+    enum ChangeNotice: Equatable {
+        case send
+        case deletion
+
+        var key: String {
+            switch self {
+            case .send: "companion.send.changed"
+            case .deletion: "companion.deletion.changed"
+            }
+        }
+    }
+
+    @Published private(set) var changeNotice: ChangeNotice?
 
     enum DeletionTarget: Equatable {
         case from(String)
@@ -263,14 +275,14 @@ final class CompanionChatStore: ObservableObject {
     }
 
     func load() async {
-        await load(transcriptChanged: false)
+        await load(notice: nil)
     }
 
-    private func load(transcriptChanged: Bool) async {
+    private func load(notice: ChangeNotice?) async {
         invalidateActiveOperation()
         let generation = loadGeneration
         phase = .loading
-        self.transcriptChanged = transcriptChanged
+        changeNotice = notice
         candidates = []
         extractionFailure = nil
         lastExtractionCount = nil
@@ -380,6 +392,7 @@ extension CompanionChatStore {
         let cancellation = CompanionOperationCancellation()
         activeCancellation = cancellation
         isSending = true
+        changeNotice = nil
         failure = nil
         inFlightReply = ""
 
@@ -396,6 +409,7 @@ extension CompanionChatStore {
         }
         let context = CompanionSendContext(
             threadID: threadID, spaceID: spaceID, sourceEntryID: sourceEntryID,
+            lastMessageID: messages.last?.id, usesLearnerProfile: usesLearnerProfile,
             isCancelled: { cancellation.isCancelled }
         )
         let outcome = await actions.send(context, text) { continuation.yield($0) }
@@ -411,6 +425,10 @@ extension CompanionChatStore {
             messages.append(CompanionMessagePresentation(assistant))
             showsColdStartGreeting = false
             if submittedRevision == draftRevision { draftText = "" }
+        case .contextChanged:
+            sourceEntryID = nil
+            await load(notice: .send)
+            return
         case let .failed(reason):
             // Keep the draft so the user never loses their input; do not append a
             // faked assistant turn.
@@ -528,7 +546,7 @@ extension CompanionChatStore {
         invalidateActiveOperation()
         let generation = loadGeneration
         isMutating = true
-        transcriptChanged = false
+        changeNotice = nil
         do {
             switch request.target {
             case let .from(messageID):
@@ -542,7 +560,7 @@ extension CompanionChatStore {
         } catch is CompanionTranscriptChanged {
             guard generation == loadGeneration else { return }
             sourceEntryID = nil
-            await load(transcriptChanged: true)
+            await load(notice: .deletion)
         } catch {
             guard generation == loadGeneration else { return }
             isMutating = false
