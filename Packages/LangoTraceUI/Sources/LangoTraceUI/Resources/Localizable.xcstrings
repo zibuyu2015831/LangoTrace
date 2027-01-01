@@ -25762,6 +25762,42 @@
             "state": "translated",
             "value": "新增空间"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprachraum hinzufügen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir espacio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter un espace"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スペースを追加"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공간 추가"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить пространство"
+          }
         }
       }
     },
@@ -25778,6 +25814,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "所有语言空间"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Sprachräume"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos los espacios de idioma"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tous les espaces de langue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべての言語スペース"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모든 언어 공간"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все языковые пространства"
           }
         }
       }
@@ -25796,6 +25868,42 @@
             "state": "translated",
             "value": "当前"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktiv"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actual"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actuel"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用中"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사용 중"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Текущее"
+          }
         }
       }
     },
@@ -25812,6 +25920,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "当前空间"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktueller Sprachraum"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espacio actual"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espace actuel"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在のスペース"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "현재 공간"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Текущее пространство"
           }
         }
       }
@@ -25830,6 +25974,42 @@
             "state": "translated",
             "value": "删除"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Löschen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "削除"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "삭제"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить"
+          }
         }
       }
     },
@@ -25839,13 +26019,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This space will be removed from the active list. LangoTrace will switch to your most recently used remaining space."
+            "value": "This space will be removed from the list. LangoTrace will open the most recently used remaining space. You can’t restore the removed space in this version."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "该空间会从当前列表移除。语迹会切换到最近使用的其他空间。"
+            "value": "此空间将从列表中移除。语迹会切换到最近使用的其他空间。当前版本无法恢复已移除的空间。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Sprachraum wird aus der Liste entfernt. Du wechselst zum zuletzt verwendeten anderen Sprachraum. In dieser Version kannst du den entfernten Sprachraum nicht wiederherstellen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este espacio se quitará de la lista. Pasarás al último espacio que usaste entre los que quedan. Esta versión no permite restaurar el espacio eliminado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cet espace sera retiré de la liste. Parmi les espaces restants, le dernier utilisé s’ouvrira. Cette version ne permet pas de restaurer l’espace supprimé."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このスペースは一覧から削除され、残りのうち最後に使ったスペースに切り替わります。現在のバージョンでは削除したスペースを復元できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 공간이 목록에서 사라지고 남은 공간 중 가장 최근에 사용한 공간으로 전환됩니다. 현재 버전에서는 삭제한 공간을 복원할 수 없습니다."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пространство исчезнет из списка. Из оставшихся откроется то, которым вы пользовались последним. В этой версии восстановить удалённое пространство нельзя."
           }
         }
       }
@@ -25856,13 +26072,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This space will be removed from the active list. This version has no restore entry, and you will return to the language-space creation flow."
+            "value": "Your last space will be removed from the list. You’ll return to the screen for creating a language space. You can’t restore the removed space in this version."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "该空间会从当前列表移除。当前版本没有恢复入口，删除后会回到创建语言空间流程。"
+            "value": "最后一个空间将从列表中移除，你会回到创建语言空间的页面。当前版本无法恢复已移除的空间。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein letzter Sprachraum wird aus der Liste entfernt. Du kehrst zur Einrichtung eines neuen Sprachraums zurück. In dieser Version kannst du den entfernten Sprachraum nicht wiederherstellen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El último espacio se quitará de la lista. Volverás a la pantalla para crear uno nuevo. Esta versión no permite restaurar el espacio eliminado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre dernier espace sera retiré de la liste. Vous reviendrez à l’écran de création d’un espace. Cette version ne permet pas de restaurer l’espace supprimé."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最後のスペースが一覧から削除され、言語スペースの作成画面に戻ります。現在のバージョンでは削除したスペースを復元できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "마지막 공간이 목록에서 사라지고 언어 공간 만들기 화면으로 돌아갑니다. 현재 버전에서는 삭제한 공간을 복원할 수 없습니다."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последнее пространство исчезнет из списка. Вы вернётесь к созданию нового пространства. В этой версии восстановить удалённое пространство нельзя."
           }
         }
       }
@@ -25873,13 +26125,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This space will be removed from the active list. This version has no restore entry."
+            "value": "This space will be removed from the list. You can’t restore it in this version."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "该空间会从当前列表移除。当前版本没有恢复入口。"
+            "value": "此空间将从列表中移除。当前版本无法恢复已移除的空间。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Sprachraum wird aus der Liste entfernt. In dieser Version kannst du ihn nicht wiederherstellen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este espacio se quitará de la lista. Esta versión no permite restaurarlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cet espace sera retiré de la liste. Cette version ne permet pas de le restaurer."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このスペースは一覧から削除されます。現在のバージョンでは復元できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 공간이 목록에서 사라집니다. 현재 버전에서는 복원할 수 없습니다."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пространство исчезнет из списка. В этой версии восстановить его нельзя."
           }
         }
       }
@@ -25898,6 +26186,42 @@
             "state": "translated",
             "value": "删除语言空间？"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprachraum löschen?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar el espacio de idioma?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer cet espace de langue ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "言語スペースを削除しますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "언어 공간을 삭제할까요?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить языковое пространство?"
+          }
         }
       }
     },
@@ -25914,6 +26238,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "已有同名空间，仍可继续保存。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es gibt bereits einen Sprachraum mit diesem Namen. Du kannst trotzdem speichern."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya hay un espacio con este nombre. Puedes guardarlo de todas formas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un espace porte déjà ce nom. Vous pouvez tout de même enregistrer."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同じ名前のスペースがあります。このまま保存できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "같은 이름의 공간이 있습니다. 그대로 저장할 수 있습니다."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пространство с таким именем уже есть. Вы всё равно можете сохранить изменения."
           }
         }
       }
@@ -25932,6 +26292,42 @@
             "state": "translated",
             "value": "编辑"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bearbeiten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifier"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編集"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "편집"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить"
+          }
         }
       }
     },
@@ -25948,6 +26344,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "编辑空间"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprachraum bearbeiten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar espacio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifier l’espace"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スペースを編集"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공간 편집"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить пространство"
           }
         }
       }
@@ -25966,6 +26398,42 @@
             "state": "translated",
             "value": "解释语言会随学习等级自动调整。"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Sprache der Erklärungen passt sich automatisch deinem Niveau an."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El idioma de las explicaciones se adapta automáticamente a tu nivel."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La langue des explications s’adapte automatiquement à votre niveau."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解説に使う言語は学習レベルに応じて自動で変わります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "학습 수준에 따라 설명 언어가 자동으로 조정됩니다."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Язык объяснений автоматически подбирается с учётом вашего уровня."
+          }
         }
       }
     },
@@ -25982,6 +26450,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "空间名称"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name des Sprachraums"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre del espacio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nom de l’espace"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スペース名"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "공간 이름"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Название пространства"
           }
         }
       }
@@ -26000,6 +26504,42 @@
             "state": "translated",
             "value": "创建语言空间后，语迹会在本地保存你的学习上下文。"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erstelle einen Sprachraum, um deinen Lernkontext auf diesem Gerät zu speichern."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crea un espacio de idioma para guardar tu contexto de aprendizaje en este dispositivo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Créez un espace de langue pour enregistrer votre contexte d’apprentissage sur cet appareil."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "言語スペースを作成すると、このデバイスに学習情報が保存されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "언어 공간을 만들면 이 기기에 학습 정보가 저장됩니다."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создайте языковое пространство, чтобы сохранять данные об обучении на этом устройстве."
+          }
         }
       }
     },
@@ -26016,6 +26556,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "暂无语言空间"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Sprachräume"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay espacios de idioma"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun espace de langue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "言語スペースがありません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "언어 공간이 없습니다"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет языковых пространств"
           }
         }
       }
@@ -26034,6 +26610,42 @@
             "state": "translated",
             "value": "请选择一个语言空间。"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle einen Sprachraum aus."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige un espacio de idioma."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sélectionnez un espace de langue."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "言語スペースを選んでください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "언어 공간을 선택하세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите языковое пространство."
+          }
         }
       }
     },
@@ -26050,6 +26662,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "语言空间"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprachräume"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espacios de idioma"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espaces de langue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "言語スペース"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "언어 공간"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Языковые пространства"
           }
         }
       }
