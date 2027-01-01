@@ -25,26 +25,35 @@
                 Issue.record("Showing statistics must not start a review")
                 return []
             }
+            var deposits = MemoryDepositActions.disabled
+            deposits.depositedCandidateIDs = { id in
+                #expect(id == "second")
+                return ["saved-" + id]
+            }
+            deposits.depositCandidate = { _, _ in
+                Issue.record("Viewing candidates must not save them")
+                return false
+            }
             func page(_ store: LearningContentStore, _ id: String) -> some View {
                 content(surface, store: store, id: id)
                     .environment(\.memoryReviewActions, actions)
+                    .environment(\.memoryDepositActions, deposits)
             }
             let host = NSHostingView(rootView: page(first, "first"))
             window.contentView = host
             defer { window.contentView = nil }
             host.layoutSubtreeIfNeeded()
             try await waitForCount(1, in: first)
+            #expect(first.memoryWorkspace.candidates.value == nil)
             first.memoryWorkspace.didReview()
             try await waitForCount(2, in: first)
             second.memoryWorkspace.didReview()
             host.rootView = page(second, "second")
             host.layoutSubtreeIfNeeded()
-            try await waitForCount(3, in: second, needsCandidates: surface == .phone)
+            try await waitForCount(3, in: second, needsCandidates: true)
             #expect(probe.spaces == ["first", "first", "second"])
             #expect(second.memoryWorkspace.items.value == [])
-            if case .phone = surface {
-                #expect(second.memoryWorkspace.candidates.value == [])
-            }
+            #expect(second.memoryWorkspace.candidates.value == ["saved-second"])
         }
 
         private func waitForCount(
@@ -71,16 +80,19 @@
                 targetLanguage: "English", targetLanguageCode: "en", level: .a1
             )
             let library = ReadingLibraryStore(languageSpace: space)
+            let candidates = id == "first" ? [] : [MemoryItem(
+                id: "saved-" + id, spaceID: id, entryID: "entry", text: "Good morning", note: "早上好"
+            )]
             switch surface {
             case .phone:
                 MemoryView(
-                    languageSpace: space, memoryItems: [], workspace: store.memoryWorkspace,
+                    languageSpace: space, memoryItems: candidates, workspace: store.memoryWorkspace,
                     onLanguageSpaceAction: {}
                 )
             case .pad:
                 PadWorkspaceContentView(
                     route: .memory, languageSpace: space, entries: [], selectedEntry: nil, selectedRendering: nil,
-                    memoryItems: [], languageSpaces: [], settingsCapabilities: [], contentStore: store,
+                    memoryItems: candidates, languageSpaces: [], settingsCapabilities: [], contentStore: store,
                     readingLibraryStore: library, readingExplanationAction: { _ in throw CancellationError() },
                     readingTTSAction: { _ in .cancelled }, readingCacheStorage: nil, practiceActions: .disabled,
                     interfaceLanguagePreference: .system, appearancePreference: .system,
@@ -91,7 +103,7 @@
             case .mac:
                 MacWorkspaceContentView(
                     selectedSection: .memory, route: .overview, languageSpace: space, entries: [],
-                    selectedEntryID: nil, selectedEntry: nil, selectedRendering: nil, memoryItems: [],
+                    selectedEntryID: nil, selectedEntry: nil, selectedRendering: nil, memoryItems: candidates,
                     languageSpaces: [], settingsCapabilities: [], contentStore: store, readingLibraryStore: library,
                     readingExplanationAction: { _ in throw CancellationError() }, readingTTSAction: { _ in .cancelled },
                     readingCacheStorage: nil, practiceActions: .disabled, interfaceLanguagePreference: .system,

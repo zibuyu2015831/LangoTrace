@@ -225,8 +225,6 @@ struct MemoryView: View {
     let onLanguageSpaceAction: () -> Void
     var onSettingsAction: (() -> Void)?
 
-    @Environment(\.memoryDepositActions) private var memoryDepositActions
-
     var body: some View {
         PhonePage(
             titleKey: "tab.memory",
@@ -235,53 +233,9 @@ struct MemoryView: View {
             onSettingsAction: onSettingsAction
         ) {
             MemoryReviewDashboard(workspace: workspace)
-            SectionHeader(titleKey: "phone.memory.deposited.title", subtitleKey: "phone.memory.deposited.subtitle")
+            SectionCaption(titleKey: "phone.memory.deposited.title", subtitleKey: "phone.memory.deposited.subtitle")
             DepositedMemoryList(workspace: workspace)
-            if workspace.depositFailure != nil {
-                LocalizedCompactPanel(
-                    titleKey: "memory.deposit.failed.title",
-                    textKey: "memory.deposit.failed.body",
-                    systemImage: "exclamationmark.triangle"
-                )
-            }
-            SectionHeader(titleKey: "phone.memory.personal.title", subtitleKey: "phone.memory.personal.subtitle")
-            MemoryReadError(state: workspace.candidates)
-            if memoryItems.isEmpty {
-                LocalizedCompactPanel(
-                    titleKey: "memory.empty.title",
-                    textKey: "memory.empty.body",
-                    systemImage: "bookmark"
-                )
-            } else {
-                ForEach(memoryItems) { item in
-                    candidateRow(item)
-                }
-            }
-        }
-        .task(id: workspace.candidates.request) {
-            await workspace.candidates.refresh(memoryDepositActions.depositedCandidateIDs)
-        }
-    }
-
-    private func candidateRow(_ item: MemoryItem) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            CompactPanel(title: item.text, text: item.note, systemImage: "bookmark")
-            if workspace.candidates.ids.contains(item.id) {
-                Label(localizedString("memory.deposit.added"), systemImage: "checkmark.seal.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(LangoTraceDesign.ColorToken.privacyLocal)
-            } else {
-                Button {
-                    Task { await workspace.deposit(item.id, using: memoryDepositActions.depositCandidate) }
-                } label: {
-                    Label(localizedString("memory.deposit.action"), systemImage: "plus.circle")
-                        .font(.caption.weight(.semibold))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(LangoTraceDesign.ColorToken.accent)
-                .disabled(workspace.isDepositing || workspace.candidates.value == nil)
-            }
+            MemoryCandidateList(items: memoryItems, workspace: workspace)
         }
     }
 }
