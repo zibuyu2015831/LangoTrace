@@ -324,7 +324,7 @@ struct LocalExportServiceTests {
         ))
     }
 
-    private func encodePackage(_ input: PortableExportPackage) throws -> Data {
+    func encodePackage(_ input: PortableExportPackage) throws -> Data {
         var package = input
         package.manifest.payloadChecksum = LangoTraceExportFormat.payloadChecksum(
             entries: package.entries, memories: package.memories
@@ -454,7 +454,7 @@ extension LocalExportServiceTests {
         #expect(restored.entries.map(\.createdAt) == batch.entries.map(\.createdAt))
     }
 
-    private func makeBatch(count: Int) async throws -> PortableExportPackage {
+    func makeBatch(count: Int) async throws -> PortableExportPackage {
         let source = try makeDatabase()
         try await seedDeposit(in: source)
         var batch = try await GRDBLocalExportService(database: source).exportPackage(spaceID: "space-1")
