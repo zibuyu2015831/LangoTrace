@@ -110,9 +110,11 @@ struct PadMainView: View {
                         switch destination {
                         case let .entry(id):
                             if let entry = contentStore.entry(id: id) { selectEntry(entry) }
-                        case let .readingDocument(id):
+                        case let .readingDocument(id, query):
                             setRoute(.reading)
-                            Task { await readingLibraryStore.openDocument(id, platform: .pad) }
+                            Task {
+                                await readingLibraryStore.openDocument(id, platform: .pad, searchQuery: query)
+                            }
                         case let .memoryItem(id):
                             contentStore.memoryWorkspace.focusedItemID = id
                             setRoute(.memory)

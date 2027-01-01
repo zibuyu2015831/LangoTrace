@@ -26,13 +26,28 @@ struct SearchNavigationTests {
         navigation.push(.settingsList, on: .practice)
         navigation.openSearchResult(.entry("one"))
         #expect(navigation.entriesPath == [.entryDetail("one")])
-        navigation.openSearchResult(.readingDocument("two"))
+        navigation.push(.readingDocument("previous"), on: .reading)
+        navigation.openSearchResult(.readingDocument("two", query: "never saved"))
         #expect(navigation.selectedTab == .reading)
         #expect(navigation.readingPath == [.readingDocument("two")])
         navigation.openSearchResult(.memoryItem("three"))
         #expect(navigation.selectedTab == .memory)
         #expect(navigation.practicePath == [.settingsList])
         #expect(navigation.readingPath == [.readingDocument("two")])
+    }
+
+    @Test("Only a current document selection carries the trimmed query for a one-shot jump")
+    func readingQuery() async {
+        let hit = SearchHit(id: "index", kind: .readingDocument, spaceID: "s", objectID: "doc", title: "A", snippet: "")
+        let actions = LocalSearchActions(search: { query, _, _ in
+            SearchResults(query: query, groups: [.init(kind: .readingDocument, hits: [hit])])
+        }, rebuildIndex: { _ in })
+        let palette = SearchPaletteStore(spaceID: "s", actions: actions, debounceMilliseconds: 0)
+        palette.updateQuery("  needle  ")
+        await palette.drainForTesting()
+        #expect(palette.destination(for: hit) == .readingDocument("doc", query: "needle"))
+        palette.close()
+        #expect(palette.destination(for: hit) == nil)
     }
 
     @Test("A memory result is promoted only while focused without changing the stored order")
@@ -65,7 +80,8 @@ struct SearchNavigationTests {
             let view = try source(file)
             #expect(view.contains("SearchPaletteView("))
             #expect(view.contains("memoryWorkspace.focusedItemID"))
-            if file != "PhoneMainView" { #expect(view.contains("readingLibraryStore.openDocument(")) }
+            #expect(view.contains("readingLibraryStore.openDocument("))
+            #expect(view.contains("searchQuery:"))
         }
         let palette = try source("SearchPaletteView")
         #expect(palette.contains(".onMoveCommand"))

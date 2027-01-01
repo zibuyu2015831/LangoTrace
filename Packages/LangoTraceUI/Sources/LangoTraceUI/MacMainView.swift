@@ -204,9 +204,11 @@ struct MacMainView: View {
         case let .entry(id):
             selectedSection = .entries
             if let entry = contentStore.entry(id: id) { showEntry(entry) }
-        case let .readingDocument(id):
+        case let .readingDocument(id, query):
             selectSection(.reading)
-            Task { await readingLibraryStore.openDocument(id, platform: .mac) }
+            Task {
+                await readingLibraryStore.openDocument(id, platform: .mac, searchQuery: query)
+            }
         case let .memoryItem(id):
             contentStore.memoryWorkspace.focusedItemID = id
             selectSection(.memory)
