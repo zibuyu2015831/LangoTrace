@@ -1,6 +1,6 @@
 # Prompt Preset 运行时选择接线
 
-状态：User Approved
+状态：Verified
 自审核状态：Reviewed
 类型：feature
 创建日期：2027-01-02
@@ -52,3 +52,16 @@
 ## 剩余风险
 
 真正的用户选择器、用户自定义 Prompt 和不同 Prompt 版本的 UI / Data 持久化仍需独立切片。当前 runtime resolver 只允许已经登记的内置 preset。
+
+
+## 实施与验证记录
+
+- 已在 PR #149 实现并合并，提交 `bf6dcf007897cb702f1d1002a6da0f6f77b4ed1a`，主干合并提交 `518fc7aa881d6229e4a27512b3b0345b4d23c100`。
+- AI 聚焦测试通过 22 项，覆盖默认 Prompt、未知 preset、任务不匹配和 HTTP 零请求断言。
+- Core 聚焦测试通过 20 项，覆盖失败分类和 AI request log bucket 映射。
+- `swiftlint`、`scripts/check-docs.sh` 和 `git diff --check` 通过，SwiftLint 只有既有 warning。
+- GitHub Actions run `53194856210` 的 Determine validation scope、Docs & Sanity 和 Build & Test 均通过。
+
+## 结果
+
+学习材料生成和分析 service 现在通过 `PromptPresetRuntime` 校验内置 preset ID 与任务类型，未知或不匹配的 preset 在 HTTP 请求前返回 `invalidPromptPreset`。用户自定义 preset、UI 选择器和持久化仍属于后续切片。
