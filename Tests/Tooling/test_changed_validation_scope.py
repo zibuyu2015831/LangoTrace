@@ -141,6 +141,47 @@ class ChangedValidationScopeTests(unittest.TestCase):
         self.assertFalse(result["needs_ios_builds"])
         self.assertFalse(result["full_validation"])
 
+    def test_mac_app_test_only_runs_the_host_without_package_or_simulator_tests(self):
+        result = classify("LangoTraceAppTests/AppSessionStateTests.swift", "docs/README.md")
+        self.assertEqual(result, {
+            "full_validation": False,
+            "packages": [],
+            "needs_app_build": True,
+            "needs_ios_builds": False,
+        })
+
+    def test_known_feature_assembly_keeps_ui_tests_and_all_platforms(self):
+        result = classify("LangoTraceApp/AppEnvironment+Companion.swift",
+                          "LangoTraceAppTests/AppEnvironmentBootstrapTests.swift")
+        self.assertEqual(result, {
+            "full_validation": False,
+            "packages": ["LangoTraceUI"],
+            "needs_app_build": True,
+            "needs_ios_builds": True,
+        })
+
+    def test_app_scope_composes_with_package_changes(self):
+        app = "LangoTraceApp/PracticeActionsAssembly.swift"
+        data = "Packages/LangoTraceData/Sources/LangoTraceData/Practice.swift"
+        for paths in [(app, data), (data, app)]:
+            self.assertEqual(classify(*paths), classify(data))
+        result = classify("LangoTraceAppTests/AppSessionStateTests.swift", "Packages/LangoTraceSpeech/Tests/T.swift")
+        self.assertTrue(result["needs_app_build"])
+        self.assertFalse(result["needs_ios_builds"])
+        self.assertEqual(result["packages"], ["LangoTraceSpeech"])
+
+    def test_unregistered_app_paths_stay_full_even_with_known_assembly(self):
+        known = "LangoTraceApp/AppEnvironment+Companion.swift"
+        for path in (
+            "LangoTraceApp/LangoTraceApp.swift", "LangoTraceApp/SharedAppDatabaseFactory.swift",
+            "LangoTraceApp/AppEnvironment+Unknown.swift", "LangoTraceApp/Supporting/App.entitlements",
+            "LangoTraceAppTests/Fixtures/sample.json", "LangoTraceAppTests/Nested/Fixture.swift",
+            "LangoTraceAppTests/Helper.swift",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(classify(known, path)["full_validation"])
+        self.assertTrue(classify(known, event="workflow_dispatch")["full_validation"])
+
     def test_app_and_workflow_changes_force_full_validation(self):
         for path in ("LangoTraceApp/AppEnvironment.swift", "project.yml", ".github/workflows/ci.yml", "scripts/verify.sh"):
             with self.subTest(path=path):

@@ -72,6 +72,7 @@ jobs:
     if: >-
       (
       needs.scope.outputs.full_validation == 'true' ||
+      needs.scope.outputs.needs_app_build == 'true' ||
       needs.scope.outputs.packages != ''
       ) &&
       (github.event_name != 'push' ||
@@ -115,6 +116,7 @@ jobs:
             --cache ignore
 
       - name: Cache Swift package builds
+        if: needs.scope.outputs.full_validation == 'true' || needs.scope.outputs.packages != ''
         uses: actions/cache@v4
         with:
           path: Packages/**/.build
