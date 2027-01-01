@@ -115,9 +115,11 @@ jobs:
             --exclude .build,build,DerivedData,LangoTrace.xcodeproj \
             --cache ignore
 
-      - name: Cache Swift package builds
+      # Other PRs cannot restore caches created on a PR merge ref.
+      - name: Restore Swift package builds
+        id: swift_cache
         if: needs.scope.outputs.full_validation == 'true' || needs.scope.outputs.packages != ''
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: Packages/**/.build
           key: ${{ runner.os }}-swift-${{ hashFiles('Packages/**/Package.resolved') }}
@@ -245,6 +247,17 @@ jobs:
             -scheme LangoTrace-macOS \
             -destination 'platform=macOS,arch=arm64' \
             -only-testing:LangoTraceAppTests
+
+      - name: Save shared Swift package builds
+        if: >-
+          success() && github.event_name != 'pull_request' &&
+          (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev') &&
+          steps.swift_cache.outputs.cache-primary-key != '' &&
+          steps.swift_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: Packages/**/.build
+          key: ${{ steps.swift_cache.outputs.cache-primary-key }}
 
   docs:
     name: Docs & Sanity
