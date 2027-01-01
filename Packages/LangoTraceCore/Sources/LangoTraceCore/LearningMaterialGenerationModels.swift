@@ -40,6 +40,7 @@ public enum LearningMaterialGenerationFailureCategory: String, Codable, CaseIter
     case contentTooLong
     case operationInProgress
     case invalidStructuredResponse
+    case invalidPromptPreset
     case cancelled
     case persistenceFailed
     case unknown

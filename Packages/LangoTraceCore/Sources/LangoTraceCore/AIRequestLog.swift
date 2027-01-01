@@ -45,7 +45,7 @@ public enum AIRequestLogFailureBucket: String, Codable, CaseIterable, Equatable,
             self = .invalidResponse
         case .persistenceFailed:
             self = .persistence
-        case .contentEmpty, .contentTooLong, .operationInProgress, .cancelled, .unknown:
+        case .contentEmpty, .contentTooLong, .operationInProgress, .invalidPromptPreset, .cancelled, .unknown:
             // Pre-flight block reasons / cancel never reach a failed log row
             // (they block before send or are recorded as `.cancelled` status);
             // map defensively so the initializer stays total.

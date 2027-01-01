@@ -7,19 +7,22 @@ public struct LearningMaterialServiceGenerationRequest: Sendable {
     public var input: LearningMaterialGenerationInput
     public var operationID: DiagnosticOperationID
     public var lengthBucket: LearningMaterialEstimatedTokenBucket
+    public var promptPresetID: String
 
     public init(
         endpoint: AIProviderEndpointInput,
         plaintextSecret: String?,
         input: LearningMaterialGenerationInput,
         operationID: DiagnosticOperationID,
-        lengthBucket: LearningMaterialEstimatedTokenBucket
+        lengthBucket: LearningMaterialEstimatedTokenBucket,
+        promptPresetID: String = LearningMaterialPromptRegistry.generationPromptID
     ) {
         self.endpoint = endpoint
         self.plaintextSecret = plaintextSecret
         self.input = input
         self.operationID = operationID
         self.lengthBucket = lengthBucket
+        self.promptPresetID = promptPresetID
     }
 }
 
@@ -29,19 +32,22 @@ public struct LearningMaterialServiceAnalysisRequest: Sendable {
     public var input: LearningMaterialAnalysisInput
     public var operationID: DiagnosticOperationID
     public var lengthBucket: LearningMaterialEstimatedTokenBucket
+    public var promptPresetID: String
 
     public init(
         endpoint: AIProviderEndpointInput,
         plaintextSecret: String?,
         input: LearningMaterialAnalysisInput,
         operationID: DiagnosticOperationID,
-        lengthBucket: LearningMaterialEstimatedTokenBucket
+        lengthBucket: LearningMaterialEstimatedTokenBucket,
+        promptPresetID: String = LearningMaterialPromptRegistry.analysisPromptID
     ) {
         self.endpoint = endpoint
         self.plaintextSecret = plaintextSecret
         self.input = input
         self.operationID = operationID
         self.lengthBucket = lengthBucket
+        self.promptPresetID = promptPresetID
     }
 }
 
@@ -69,10 +75,16 @@ public struct LearningMaterialGenerationService: Sendable {
         _ request: LearningMaterialServiceGenerationRequest
     ) async throws -> LearningMaterialGenerationResult {
         let endpoint = try normalizedGenerationEndpoint(request.endpoint)
-        let prompt = LearningMaterialPromptRegistry.generatePrompt(
-            input: request.input,
-            lengthBucket: request.lengthBucket
-        )
+        let prompt: LearningMaterialRenderedPrompt
+        do {
+            prompt = try PromptPresetRuntime.generationPrompt(
+                id: request.promptPresetID,
+                input: request.input,
+                lengthBucket: request.lengthBucket
+            )
+        } catch {
+            throw LearningMaterialGenerationServiceError(category: .invalidPromptPreset)
+        }
         let text = try await responseText(
             endpoint: endpoint,
             plaintextSecret: request.plaintextSecret,
@@ -90,10 +102,16 @@ public struct LearningMaterialGenerationService: Sendable {
         _ request: LearningMaterialServiceAnalysisRequest
     ) async throws -> LearningMaterialAnalysisResult {
         let endpoint = try normalizedGenerationEndpoint(request.endpoint)
-        let prompt = LearningMaterialPromptRegistry.analyzePrompt(
-            input: request.input,
-            lengthBucket: request.lengthBucket
-        )
+        let prompt: LearningMaterialRenderedPrompt
+        do {
+            prompt = try PromptPresetRuntime.analysisPrompt(
+                id: request.promptPresetID,
+                input: request.input,
+                lengthBucket: request.lengthBucket
+            )
+        } catch {
+            throw LearningMaterialGenerationServiceError(category: .invalidPromptPreset)
+        }
         let text = try await responseText(
             endpoint: endpoint,
             plaintextSecret: request.plaintextSecret,
