@@ -6,9 +6,26 @@ import Testing
 
 @Suite("Local search windows")
 struct LocalSearchWindowTests {
+    /// These fixtures write index rows directly, so first mark the empty source space current.
+    private func prepare(_ database: AppDatabase, spaceID: String) async throws {
+        try await database.writer.write { db in
+            try db.execute(
+                sql: """
+                INSERT INTO language_spaces
+                (id, native_language_code, target_language_code, level,
+                 display_name, display_name_normalized, created_at, updated_at)
+                VALUES (?, 'zh-Hans', 'en', 'b1', ?, ?, 0, 0)
+                """,
+                arguments: [spaceID, spaceID, spaceID]
+            )
+        }
+        try await GRDBLocalSearchRepository(database: database).ensureSearchIndex(spaceID: spaceID)
+    }
+
     @Test("Stable group order and literal matching with interleaved hits")
     func groupedSearch() async throws {
         let database = try AppDatabase.inMemory()
+        try await prepare(database, spaceID: "active")
         try await database.writer.write { db in
             for index in 0 ..< 8 {
                 for kind in SearchObjectKind.allCases.reversed() {
@@ -46,6 +63,7 @@ struct LocalSearchWindowTests {
             })
         }
         let database = try AppDatabase(databaseQueue: DatabaseQueue(configuration: configuration))
+        try await prepare(database, spaceID: "s")
         try await database.writer.write { db in
             for kind in SearchObjectKind.allCases {
                 try SearchIndexWriter.insertForRebuild(SearchIndexRecord(
@@ -64,6 +82,7 @@ struct LocalSearchWindowTests {
     @Test("FTS returns the best rank even when the strongest match is last")
     func ranksBeforeLimiting() async throws {
         let database = try AppDatabase.inMemory()
+        try await prepare(database, spaceID: "s")
         try await database.writer.write { db in
             for kind in SearchObjectKind.allCases {
                 for index in 0 ..< 12 {
@@ -90,6 +109,7 @@ struct LocalSearchWindowTests {
     )
     func costs() async throws {
         let database = try AppDatabase.inMemory()
+        try await prepare(database, spaceID: "s")
         let repository = GRDBLocalSearchRepository(database: database)
         try await database.writer.write { db in
             try db.execute(sql: """
