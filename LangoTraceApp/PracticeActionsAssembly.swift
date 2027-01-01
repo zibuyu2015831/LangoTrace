@@ -108,6 +108,14 @@ enum PracticeActionsAssembly {
         aiRequestLogRecorder: AIRequestLogRecorder
     ) -> @Sendable (String, PracticeBacktranslationReviewSubmission) async throws -> PracticeBacktranslationReviewResult {
         { languageSpaceID, submission in
+            try Task.checkCancellation()
+            let repository = GRDBLanguageSpaceRepository(database: database)
+            guard let space = try? repository.languageSpace(id: languageSpaceID),
+                  space.isActive,
+                  !space.targetLanguageCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else {
+                throw PracticeBacktranslationReviewFailure(category: .languageContextUnavailable)
+            }
             guard let credentialStore else {
                 throw PracticeBacktranslationReviewFailure(category: .providerNotConfigured)
             }
@@ -117,13 +125,12 @@ enum PracticeActionsAssembly {
             else {
                 throw PracticeBacktranslationReviewFailure(category: .providerNotConfigured)
             }
-            let space = try? GRDBLanguageSpaceRepository(database: database).languageSpace(id: languageSpaceID)
             let input = PracticeBacktranslationReviewInput(
                 nativeSentence: submission.nativeSentence,
                 userAttempt: submission.userAttempt,
                 referenceSentence: submission.referenceSentence,
-                targetLanguageCode: space?.targetLanguageCode ?? "",
-                proficiencyLevelCode: space?.level.rawValue ?? "",
+                targetLanguageCode: space.targetLanguageCode,
+                proficiencyLevelCode: space.level.rawValue,
                 explanationLanguageMode: .bilingualBridge
             )
             let secret: String?

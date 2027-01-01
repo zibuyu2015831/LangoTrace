@@ -132,6 +132,11 @@ public struct PracticeBacktranslationReviewService: Sendable {
         if Task.isCancelled {
             throw PracticeBacktranslationReviewServiceError(category: .cancelled)
         }
+        guard !request.input.targetLanguageCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !request.input.proficiencyLevelCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else {
+            throw PracticeBacktranslationReviewServiceError(category: .languageContextUnavailable)
+        }
         let endpoint = try normalizedEndpoint(request.endpoint)
         let adapter = try textAdapter(for: endpoint)
         let prompt = PracticeBacktranslationReviewPromptRegistry.prompt(input: request.input)

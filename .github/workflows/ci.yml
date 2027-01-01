@@ -41,56 +41,11 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          BEFORE_SHA: ${{ github.event.before }}
-          CURRENT_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-
-          if [ "$EVENT_NAME" = "pull_request" ]; then
-            base="$BASE_SHA"
-            head="$HEAD_SHA"
-          elif [ "$EVENT_NAME" = "push" ] && [ -n "$BEFORE_SHA" ] && \
-            [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
-            base="$BEFORE_SHA"
-            head="$CURRENT_SHA"
-          else
-            # A manual dispatch has no reliable changed-path range. Run the
-            # full validation suite instead of guessing.
-            echo '{"full_validation": true, "packages": [], "needs_app_build": true, "needs_ios_builds": true}' > scope.json
-            python3 - "$GITHUB_OUTPUT" scope.json <<'PY'
-          import json
-          import sys
-
-          output_path = sys.argv[1]
-          scope = json.load(open(sys.argv[2], encoding="utf-8"))
-          with open(output_path, "a", encoding="utf-8") as output:
-              for key, value in scope.items():
-                  if isinstance(value, list):
-                      value = ",".join(value)
-                  output.write(f"{key}={str(value).lower() if isinstance(value, bool) else value}\n")
-          PY
-            exit 0
-          fi
-
-          git diff --name-only "$base" "$head" > changed-files.txt
-          cat changed-files.txt
-
           python3 scripts/changed_validation_scope.py \
-            --event "$EVENT_NAME" \
-            --paths-file changed-files.txt > scope.json
-          cat scope.json
-          python3 - "$GITHUB_OUTPUT" scope.json <<'PY'
-          import json
-          import sys
-
-          output_path = sys.argv[1]
-          scope = json.load(open(sys.argv[2], encoding="utf-8"))
-          with open(output_path, "a", encoding="utf-8") as output:
-              for key, value in scope.items():
-                  if isinstance(value, list):
-                      value = ",".join(value)
-                  output.write(f"{key}={str(value).lower() if isinstance(value, bool) else value}\n")
-          PY
+            --event "$EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA" \
+            --github-output "$GITHUB_OUTPUT"
 
   verify:
     name: Build & Test
@@ -133,6 +88,26 @@ jobs:
           chmod +x /tmp/swiftformat-bin/swiftformat
           sudo mv /tmp/swiftformat-bin/swiftformat /usr/local/bin/swiftformat
           test "$(swiftformat --version)" = "$SWIFTFORMAT_VERSION"
+
+      # ── Python Tooling Tests ───────────────────────────────────────────────
+      # These are local unit tests with fake responses. They never require a
+      # provider credential. Live provider probes remain an explicit developer
+      # command and are not part of CI.
+      - name: Python tooling tests
+        run: python3 -m unittest discover -s Tests/Tooling -p 'test_*.py'
+
+      # ── Lint ──────────────────────────────────────────────────────────────
+      - name: SwiftLint
+        id: lint
+        run: swiftlint --no-cache
+
+      - name: SwiftFormat
+        # Report both lint and format errors in a single run.
+        if: success() || (failure() && steps.lint.outcome == 'failure')
+        run: |
+          swiftformat --lint . \
+            --exclude .build,build,DerivedData,LangoTrace.xcodeproj \
+            --cache ignore
 
       - name: Cache Swift package builds
         uses: actions/cache@v4
@@ -263,23 +238,6 @@ jobs:
             -scheme LangoTrace-macOS \
             -destination 'platform=macOS,arch=arm64' \
             -only-testing:LangoTraceAppTests
-
-      # ── Python Tooling Tests ───────────────────────────────────────────────
-      # These are local unit tests with fake responses. They never require a
-      # provider credential. Live provider probes remain an explicit developer
-      # command and are not part of CI.
-      - name: Python tooling tests
-        run: python3 -m unittest discover -s Tests/Tooling -p 'test_*.py'
-
-      # ── Lint ──────────────────────────────────────────────────────────────
-      - name: SwiftLint
-        run: swiftlint --no-cache
-
-      - name: SwiftFormat
-        run: |
-          swiftformat --lint . \
-            --exclude .build,build,DerivedData,LangoTrace.xcodeproj \
-            --cache ignore
 
   docs:
     name: Docs & Sanity

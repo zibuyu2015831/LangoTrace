@@ -52,6 +52,11 @@ class VerifyScriptContractTests(unittest.TestCase):
     def test_ci_covers_learner_model_package(self) -> None:
         self.assertIn("swift test --package-path Packages/LangoTraceLearnerModel", self.workflow)
 
+    def test_static_checks_precede_compilation(self) -> None:
+        first_build = self.workflow.index("      - name: Test affected Swift packages")
+        for name in ("SwiftFormat", "SwiftLint", "Python tooling tests"):
+            self.assertLess(self.workflow.index(f"      - name: {name}"), first_build)
+
     def test_ci_always_runs_local_python_tooling_tests(self) -> None:
         match = re.search(
             r"      - name: Python tooling tests(?P<body>.*?)(?=\n      - name: SwiftLint)",
