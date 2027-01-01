@@ -19,7 +19,7 @@
 - 在 Core 建立不依赖 AI package 的 Prompt Preset 偏好模型和 repository contract。
 - 在 Data 增加语言空间隔离的 GRDB 表、v40 migration 和 repository。
 - 支持读取、创建、覆盖和清除 generation task 的 preset ID。
-- 通过外键保证物理清除语言空间时级联清理偏好，并在软删除期间保留可恢复配置。
+- 通过外键保证删除语言空间时级联清理偏好。
 - 只保存非敏感 preset ID 与更新时间，不保存 Prompt 正文、用户内容或 Provider 凭证。
 
 ## 不做什么
@@ -33,7 +33,7 @@
 
 - 使用 typed task + opaque preset ID，Core 负责空间边界，AI package 负责 ID 合法性和运行时 resolver。
 - 表以 `(space_id, task)` 为主键，允许未来扩展其他 task，同时保证同一空间同一 task 只有一个当前偏好。
-- 外键使用 `ON DELETE CASCADE`。当前语言空间删除语义是 soft delete，因此保留配置供未来恢复，物理清除时不留下孤立记录。
+- 外键使用 `ON DELETE CASCADE`，偏好属于语言空间配置，删除空间时不留下孤立记录。
 - repository 使用单事务 upsert，读取和写入走 DatabaseWriter seam，不直接暴露 GRDB 给 UI。
 - 先写失败的 migration / repository 测试，再实现 Core contract、migration 和 repository。
 
