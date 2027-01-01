@@ -295,7 +295,9 @@ struct LocalExportServiceTests {
         #expect(!text.contains("secret"))
         #expect(!text.contains("api_key"))
     }
+}
 
+extension LocalExportServiceTests {
     @Test("streamed export preserves the v1 package and bounds chunk size")
     func streamedExportPreservesPackageAndBoundsChunkSize() async throws {
         let source = try makeDatabase()
@@ -320,6 +322,24 @@ struct LocalExportServiceTests {
         #expect(result.memoryCount == 0)
         #expect(result.byteCount == streamedData.count)
         #expect(chunks.allSatisfy { $0.count <= 32 })
+    }
+
+    @Test("Streamed files with decomposed Unicode identifiers can be previewed again")
+    func unicodeIdentifierRoundTrip() async throws {
+        let service = try GRDBLocalExportService(database: makeDatabase())
+        var batch = try await makeBatch(count: 2)
+        for (index, id) in ["e\u{301}", "f"].enumerated() {
+            batch.entries[index].id = id
+            batch.memories[index].id = id
+            batch.memories[index].entryID = id
+        }
+        _ = try await service.importPackage(packageData: encodePackage(batch))
+        let regular = try await service.exportPackageData(spaceID: "space-1")
+        let collector = ChunkCollector()
+        _ = try await service.writeExportPackage(spaceID: "space-1") { collector.append($0) }
+        let data = collector.values().reduce(into: Data()) { $0.append($1) }
+        let expected = try service.preview(packageData: regular)
+        #expect(try service.preview(packageData: data) == expected)
     }
 
     @Test("streamed export propagates sink failures")

@@ -222,11 +222,13 @@ private extension GRDBLocalExportService {
         }
     }
 
+    /// The v1 scan must match Swift String ordering, including decomposed Unicode IDs.
+    /// The output pass retains chronological order for both tables.
     static func entryExportSQL(orderByID: Bool) -> String {
         """
         SELECT id, space_id, title, body, source, scene, created_at, updated_at
         FROM entries WHERE space_id = ? AND deleted_at IS NULL
-        ORDER BY \(orderByID ? "id ASC" : "created_at ASC, id ASC")
+        ORDER BY \(orderByID ? "id COLLATE swiftCompare ASC" : "created_at ASC, id ASC")
         """
     }
 
@@ -237,7 +239,7 @@ private extension GRDBLocalExportService {
         FROM memory_items m
         LEFT JOIN entries e ON e.id = m.entry_id AND e.space_id = m.space_id AND e.deleted_at IS NULL
         WHERE m.space_id = ? AND m.soft_deleted_at IS NULL
-        ORDER BY \(orderByID ? "m.id ASC" : "m.created_at ASC, m.id ASC")
+        ORDER BY \(orderByID ? "m.id COLLATE swiftCompare ASC" : "m.created_at ASC, m.id ASC")
         """
     }
 
