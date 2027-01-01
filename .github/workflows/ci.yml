@@ -47,6 +47,18 @@ jobs:
             --event "$EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA" \
             --github-output "$GITHUB_OUTPUT"
 
+      - name: Check PR whitespace
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: git diff --check "$BASE_SHA...$HEAD_SHA" --
+
+      # Runs offline with fake responses, including on tooling-only PRs.
+      - name: Python tooling tests
+        if: github.event_name != 'push' || contains(github.event.head_commit.message, '[ci]')
+        run: python3 -m unittest discover -s Tests/Tooling -p 'test_*.py'
+
   verify:
     name: Build & Test
     needs: scope
@@ -88,13 +100,6 @@ jobs:
           chmod +x /tmp/swiftformat-bin/swiftformat
           sudo mv /tmp/swiftformat-bin/swiftformat /usr/local/bin/swiftformat
           test "$(swiftformat --version)" = "$SWIFTFORMAT_VERSION"
-
-      # ── Python Tooling Tests ───────────────────────────────────────────────
-      # These are local unit tests with fake responses. They never require a
-      # provider credential. Live provider probes remain an explicit developer
-      # command and are not part of CI.
-      - name: Python tooling tests
-        run: python3 -m unittest discover -s Tests/Tooling -p 'test_*.py'
 
       # ── Lint ──────────────────────────────────────────────────────────────
       - name: SwiftLint
@@ -259,6 +264,3 @@ jobs:
       - name: Validate workflow YAML
         run: |
           ruby -e 'require "yaml"; YAML.load_file(".github/workflows/ci.yml"); puts "workflow YAML: ok"'
-
-      - name: Check whitespace
-        run: git diff --check

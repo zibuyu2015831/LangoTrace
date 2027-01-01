@@ -72,6 +72,16 @@ def classify_paths(paths: Iterable[str], event: str = "pull_request") -> dict[st
             continue
         saw_path = True
         parts = path.split("/")
+        # Scope runs unittest discovery before any macOS job. Only direct,
+        # importable test modules are known to be covered by that command.
+        if path == "Tests/README.md" or (
+            len(parts) == 3
+            and parts[:2] == ["Tests", "Tooling"]
+            and parts[2].startswith("test_")
+            and parts[2].endswith(".py")
+            and parts[2][:-3].isidentifier()
+        ):
+            continue
         if parts[0] != "Packages":
             if path.startswith("docs/") or (len(parts) == 1 and Path(path).suffix in {".md", ".mdx"}):
                 continue
