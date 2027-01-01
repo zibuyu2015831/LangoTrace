@@ -522,6 +522,11 @@ struct ReadingDocumentDetailView: View {
                     ProgressView()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+            } else if store.failedDocumentID == documentID {
+                ReadingRetryNotice(messageKey: "reading.document.openFailed") {
+                    Task { await store.openDocument(documentID, platform: platform) }
+                }
+                .padding()
             } else {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -531,7 +536,7 @@ struct ReadingDocumentDetailView: View {
         .navigationTitle(activeDocument?.title ?? localizedString("tab.reading"))
         .readingInlineTitleDisplayMode()
         .task(id: documentID) {
-            if activeDocument?.id != documentID {
+            if activeDocument?.id != documentID, store.failedDocumentID != documentID {
                 await store.openDocument(documentID, platform: platform)
             }
         }
@@ -672,6 +677,7 @@ private struct ReadingPhoneLibraryHomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header
+                ReadingLibraryFeedback(store: store, onOpenDocument: onOpenDocument)
                 if showsEmptyLibraryState {
                     if store.importState == .failed { importFailureNote }
                     ReadingEmptyLibraryCard(
@@ -776,11 +782,13 @@ private struct ReadingPhoneLibraryHomeView: View {
     @ViewBuilder
     private var documentList: some View {
         if store.filteredDocuments.isEmpty {
-            ContentUnavailableView(
-                localizedString("reading.library.empty.title"),
-                systemImage: "book.closed",
-                description: Text(localizedString("reading.library.empty.body"))
-            )
+            if store.loadState == .idle {
+                ContentUnavailableView(
+                    localizedString("reading.library.empty.title"),
+                    systemImage: "book.closed",
+                    description: Text(localizedString("reading.library.empty.body"))
+                )
+            }
         } else {
             LazyVStack(alignment: .leading, spacing: 12) {
                 ForEach(store.filteredDocuments, id: \.id) { document in
@@ -839,7 +847,7 @@ private struct ReadingPhoneLibraryHomeView: View {
     }
 
     private var showsEmptyLibraryState: Bool {
-        store.documents.isEmpty
+        store.loadState == .idle && store.documents.isEmpty
             && store.deletedDocuments.isEmpty
             && store.searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && store.selectedCollectionFilter == nil

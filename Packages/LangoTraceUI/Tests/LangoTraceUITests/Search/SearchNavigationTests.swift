@@ -95,3 +95,24 @@ struct SearchNavigationTests {
         #expect(!desktop.contains(".unavailable(\"search\")"))
     }
 }
+
+extension SearchNavigationTests {
+    @Test("Reading failures have a retry path across all platforms and locales")
+    func readingRecovery() throws {
+        for file in ["ReadingViews.swift", "ReadingViewComponents.swift"] {
+            let view = try String(contentsOf: langoTraceUISourceFileURL(named: file), encoding: .utf8)
+            #expect(view.contains("ReadingLibraryFeedback("))
+        }
+        let phone = try String(contentsOf: langoTraceUISourceFileURL(named: "PhoneMainView.swift"), encoding: .utf8)
+        #expect(phone.contains("onCurrentFailure:"))
+        let url = langoTraceUISourceFileURL(named: "Resources/Localizable.xcstrings")
+        let json = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
+        let strings = try #require(json?["strings"] as? [String: [String: Any]])
+        for key in ["reading.library.refreshFailed", "reading.document.openFailed", "reading.retry"] {
+            let languages = try #require(strings[key]?["localizations"] as? [String: Any])
+            for code in ["en", "zh-Hans", "es", "ja", "fr", "de", "ko", "ru"] {
+                #expect(languages[code] != nil)
+            }
+        }
+    }
+}

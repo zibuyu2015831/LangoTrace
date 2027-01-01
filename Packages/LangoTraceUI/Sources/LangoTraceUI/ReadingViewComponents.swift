@@ -210,6 +210,7 @@ struct ReadingLibraryPane: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             libraryHeader
+            ReadingLibraryFeedback(store: store, onOpenDocument: onOpenDocument)
             ReadingLibraryFilterControls(store: store)
             documentsList
             deletedDocumentsList
@@ -286,11 +287,13 @@ struct ReadingLibraryPane: View {
     @ViewBuilder
     private var documentsList: some View {
         if store.filteredDocuments.isEmpty {
-            ContentUnavailableView(
-                localizedString("reading.library.empty.title"),
-                systemImage: "book.closed",
-                description: Text(localizedString("reading.library.empty.body"))
-            )
+            if store.loadState == .idle {
+                ContentUnavailableView(
+                    localizedString("reading.library.empty.title"),
+                    systemImage: "book.closed",
+                    description: Text(localizedString("reading.library.empty.body"))
+                )
+            }
         } else {
             List(store.filteredDocuments, id: \.id) { document in
                 documentListItem(document)
