@@ -125,23 +125,50 @@ public struct GRDBMemoryItemRepository: MemoryItemRepository, @unchecked Sendabl
         }
     }
 
+    /// Each arm has an equality prefix and one due-date range in the v34
+    /// review index. SQLite merges ordered streams and stops at the page limit.
+    /// NULL ranks before dates in ascending order. The last two keys break ties.
+    /// Only fetch the selected rows' text after limiting the covering index scan.
+    /// Rowids are local to this statement and never used as persistent IDs.
+    private static let duePageSQL: String = {
+        let ranges = ["IS NULL", "<= :now"]
+        let pages = ["new", "scheduled"].flatMap { state in
+            ranges.map { range in
+                """
+                SELECT rowid AS ordinal, review_due_at, created_at, review_state FROM memory_items
+                WHERE space_id = :space AND soft_deleted_at IS NULL
+                  AND review_state = '\(state)' AND review_due_at \(range)
+                """
+            }
+        }
+        return """
+        WITH page AS MATERIALIZED (
+            \(pages.joined(separator: "\nUNION ALL\n"))
+            ORDER BY review_due_at, created_at, review_state, ordinal LIMIT :limit
+        )
+        SELECT m.* FROM page CROSS JOIN memory_items m ON m.rowid = page.ordinal
+        ORDER BY page.review_due_at, page.created_at, page.review_state, page.ordinal
+        """
+    }()
+
     public func dueItems(spaceID: String, limit: Int, now: Date) async throws -> [DepositedMemoryItem] {
         guard limit > 0 else { return [] }
         return try await databaseQueue.read { db in
-            try Row.fetchAll(
-                db,
-                sql: """
-                SELECT * FROM memory_items
-                WHERE space_id = ? AND soft_deleted_at IS NULL
-                  AND EXISTS (SELECT 1 FROM language_spaces WHERE id = memory_items.space_id AND deleted_at IS NULL)
-                  AND review_state IN ('new', 'scheduled')
-                  AND (review_due_at IS NULL OR review_due_at <= ?)
-                ORDER BY (review_due_at IS NULL) DESC, review_due_at ASC, created_at ASC
-                LIMIT ?
-                """,
-                arguments: [spaceID, now.timeIntervalSince1970, limit]
+            guard try Self.isActive(spaceID, db: db) else { return [] }
+            return try Row.fetchAll(
+                db.cachedStatement(sql: Self.duePageSQL),
+                arguments: ["space": spaceID, "now": now.timeIntervalSince1970, "limit": limit]
             ).compactMap(Self.item(from:))
         }
+    }
+
+    private static func isActive(_ spaceID: String, db: Database) throws -> Bool {
+        try Bool.fetchOne(
+            db.cachedStatement(
+                sql: "SELECT EXISTS (SELECT 1 FROM language_spaces WHERE id = ? AND deleted_at IS NULL)"
+            ),
+            arguments: [spaceID]
+        ) == true
     }
 
     public func recordReviewOutcome(
@@ -165,33 +192,27 @@ public struct GRDBMemoryItemRepository: MemoryItemRepository, @unchecked Sendabl
     public func memoryStatistics(spaceID: String, now: Date) async throws -> MemoryStatistics {
         let weekStart = Self.startOfWeek(for: now)
         return try await databaseQueue.read { db in
-            let deposited = try Int.fetchOne(
-                db,
-                sql: """
-                SELECT count(*) FROM memory_items
-                WHERE space_id = ? AND soft_deleted_at IS NULL AND created_at >= ?
-                """,
-                arguments: [spaceID, weekStart.timeIntervalSince1970]
-            ) ?? 0
-            let due = try Int.fetchOne(
-                db,
-                sql: """
-                SELECT count(*) FROM memory_items
-                WHERE space_id = ? AND soft_deleted_at IS NULL
-                  AND review_state IN ('new', 'scheduled')
-                  AND (review_due_at IS NULL OR review_due_at <= ?)
-                """,
-                arguments: [spaceID, now.timeIntervalSince1970]
-            ) ?? 0
-            let mastered = try Int.fetchOne(
-                db,
-                sql: """
-                SELECT count(*) FROM memory_items
-                WHERE space_id = ? AND soft_deleted_at IS NULL AND review_state = 'mastered'
-                """,
-                arguments: [spaceID]
-            ) ?? 0
-            return MemoryStatistics(depositedThisWeek: deposited, dueCount: due, masteredCount: mastered)
+            let statement = try db.cachedStatement(sql: """
+            SELECT
+                (SELECT count(*) FROM memory_items
+                 WHERE space_id = :space AND soft_deleted_at IS NULL AND created_at >= :week) AS deposited,
+                (SELECT count(*) FROM memory_items
+                 WHERE space_id = :space AND soft_deleted_at IS NULL
+                   AND review_state IN ('new', 'scheduled') AND review_due_at IS NULL)
+              + (SELECT count(*) FROM memory_items
+                 WHERE space_id = :space AND soft_deleted_at IS NULL
+                   AND review_state IN ('new', 'scheduled') AND review_due_at <= :now) AS due,
+                (SELECT count(*) FROM memory_items
+                 WHERE space_id = :space AND soft_deleted_at IS NULL AND review_state = 'mastered') AS completed
+            FROM language_spaces WHERE id = :space AND deleted_at IS NULL
+            """)
+            guard let counts = try Row.fetchOne(
+                statement,
+                arguments: ["space": spaceID, "week": weekStart.timeIntervalSince1970, "now": now.timeIntervalSince1970]
+            ) else { return .zero }
+            return MemoryStatistics(
+                depositedThisWeek: counts["deposited"], dueCount: counts["due"], masteredCount: counts["completed"]
+            )
         }
     }
 }
