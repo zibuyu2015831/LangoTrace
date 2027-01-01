@@ -1,6 +1,6 @@
 # iPhone 和 iPad 接入本地 JSON 文件
 
-状态：User Approved
+状态：Verified
 类型：feature
 自审核状态：Reviewed
 创建日期：2027-01-01
@@ -19,3 +19,7 @@
 ## 验证记录
 
 移动路由、生产能力投影先失败。独立复查发现取消任务在开始执行前仍会访问文件或调用导出，新增回归用例观察到访问，再将取消检查前移。Data 单一投影测试和 UI 6 套 81 项通过，覆盖空间管理、页面入口、预览、取消和界面语言。SwiftLint 和 SwiftFormat 无阻断错误。三端共用同一实现，状态机与视图移除 Mac 前缀。
+
+## 合并与验证
+
+[PR #52](https://github.com/zibuyu2015831/LangoTrace/pull/52) 已合并，[Build & Test](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53079733270) 通过。

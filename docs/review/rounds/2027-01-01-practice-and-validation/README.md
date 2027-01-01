@@ -21,7 +21,7 @@
 
 - 测试、构建和合并证据见各方案的 PR 链接。[卡片进度](../../../plans/done/2027-01-01-08-feature-practice-progress-counts.md)在格式与 lint 修复后通过，[CI 分类](../../../plans/done/2027-01-01-07-refactor-ci-targeted-validation-scope.md)缩小测试范围，#42 把风格检查放到编译前。
 - [八组性能数据与命令](../../../plans/done/2027-01-01-15-refactor-progress-benchmark.md)覆盖 1,000 条记录。仅获取进度时，按负载比较两条读取路径的耗时比为 6.6 至 145.2 倍。没有测量全应用版本差异。
-- 本机聚焦验证，远端按范围执行。检查 Markdown 相对链接、入口与系统地图一致性、文档扫描和空白。只修改测试的 [PR #46](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53074063351) 只选中 Data 包，日志显示 327 项测试通过，跳过应用构建，Build & Test 耗时 2 分 18 秒。
+- 本机聚焦验证，远端按范围执行。检查 Markdown 相对链接、入口与系统地图一致性、文档扫描和空白。只修改测试的 [PR #46](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53074063351) 只选中 Data 包，[逐项复核](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53074063351/job/164348132458)更正了原先将汇总数当作通过数的记录。327 项中实际通过 326 项、跳过 1 项性能基准。该次跳过应用构建，Build & Test 耗时 2 分 18 秒。
 
 ## 剩余风险
 

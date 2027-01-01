@@ -1,6 +1,6 @@
 # 补齐文件导入与本地搜索的联动回归
 
-状态：User Approved
+状态：Verified
 类型：refactor
 自审核状态：Reviewed
 创建日期：2027-01-01
@@ -18,3 +18,7 @@
 ## 验证记录
 
 故障注入使记忆组、命中 ID 和目标空间修订号三个断言失败。移除注入后两个套件实际通过 33 项，按默认设置跳过独立性能基准 1 项。格式调整后单独重跑新增回归通过，改动行无 SwiftLint 报警。
+
+## 合并与验证
+
+[PR #57](https://github.com/zibuyu2015831/LangoTrace/pull/57) 已合并，[Build & Test](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53082960205) 通过。

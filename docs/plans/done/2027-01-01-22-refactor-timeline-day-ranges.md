@@ -1,6 +1,6 @@
 # 时间线日期分组复用连续区间
 
-状态：User Approved
+状态：Verified
 类型：refactor
 自审核状态：Reviewed
 创建日期：2027-01-01
@@ -31,3 +31,7 @@
 | 1 | 2.125 | 1.774 |
 
 复测分别为 0.056、0.146、1.813 ms。仅对分组函数计时，不含加载、筛选和渲染。原先同一日全量复制的压力场景改善最明显。SwiftFormat、SwiftLint 无阻断，文档检查通过。
+
+## 合并与验证
+
+[PR #53](https://github.com/zibuyu2015831/LangoTrace/pull/53) 已合并，[Build & Test](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53080005900) 通过。

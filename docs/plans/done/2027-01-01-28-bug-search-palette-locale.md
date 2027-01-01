@@ -1,6 +1,6 @@
 # 搜索面板跟随当前窗口的界面语言
 
-状态：User Approved
+状态：Verified
 类型：bug
 自审核状态：Reviewed
 创建日期：2027-01-01
@@ -21,3 +21,7 @@
 界面语言守卫先有 4 个失败断言。用 SwiftUI ImageRenderer 在 320 pt 宽度注入中、英、法三种 locale，修复前页脚始终为英文，修复后均显示对应说明。原生输入框不能由该工具渲染，未将键盘、占位文案和 VoiceOver 计为设备实测。临时探针和图片已移除。
 
 独立反查索引准备取消。存储层中断但面板仍打开时原先没有重试提示。面板任务已取消时晚到错误又会误报失败。先补两个失败断言，随后将多个布尔量合并为互斥的准备状态，只有 ready 才启用并聚焦输入框。失败重试和首次打开共用这一条路径，不以 locale 重建 store。4 套 28 项定向测试通过，不计临时渲染。未改索引逻辑或存储，也不改三端路由。
+
+## 合并与验证
+
+[PR #58](https://github.com/zibuyu2015831/LangoTrace/pull/58) 已合并，[Build & Test](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53084067935) 通过。

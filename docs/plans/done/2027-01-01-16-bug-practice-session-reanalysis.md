@@ -1,6 +1,6 @@
 # 重新分析后恢复相同句子的练习会话
 
-状态：User Approved
+状态：Verified
 类型：bug
 自审核状态：Reviewed
 创建日期：2027-01-01
@@ -19,3 +19,7 @@
 ## 验证记录
 
 重新分析两次、复用新 ID 改写原文、跨空间和已删记录进入、作答归属错误等场景先出现 12 个失败断言。修复后，独立加入跟读录音恢复与软删隔离反例，4 套 31 项定向测试通过（含稠密基准，进度读取 3.35 ms）。SwiftLint 和 SwiftFormat 无阻断错误。对照 2026-05-26 练习录音备忘录，不迁移快照或媒体所有权，未改变外发策略。规范 013 已同步更新。
+
+## 合并与验证
+
+[PR #48](https://github.com/zibuyu2015831/LangoTrace/pull/48) 已合并，[Build & Test](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53076769145) 通过。

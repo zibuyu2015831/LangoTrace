@@ -1,6 +1,6 @@
 # 让纯工具测试与测试索引避开 Swift 全量构建
 
-状态：User Approved
+状态：Verified
 类型：refactor
 自审核状态：Reviewed
 创建日期：2027-01-01
@@ -19,3 +19,7 @@
 ## 验证记录
 
 先出现 5 个失败断言。修订后两组 23 项聚焦测试与 Ubuntu 同命令的 32 项离线工具测试通过。独立检查用仓库内临时 Git 仓库提交带尾部空格的文件，旧命令在干净检出返回成功，新命令正确报告 README.md 第 1 行。嵌套文件、非法模块名和未知路径仍走全量。临时仓库自动清理。YAML、文档和差异检查通过。
+
+## 合并与验证
+
+[PR #56](https://github.com/zibuyu2015831/LangoTrace/pull/56) 已合并，[Build & Test](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53082528435) 通过。
