@@ -46,9 +46,13 @@ private struct CompanionConversation: View {
         .toolbar {
             ToolbarItem(placement: .secondaryAction) {
                 Button {
-                    Task { await store.extractCandidates() }
+                    guard let end = store.messages.last?.id else { return }
+                    Task { await store.extractCandidates(through: end) }
                 } label: {
-                    localizedText(CompanionChatCopy.extractActionKey)
+                    Text(String(
+                        format: localizedString(CompanionChatCopy.extractActionKey),
+                        min(store.messages.count, CompanionMessagePage.size)
+                    ))
                 }
                 .disabled(!store.canExtract)
             }
@@ -151,6 +155,16 @@ private struct CompanionConversation: View {
                 }
                 ForEach(store.messages) { message in
                     bubble(text: message.text, isUser: message.isUser)
+                        .contextMenu {
+                            Button {
+                                Task { await store.extractCandidates(through: message.id) }
+                            } label: {
+                                Text(String(
+                                    format: localizedString("companion.extraction.through"), CompanionMessagePage.size
+                                ))
+                            }
+                            .disabled(!store.canExtract)
+                        }
                 }
                 // Transient streaming bubble (LM03-S3a): grows as deltas arrive, then
                 // is replaced by the persisted assistant message on completion. Skip
@@ -248,8 +262,12 @@ private struct CompanionConversation: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else {
+                Text(String(format: localizedString(CompanionChatCopy.extractSuccessCountKey), count))
+                    .font(.footnote.weight(.semibold))
+            }
+            if !store.candidates.isEmpty {
                 HStack {
-                    Text(String(format: localizedString(CompanionChatCopy.extractSuccessCountKey), count))
+                    localizedText("companion.extraction.allCandidates")
                         .font(.footnote.weight(.semibold))
                     Spacer()
                     // Session summary (LM03-S3b-2): batch-deposit every candidate into

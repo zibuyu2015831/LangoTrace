@@ -395,20 +395,31 @@ final class CompanionChatStore: ObservableObject {
     /// (LM03-S2a). Three outcomes: a count (>0), empty (count 0), or an honest
     /// failure that keeps the conversation. Mirrors `send()` — uses the internal
     /// thread id, never injects Memory / profile content.
-    func extractCandidates() async {
+    func extractCandidates(through messageID: String? = nil) async {
         guard canExtract, let threadID else { return }
+        let end: Int
+        if let messageID {
+            guard let index = messages.lastIndex(where: { $0.id == messageID }) else { return }
+            end = index + 1
+        } else {
+            end = messages.endIndex
+        }
+        let selection = messages[..<end].suffix(CompanionMessagePage.size).map(\.id)
         operationGeneration &+= 1
         let generation = operationGeneration
         let cancellation = CompanionOperationCancellation()
         activeCancellation = cancellation
         isExtracting = true
         extractionFailure = nil
-        let outcome = await actions.extractWithCancellation(threadID) { cancellation.isCancelled }
+        let context = CompanionExtractionContext(
+            threadID: threadID, spaceID: spaceID, messageIDs: selection, isCancelled: { cancellation.isCancelled }
+        )
+        let outcome = await actions.extract(context)
         guard generation == operationGeneration, !cancellation.isCancelled else { return }
         switch outcome {
-        case let .extracted(extracted):
+        case let .extracted(extracted, addedCount):
             candidates = extracted.map(CompanionCandidatePresentation.init)
-            lastExtractionCount = extracted.count
+            lastExtractionCount = addedCount ?? extracted.count
         case let .failed(error):
             extractionFailure = error
         }
