@@ -201,23 +201,10 @@ struct AppEnvironment {
             )
         }
 
-        // E6: same-source preview seam (request log recorder built earlier above).
-        let aiRequestPreviewEndpointCache = AIRequestPreviewEndpointCache()
-        // Warm the cache so the iPad / macOS preview card can show the real
-        // configured provider + model; until loaded / when unconfigured the card
-        // falls back to the explicit offline state.
-        Task {
-            guard let database = try? databaseFactory.database() else { return }
-            let configurationRepository = GRDBAIProviderConfigurationRepository(database: database)
-            let profile = try? await configurationRepository.loadDefaultProfile()
-            aiRequestPreviewEndpointCache.set(profile?.textGenerationEndpointInput)
-        }
+        let previewStore = makeRequestPreviewStore(databaseFactory: databaseFactory)
+        Task { await previewStore.refresh() }
         let aiRequestPreviewActions = AIRequestPreviewActions { entry in
-            guard let endpoint = aiRequestPreviewEndpointCache.current() else { return nil }
-            return .learningMaterialGeneration(
-                endpoint: endpoint,
-                lengthBucket: AIRequestLengthBucket(characterCount: entry.body.count)
-            )
+            previewStore.projection(length: AIRequestLengthBucket(characterCount: entry.body.count))
         }
         let aiRequestLogActions = aiRequestLogRepository.map { repository in
             AIRequestLogActions { try await repository.recentAll(limit: 100) }
@@ -401,7 +388,9 @@ struct AppEnvironment {
                         diagnosticLogger: diagnosticLogger,
                         ttsPreviewStore: ttsPreviewStore
                     )
-                    return try await service.saveDefaultProfile(input, operationID: operationID)
+                    return try await previewStore.withProfileSave {
+                        try await service.saveDefaultProfile(input, operationID: operationID)
+                    }
                 },
                 validateDefaultProfileCredentials: {
                     let service = try makeAIProviderConfigurationService(
