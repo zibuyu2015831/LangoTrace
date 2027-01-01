@@ -97,6 +97,32 @@ final class CompanionRequestBoundaryTests: XCTestCase {
         XCTAssertTrue(try repository.messagePage(threadID: thread.id).messages.isEmpty)
     }
 
+    func testDepositDoesNotIncludeLaterExtractionsFromAnotherWindow() async throws {
+        let database = try AppDatabase.inMemory()
+        let environment = AppEnvironment.bootstrap(preopenedDatabase: database)
+        let space = try makeSpace(environment, target: "en")
+        let repository = GRDBCompanionRepository(writer: database.writer)
+        let thread = try repository.loadOrCreateThread(spaceID: space.id)
+        func extract(_ id: String) throws {
+            let item = CompanionMemoryCandidate(
+                id: id, kind: .word, text: id, explanationNative: "meaning", exampleTarget: "t",
+                exampleNative: "n", createdAt: Date(timeIntervalSince1970: 0)
+            )
+            try repository.appendCompanionCandidates(threadID: thread.id, messageID: nil, candidates: [item])
+        }
+
+        try extract("visible")
+        let request = CompanionDepositRequest(spaceID: space.id, candidateIDs: ["visible"])
+        try extract("elsewhere")
+        let actions = environment.companionChatActions
+        let added = try await actions.depositAllCandidates(request)
+        let repeated = try await actions.depositAllCandidates(request)
+        let deposited = try await actions.depositedCandidateIDs(space.id)
+        XCTAssertEqual(added, 1)
+        XCTAssertEqual(repeated, 0)
+        XCTAssertEqual(deposited, ["visible"])
+    }
+
     private func makeSpace(_ environment: AppEnvironment, target: String) throws -> LanguageSpace {
         try environment.makeLanguageSpaceRepository().createLanguageSpace(
             input: CreateLanguageSpaceInput(

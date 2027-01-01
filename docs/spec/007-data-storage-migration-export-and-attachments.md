@@ -199,6 +199,7 @@ E7 的 `memory_items` 已成为当前语言空间的用户主数据，搜索重�
 E7 落地 `memory_items` 作为用户主数据（§3.1.1），归属语言空间（ADR-004），从分析候选显式沉淀：
 
 - migration `v26_create_memory_item_infrastructure`：`memory_items`（space_id NOT NULL、entry_id ON DELETE SET NULL 使沉淀项在来源记录删除后仍存活、source_kind='candidate'、kind CHECK('wordPhrase','sentence')、difficulty、created_at、soft_deleted_at）+ E8 复习生命周期列（review_state CHECK('new','scheduled','mastered')、review_rung、review_due_at、last_reviewed_at、review_count、mastered_at），候选去重 partial unique index `(space_id, source_candidate_id)`。
+- 语伴批量沉淀只接收点击时展示的候选 ID。按有效语言空间在一次事务内读取来源并创建记忆快照。已有来源的记忆和复习进度保持不变。批量操作跳过已软删除的记忆。任一来源缺失、空间不符或插入失败均不可提交部分结果。消息来源被删后，合法的独立候选仍可加入。
 - 主数据 vs 派生：沉淀项是**快照**（text/note/example 从候选拷贝），与 `memory_candidates`（派生、reanalysis 时 CASCADE 删除）解耦——候选重生成不影响已沉淀记忆。候选 5 kind→沉淀 2 kind 映射：word/phrase→wordPhrase、sentencePattern/grammarPoint/errorPattern→sentence。
 - `MemoryItemRepository`（Core 协议）+ `GRDBMemoryItemRepository`：幂等 `depositCandidate`（同候选二次沉淀返回既有项）、`listMemoryItems`、`depositedCandidateIDs`/`depositedEntryIDs`、`softDelete`。
 - UI：iPhone/iPad/macOS 记忆面展示只读沉淀列表；iPhone 候选行提供显式「加入记忆/已加入」动作；`EntryTimelineFilter.settled` 由 `depositedEntryIDs` 真实判定（Phone/Pad 时间线与侧栏计数已接线）。

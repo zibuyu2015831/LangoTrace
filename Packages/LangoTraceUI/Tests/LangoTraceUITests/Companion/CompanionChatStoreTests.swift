@@ -421,16 +421,22 @@ extension CompanionChatStoreTests {
         }
         actions.setUsesLearnerProfile = { _, _ in throw CompanionMutationFailure.unavailable }
         actions.setGentleRecast = { _, _ in throw CompanionMutationFailure.unavailable }
+        let candidate = CompanionMemoryCandidate(
+            id: "c", kind: .word, text: "word", explanationNative: "n",
+            exampleTarget: "t", exampleNative: "v", createdAt: .init(timeIntervalSince1970: 0)
+        )
+        actions.extract = { _ in .extracted([candidate]) }
         actions.depositAllCandidates = { _ in throw CompanionMutationFailure.unavailable }
         let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
         await store.load()
+        if next == "deposit" { await store.extractCandidates() }
         await store.confirmVisibleDeletion(.clear)
         #expect(store.canRetryMutation)
         switch next {
         case "profile": await store.setUsesLearnerProfile(false)
         case "recast": await store.setGentleRecast(true)
         case "reload": await store.load()
-        case "deposit": await store.depositAllCandidates()
+        case "deposit": await store.depositDisplayedCandidates()
         default:
             store.draftText = "new"
             await store.send()
