@@ -86,7 +86,7 @@
             switch surface {
             case .phone:
                 MemoryView(
-                    languageSpace: space, memoryItems: candidates, workspace: store.memoryWorkspace,
+                    languageSpace: space, memoryItems: candidates, contentStore: store,
                     onLanguageSpaceAction: {}
                 )
             case .pad:

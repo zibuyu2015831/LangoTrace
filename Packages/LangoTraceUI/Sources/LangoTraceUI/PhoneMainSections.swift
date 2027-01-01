@@ -221,7 +221,8 @@ private struct PracticeProgressReadError: View {
 struct MemoryView: View {
     let languageSpace: LanguageSpacePreview
     let memoryItems: [MemoryItem]
-    let workspace: MemoryWorkspace
+    let contentStore: LearningContentStore
+    private var workspace: MemoryWorkspace { contentStore.memoryWorkspace }
     let onLanguageSpaceAction: () -> Void
     var onSettingsAction: (() -> Void)?
 
@@ -234,7 +235,7 @@ struct MemoryView: View {
         ) {
             MemoryReviewDashboard(workspace: workspace)
             SectionCaption(titleKey: "phone.memory.deposited.title", subtitleKey: "phone.memory.deposited.subtitle")
-            DepositedMemoryList(workspace: workspace)
+            DepositedMemoryList(store: contentStore)
             MemoryCandidateList(items: memoryItems, workspace: workspace)
         }
     }

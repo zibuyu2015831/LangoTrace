@@ -184,6 +184,7 @@ struct MemoryLibraryStateTests {
         let root = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         let strings = try #require(root["strings"] as? [String: [String: Any]])
         for key in [
+            "source", "sourceMissing", "viewSource",
             "filter", "all", "more", "retryMore", "noneKnown", "missing", "resume", "nextReview", "resumeFailed",
         ] {
             let localized = try #require(strings["memory.library." + key]?["localizations"] as? [String: Any])

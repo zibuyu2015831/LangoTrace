@@ -101,7 +101,7 @@ struct PhoneMainView: View {
                 MemoryView(
                     languageSpace: languageSpace,
                     memoryItems: contentStore.memoryItems,
-                    workspace: contentStore.memoryWorkspace,
+                    contentStore: contentStore,
                     onLanguageSpaceAction: { presentedSheet = .languageSpaceSwitcher },
                     onSettingsAction: { navModel.push(.settingsList, on: .memory) }
                 )
