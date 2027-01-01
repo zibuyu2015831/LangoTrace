@@ -139,6 +139,116 @@ struct ReadingProgressAndFavoriteTests {
         #expect(summary.readingProgressState == .reading(percent: 70))
     }
 
+    @Test("Rereading preserves the first completion date and does not reorder the library")
+    func preservesCompletion() throws {
+        let database = try seededDatabase()
+        let repository = GRDBReadingLibraryRepository(database: database, clock: { Date(timeIntervalSince1970: 10) })
+        let doc = try repository.importInlineDocument(.progressSample(spaceID: "space-1", title: "Repeat"))
+        let writer = GRDBReadingLibraryRepository(database: database, clock: { Date(timeIntervalSince1970: 50) })
+        let first = Date(timeIntervalSince1970: 20)
+        for completion in [first, Date(timeIntervalSince1970: 30), nil] {
+            try writer.updateReadingProgress(
+                documentID: doc.id, spaceID: doc.spaceID, percent: completion == nil ? 10 : 100,
+                blockIndex: 0, characterOffset: 0, structureVersion: 1, contentRevision: 1, completedAt: completion
+            )
+            let summary = try #require(try repository.listDocuments(spaceID: doc.spaceID).first)
+            #expect(summary.readingProgressState == .completed(at: first))
+            let updated = try database.databaseQueue.read { db in
+                try Double.fetchOne(
+                    db, sql: "SELECT updated_at FROM reading_documents WHERE id = ?", arguments: [doc.id]
+                )
+            }
+            #expect(updated == 10)
+        }
+    }
+
+    @Test("Stale versions, invalid locations and deleted documents cannot overwrite progress")
+    func guardsProgress() throws {
+        let repository = try GRDBReadingLibraryRepository(database: seededDatabase())
+        let doc = try repository.importInlineDocument(.progressSample(spaceID: "space-1", title: "Guarded"))
+        func save(
+            space: String = "space-1", version: Int = 1, revision: Int = 1, percent: Int = 20, block: Int = 0
+        ) throws {
+            try repository.updateReadingProgress(
+                documentID: doc.id, spaceID: space, percent: percent, blockIndex: block, characterOffset: 0,
+                structureVersion: version, contentRevision: revision, completedAt: nil
+            )
+        }
+        #expect(throws: ReadingLibraryRepositoryError.staleReadingPosition) { try save(space: "other") }
+        #expect(throws: ReadingLibraryRepositoryError.staleReadingPosition) { try save(version: 2) }
+        #expect(throws: ReadingLibraryRepositoryError.staleReadingPosition) { try save(revision: 2) }
+        #expect(throws: ReadingLibraryRepositoryError.invalidReadingPosition) { try save(percent: 101) }
+        #expect(throws: ReadingLibraryRepositoryError.invalidReadingPosition) { try save(block: -1) }
+        try repository.softDeleteDocument(id: doc.id, spaceID: doc.spaceID)
+        #expect(throws: ReadingLibraryRepositoryError.staleReadingPosition) { try save() }
+        try repository.restoreDocument(id: doc.id, spaceID: doc.spaceID)
+        let restored = try #require(try repository.listDocuments(spaceID: doc.spaceID).first)
+        #expect(restored.readingProgressState == .unstarted)
+    }
+
+    @Test("Editing recomputes the row word count and rejects a previous reader's delayed write")
+    func progressAfterEdit() throws {
+        let repository = try GRDBReadingLibraryRepository(database: seededDatabase())
+        let doc = try repository.importInlineDocument(.progressSample(spaceID: "space-1", title: "Edited"))
+        let edit = try ReadingDocumentUpdateInput(
+            documentID: doc.id, spaceID: doc.spaceID, title: doc.title, body: "Two words", sourceFormat: .plainText
+        )
+        _ = try repository.updateDocument(edit)
+        #expect(throws: ReadingLibraryRepositoryError.staleReadingPosition) {
+            try repository.updateReadingProgress(
+                documentID: doc.id, spaceID: doc.spaceID, percent: 30, blockIndex: 0, characterOffset: 1,
+                structureVersion: 1, contentRevision: 1, completedAt: nil
+            )
+        }
+        let summary = try #require(try repository.listDocuments(spaceID: doc.spaceID).first)
+        #expect(summary.bodyWordCount == 2)
+        #expect(summary.readingProgressState == .unstarted)
+    }
+
+    @Test("Content and edit results carry the saved position with its original version")
+    func loadPosition() throws {
+        let repository = try GRDBReadingLibraryRepository(database: seededDatabase())
+        let doc = try repository.importInlineDocument(.progressSample(spaceID: "space-1", title: "Resume", body: "A👩🏽‍💻B"))
+        let initial = try #require(try repository.documentContent(id: doc.id, spaceID: doc.spaceID))
+        #expect(initial.readingPosition == nil)
+        try repository.updateReadingProgress(
+            documentID: doc.id, spaceID: doc.spaceID, percent: 65, blockIndex: 0, characterOffset: 2,
+            structureVersion: 1, contentRevision: 1, completedAt: nil
+        )
+        let loaded = try #require(try repository.documentContent(id: doc.id, spaceID: doc.spaceID))
+        let position = try #require(loaded.readingPosition)
+        #expect(position.percent == 65)
+        let anchor = try #require(position.anchor)
+        #expect(anchor.characterOffset == 2)
+        #expect(anchor.blockIndex == 0)
+        #expect(anchor.contentRevision == 1)
+        #expect(anchor.structureVersion == 1)
+        #expect(position.completedAt == nil)
+        let edited = try repository.updateDocument(ReadingDocumentUpdateInput(
+            documentID: doc.id, spaceID: doc.spaceID, title: doc.title, body: "Updated text", sourceFormat: .plainText
+        ))
+        #expect(edited.readingPosition == position)
+        #expect(edited.contentRevision != anchor.contentRevision)
+        #expect(edited.structureVersion != anchor.structureVersion)
+    }
+
+    @Test("Incomplete legacy anchors retain the percentage without inventing a first-block bookmark")
+    func incompleteAnchor() throws {
+        let database = try seededDatabase()
+        let repository = GRDBReadingLibraryRepository(database: database)
+        let doc = try repository.importInlineDocument(.progressSample(spaceID: "space-1", title: "Partial"))
+        try database.databaseQueue.write { db in
+            try db.execute(sql: """
+            UPDATE reading_documents SET reading_progress_percent = 70,
+            last_read_content_revision = 1, last_read_structure_version = 1
+            """)
+        }
+        let loaded = try #require(try repository.documentContent(id: doc.id, spaceID: doc.spaceID))
+        let position = try #require(loaded.readingPosition)
+        #expect(position.percent == 70)
+        #expect(position.anchor == nil)
+    }
+
     // MARK: - Word count
 
     @Test("summary includes word count from body")

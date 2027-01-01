@@ -208,6 +208,33 @@ public struct ReadingLibraryDocumentSummary: Equatable, Sendable {
     }
 }
 
+/// A percentage may survive a missing or stale text anchor.
+public struct ReadingPosition: Equatable, Sendable {
+    public struct Anchor: Equatable, Sendable {
+        public let blockIndex: Int
+        public let characterOffset: Int
+        public let structureVersion: Int
+        public let contentRevision: Int
+
+        public init(blockIndex: Int, characterOffset: Int, structureVersion: Int, contentRevision: Int) {
+            self.blockIndex = blockIndex
+            self.characterOffset = characterOffset
+            self.structureVersion = structureVersion
+            self.contentRevision = contentRevision
+        }
+    }
+
+    public let percent: Int
+    public let anchor: Anchor?
+    public let completedAt: Date?
+
+    public init(percent: Int, anchor: Anchor?, completedAt: Date?) {
+        self.percent = min(max(percent, 0), 100)
+        self.anchor = anchor
+        self.completedAt = completedAt
+    }
+}
+
 public struct ReadingLibraryDocumentContent: Equatable, Sendable {
     public var id: String
     public var spaceID: String
@@ -217,6 +244,7 @@ public struct ReadingLibraryDocumentContent: Equatable, Sendable {
     public var targetLanguageCode: String
     public var contentRevision: Int
     public var structureVersion: Int
+    public var readingPosition: ReadingPosition?
 
     public init(
         id: String,
@@ -226,7 +254,8 @@ public struct ReadingLibraryDocumentContent: Equatable, Sendable {
         sourceFormat: ReadingSourceFormat,
         targetLanguageCode: String,
         contentRevision: Int,
-        structureVersion: Int
+        structureVersion: Int,
+        readingPosition: ReadingPosition? = nil
     ) {
         self.id = id
         self.spaceID = spaceID
@@ -236,6 +265,7 @@ public struct ReadingLibraryDocumentContent: Equatable, Sendable {
         self.targetLanguageCode = targetLanguageCode
         self.contentRevision = contentRevision
         self.structureVersion = structureVersion
+        self.readingPosition = readingPosition
     }
 }
 
