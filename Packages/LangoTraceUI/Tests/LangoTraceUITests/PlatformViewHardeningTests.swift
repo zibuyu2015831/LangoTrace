@@ -84,6 +84,15 @@ struct PlatformViewHardeningTests {
         }
     }
 
+    @Test("Photo writing exposes a retry action for picker load failures")
+    func photoWritingExposesRetryActionForPickerLoadFailures() throws {
+        let source = try source("PhotoWritingView.swift")
+
+        #expect(source.contains("photoLoadState.canRetry"))
+        #expect(source.contains("retryPhotoLoad()"))
+        #expect(source.contains("photoWriting.photoLoadRetry"))
+    }
+
     @Test("Reading metadata save keeps throwing failures visible and drafts retryable")
     func readingMetadataSaveKeepsFailuresVisibleAndDraftsRetryable() throws {
         let source = try source("ReadingViewComponents.swift")

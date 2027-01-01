@@ -24,6 +24,10 @@ public enum PhotoWritingPhotoLoadState: Equatable, Sendable {
     case loading
     case loaded
     case failed
+
+    var canRetry: Bool {
+        self == .failed
+    }
 }
 
 /// Presentation state for the photo writing compose flow.

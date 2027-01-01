@@ -125,10 +125,20 @@ struct PhotoWritingView: View {
     }
 
     private var photoLoadFailure: some View {
-        localizedText("photoWriting.photoLoadFailed")
-            .font(.callout)
-            .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 8) {
+            localizedText("photoWriting.photoLoadFailed")
+                .font(.callout)
+                .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
+            if photoLoadState.canRetry, selectedItem != nil {
+                Button {
+                    retryPhotoLoad()
+                } label: {
+                    localizedText("photoWriting.photoLoadRetry")
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var guidanceChipRow: some View {
@@ -281,6 +291,12 @@ struct PhotoWritingView: View {
         .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func retryPhotoLoad() {
+        guard selectedItem != nil else { return }
+        photoLoadState = .loading
+        photoLoadGeneration += 1
     }
 
     private func startAssist() {
