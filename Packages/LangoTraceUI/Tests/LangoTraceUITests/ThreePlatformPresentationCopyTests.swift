@@ -1,4 +1,5 @@
 import Foundation
+import LangoTraceCore
 import LangoTraceData
 @testable import LangoTraceUI
 import Testing
@@ -18,6 +19,7 @@ struct ThreePlatformPresentationCopyTests {
             "practice.",
             "requestPreview.",
             "settings.",
+            "transfer.",
             "unavailable.",
         ]
         let skippedKeys = Set([
@@ -39,6 +41,32 @@ struct ThreePlatformPresentationCopyTests {
                     "\(key) [\(locale)] exposes engineering wording: \(matches.joined(separator: ", "))"
                 )
             }
+        }
+    }
+
+    @Test("Transfer instructions and counts are translated in every interface language")
+    func transferCopy() throws {
+        let catalog = try StringCatalog.load(from: sourceFileURL(named: "Resources/Localizable.xcstrings"))
+        let prefixes = [
+            "transfer.", "settings.importExport.", "mac.bulkImport.", "mac.inspector.importExport.",
+            "mac.section.importExport", "pad.learningPanel.importExport.",
+        ]
+        let languages = Set(InterfaceLanguagePreference.supportedLanguageCodes)
+        for (key, entry) in catalog.strings where prefixes.contains(where: key.hasPrefix) {
+            let values = Dictionary(uniqueKeysWithValues: entry.localizedValues.map { ($0.locale, $0.value) })
+            #expect(languages.isSubset(of: values.keys), "Missing translations for \(key)")
+            let expectedCount = ["transfer.counts", "transfer.result"].contains(key) ? 2 : 0
+            for (locale, value) in values {
+                #expect(!value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                #expect(value.components(separatedBy: "%ld").count == expectedCount + 1, "\(key) [\(locale)]")
+                #expect(!value.replacingOccurrences(of: "%ld", with: "").contains("%"))
+            }
+        }
+        for language in languages {
+            let locale = Locale(identifier: language)
+            let title = localizedString("settings.importExport.title", locale: locale)
+            #expect(title == localizedString("mac.section.importExport", locale: locale))
+            if language != "en" { #expect(title != "Import / Export") }
         }
     }
 

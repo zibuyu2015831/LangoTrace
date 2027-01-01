@@ -7000,6 +7000,42 @@
             "state": "translated",
             "value": "先预览记录和沉淀记忆的数量，再确认导入。"
           }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa las entradas y los recuerdos antes de combinarlos."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "統合する前に記録と保存済みの表現を確認します。"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifiez les entrées et les éléments mémorisés avant la fusion."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einträge und gespeicherte Inhalte vor dem Zusammenführen prüfen."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록과 저장한 표현을 합치기 전에 확인하세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте записи и сохранённые выражения перед объединением."
+          }
         }
       }
     },
@@ -7016,6 +7052,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "导入语迹文件"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importar archivo de LangoTrace"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LangoTrace ファイルを読み込む"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importer un fichier LangoTrace"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LangoTrace-Datei importieren"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LangoTrace 파일 가져오기"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импорт файла LangoTrace"
           }
         }
       }
@@ -7170,6 +7242,42 @@
             "state": "translated",
             "value": "JSON 文件含私人正文、笔记和例句。照片、音频、生成的学习材料、复习进度和凭证不会写入文件。请妥善保管。"
           }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El JSON contiene texto privado, incluidas notas y ejemplos. Las fotos, el audio, los materiales generados, el progreso de repaso y las credenciales se quedan en el dispositivo. Guarda el archivo en un lugar seguro."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON にはメモや例文など個人的な文章が含まれます。写真、音声、生成した教材、復習の進捗、認証情報は端末に残ります。ファイルは安全に保管してください。"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le fichier JSON contient du texte privé, dont vos notes et exemples. Les photos, les sons, les supports générés, la progression des révisions et les identifiants restent sur cet appareil. Conservez le fichier en lieu sûr."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die JSON-Datei enthält private Texte wie Notizen und Beispiele. Fotos, Audio, generierte Lernmaterialien, Lernfortschritt und Zugangsdaten bleiben auf diesem Gerät. Bewahren Sie die Datei sicher auf."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON 파일에는 메모와 예문 등 개인적인 글이 포함됩니다. 사진, 오디오, 생성한 학습 자료, 복습 진행 상황, 인증 정보는 기기에 남습니다. 파일을 안전하게 보관하세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл JSON содержит личные тексты, включая заметки и примеры. Фото, аудио, созданные материалы, ход повторения и учётные данные остаются на устройстве. Храните файл в защищённом месте."
+          }
         }
       }
     },
@@ -7186,6 +7294,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "文件范围"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contenido del archivo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルの内容"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contenu du fichier"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateiinhalt"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일 내용"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Содержимое файла"
           }
         }
       }
@@ -7782,6 +7926,42 @@
             "state": "translated",
             "value": "导入导出"
           }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importar y exportar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み込みと書き出し"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importer et exporter"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import und Export"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가져오기 및 내보내기"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импорт и экспорт"
+          }
         }
       }
     },
@@ -7798,6 +7978,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "导入或导出当前语言空间的记录和沉淀记忆。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transfiere entradas y recuerdos de este espacio."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この言語スペースの記録と保存済みの表現を移します。"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transférez les entrées et les éléments mémorisés de cet espace."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einträge und gespeicherte Inhalte dieses Sprachraums übertragen."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 언어 공간의 기록과 저장한 표현을 옮기세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перенос записей и сохранённых выражений этого пространства."
           }
         }
       }
@@ -7816,6 +8032,42 @@
             "state": "translated",
             "value": "本地 JSON 文件"
           }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivos JSON locales"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ローカルの JSON ファイル"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fichiers JSON locaux"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lokale JSON-Dateien"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로컬 JSON 파일"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Локальные файлы JSON"
+          }
         }
       }
     },
@@ -7832,6 +8084,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "取消"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャンセル"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuler"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abbrechen"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "취소"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отмена"
           }
         }
       }
@@ -7850,6 +8138,42 @@
             "state": "translated",
             "value": "选择文件…"
           }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir archivo…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルを選択…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir un fichier…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datei auswählen…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일 선택…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать файл…"
+          }
         }
       }
     },
@@ -7866,6 +8190,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "确认导入"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmar importación"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み込みを確定"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmer l’importation"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import bestätigen"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가져오기 확인"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подтвердить импорт"
           }
         }
       }
@@ -7884,6 +8244,42 @@
             "state": "translated",
             "value": "记录 %ld 条 · 沉淀记忆 %ld 条"
           }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entradas %ld · Recuerdos %ld"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記録 %ld 件 · 保存済みの表現 %ld 件"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entrées %ld · Éléments mémorisés %ld"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einträge %ld · Gespeicherte Inhalte %ld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록 %ld개 · 저장한 표현 %ld개"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записей %ld · Сохранённых выражений %ld"
+          }
         }
       }
     },
@@ -7900,6 +8296,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "导出为 JSON"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exportar a JSON"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON に書き出す"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exporter en JSON"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als JSON exportieren"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON으로 내보내기"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Экспорт в JSON"
           }
         }
       }
@@ -7918,6 +8350,42 @@
             "state": "translated",
             "value": "文件包含明文记录和沉淀记忆，不含照片、音频和复习进度，无法用于完整恢复。"
           }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El JSON incluye texto privado sin cifrar. No incluye fotos, audio ni progreso de repaso. La exportación es parcial."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON に個人的な文章が平文で保存されます。写真、音声、復習の進捗は含まれず、完全な復元には使えません。"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le fichier JSON contient du texte privé en clair. Les photos, les sons et la progression des révisions sont exclus. L’exportation est partielle."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die JSON-Datei enthält private Texte im Klartext. Fotos, Audio und Lernfortschritt sind ausgeschlossen. Der Export ist unvollständig und ersetzt keine Sicherung."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON 파일에 개인적인 글이 암호화되지 않은 상태로 저장됩니다. 사진, 오디오, 복습 진행 상황은 제외되므로 전체 복원에는 사용할 수 없습니다."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Личные тексты сохраняются в JSON без шифрования. Фото, аудио и ход повторения не включены. Экспорт охватывает только часть данных."
+          }
         }
       }
     },
@@ -7934,6 +8402,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "已存储 JSON 文件。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivo JSON guardado."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON ファイルを保存しました。"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fichier JSON enregistré."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON-Datei gesichert."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON 파일을 저장했습니다."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл JSON сохранён."
           }
         }
       }
@@ -7952,6 +8456,42 @@
             "state": "translated",
             "value": "从 JSON 导入"
           }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importar desde JSON"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON から読み込む"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importer depuis un fichier JSON"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus JSON importieren"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON에서 가져오기"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импорт из JSON"
+          }
         }
       }
     },
@@ -7968,6 +8508,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "选择从此空间导出的语迹文件，大小上限为 32 MB。确认数量后才会写入。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige un archivo de LangoTrace de este espacio de hasta 32 MB. Revisa las cantidades antes de importar."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このスペースの LangoTrace ファイル（32 MB 以下）を選び、読み込む前に件数を確認してください。"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez un fichier LangoTrace de cet espace (32 Mo maximum). Vérifiez les quantités avant l’importation."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wählen Sie eine LangoTrace-Datei dieses Sprachraums mit maximal 32 MB. Prüfen Sie vor dem Import die Anzahl der Elemente."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 공간에서 내보낸 32MB 이하의 LangoTrace 파일을 선택하고 가져올 항목 수를 확인하세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите файл LangoTrace этого пространства размером до 32 МБ. Проверьте количество элементов перед импортом."
           }
         }
       }
@@ -7986,6 +8562,42 @@
             "state": "translated",
             "value": "文件损坏或格式不受支持，请选择其他语迹导出文件。"
           }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo está dañado o tiene un formato incompatible. Elige otro archivo exportado de LangoTrace."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルが破損しているか、形式に対応していません。別の LangoTrace ファイルを選んでください。"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le fichier est endommagé ou son format est incompatible. Choisissez un autre fichier exporté par LangoTrace."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei ist beschädigt oder hat ein nicht unterstütztes Format. Wählen Sie einen anderen LangoTrace-Export."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일이 손상되었거나 지원하지 않는 형식입니다. LangoTrace에서 내보낸 다른 파일을 선택하세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл повреждён или его формат не поддерживается. Выберите другой файл экспорта LangoTrace."
+          }
         }
       }
     },
@@ -8002,6 +8614,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "遇到相同 ID 会跳过，已有记录和记忆保持不变。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se omiten los identificadores existentes. Tus entradas y recuerdos se conservan sin cambios."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同じ ID の項目はスキップします。今ある記録と保存済みの表現は変更されません。"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les identifiants existants sont ignorés. Vos entrées et éléments mémorisés restent inchangés."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorhandene IDs werden übersprungen. Ihre Einträge und gespeicherten Inhalte bleiben unverändert."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미 있는 ID는 건너뜁니다. 기존 기록과 저장한 표현은 그대로 유지됩니다."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Совпадающие идентификаторы будут пропущены. Ваши записи и сохранённые выражения останутся без изменений."
           }
         }
       }
@@ -8020,6 +8668,42 @@
             "state": "translated",
             "value": "导入失败，未写入任何更改。请检查当前空间后重试。"
           }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo importar. No se guardaron cambios. Comprueba este espacio y vuelve a intentarlo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み込めませんでした。変更は保存されていません。このスペースを確認してからやり直してください。"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Échec de l’importation. Aucune modification enregistrée. Vérifiez cet espace et réessayez."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import fehlgeschlagen. Es wurden keine Änderungen gespeichert. Prüfen Sie diesen Sprachraum und versuchen Sie es erneut."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가져오지 못했습니다. 변경 사항이 저장되지 않았습니다. 이 공간을 확인하고 다시 시도하세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось импортировать данные. Изменения не сохранены. Проверьте пространство и повторите попытку."
+          }
         }
       }
     },
@@ -8036,6 +8720,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "核对导入内容"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar antes de importar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み込み前の確認"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifier avant l’importation"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vor dem Import prüfen"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가져오기 전 확인"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка перед импортом"
           }
         }
       }
@@ -8054,6 +8774,42 @@
             "state": "translated",
             "value": "无法读取文件。请检查访问权限并重新选择。"
           }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo leer el archivo. Comprueba el acceso y vuelve a elegirlo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルを読み取れません。アクセス権を確認してもう一度選んでください。"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lecture impossible. Vérifiez les droits d’accès et sélectionnez à nouveau le fichier."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei konnte nicht gelesen werden. Prüfen Sie die Zugriffsrechte und wählen Sie die Datei erneut aus."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일을 읽지 못했습니다. 접근 권한을 확인하고 파일을 다시 선택하세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось прочитать файл. Проверьте права доступа и выберите его ещё раз."
+          }
         }
       }
     },
@@ -8070,6 +8826,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "导入完成。新增 %ld 项，跳过 %ld 项。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importación completa. Añadidos %ld · Omitidos %ld"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み込み完了。追加 %ld 件 · スキップ %ld 件"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importation terminée. Ajouts %ld · Éléments ignorés %ld"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import abgeschlossen. Hinzugefügt %ld · Übersprungen %ld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가져오기 완료. 추가 %ld개 · 건너뜀 %ld개"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импорт завершён. Добавлено %ld · Пропущено %ld"
           }
         }
       }
@@ -8088,6 +8880,42 @@
             "state": "translated",
             "value": "存储副本…"
           }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar una copia…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コピーを保存…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrer une copie…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopie sichern…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "복사본 저장…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить копию…"
+          }
         }
       }
     },
@@ -8104,6 +8932,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法存储文件，请检查可用空间后重试。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo guardar el archivo. Comprueba el espacio libre y vuelve a intentarlo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存できませんでした。ストレージの空き容量を確認してやり直してください。"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrement impossible. Vérifiez l’espace disponible et réessayez."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei konnte nicht gesichert werden. Prüfen Sie den freien Speicherplatz und versuchen Sie es erneut."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일을 저장하지 못했습니다. 저장 공간을 확인하고 다시 시도하세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось сохранить файл. Проверьте свободное место и повторите попытку."
           }
         }
       }
@@ -8122,6 +8986,42 @@
             "state": "translated",
             "value": "文件大小超出 32 MB 的导入导出上限。"
           }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo supera el límite de 32 MB."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルが上限の 32 MB を超えています。"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le fichier dépasse la limite de 32 Mo."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei überschreitet das Limit von 32 MB."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일이 32MB 제한을 초과합니다."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Размер файла превышает 32 МБ."
+          }
         }
       }
     },
@@ -8138,6 +9038,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法读取本地资料，请重新打开当前空间后再试。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron abrir tus datos locales. Vuelve a abrir este espacio e inténtalo de nuevo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ローカルデータを開けません。このスペースを開き直してからやり直してください。"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d’ouvrir les données locales. Rouvrez cet espace et réessayez."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die lokalen Daten konnten nicht geöffnet werden. Öffnen Sie diesen Sprachraum erneut und versuchen Sie es noch einmal."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로컬 데이터를 열지 못했습니다. 이 공간을 다시 열고 시도하세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось открыть локальные данные. Откройте пространство заново и повторите попытку."
           }
         }
       }
@@ -8156,6 +9092,42 @@
             "state": "translated",
             "value": "正在本机处理…"
           }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Procesando en este dispositivo…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この端末で処理中…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traitement sur cet appareil…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verarbeitung auf diesem Gerät…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 기기에서 처리 중…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обработка на этом устройстве…"
+          }
         }
       }
     },
@@ -8172,6 +9144,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "文件来自其他语言空间，请切换到原空间后重试。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo pertenece a otro espacio. Cambia al espacio original y vuelve a intentarlo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別のスペースのファイルです。元のスペースに切り替えてからやり直してください。"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce fichier vient d’un autre espace. Accédez à l’espace d’origine et réessayez."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei gehört zu einem anderen Sprachraum. Wechseln Sie zum ursprünglichen Sprachraum und versuchen Sie es erneut."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 공간의 파일입니다. 원래 공간으로 전환한 후 다시 시도하세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл относится к другому пространству. Откройте исходное пространство и повторите попытку."
           }
         }
       }
@@ -10536,6 +11544,42 @@
             "state": "translated",
             "value": "文件包含私人正文，不含照片、音频、凭证或复习进度。不会发送给 AI 服务。"
           }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los archivos contienen texto privado. No incluyen fotos, audio, credenciales ni progreso de repaso. No se envía nada a servicios de IA."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルには個人的な文章が含まれます。写真、音声、認証情報、復習の進捗は含まれません。AI サービスには何も送信されません。"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les fichiers contiennent du texte privé. Les photos, les sons, les identifiants et la progression des révisions sont exclus. Aucun envoi à un service d’IA."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Dateien enthalten private Texte. Fotos, Audio, Zugangsdaten und Lernfortschritt sind ausgeschlossen. Es wird nichts an KI-Dienste gesendet."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일에 개인적인 글이 포함됩니다. 사진, 오디오, 인증 정보, 복습 진행 상황은 제외됩니다. AI 서비스로 전송되는 내용은 없습니다."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлы содержат личные тексты. Фото, аудио, учётные данные и ход повторения не включены. Сервисам ИИ ничего не отправляется."
+          }
         }
       }
     },
@@ -10552,6 +11596,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "仅传输文本"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo texto privado"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "個人的な文章のみ"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Texte privé uniquement"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur private Texte"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "개인 텍스트만 포함"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только личные тексты"
           }
         }
       }
@@ -10570,6 +11650,42 @@
             "state": "translated",
             "value": "导入前请核对语言空间。"
           }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprueba el espacio de idioma antes de importar."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み込む前に言語スペースを確認してください。"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifiez l’espace linguistique avant l’importation."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfen Sie vor dem Import den Sprachraum."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가져오기 전에 언어 공간을 확인하세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перед импортом проверьте языковое пространство."
+          }
         }
       }
     },
@@ -10586,6 +11702,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "导入导出"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importar y exportar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み込みと書き出し"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importer et exporter"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import und Export"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가져오기 및 내보내기"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импорт и экспорт"
           }
         }
       }
@@ -17781,37 +18933,37 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import / Export"
+            "value": "Importar y exportar"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import / Export"
+            "value": "読み込みと書き出し"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import / Export"
+            "value": "Importer et exporter"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import / Export"
+            "value": "Import und Export"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import / Export"
+            "value": "가져오기 및 내보내기"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import / Export"
+            "value": "Импорт и экспорт"
           }
         }
       }
