@@ -813,3 +813,43 @@ private enum AppDatabaseTestSupport {
         try migrator.migrate(queue)
     }
 }
+
+@Test("Entry scene editing preserves later body changes, material, selection, and raw labels")
+func editingEntryScene() throws {
+    let repo = try makeRepository()
+    let bridge = GRDBLearningContentRepositoryBridge(repository: repo)
+    let entry = try repo.createEntry(sampleDraft(), in: "space-1")
+    let selected = try bridge.createEntry(spaceID: "space-1", title: "Two", body: "Second", source: .typedText)
+    let material = try repo.saveGeneratedMaterial(sampleGenerationResult(entryID: entry.id, spaceID: entry.spaceID), for: entry.id)
+    try repo.updateEntryBody(entryID: entry.id, spaceID: entry.spaceID, body: "Changed elsewhere")
+    let updated = try bridge.updateEntryScene(entry, to: "  work %d  ")
+    #expect(updated.scene == "work %d")
+    #expect(updated.body == "Changed elsewhere")
+    #expect(try repo.entry(id: entry.id)?.scene == updated.scene)
+    #expect(try repo.currentMaterial(for: entry.id) == material)
+    #expect(bridge.selectedEntry(for: entry.spaceID)?.id == selected.id)
+    #expect(throws: EntrySceneEditError.conflict) { try bridge.updateEntryScene(entry, to: "Late edit") }
+    #expect(try bridge.updateEntryScene(updated, to: "  ").scene.isEmpty)
+}
+
+@Test("Entry scene updates require the same live space, row and byte-exact baseline")
+func staleEntryScene() throws {
+    let database = try AppDatabase.inMemory()
+    try database.writer.write { db in try insertLanguageSpace(id: "space-1", db: db) }
+    let repo = GRDBLearningContentRepository(database: database)
+    let entry = try repo.createEntry(sampleDraft(), in: "space-1")
+    let second = try repo.createEntry(sampleDraft(), in: "space-1")
+    let wrong = LearningEntry(
+        id: entry.id, spaceID: "space-1", title: "", body: "", source: .typedText, scene: "", createdAt: .now
+    )
+    #expect(throws: EntrySceneEditError.conflict) { try repo.updateEntryScene(wrong, to: "work") }
+    let label = try repo.updateEntryScene(entry, to: "café")
+    var stale = label
+    stale.scene = "cafe\u{301}"
+    #expect(throws: EntrySceneEditError.conflict) { try repo.updateEntryScene(stale, to: "work") }
+    try repo.deleteEntry(id: second.id)
+    #expect(throws: LearningContentRepositoryError.entryNotFound) { try repo.updateEntryScene(second, to: "work") }
+    try database.writer.write { db in try db.execute(sql: "UPDATE language_spaces SET deleted_at = 1") }
+    #expect(throws: LearningContentRepositoryError.languageSpaceNotFound) { try repo.updateEntryScene(label, to: "") }
+    #expect(try repo.entry(id: label.id)?.scene == label.scene)
+}

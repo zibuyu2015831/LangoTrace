@@ -10,6 +10,7 @@ protocol GRDBLearningContentRepositoryProtocol: Sendable {
     func currentMaterial(for entryID: String) throws -> LearningMaterial?
     func sentenceAnalysis(materialID: String, sentenceIndex: Int) throws -> LearningSentenceAnalysis?
     func createEntry(_ draft: NewLearningEntryDraft, in spaceID: String) throws -> LearningEntry
+    func updateEntryScene(_ original: LearningEntry, to scene: String) throws -> LearningEntry
     func deleteEntry(id: String) throws
     func updateEntryBody(entryID: String, spaceID: String, body: String) throws -> LearningEntry
     func learningPracticeReadiness(for spaceID: String) throws -> [String: Bool]
@@ -79,6 +80,11 @@ public final class GRDBLearningContentRepositoryBridge: LearningContentRepositor
         let entry = try repository.createEntry(draft, in: spaceID)
         selectedEntryIDs[spaceID] = entry.id
         return entry
+    }
+
+    @discardableResult
+    public func updateEntryScene(_ original: LearningEntry, to scene: String) throws -> LearningEntry {
+        try repository.updateEntryScene(original, to: scene)
     }
 
     public func deleteEntry(id: String) throws {

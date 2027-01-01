@@ -110,6 +110,28 @@ public struct GRDBLearningContentRepository: @unchecked Sendable {
         }
     }
 
+    /// Compare only the edited field. A concurrent body edit must survive a label change.
+    @discardableResult
+    public func updateEntryScene(_ original: LearningEntry, to scene: String) throws -> LearningEntry {
+        try databaseQueue.write { db in
+            guard try activeLanguageSpaceExists(original.spaceID, db: db) else {
+                throw LearningContentRepositoryError.languageSpaceNotFound
+            }
+            guard var entry = try fetchActiveEntry(id: original.id, db: db),
+                  entry.spaceID.utf8.elementsEqual(original.spaceID.utf8)
+            else { throw LearningContentRepositoryError.entryNotFound }
+            let next = try entry.editedScene(from: original.scene, to: scene)
+            guard !entry.scene.utf8.elementsEqual(next.utf8) else { return entry }
+            entry.scene = next
+            entry.updatedAt = clock()
+            try db.execute(sql: """
+            UPDATE entries SET scene = ?, updated_at = ?
+            WHERE id = ? AND space_id = ? AND deleted_at IS NULL
+            """, arguments: [next, entry.updatedAt.timeIntervalSince1970, original.id, original.spaceID])
+            return entry
+        }
+    }
+
     public func currentMaterial(for entryID: String) throws -> LearningMaterial? {
         try databaseQueue.read { db in
             try fetchCurrentMaterial(entryID: entryID, db: db)

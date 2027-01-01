@@ -45,6 +45,22 @@ public struct LearningEntry: Equatable, Identifiable, Sendable {
     }
 }
 
+public enum EntrySceneEditError: Error, Equatable, Sendable {
+    case conflict
+    case invalid
+}
+
+extension LearningEntry {
+    func editedScene(from baseline: String, to input: String) throws -> String {
+        guard scene.utf8.elementsEqual(baseline.utf8) else { throw EntrySceneEditError.conflict }
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count <= 64, !trimmed.contains(where: \.isNewline),
+              !trimmed.unicodeScalars.contains(where: { $0.properties.generalCategory == .control })
+        else { throw EntrySceneEditError.invalid }
+        return trimmed
+    }
+}
+
 public struct RenderingSentence: Equatable, Identifiable, Sendable {
     public let id: String
     public let translation: String
