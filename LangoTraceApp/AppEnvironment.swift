@@ -218,10 +218,9 @@ struct AppEnvironment {
                 lengthBucket: AIRequestLengthBucket(characterCount: entry.body.count)
             )
         }
-        let aiRequestLogActions = AIRequestLogActions {
-            guard let repository = aiRequestLogRepository else { return [] }
-            return await (try? repository.recentAll(limit: 100)) ?? []
-        }
+        let aiRequestLogActions = aiRequestLogRepository.map { repository in
+            AIRequestLogActions { try await repository.recentAll(limit: 100) }
+        } ?? .disabled
 
         // E9: local FTS search (rebuildable derived data; source-revision freshness gate).
         let localSearchRepository: (any LocalSearchRepository)? =
@@ -273,7 +272,7 @@ struct AppEnvironment {
         let settingsSyncService = DisabledSyncService()
         let syncEnabledSnapshot = settingsSyncService.isEnabled
         let loadSettingsStatus: @Sendable () async -> SettingsStatusProjection = {
-            var aiProvider: AIProviderListStatus = .notConfigured
+            var aiProvider: AIProviderListStatus = .readFailed
             if let settingsConfigRepository {
                 aiProvider = await SettingsCapabilityProjectionService(
                     configurationRepository: settingsConfigRepository

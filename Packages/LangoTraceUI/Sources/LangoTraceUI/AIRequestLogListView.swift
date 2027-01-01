@@ -1,17 +1,44 @@
 import LangoTraceCore
 import SwiftUI
 
-/// Read seam for the request log list. App Shell backs it with the real
-/// `GRDBAIRequestLogRepository`; the disabled default returns an empty list so
-/// the surface is honest (no fabricated rows) when no store is wired.
+/// Only a successful query returning zero rows means the log is empty.
 public struct AIRequestLogActions: Sendable {
-    public var recentEntries: @Sendable () async -> [AIRequestLogEntry]
+    public var recentEntries: @Sendable () async throws -> [AIRequestLogEntry]
 
-    public init(recentEntries: @escaping @Sendable () async -> [AIRequestLogEntry]) {
+    public init(recentEntries: @escaping @Sendable () async throws -> [AIRequestLogEntry]) {
         self.recentEntries = recentEntries
     }
 
-    public static let disabled = AIRequestLogActions(recentEntries: { [] })
+    private enum LoadError: Error { case unavailable }
+
+    public static let disabled = AIRequestLogActions { throw LoadError.unavailable }
+}
+
+@MainActor
+final class AIRequestLogListModel: ObservableObject {
+    enum State: Equatable {
+        case loading
+        case loaded([AIRequestLogRowModel])
+        case failed
+    }
+
+    @Published private(set) var state: State = .loading
+    private var generation = 0
+
+    func load(_ actions: AIRequestLogActions) async {
+        guard !Task.isCancelled else { return }
+        generation &+= 1
+        let current = generation
+        state = .loading
+        do {
+            let entries = try await actions.recentEntries()
+            guard !Task.isCancelled, current == generation else { return }
+            state = .loaded(entries.map(AIRequestLogRowModel.init))
+        } catch {
+            guard !Task.isCancelled, current == generation else { return }
+            state = .failed
+        }
+    }
 }
 
 public extension EnvironmentValues {
@@ -79,8 +106,8 @@ struct AIRequestLogRowModel: Equatable, Identifiable {
 /// rows.
 struct AIRequestLogListView: View {
     @Environment(\.aiRequestLogActions) private var actions
-    @State private var rows: [AIRequestLogRowModel] = []
-    @State private var hasLoaded = false
+    @StateObject private var model = AIRequestLogListModel()
+    @State private var retryCount = 0
 
     private static let timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -98,22 +125,31 @@ struct AIRequestLogListView: View {
             }
             .font(.headline)
 
-            if rows.isEmpty {
+            switch model.state {
+            case .loading:
+                ProgressView()
+                    .accessibilityLabel(localizedText("aiRequestLog.loading"))
+            case .failed:
+                localizedText("aiRequestLog.readFailed")
+                    .font(.callout)
+                Button {
+                    retryCount &+= 1
+                } label: {
+                    localizedText("aiRequestLog.retry")
+                }
+            case let .loaded(rows) where rows.isEmpty:
                 localizedText("aiRequestLog.empty")
                     .font(.callout)
                     .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
-            } else {
+            case let .loaded(rows):
                 ForEach(rows) { row in
                     rowView(row)
                 }
             }
         }
         .langoPanel()
-        .task {
-            guard !hasLoaded else { return }
-            hasLoaded = true
-            let entries = await actions.recentEntries()
-            rows = entries.map(AIRequestLogRowModel.init)
+        .task(id: retryCount) {
+            await model.load(actions)
         }
     }
 

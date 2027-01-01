@@ -30,9 +30,37 @@ struct SettingsRowValuePresentationTests {
 
     @Test("AI provider row reflects the projected status")
     func aiProviderRow() {
+        #expect(value(.aiProvider, .init(aiProvider: .readFailed)) == localizedString("settings.value.aiProvider.readFailed"))
+        #expect(capabilityStatus(forAIProvider: .readFailed) == .unavailable)
         #expect(value(.aiProvider, .init(aiProvider: .configured)) == localizedString("settings.value.aiProvider.configured"))
         #expect(value(.aiProvider, .init(aiProvider: .missingKey)) == localizedString("settings.value.aiProvider.missingKey"))
         #expect(value(.aiProvider, .init(aiProvider: .notConfigured)) == localizedString("settings.value.aiProvider.notConfigured"))
+    }
+
+    @MainActor
+    @Test("An older settings read cannot replace a newer successful refresh")
+    func staleSettingsRead() async {
+        let (started, start) = AsyncStream.makeStream(of: Void.self)
+        let (release, finish) = AsyncStream.makeStream(of: Void.self)
+        let reads = SettingsReadCounter()
+        let store = LearningContentStore(
+            repository: InMemoryLearningContentRepository(seedEntries: []),
+            spaceID: "en",
+            loadSettingsStatus: {
+                if await reads.isFirstRead() {
+                    start.finish()
+                    for await _ in release {}
+                    return SettingsStatusProjection(aiProvider: .readFailed)
+                }
+                return SettingsStatusProjection(aiProvider: .configured)
+            }
+        )
+        let older = Task { await store.refreshSettingsStatus() }
+        for await _ in started {}
+        await store.refreshSettingsStatus()
+        finish.finish()
+        await older.value
+        #expect(store.settingsStatus.aiProvider == .configured)
     }
 
     @Test("sync row reflects the projected status")
@@ -95,5 +123,14 @@ struct SettingsRowValuePresentationTests {
             #expect(!source.contains("aiStatus: .notConfigured"))
             #expect(!source.contains("syncStatus: .off"))
         }
+    }
+}
+
+private actor SettingsReadCounter {
+    private var count = 0
+
+    func isFirstRead() -> Bool {
+        count += 1
+        return count == 1
     }
 }

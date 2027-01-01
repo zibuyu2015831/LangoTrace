@@ -59,6 +59,19 @@ struct SettingsCapabilityProjectionTests {
         #expect(await service.aiProviderStatus() == .notConfigured)
     }
 
+    @Test("A failed configuration read does not report an empty profile")
+    func failedReadIsDistinctFromNoProfile() async throws {
+        let database = try AppDatabase.inMemory()
+        let repository = GRDBAIProviderConfigurationRepository(database: database)
+        let service = SettingsCapabilityProjectionService(configurationRepository: repository)
+        try await database.databaseQueue.write { db in
+            try db.execute(sql: "ALTER TABLE ai_provider_profiles RENAME TO offline_profiles")
+        }
+        let status = await service.aiProviderStatus()
+        #expect(status != .notConfigured)
+        #expect(status.footerStatus == .error)
+    }
+
     @Test("a saved profile with a present credential projects to configured")
     func configuredProfileProjects() async throws {
         let database = try AppDatabase.inMemory()

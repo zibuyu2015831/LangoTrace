@@ -19,6 +19,7 @@ final class LearningContentStore: ObservableObject {
     private let sentenceAudioPlaybackActions: SentenceAudioPlaybackActions
     private let loadSettingsStatus: @Sendable () async -> SettingsStatusProjection
     private let loadProjection: (@Sendable (String) async throws -> LearningContentProjection)?
+    private var settingsGeneration = 0
     private var runningOperationsByEntryID: [String: RunningLearningMaterialOperation] = [:]
     private var sentenceAudioPlaybackObservationTasks: [String: Task<Void, Never>] = [:]
     private var sentenceSequence: SentenceSequencePlayback?
@@ -67,7 +68,12 @@ final class LearningContentStore: ObservableObject {
     /// Recomputes settings row values off the main thread (the projection reads SQLite + the
     /// filesystem). Render paths read the cached `settingsStatus`; they never block on this.
     func refreshSettingsStatus() async {
-        settingsStatus = await loadSettingsStatus()
+        guard !Task.isCancelled else { return }
+        settingsGeneration &+= 1
+        let generation = settingsGeneration
+        let status = await loadSettingsStatus()
+        guard !Task.isCancelled, generation == settingsGeneration else { return }
+        settingsStatus = status
     }
 
     deinit {
