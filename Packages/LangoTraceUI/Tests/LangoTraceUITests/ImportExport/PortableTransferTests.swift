@@ -23,7 +23,7 @@
             #expect(pad.contains("onRoute(.importExport)"))
             #expect(!pad.contains("UnavailableCapabilityView(content: .importExport)"))
             for source in [view, phone, pad] {
-                #expect(source.contains("PortableTransferView(space: languageSpace, onImported: contentStore.retryLoading)"))
+                #expect(source.contains("PortableTransferView(space: languageSpace, onImported: contentStore.reloadAfterImport)"))
                 #expect(!source.contains("MacPortableTransferView("))
             }
             #expect(!view.contains("unavailable(\"import-export\")"))

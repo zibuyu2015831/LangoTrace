@@ -5,8 +5,7 @@ import SwiftUI
 struct PadSidebarView: View {
     let languageSpace: LanguageSpacePreview
     let entries: [LearningEntry]
-    let depositedEntryIDs: Set<String>
-    let depositedEntryFailure: MemoryDepositFailure?
+    let deposits: MemoryReadState<Set<String>>
     let practiceReadiness: [String: Bool]
     let renderingForEntry: (LearningEntry) -> LearningRendering?
     let selectedEntry: LearningEntry?
@@ -29,13 +28,7 @@ struct PadSidebarView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     SidebarSectionTitle("pad.sidebar.timeline")
-                    if depositedEntryFailure != nil {
-                        LocalizedCompactPanel(
-                            titleKey: "memory.deposit.failed.title",
-                            textKey: "memory.deposit.failed.body",
-                            systemImage: "exclamationmark.triangle"
-                        )
-                    }
+                    MemoryReadError(state: deposits)
                     LazyVStack(spacing: 10) {
                         ForEach(dayGroups) { group in
                             ForEach(group.entries) { entry in
@@ -56,7 +49,7 @@ struct PadSidebarView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         let counts = timelineCounts(
                             entries: entries, practiceReadiness: practiceReadiness,
-                            depositedEntryIDs: depositedEntryIDs, today: Date()
+                            depositedEntryIDs: deposits.ids, today: Date()
                         )
                         ForEach(visibleFilters, id: \.self) { filter in
                             FilterPill(
@@ -121,7 +114,7 @@ struct PadSidebarView: View {
 
     private var dayGroups: [EntryDayGroup] {
         groupEntriesByDay(activeFilter.filtered(
-            entries, practiceReadiness: practiceReadiness, depositedEntryIDs: depositedEntryIDs
+            entries, practiceReadiness: practiceReadiness, depositedEntryIDs: deposits.ids
         ))
     }
 }
@@ -152,9 +145,6 @@ struct PadWorkspaceContentView: View {
     let onRoute: (PadWorkspaceRoute) -> Void
 
     @Environment(\.companionFeatureEnabled) private var companionFeatureEnabled
-    @Environment(\.memoryDepositActions) private var memoryDepositActions
-    @State private var depositedMemory: [DepositedMemoryItem] = []
-    @State private var depositedMemoryFailure: MemoryDepositFailure?
 
     var body: some View {
         Group {
@@ -390,23 +380,7 @@ struct PadWorkspaceContentView: View {
             VStack(alignment: .leading, spacing: 14) {
                 SectionCaption(titleKey: "pad.memory.section.title", subtitleKey: "pad.memory.section.subtitle")
                 SectionCaption(titleKey: "phone.memory.deposited.title", subtitleKey: "phone.memory.deposited.subtitle")
-                if depositedMemoryFailure != nil {
-                    LocalizedCompactPanel(
-                        titleKey: "memory.deposit.failed.title",
-                        textKey: "memory.deposit.failed.body",
-                        systemImage: "exclamationmark.triangle"
-                    )
-                } else if depositedMemory.isEmpty {
-                    LocalizedCompactPanel(
-                        titleKey: "memory.deposited.empty.title",
-                        textKey: "memory.deposited.empty.body",
-                        systemImage: "checkmark.seal"
-                    )
-                } else {
-                    ForEach(depositedMemory) { item in
-                        CompactPanel(title: item.text, text: item.note, systemImage: "checkmark.seal")
-                    }
-                }
+                DepositedMemoryList(state: contentStore.memoryWorkspace.items)
                 MemoryLayerSummaryView(memoryItems: memoryItems)
                 ForEach(memoryItems) { item in
                     CompactPanel(title: item.text, text: item.note, systemImage: "bookmark")
@@ -415,24 +389,12 @@ struct PadWorkspaceContentView: View {
             }
             .padding(26)
             .frame(maxWidth: 820, alignment: .leading)
-            .task(id: languageSpace.id) {
-                do {
-                    depositedMemory = try await memoryDepositActions.listDeposited(languageSpace.id)
-                    depositedMemoryFailure = nil
-                } catch let failure as MemoryDepositFailure {
-                    depositedMemory = []
-                    depositedMemoryFailure = failure
-                } catch {
-                    depositedMemory = []
-                    depositedMemoryFailure = .other
-                }
-            }
         }
     }
 
     private var importExportPage: some View {
         ScrollView {
-            PortableTransferView(space: languageSpace, onImported: contentStore.retryLoading)
+            PortableTransferView(space: languageSpace, onImported: contentStore.reloadAfterImport)
                 .id(languageSpace.id)
                 .padding(26)
                 .frame(maxWidth: 820, alignment: .leading)

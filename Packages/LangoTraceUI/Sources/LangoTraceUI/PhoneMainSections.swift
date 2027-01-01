@@ -5,6 +5,7 @@ import SwiftUI
 struct PhoneRecordWorkspaceView: View {
     let languageSpace: LanguageSpacePreview
     let entries: [LearningEntry]
+    let deposits: MemoryReadState<Set<String>>
     let practiceReadiness: [String: Bool]
     let renderingForEntry: (LearningEntry) -> LearningRendering?
     let onNewEntry: () -> Void
@@ -14,9 +15,6 @@ struct PhoneRecordWorkspaceView: View {
     let onSelectEntry: (LearningEntry) -> Void
 
     @State private var selectedFilter: EntryTimelineFilter = .all
-    @Environment(\.memoryDepositActions) private var memoryDepositActions
-    @State private var depositedEntryIDs: Set<String> = []
-    @State private var depositedEntryFailure: MemoryDepositFailure?
 
     var body: some View {
         PhonePage(
@@ -31,15 +29,9 @@ struct PhoneRecordWorkspaceView: View {
                 onPhotoWriting: onPhotoWriting
             )
             FilterChipRow(selectedFilter: $selectedFilter)
-            if depositedEntryFailure != nil {
-                LocalizedCompactPanel(
-                    titleKey: "memory.deposit.failed.title",
-                    textKey: "memory.deposit.failed.body",
-                    systemImage: "exclamationmark.triangle"
-                )
-            }
+            MemoryReadError(state: deposits)
             let dayGroups = groupEntriesByDay(selectedFilter.filtered(
-                entries, practiceReadiness: practiceReadiness, depositedEntryIDs: depositedEntryIDs
+                entries, practiceReadiness: practiceReadiness, depositedEntryIDs: deposits.ids
             ))
             if entries.isEmpty {
                 LocalizedCompactPanel(
@@ -73,18 +65,6 @@ struct PhoneRecordWorkspaceView: View {
                         }
                     }
                 }
-            }
-        }
-        .task(id: languageSpace.id) {
-            do {
-                depositedEntryIDs = try await memoryDepositActions.depositedEntryIDs(languageSpace.id)
-                depositedEntryFailure = nil
-            } catch let failure as MemoryDepositFailure {
-                depositedEntryIDs = []
-                depositedEntryFailure = failure
-            } catch {
-                depositedEntryIDs = []
-                depositedEntryFailure = .other
             }
         }
     }
@@ -205,16 +185,12 @@ struct PracticeView: View {
 struct MemoryView: View {
     let languageSpace: LanguageSpacePreview
     let memoryItems: [MemoryItem]
+    let workspace: MemoryWorkspace
     let onLanguageSpaceAction: () -> Void
     var onSettingsAction: (() -> Void)?
 
     @Environment(\.memoryDepositActions) private var memoryDepositActions
     @Environment(\.memoryReviewActions) private var memoryReviewActions
-    @State private var deposited: [DepositedMemoryItem] = []
-    @State private var depositedCandidateIDs: Set<String> = []
-    @State private var depositingCandidateID: String?
-    @State private var depositFailure: MemoryDepositFailure?
-    @State private var statistics: MemoryStatistics = .zero
     @State private var isReviewing = false
 
     var body: some View {
@@ -224,9 +200,13 @@ struct MemoryView: View {
             onLanguageSpaceAction: onLanguageSpaceAction,
             onSettingsAction: onSettingsAction
         ) {
-            MemoryStatisticsBar(statistics: statistics, onStartReview: { isReviewing = true })
-            depositedSection
-            if depositFailure != nil {
+            MemoryReadError(state: workspace.statistics)
+            if let statistics = workspace.statistics.value {
+                MemoryStatisticsBar(statistics: statistics, onStartReview: { isReviewing = true })
+            }
+            SectionHeader(titleKey: "phone.memory.deposited.title", subtitleKey: "phone.memory.deposited.subtitle")
+            DepositedMemoryList(state: workspace.items)
+            if workspace.depositFailure != nil {
                 LocalizedCompactPanel(
                     titleKey: "memory.deposit.failed.title",
                     textKey: "memory.deposit.failed.body",
@@ -234,6 +214,7 @@ struct MemoryView: View {
                 )
             }
             SectionHeader(titleKey: "phone.memory.personal.title", subtitleKey: "phone.memory.personal.subtitle")
+            MemoryReadError(state: workspace.candidates)
             if memoryItems.isEmpty {
                 LocalizedCompactPanel(
                     titleKey: "memory.empty.title",
@@ -246,40 +227,27 @@ struct MemoryView: View {
                 }
             }
         }
-        .task(id: languageSpace.id) {
-            await reloadDeposited()
+        .task(id: workspace.candidates.revision) {
+            await workspace.candidates.refresh(memoryDepositActions.depositedCandidateIDs)
         }
-        .sheet(isPresented: $isReviewing, onDismiss: { Task { await reloadDeposited() } }) {
+        .task(id: workspace.statistics.revision) {
+            await workspace.statistics.refresh(memoryReviewActions.statistics)
+        }
+        .sheet(isPresented: $isReviewing, onDismiss: workspace.didReview) {
             MemoryReviewSessionView(spaceID: languageSpace.id, onClose: { isReviewing = false })
-        }
-    }
-
-    @ViewBuilder
-    private var depositedSection: some View {
-        SectionHeader(titleKey: "phone.memory.deposited.title", subtitleKey: "phone.memory.deposited.subtitle")
-        if deposited.isEmpty {
-            LocalizedCompactPanel(
-                titleKey: "memory.deposited.empty.title",
-                textKey: "memory.deposited.empty.body",
-                systemImage: "checkmark.seal"
-            )
-        } else {
-            ForEach(deposited) { item in
-                CompactPanel(title: item.text, text: item.note, systemImage: "checkmark.seal")
-            }
         }
     }
 
     private func candidateRow(_ item: MemoryItem) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             CompactPanel(title: item.text, text: item.note, systemImage: "bookmark")
-            if depositedCandidateIDs.contains(item.id) {
+            if workspace.candidates.ids.contains(item.id) {
                 Label(localizedString("memory.deposit.added"), systemImage: "checkmark.seal.fill")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(LangoTraceDesign.ColorToken.privacyLocal)
             } else {
                 Button {
-                    Task { await deposit(item) }
+                    Task { await workspace.deposit(item.id, using: memoryDepositActions.depositCandidate) }
                 } label: {
                     Label(localizedString("memory.deposit.action"), systemImage: "plus.circle")
                         .font(.caption.weight(.semibold))
@@ -287,64 +255,7 @@ struct MemoryView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(LangoTraceDesign.ColorToken.accent)
-                .disabled(depositingCandidateID == item.id)
-            }
-        }
-    }
-
-    private func deposit(_ item: MemoryItem) async {
-        depositingCandidateID = item.id
-        depositFailure = nil
-        let ok: Bool
-        do {
-            ok = try await memoryDepositActions.depositCandidate(item.id, languageSpace.id)
-        } catch let failure as MemoryDepositFailure {
-            depositFailure = failure
-            depositingCandidateID = nil
-            return
-        } catch {
-            depositFailure = .other
-            depositingCandidateID = nil
-            return
-        }
-        depositingCandidateID = nil
-        if ok {
-            depositedCandidateIDs.insert(item.id)
-            await reloadDeposited()
-        }
-    }
-
-    private func reloadDeposited() async {
-        do {
-            deposited = try await memoryDepositActions.listDeposited(languageSpace.id)
-            depositFailure = nil
-        } catch let failure as MemoryDepositFailure {
-            deposited = []
-            depositFailure = failure
-        } catch {
-            deposited = []
-            depositFailure = .other
-        }
-        do {
-            depositedCandidateIDs = try await memoryDepositActions.depositedCandidateIDs(languageSpace.id)
-        } catch let failure as MemoryDepositFailure {
-            depositedCandidateIDs = []
-            depositFailure = failure
-        } catch {
-            depositedCandidateIDs = []
-            depositFailure = .other
-        }
-        do {
-            statistics = try await memoryReviewActions.statistics(languageSpace.id)
-        } catch let failure as MemoryDepositFailure {
-            statistics = .zero
-            if depositFailure == nil {
-                depositFailure = failure
-            }
-        } catch {
-            statistics = .zero
-            if depositFailure == nil {
-                depositFailure = .other
+                .disabled(workspace.isDepositing || workspace.candidates.value == nil)
             }
         }
     }

@@ -32,9 +32,6 @@ struct MacWorkspaceContentView: View {
     let onRoute: (MacWorkspaceRoute) -> Void
 
     @Environment(\.companionFeatureEnabled) private var companionFeatureEnabled
-    @Environment(\.memoryDepositActions) private var memoryDepositActions
-    @State private var depositedMemoryFailure: MemoryDepositFailure?
-    @State private var depositedMemory: [DepositedMemoryItem] = []
 
     var body: some View {
         sectionContent
@@ -108,7 +105,7 @@ struct MacWorkspaceContentView: View {
         case .memory:
             memoryContent
         case .importExport:
-            PortableTransferView(space: languageSpace, onImported: contentStore.retryLoading)
+            PortableTransferView(space: languageSpace, onImported: contentStore.reloadAfterImport)
                 .id(languageSpace.id)
         case .settings:
             settingsContent
@@ -201,40 +198,12 @@ struct MacWorkspaceContentView: View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader(titleKey: "mac.memory.section.title", subtitleKey: "mac.memory.section.subtitle")
             SectionHeader(titleKey: "phone.memory.deposited.title", subtitleKey: "phone.memory.deposited.subtitle")
-            if depositedMemoryFailure != nil {
-                LocalizedCompactPanel(
-                    titleKey: "memory.deposit.failed.title",
-                    textKey: "memory.deposit.failed.body",
-                    systemImage: "exclamationmark.triangle"
-                )
-            } else if depositedMemory.isEmpty {
-                LocalizedCompactPanel(
-                    titleKey: "memory.deposited.empty.title",
-                    textKey: "memory.deposited.empty.body",
-                    systemImage: "checkmark.seal"
-                )
-            } else {
-                ForEach(depositedMemory) { item in
-                    CompactPanel(title: item.text, text: item.note, systemImage: "checkmark.seal")
-                }
-            }
+            DepositedMemoryList(state: contentStore.memoryWorkspace.items)
             MemoryLayerSummaryView(memoryItems: memoryItems)
             ForEach(memoryItems) { item in
                 CompactPanel(title: item.text, text: item.note, systemImage: "bookmark")
             }
             UnavailableCapabilityView(content: .vectorIndex)
-        }
-        .task(id: languageSpace.id) {
-            do {
-                depositedMemory = try await memoryDepositActions.listDeposited(languageSpace.id)
-                depositedMemoryFailure = nil
-            } catch let failure as MemoryDepositFailure {
-                depositedMemory = []
-                depositedMemoryFailure = failure
-            } catch {
-                depositedMemory = []
-                depositedMemoryFailure = .other
-            }
         }
     }
 
