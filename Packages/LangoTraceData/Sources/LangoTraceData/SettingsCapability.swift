@@ -75,3 +75,28 @@ public struct SettingsCapability: Equatable, Identifiable, Sendable {
         self.isReadOnly = isReadOnly
     }
 }
+
+/// Static support for settings routes. Account state, local preferences and
+/// provider health are projected separately without consulting this catalog.
+enum SettingsCapabilityCatalog {
+    static let live = SettingsCapability.Kind.allCases.map { capability($0, fixture: false) }
+    static let fixture = SettingsCapability.Kind.allCases.map { capability($0, fixture: true) }
+
+    private static func capability(_ kind: SettingsCapability.Kind, fixture: Bool) -> SettingsCapability {
+        let status: CapabilityStatus = switch kind {
+        case .sync: .unavailable
+        case .importExport: fixture ? .unavailable : .ready
+        case .languageSpace, .interfaceLanguage, .aiProvider, .localData: fixture ? .mockOnly : .ready
+        case .companion, .appearance, .privacy: .ready
+        }
+        let baseKey = "settings.\(kind.rawValue)"
+        return SettingsCapability(
+            kind: kind,
+            status: status,
+            summary: "\(baseKey).summary",
+            detail: "\(baseKey).detail",
+            nextRequirement: "\(baseKey).nextRequirement",
+            isReadOnly: fixture || kind != .importExport
+        )
+    }
+}
