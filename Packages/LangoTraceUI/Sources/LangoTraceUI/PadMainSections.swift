@@ -5,6 +5,8 @@ import SwiftUI
 struct PadSidebarView: View {
     let languageSpace: LanguageSpacePreview
     let entries: [LearningEntry]
+    let sceneLabels: [String]
+    @Binding var sceneFilter: EntrySceneFilter
     let deposits: MemoryReadState<Set<String>>
     let practiceReadiness: [String: Bool]
     let renderingForEntry: (LearningEntry) -> LearningRendering?
@@ -28,6 +30,7 @@ struct PadSidebarView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     SidebarSectionTitle("pad.sidebar.timeline")
+                    EntrySceneMenu(labels: sceneLabels, selection: $sceneFilter)
                     MemoryReadError(state: deposits)
                     LazyVStack(spacing: 10) {
                         ForEach(dayGroups) { group in

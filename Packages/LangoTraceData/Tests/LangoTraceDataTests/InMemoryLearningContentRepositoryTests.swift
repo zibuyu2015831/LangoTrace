@@ -196,3 +196,31 @@ func createdEntriesReceiveLocalPreviewOnlyAfterExplicitGeneration() throws {
     #expect(repository.practiceItems(for: entry.id).count == 1)
     #expect(repository.memoryItems(for: "en").contains { $0.entryID == entry.id })
 }
+
+@Test("In-memory entry scenes start empty and reject stale edits, wrong spaces and invalid input")
+func inMemoryEntryScene() throws {
+    let repository: any LearningContentRepository = InMemoryLearningContentRepository(seedEntries: [])
+    let entry = try repository.createEntry(spaceID: "en", title: "Title", body: "Body", source: .typedText)
+    #expect(entry.scene.isEmpty)
+    let wrong = LearningEntry(
+        id: entry.id, spaceID: "ja", title: "", body: "", source: .typedText, scene: "", createdAt: .now
+    )
+    #expect(throws: LearningContentRepositoryError.entryNotFound) { try repository.updateEntryScene(wrong, to: "work") }
+    let updated = try repository.updateEntryScene(entry, to: "  旅行  ")
+    #expect(updated.scene == "旅行")
+    #expect(throws: EntrySceneEditError.conflict) { try repository.updateEntryScene(entry, to: "") }
+    #expect(throws: EntrySceneEditError.invalid) { try repository.updateEntryScene(updated, to: "a\nb") }
+    #expect(throws: EntrySceneEditError.invalid) {
+        try repository.updateEntryScene(updated, to: String(repeating: "a", count: 65))
+    }
+    #expect(try repository.updateEntryScene(updated, to: "").scene.isEmpty)
+}
+
+@Test("Entry scenes allow joined emoji and reject hidden control characters")
+func unicodeEntryScene() throws {
+    let repository = InMemoryLearningContentRepository(seedEntries: [])
+    let entry = try repository.createEntry(spaceID: "en", title: "Title", body: "Body", source: .typedText)
+    #expect(throws: EntrySceneEditError.invalid) { try repository.updateEntryScene(entry, to: "in\0side") }
+    let updated = try repository.updateEntryScene(entry, to: "👩🏾‍💻 Work")
+    #expect(updated.scene == "👩🏾‍💻 Work")
+}

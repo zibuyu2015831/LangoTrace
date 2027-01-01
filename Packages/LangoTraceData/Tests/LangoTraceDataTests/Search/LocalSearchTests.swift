@@ -464,3 +464,28 @@ extension LocalSearchTests {
         #expect(try await repository.search(query: "coffee", spaceID: "space-en", perGroupLimit: 5).isEmpty)
     }
 }
+
+extension LocalSearchTests {
+    @Test("A scene-only edit survives a local file transfer without indexing or rebuilding the label")
+    func transferEntrySceneWithoutSearch() async throws {
+        let source = try makeDatabase()
+        let entries = GRDBLearningContentRepository(database: source)
+        let draft = NewLearningEntryDraft(title: "One", body: "Coffee", source: .typedText, scene: "")
+        let entry = try entries.createEntry(draft, in: "space-en")
+        let search = GRDBLocalSearchRepository(database: source)
+        try await search.ensureSearchIndex(spaceID: "space-en")
+        let before = try await sourceRevisions(source)
+        let edited = try entries.updateEntryScene(entry, to: "Unlisted %@")
+        #expect(try await sourceRevisions(source) == before)
+        #expect(try await search.search(query: "Unlisted", spaceID: "space-en", perGroupLimit: 1).isEmpty)
+
+        let data = try await GRDBLocalExportService(database: source).exportPackageData(spaceID: "space-en")
+        let target = try makeDatabase()
+        let importer = GRDBLocalExportService(database: target)
+        let result = try await importer.importPackage(packageData: data)
+        #expect(result.importedEntries == 1)
+        let restored = try GRDBLearningContentRepository(database: target).entry(id: entry.id)
+        #expect(restored?.scene == edited.scene)
+        #expect(restored?.body == entry.body)
+    }
+}

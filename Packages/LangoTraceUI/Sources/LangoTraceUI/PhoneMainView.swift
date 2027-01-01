@@ -31,7 +31,9 @@ struct PhoneMainView: View {
             NavigationStack(path: $nav.entriesPath) {
                 PhoneRecordWorkspaceView(
                     languageSpace: languageSpace,
-                    entries: entries,
+                    entries: contentStore.timelineEntries,
+                    sceneLabels: contentStore.sceneLabels,
+                    sceneFilter: $contentStore.sceneFilter,
                     deposits: contentStore.memoryWorkspace.entries,
                     practiceReadiness: contentStore.practiceReadiness,
                     renderingForEntry: rendering(for:),

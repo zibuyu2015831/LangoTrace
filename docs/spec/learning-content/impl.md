@@ -37,6 +37,8 @@
 - `GRDBLearningContentRepository` 已提供真实 Entry、LearningMaterial、句子分析、修改说明、memory candidate、practice candidate 和 learning material operation 摘要的本地持久化路径。
 - `GRDBLearningContentRepositoryBridge` 内部协议 `GRDBLearningContentRepositoryProtocol` 支持测试替身注入；读路径失败通过 `DiagnosticLogging` 发射结构化诊断事件（`learningContentRepositoryReadFailed`），不再静默吞错。
 - `StoredEnumDecoding.decode()` 统一处理 GRDB 存储枚举解码，未知 rawValue 时发射 `storedEnumDecodeFallback` 诊断事件并回退到默认值；8 个 GRDB 仓库共 44 处已替换。
+- 三端详情用 `EntrySceneControl` 和 `EntrySceneEditor` 调用 `LearningContentStore.updateEntryScene`。GRDB 写事务对照原始场景字节，仅写入当前有效记录的 scene 和 updated_at。新输入去首尾空白，限单行 64 个字符，空值清空。导入场景仍按原文读写。场景不参与生成、全文索引和材料过期判定。场景单独写入不会推进 v38 的搜索修订号。
+- `EntrySceneFilter` 只筛时间线。可选项按本空间记录顺序去重，编辑器显示前八个，空值单独筛选。已筛选数组在记录或筛选变化时失效。新建记录时解除会隐藏它的场景条件。
 - `LearningEntry.updatedAt` 已加入模型（默认 `createdAt`），对应 DB 列 `entries.updated_at`（v4 migration 起已存在）。
 - v16 migration 补充 `reading_explanation_cache.space_id → language_spaces` FK 约束和 `reading_import_operations.status` CHECK 约束。
 - App Shell 已将真实 learning content repository 装配为 `GRDBLearningContentRepositoryBridge`，不再把用户创建的真实 Entry 和生成结果落入内存 repository。

@@ -41,7 +41,33 @@ final class LearningContentStore: ObservableObject {
     private var renderingCache: [String: LearningRendering] = [:]
     private var missingRenderingIDs = Set<String>()
 
-    @Published private(set) var entries: [LearningEntry] = []
+    @Published private(set) var entries: [LearningEntry] = [] {
+        didSet {
+            cachedTimelineEntries = nil
+            sceneLabels = EntrySceneFilter.labels(in: entries, spaceID: spaceID)
+            if case let .label(current) = sceneFilter, !sceneLabels.contains(current) { sceneFilter = .all }
+            if sceneFilter == .untagged, sceneLabels.isEmpty || !entries.contains(where: {
+                $0.scene.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }) {
+                sceneFilter = .all
+            }
+        }
+    }
+
+    private(set) var sceneLabels: [String] = []
+    private var cachedTimelineEntries: [LearningEntry]?
+    @Published var sceneFilter: EntrySceneFilter = .all {
+        didSet { cachedTimelineEntries = nil }
+    }
+
+    var timelineEntries: [LearningEntry] {
+        guard sceneFilter != .all else { return entries }
+        if let cachedTimelineEntries { return cachedTimelineEntries }
+        let visible = sceneFilter.filtered(entries)
+        cachedTimelineEntries = visible
+        return visible
+    }
+
     @Published private(set) var selectedEntry: LearningEntry?
     @Published private(set) var memoryItems: [MemoryItem] = []
     @Published private(set) var settingsCapabilities: [SettingsCapability] = []
@@ -152,6 +178,7 @@ final class LearningContentStore: ObservableObject {
             body: body,
             source: source
         )
+        if case .label = sceneFilter { sceneFilter = .all }
         entries = ([entry] + entries.filter { $0.id != entry.id })
             .sorted { $0.createdAt > $1.createdAt }
         selectedEntry = entry
@@ -204,6 +231,25 @@ final class LearningContentStore: ObservableObject {
         selectedEntry = entry
         reload()
         return entry
+    }
+
+    func updateEntryScene(_ original: LearningEntry, to scene: String) throws {
+        guard original.spaceID.utf8.elementsEqual(spaceID.utf8) else {
+            throw LearningContentRepositoryError.spaceMismatch
+        }
+        guard let index = entries.firstIndex(where: { $0.id.utf8.elementsEqual(original.id.utf8) })
+        else { throw LearningContentRepositoryError.entryNotFound }
+        do {
+            let updated = try repository.updateEntryScene(original, to: scene)
+            let changedBody = entries[index].body != updated.body
+            entries[index] = updated
+            if selectedEntry?.id == updated.id { selectedEntry = updated }
+            cachedPracticeEntries = nil
+            if projectionLoadTask != nil || changedBody { reload() }
+        } catch EntrySceneEditError.conflict {
+            reload()
+            throw EntrySceneEditError.conflict
+        }
     }
 
     func sourceEntryIsStale(for entry: LearningEntry) -> Bool {

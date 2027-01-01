@@ -175,6 +175,10 @@ private struct FailingReadLearningContentRepository: GRDBLearningContentReposito
         throw LearningContentRepositoryError.databaseUnavailable
     }
 
+    func updateEntryScene(_: LearningEntry, to _: String) throws -> LearningEntry {
+        throw LearningContentRepositoryError.databaseUnavailable
+    }
+
     func deleteEntry(id _: String) throws {
         throw LearningContentRepositoryError.databaseUnavailable
     }

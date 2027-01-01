@@ -15,6 +15,8 @@ public protocol LearningContentRepository: AnyObject {
     func selectEntry(id: String, spaceID: String)
     @discardableResult
     func createEntry(spaceID: String, title: String, body: String, source: EntrySource) throws -> LearningEntry
+    @discardableResult
+    func updateEntryScene(_ original: LearningEntry, to scene: String) throws -> LearningEntry
     func deleteEntry(id: String) throws
     @discardableResult
     func updateEntryBody(entryID: String, spaceID: String, body: String) throws -> LearningEntry
@@ -135,7 +137,7 @@ public final class InMemoryLearningContentRepository: LearningContentRepository 
             title: trimmedTitle,
             body: trimmedBody,
             source: source,
-            scene: "今天",
+            scene: "",
             createdAt: Date(timeIntervalSince1970: TimeInterval(1_800_000_000 + nextEntryNumber)),
             practiceStatus: .practiced(sessionCount: 1)
         )
@@ -143,6 +145,22 @@ public final class InMemoryLearningContentRepository: LearningContentRepository 
         entriesBySpace[spaceID, default: []].insert(entry, at: 0)
         selectedEntryIDs[spaceID] = entry.id
         return entry
+    }
+
+    @discardableResult
+    public func updateEntryScene(_ original: LearningEntry, to scene: String) throws -> LearningEntry {
+        let key = original.spaceID
+        guard var entries = entriesBySpace[key],
+              let index = entries.firstIndex(where: {
+                  $0.id.utf8.elementsEqual(original.id.utf8) && $0.spaceID.utf8.elementsEqual(key.utf8)
+              }) else { throw LearningContentRepositoryError.entryNotFound }
+        let next = try entries[index].editedScene(from: original.scene, to: scene)
+        if !entries[index].scene.utf8.elementsEqual(next.utf8) {
+            entries[index].scene = next
+            entries[index].updatedAt = Date()
+            entriesBySpace[key] = entries
+        }
+        return entries[index]
     }
 
     public func deleteEntry(id: String) throws {
@@ -324,6 +342,10 @@ public final class UnavailableLearningContentRepository: LearningContentReposito
     public func selectEntry(id _: String, spaceID _: String) {}
 
     public func createEntry(spaceID _: String, title _: String, body _: String, source _: EntrySource) throws -> LearningEntry {
+        throw LearningContentRepositoryError.databaseUnavailable
+    }
+
+    public func updateEntryScene(_: LearningEntry, to _: String) throws -> LearningEntry {
         throw LearningContentRepositoryError.databaseUnavailable
     }
 
