@@ -53,19 +53,25 @@ struct SearchNavigationTests {
     @Test("A memory result is promoted only while focused without changing the stored order")
     func focusMemory() async {
         let workspace = MemoryWorkspace(spaceID: "en")
-        await workspace.items.refresh { space in
-            ["one", "two", "three"].map { id in
+        let read: @Sendable (MemoryPageRequest) async throws -> DepositedMemoryPage = { request in
+            let rows = ["one", "two", "three"].map { id in
                 DepositedMemoryItem(
-                    id: id, spaceID: space, entryID: nil, sourceKind: .candidate, sourceCandidateID: id,
+                    id: id, spaceID: request.spaceID, entryID: nil, sourceKind: .candidate, sourceCandidateID: id,
                     kind: .wordPhrase, text: id, note: "", exampleTarget: "", exampleNative: "",
                     difficulty: .easy, createdAt: Date()
                 )
             }
+            return DepositedMemoryPage(
+                items: rows.filter { $0.id != request.focusedItemID },
+                focused: rows.first { $0.id == request.focusedItemID }
+            )
         }
         workspace.focusedItemID = "two"
-        #expect(workspace.displayItems.map(\.id) == ["two", "one", "three"])
+        await workspace.items.refresh(read)
+        #expect(workspace.items.value?.map(\.id) == ["two", "one", "three"])
         workspace.focusedItemID = nil
-        #expect(workspace.displayItems.map(\.id) == ["one", "two", "three"])
+        await workspace.items.refresh(read)
+        #expect(workspace.items.value?.map(\.id) == ["one", "two", "three"])
     }
 
     @Test("The phone, iPad and both Mac entry points reach local search")

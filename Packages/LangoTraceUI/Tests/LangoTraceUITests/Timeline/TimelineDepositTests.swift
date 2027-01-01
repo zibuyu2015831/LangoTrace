@@ -43,7 +43,7 @@ struct TimelineDepositTests {
         #expect(workspace.items.revision == 1)
         #expect(workspace.statistics.revision == 1)
         #expect(workspace.items.value == nil)
-        await workspace.items.refresh { _ in [] }
+        await workspace.items.refresh { _ in .empty }
         #expect(workspace.items.value == [])
     }
 
@@ -92,8 +92,8 @@ struct TimelineDepositTests {
         await active.candidates.refresh { _ in [] }
         await original.deposit("word") { _, space in
             #expect(space == "first")
-            await active.items.refresh { space in
-                #expect(space == "second")
+            await active.items.refresh { request in
+                #expect(request.spaceID == "second")
                 throw MemoryDepositFailure.unavailable
             }
             return true
