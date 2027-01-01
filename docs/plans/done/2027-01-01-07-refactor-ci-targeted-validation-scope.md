@@ -1,6 +1,6 @@
 # CI targeted validation scope
 
-状态：User Approved
+状态：Verified
 自审核状态：Reviewed
 类型：refactor
 创建日期：2027-01-01
@@ -51,12 +51,12 @@
 
 ## 严格方案自审核记录
 
-审核日期：2027-01-01  
-审核方式：隔离性能审计 + 主会话核对 Package.swift、workflow 和验证规范  
-审核轮次：双轮  
-发现摘要：P1 是分类器若漏掉未知路径会跳过必要验证，已将未知路径、workflow、脚本、App 和工程文件归入 full validation。P1 是 package API 变化可能破坏 App 装配，已保留 package-only 的 macOS App build/test。P2 是 package 测试执行顺序仍较慢，暂不并行以避免 runner 资源争用。P2 是 iOS/iPad 构建对纯 AI/Speech/Sync package 的边际收益较低，先降为 macOS App build/test，main/manual 仍全量覆盖。  
-写回修改：新增纯 Python scope 分类器和测试，workflow 使用 JSON 输出生成矩阵式 package steps，并保留 full-validation backstop。  
-仍需用户确认的问题：无。  
+- 审核日期：2027-01-01
+- 审核方式：隔离性能审计 + 主会话核对 Package.swift、workflow 和验证规范
+- 审核轮次：双轮
+- 发现摘要：P1 是分类器若漏掉未知路径会跳过必要验证，已将未知路径、workflow、脚本、App 和工程文件归入 full validation。P1 是 package API 变化可能破坏 App 装配，已保留 package-only 的 macOS App build/test。P2 是 package 测试执行顺序仍较慢，暂不并行以避免 runner 资源争用。P2 是 iOS/iPad 构建对纯 AI/Speech/Sync package 的边际收益较低，先降为 macOS App build/test，带 `[ci]` 的主干推送和手动触发仍全量覆盖。
+- 写回修改：新增纯 Python scope 分类器和测试，workflow 按分类器输出依次执行包测试，并保留 full-validation backstop。
+- 仍需用户确认的问题：无。
 是否允许进入实现：是。
 
 ## TDD / 测试落点
@@ -102,4 +102,8 @@ ruby -e 'require "yaml"; YAML.load_file(".github/workflows/ci.yml"); puts "workf
 
 ## 剩余风险
 
-CI scope 依赖路径规则，未来新增 package 或改变依赖图时需同步更新 classifier 和测试。main push 与手动 workflow 保持全量，可作为遗漏分类的最终兜底。
+CI scope 依赖路径规则，未来新增 package 或改变依赖图时需同步更新 classifier 和测试。后续 #42 明确仅带 `[ci]` 的 main / dev push 和手动触发保持全量。
+
+## 合并验证
+
+[PR #39](https://github.com/zibuyu2015831/LangoTrace/pull/39) 已合并，[Build & Test](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53063429891) 通过。

@@ -1,6 +1,6 @@
 # 返回练习首页时刷新可练内容
 
-状态：User Approved
+状态：Verified
 类型：bug
 自审核状态：Reviewed
 创建日期：2027-01-01
@@ -22,3 +22,7 @@
 - 缺少当前句子匹配的进度查询先出现误计，修复后 Data 定向测试含基准共 19 项通过，UI 59 项通过。额外覆盖已失效录音、软删作答、读取错误、刷新保留选择与删除后的列表缓存失效。
 - 在本机 Debug、内存 GRDB 中运行 `LANGOTRACE_BENCHMARK_PROGRESS=1 swift test --package-path Packages/LangoTraceData --filter benchmarkProgressRefresh`，预热一次，取七次中位数。1,000 条记录、5,000 句、100 次练习时完整快照 19.82 ms，仅刷新进度 0.77 ms。两种读取结果一致。
 - 加设 `LANGOTRACE_BENCHMARK_PROGRESS_DENSE=1` 切换成 1,000 个听写会话各 5 次无差异作答。开发版查询的 EXPLAIN 显示按语言空间与练习类型反复查找作答。把类型条件移至外层会话后，进度读取中位数由 233.86 ms 降到 3.63 ms。此数据用于定位开发中引入的查询性能风险，未测整机体验。默认 CI 不运行计时基准。
+
+## 合并验证
+
+[PR #43](https://github.com/zibuyu2015831/LangoTrace/pull/43) 已合并，[Build & Test](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53072895006) 通过。

@@ -86,11 +86,13 @@ gh workflow run ci.yml --ref dev         # 手动触发
 
 PR CI 从合并基点计算变更范围，移动文件同时计入原路径和新路径。只修改 `docs/` 或根目录 Markdown 的 PR 运行 Ubuntu 上的 `Docs & Sanity` 轻量检查。只改已知包的 `Tests/` 时仅测试所属包，跳过 App 构建。包内生产代码或资源变更运行受影响 package 的依赖闭包测试，并按规则补充 macOS App build/test 或三端构建。App、工程、脚本、workflow 或未知路径变更继续运行完整的 macOS `Build & Test`。同一 PR 推送新提交时，旧的运行会自动取消，避免重复消耗 runner。新增 package 或改变依赖图时，必须同步更新 `scripts/changed_validation_scope.py` 和 `Tests/Tooling/test_changed_validation_scope.py`。
 
-允许使用堆叠 PR 来拆分存在依赖关系的功能点：
+等待检查时可以从最新集成分支继续独立任务。先提交当前分支并保存 PR 号与提交 SHA，再切分支，避免本机并发构建争用同一 SwiftPM 缓存。使用 `gh pr checks <PR号> --watch --fail-fast` 在后台跟踪。检查失败时读取对应 run 的失败步骤，在原分支用最小测试复现，修复并推送后重新核对最新提交。排队与测试失败分开处理。
+
+有依赖关系的功能点可拆成堆叠 PR。
 
 1. 先从目标基线切出父分支并创建父 PR，例如 `feature/reading-query` → `dev`。
 2. 后续切片从父分支继续切出子分支，并把子 PR 的 base 指向父分支，例如 `feature/reading-query-pagination` → `feature/reading-query`。
-3. 子 PR 描述必须写明依赖的父 PR、独立验证范围和预期合并顺序。父 PR 合并后，将子 PR rebase 或改 base 到目标集成分支，再继续按 CI 门禁合并。
+3. 当前 workflow 只监听以 `main` 或 `dev` 为目标的 PR。以父分支为目标时不会触发这套 CI。需要并行验证时，可让子 PR 直接指向集成分支，附上子提交的独立 diff。此时 CI 会覆盖父子两部分。子 PR 描述必须写明依赖的父 PR、独立验证范围和预期合并顺序。父 PR 合并后核对目标分支、差异和检查对应的提交。若父提交被压缩或重写，先在新基线上重放子提交并重新验证。
 4. 堆叠只表达提交依赖，不改变每个 PR 的功能边界。每个 PR 都必须能够单独审查，并在其目标 base 上通过适用的测试和 `Build & Test` 检查。
 5. 纯文档修正可以单独开 docs PR。与功能行为直接对应的文档应和对应功能 PR 一起提交，避免主干事实源落后于代码。
 
@@ -110,7 +112,7 @@ PR CI 从合并基点计算变更范围，移动文件同时计入原路径和�
    gh run watch <run-id> --exit-status
    ```
 5. CI 绿后再合并 PR：`gh pr merge <PR号> --merge`（或网页 Merge）。保护生效时，检查未过无法合并。
-6. 合并完成后把仓库设回 private：AI 优先用 `gh repo edit <owner>/<repo> --visibility private --accept-visibility-change-consequences` 并报告结果；否则提示用户网页操作。
+6. 仅当本轮经用户授权临时公开了仓库，并且授权包括恢复时，才在全部依赖的 CI 完成后恢复原有可见性。原本公开的仓库保持不变。
 
 **本地钩子（每个克隆安装一次，repo 级，不影响全局）**：
 

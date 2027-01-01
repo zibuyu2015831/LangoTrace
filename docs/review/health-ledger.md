@@ -2,7 +2,7 @@
 
 状态：Accepted
 创建日期：2026-05-25
-最后更新日期：2026-06-15
+最后更新日期：2027-01-01
 
 本文档是 `docs/review/` 下的轻量趋势记录，吸收 VMark `house-cleaning/ledger.md` 的 append-only 思路。它不替代 review round、active plan、ADR、spec 或 architecture 文档。
 
@@ -21,6 +21,7 @@
 
 | 日期 | Commit | Trigger | Metrics | Verdict | Notes |
 | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `668d058` | 练习、AI 与验证范围 | 8 组基准进度相等，旧材料等 8 次错误判定归零，仅改 Data 测试触发 0 次应用构建 | Verified | [专项审查](rounds/2027-01-01-practice-and-validation/README.md)记录运行条件、适用范围和设备验证缺口。 |
 | 2026-12-30 | `8c157db` | Memory review / Learner Profile 写入失败状态对抗式修复 | 聚焦测试：15；UI package：673 tests / 103 suites；run `52743658611` success，含三端构建、AppTests、SwiftLint、SwiftFormat、docs 和 whitespace | Verified | `async throws` actions、pending mutation、busy barrier、failure/retry 和 profile context generation 已实现。Companion credential / history 仍是后续 P1。 |
 | 2026-12-30 | `dc04ab5` | Companion credential / history error propagation 与最终写入竞态对抗式修复 | AppTests：10；远程 run `52763587469` success，含三端构建、AppTests、SwiftLint、SwiftFormat、docs 和 whitespace；中间 3 次 runner 容量取消 | Verified | `CompanionSecretResolution`、关键历史 honest failure、per-environment `CompanionMutationGate` 和 send 编排拆分已落地。Companion Void 写操作、长历史分页、搜索失败态与真实设备验证仍延后。 |
 | 2026-12-30 | `d15137a` | 阅读解释缓存与 band 异步状态对抗式复查 | 本机聚焦测试：14；UI package：667 tests / 103 suites；run `52731074531` 代码步骤通过至 SwiftLint，SwiftFormat 暴露两处新规则；直接重跑曾因 runner 容量取消，后续 run `52743658611` 在 `8c157db` 上完整通过 | Verified | cache persistence chain、cache load merge、band stale guard 已提交，并由后续完整 CI 复验。Companion credential / history error handling 仍是后续 P1。 |

@@ -1,6 +1,6 @@
 # 回译点评的语言空间校验
 
-状态：User Approved
+状态：Verified
 自审核状态：Reviewed
 类型：bug
 最后更新日期：2027-01-01
@@ -20,3 +20,7 @@
 ## 实施验证
 
 捕获客户端在修复前收到缺少上下文的请求，修复后请求数为零。AI 服务 9 项、UI 会话 10 项通过，包含有效请求、失败保留输入和显式触发。App 装配测试在 CI 执行。
+
+## 合并验证
+
+[PR #41](https://github.com/zibuyu2015831/LangoTrace/pull/41) 已合并，[Build & Test](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53069874740) 通过。

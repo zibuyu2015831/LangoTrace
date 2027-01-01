@@ -4,8 +4,8 @@
 
 ## 最新状态摘要
 
-- 最近审查轮次：`2026-12-30-companion-credential-history-errors`、`2026-12-30-reading-cache-consistency`、`2026-12-30-local-search-freshness`。
-- 最近完成时间：2026-12-30。
+- 最近审查轮次：`2027-01-01-practice-and-validation`。
+- 最近完成时间：2027-01-01。
 - 待用户澄清的问题数：0。
 - 延后项：6。
 
@@ -13,6 +13,7 @@
 
 | 轮次 ID | 类型 | 启动时间 | 完成时间 | 状态 | 当前事实源 | 后续覆盖记录 | 可作为依据 | 链接 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `2027-01-01-practice-and-validation` | 专项审查 | 2027-01-01 | 2027-01-01 | Verified | `docs/README.md`、`docs/architecture/002-system-map.md`、规范 005、009、013 | none | Yes | [README](rounds/2027-01-01-practice-and-validation/README.md) |
 | `2026-12-30-memory-profile-failure-states` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-bug-memory-and-profile-write-failure-states.md`、`docs/architecture/002-system-map.md` | none | Yes | [README](rounds/2026-12-30-memory-profile-failure-states/README.md) |
 | `2026-12-30-reading-cache-consistency` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-bug-reading-cache-order-and-band-staleness.md`、`docs/architecture/002-system-map.md` | none | Yes | [README](rounds/2026-12-30-reading-cache-consistency/README.md) |
 | `2026-12-30-local-search-freshness` | 专项审查 | 2026-12-30 | 2026-12-30 | Verified | `docs/plans/done/2026-12-30-refactor-local-search-freshness.md`、`docs/architecture/002-system-map.md`、`docs/spec/007-data-storage-migration-export-and-attachments.md` | none | Yes | [README](rounds/2026-12-30-local-search-freshness/README.md) |

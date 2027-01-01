@@ -1,6 +1,6 @@
 # Practice card real progress counts
 
-状态：User Approved
+状态：Verified
 自审核状态：Reviewed
 类型：feature
 创建日期：2027-01-01
@@ -39,12 +39,12 @@
 
 ## 严格方案自审核记录
 
-审核日期：2027-01-01  
-审核方式：隔离产品审计 + 主会话核对 UI、Data schema、repository 和 projection reader  
-审核轮次：双轮  
-发现摘要：P1 是 UI 硬编码造成事实误报，必须以 Data 聚合为 source of truth。P1 是完成语义若只看 status 会遗漏 ready recording/text attempt，已明确复用现有 completedSentenceIDs 语义。P2 是问题句定义需要避免回译误判，已限定为 problem_marked 或正 diff。P2 是同步 fallback repository 需要兼容，新增 protocol 默认实现并在 GRDB / InMemory 提供结果。  
-写回修改：新增 `PracticeProgress` value object、GRDB 聚合、projection/store seam 和行为测试。  
-仍需用户确认的问题：无。  
+- 审核日期：2027-01-01
+- 审核方式：隔离产品审计 + 主会话核对 UI、Data schema、repository 和 projection reader
+- 审核轮次：双轮
+- 发现摘要：P1 是 UI 硬编码造成事实误报，必须以 Data 聚合为 source of truth。P1 是完成语义若只看 status 会遗漏 ready recording/text attempt，已明确复用现有 completedSentenceIDs 语义。P2 是问题句定义需要避免回译误判，已限定为 problem_marked 或正 diff。P2 是同步 fallback repository 需要兼容，新增 protocol 默认实现并在 GRDB / InMemory 提供结果。
+- 写回修改：新增 `PracticeProgress` value object、GRDB 聚合、projection/store seam 和行为测试。
+- 仍需用户确认的问题：无。
 是否允许进入实现：是。
 
 ## TDD / 测试落点
@@ -82,3 +82,9 @@ swift test --package-path Packages/LangoTraceUI --filter PracticeRouteSeedTests
 ## 剩余风险
 
 本轮不包含真实设备截图或多端手动验证。练习卡片共用 `PracticeView`，远端 App build 会验证三端编译。无 rendering 的记录仍可能出现在练习列表，另立队列准入修复。
+
+## 合并验证
+
+[PR #40](https://github.com/zibuyu2015831/LangoTrace/pull/40) 已合并，[Build & Test](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53068858636) 通过。
+
+后续 [PR #43](https://github.com/zibuyu2015831/LangoTrace/pull/43) 已修复 iPhone 无材料和空句子卡片，并增加列表返回刷新。

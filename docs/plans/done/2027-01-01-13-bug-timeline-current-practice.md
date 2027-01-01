@@ -1,6 +1,6 @@
 # 时间线待练习只认当前材料
 
-状态：User Approved
+状态：Verified
 类型：bug
 自审核状态：Reviewed
 创建日期：2027-01-01
@@ -19,3 +19,7 @@
 ## 验证记录
 
 两条读取路径在旧材料、删除、错模式、替换句子下共出现 8 次错误判定。修复后新增跨空间、直接 ID、失效媒体反例，18 项定向测试通过。启用稠密基准时完整快照 21.80 ms、仅进度 3.30 ms（同 #43 条件），两者进度一致。SwiftFormat、SwiftLint 和文档检查通过。专项核对规范 013 和数据库外键，不改变写入策略。
+
+## 合并验证
+
+[PR #45](https://github.com/zibuyu2015831/LangoTrace/pull/45) 已合并，[Build & Test](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53072945064) 通过。
