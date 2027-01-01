@@ -21,6 +21,7 @@
 
 | 日期 | Commit | Trigger | Metrics | Verdict | Notes |
 | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `a6b1ed0` | 练习、文件交换、搜索与工具预检 | 记忆索引故障注入触发 3 项断言，恢复后通过。单改 Data 测试触发 0 次应用构建 | Verified | [专项审查](rounds/2027-01-01-practice-transfer-search/README.md)记录性能分布、设备验收与测试跳过项。 |
 | 2027-01-01 | `668d058` | 练习、AI 与验证范围 | 8 组基准进度相等，旧材料等 8 次错误判定归零，仅改 Data 测试触发 0 次应用构建 | Verified | [专项审查](rounds/2027-01-01-practice-and-validation/README.md)记录运行条件、适用范围和设备验证缺口。 |
 | 2026-12-30 | `8c157db` | Memory review / Learner Profile 写入失败状态对抗式修复 | 聚焦测试：15；UI package：673 tests / 103 suites；run `52743658611` success，含三端构建、AppTests、SwiftLint、SwiftFormat、docs 和 whitespace | Verified | `async throws` actions、pending mutation、busy barrier、failure/retry 和 profile context generation 已实现。Companion credential / history 仍是后续 P1。 |
 | 2026-12-30 | `dc04ab5` | Companion credential / history error propagation 与最终写入竞态对抗式修复 | AppTests：10；远程 run `52763587469` success，含三端构建、AppTests、SwiftLint、SwiftFormat、docs 和 whitespace；中间 3 次 runner 容量取消 | Verified | `CompanionSecretResolution`、关键历史 honest failure、per-environment `CompanionMutationGate` 和 send 编排拆分已落地。Companion Void 写操作、长历史分页、搜索失败态与真实设备验证仍延后。 |
