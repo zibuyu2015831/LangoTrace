@@ -1,5 +1,7 @@
 # 测试文档
 
+近期回归请从[本地记录、搜索与文件交换验收](local-workflow-regression.md)按风险选择检查项。执行位置与范围见[验证规范](../spec/009-testing-and-verification.md)。
+
 本目录用于记录自动化测试策略、手动测试流程、模拟器验证、真机验证和回归检查清单。
 
 语迹是长期付费 App，测试文档需要重点覆盖：
@@ -22,10 +24,10 @@
 - `Packages/LangoTraceData/Tests/LangoTraceDataTests/`：SQLite / GRDB repository、migration、local state、practice session / recording metadata、media artifact cleanup 和非敏感诊断持久化。
 - `Packages/LangoTraceAI/Tests/LangoTraceAITests/`：AI Provider 配置服务、Keychain 引用、网络 probe 和错误映射。
 - `Packages/LangoTraceSpeech/Tests/LangoTraceSpeechTests/`：音频格式校验、TTS preview / playback seam、系统播放前置和练习录音 service 生命周期。
-- `Packages/LangoTraceSync/Tests/LangoTraceSyncTests/`：同步包边界、disabled sync service 和后续 Sync domain contract。
+- `Packages/LangoTraceSync/Tests/LangoTraceSyncTests/` 覆盖同步引擎、适配器协议、冲突与禁用服务。App 当前仍未启用真实远端同步。
 - `Packages/LangoTraceLearnerModel/Tests/LangoTraceLearnerModelTests/`：Ability / Memory / Style / band 领域模型和本地投影测试。
 - `Packages/LangoTraceUI/Tests/LangoTraceUITests/`：SwiftUI 状态、presentation model、本地化 key、source-boundary、practice route seed / view model 和页面 helper。
-- `Tests/Tooling/`：项目级开发脚本的 Python 单元测试；这些测试不替代 package XCTest，只覆盖宿主机诊断工具。
+- `Tests/Tooling/` 覆盖宿主机诊断脚本、CI 范围选择和验证脚本约定。工具测试采用本地模拟响应。
 
 同一功能有多个测试文件或预计继续扩展时，应在对应 package test target 内创建功能子目录，例如 `Packages/LangoTraceUI/Tests/LangoTraceUITests/AIProvider/`。这样既保持 SwiftPM / XcodeGen 的测试发现机制，也避免测试文件在单一目录下平铺失控。
 
@@ -44,7 +46,7 @@
 1. 先写或更新能失败的单元测试，明确当前缺口或目标行为。
 2. 再实施最小生产代码变更。
 3. 先运行聚焦 package 测试，例如 `swift test --package-path Packages/LangoTraceUI --filter AIProviderSettingsProbeTests`。
-4. Swift 工程行为、包边界、资源、本地化或构建配置发生变化时，继续运行 `scripts/verify.sh`。
+4. 提交后检查 PR 选择的包、平台构建和测试结果。仅在需要完整回归时使用远端全量工作流。本机不重复执行全包或多平台构建。
 
 无法自动化的视觉、真机、权限弹窗或真实 Provider 账号路径，应在任务方案中写明手动验证方法、未自动化原因和剩余风险。
 
@@ -154,13 +156,13 @@ Apple 三端交互、Dynamic Type、VoiceOver、键盘、指针、菜单命令�
 
 设置与练习状态闭环阶段至少覆盖：
 
-- iPhone 设置：进入设置后，语言空间进入真实管理页，AI Provider、同步、本地数据、隐私边界和导出每一项都能进入二级说明页或对应配置页。
-- iPhone 设置二级页：每页必须显示当前状态、当前边界、后续接入条件和“不会发生”的副作用说明。
-- iPhone 练习：练习 Tab 中以记录卡片列表进入句子练习列表；首层不显示“从生活进入练习”标题，不混排听写 / 回译等未完成任务类型。
+- iPhone 可以从顶部设置进入语言空间管理、界面语言、外观、AI Provider、同步、本地数据、隐私与导入导出。
+- 核对设置页的实际操作结果和权限提示。同步尚未启用远端服务，导入导出需明确文件内容、空间限制和排除项。
+- iPhone 练习 Tab 展示可练记录卡片。在句子列表选择跟读、听写或回译。完成进度按当前材料中的句子去重，进入各方式后分别恢复练习状态。
 - iPhone 练习会话：单句页可创建或恢复 shadowing session；听示范按钮只在用户显式点击时复用逐句 TTS 播放；显式点击后请求麦克风录音，停止后写入本地 practice recording metadata；ready recording 可在单句页回放；录音成功后由最近一次 ready recording 派生“已练过”，主按钮显示 `再录一次` 并允许继续录音；文件缺失或 hash mismatch 时保留本地 recording metadata 但显示不可播放；未授权、失败或无 ready recording 时不能回放录音。
 - iPhone 记录详情：逐句练习入口携带 sentence identity 和 snapshot 进入同一单句练习闭环，而不是 Entry 级隐式练习。
 - 不可用状态：无 rendering 的记录应显示不可用说明，而不是空白或误导性按钮。
-- 隐私表达：AI Provider 未配置、同步未启用、导出未实现时，不得出现“已连接”“已同步”“已生成真实结果”等文案。
+- 未配置 AI、未启用同步或取消保存文件时，不能显示连接、同步或导出成功。
 
 ## 外观浅色 / 深色验证清单
 
@@ -191,20 +193,20 @@ Apple 三端交互、Dynamic Type、VoiceOver、键盘、指针、菜单命令�
 
 自动化最低要求：
 
-- `swift test --package-path Packages/LangoTraceUI` 通过。
+- 按页面及行为选择 `swift test --package-path Packages/LangoTraceUI --filter <套件名称>`，核实命中测试数量。
 - route、filter、panel gesture 或其他可纯函数化的页面状态 helper 有单元测试覆盖。
-- `scripts/verify.sh` 通过，除非当前环境缺少明确工具；跳过时必须记录原因和剩余风险。
+- PR 按受影响范围完成自动化验证。记录设备、系统版本、窗口尺寸、未执行项与遗留风险。
 
 iPhone 手动验证：
 
-- `记录 / 练习 / 记忆` 三个 Tab 均可进入；设置通过顶部 gear 或二级 route 稳定可达，不作为底部 Tab。
-- `写一句` 打开本地记录编辑 sheet，保存后进入记录详情；文本 Entry、LearningMaterial、句子分析、practice candidate 和 memory candidate 经 GRDB learning content repository 持久化，完整时间线、照片 / 音频附件、FTS、导出和同步仍未接入。
-- `用照片开始` 打开照片写作本地预览，不访问 Photos、Camera、OCR、AI Provider、网络、同步服务或导出文件。
+- 底部记录、阅读、练习和记忆四个 Tab 均可进入。各自保留独立路径，设置由顶部齿轮进入。
+- 用“写一句”保存本地记录，确认进入详情且重启后仍能看到记录。生成学习材料需要主动操作。时间线和全文搜索均按当前空间显示。
+- 用“用照片开始”打开系统选图器。分别验证取消、保存照片写作记录和查看缩略图。只有单独触发看图辅助写作才允许把所选图像发给配置的 Provider。
 - 记录详情的 `听` 不会在页面展示、滚动或进入详情时自动触发；用户点击单句后，通过已配置且测试可用的 TTS Provider、local artifact cache、Speech playback seam 和 playback coordinator 执行逐句生成 / 播放，并应验证未配置、失败、取消和缓存命中状态。
 - 记录详情和练习 Tab 可进入单句跟读录音会话；录音必须由用户显式点击触发，不得自动发送给 AI Provider。
 - 语言空间设置入口已访问本地 SQLite / GRDB repository，用于新增、切换、重命名和删除语言空间。
 - AI Provider 设置页可保存非敏感配置到 SQLite / GRDB、保存 API Key 到 Keychain，并通过用户主动触发的配置合成测试显示文本回复、JSON 输出、语言支持和可选内置图片理解结果；不得发送生活记录、用户照片、音频、历史记忆或 Prompt Preset 内容。
-- 同步、本地数据、隐私和导入导出等未完成真实能力的设置项应显示当前边界、本地 mock 或 unavailable 状态，不能写成真实同步、导出或外部请求已经完成。
+- 用设置中的导入导出存储明文 JSON 文件，预览并取消，确认记录和记忆数量未变。同步和练习录音导出不在文件流程内。
 - iPhone 17 和较窄宽度下文案、按钮和状态标签不溢出。
 
 iPad 手动验证：
@@ -214,17 +216,17 @@ iPad 手动验证：
 - 记录选择会更新主内容和学习面板。
 - 新建记录打开 sheet，保存后选中新记录并进入详情。
 - 筛选按钮可切换全部记录、照片写作、待练习和已入记忆；选中态有可访问状态，不只靠颜色表达。
-- 练习句子列表、单句跟读录音会话、设置详情和请求预览可从当前记录或面板进入；当前记录有可练习句子时，学习面板练习入口显示可用状态而不是 mock 状态。
+- 从可练记录或学习面板进入句子练习，核对当前句子、练习方式和实际请求预览。
 - Split View、Slide Over 或 Stage Manager 窄窗口下，主内容仍可读，辅助面板不把主内容挤压到不可用。
 
 macOS 手动验证：
 
 - 默认窗口显示 Sidebar、主工作区和 Inspector。
-- Sidebar section 可切换今日、记录库、练习、词句记忆、导入导出和设置；Practice section 中有可练习句子的记录显示可用状态，而不是 mock 状态。
-- 新建记录打开 mock 编辑 sheet，保存后进入对应记录详情。
+- 侧栏切换今日、记录、阅读、练习、记忆、导入导出和设置。检查搜索命中定位及 Inspector 内容随路由切换。
+- 从窗口或菜单新建记录，保存后进入详情。重启后确认记录仍在当前语言空间。
 - Inspector 内容随记录详情、练习、设置、导入导出或 overview 变化。
 - Sidebar 和 Inspector 可独立隐藏，窗口缩放后主内容仍可操作。
-- 导入导出、向量索引、同步、练习录音导出 / 同步和快捷键未实现时，页面明确显示 unavailable 或 Local Mock，不写成真实能力；练习句子列表和单句页不应出现外层工作台滚动与页面内滚动叠加。
+- 从工具栏、菜单和今日页打开同一本地搜索面板。导入导出从工作台打开，独立设置窗口提供路径提示。检查练习主区滚动、窄窗口和键盘焦点。
 
 ## 练习录音验证清单
 
@@ -310,7 +312,7 @@ xcodebuild test -scheme LangoTrace-macOS -destination 'platform=macOS,arch=arm64
 - UI 测试：界面语言设置列表包含 `System` 加 8 个候选界面语言，且 title key 稳定。
 - String Catalog 检查：`Localizable.xcstrings` 的所有核心 chrome key 都包含 `en / zh-Hans / es / ja / fr / de / ko / ru`，`sourceLanguage` 保持 `en`。
 - App target 配置检查：`project.yml` 中 iOS 和 macOS target 的 `CFBundleLocalizations` 包含同一 8 语言清单，且 `xcodegen generate` 后不会丢失。
-- 完整收口：`scripts/verify.sh` 通过，除非当前环境缺少明确工具；跳过时必须记录原因和剩余风险。
+- 发布前在远端完成完整回归，并记录尚未覆盖的真实设备、语言和辅助技术场景。
 
 手动验证分层：
 
