@@ -37,6 +37,13 @@ PACKAGE_DEPENDENT_CLOSURE = {
     "LangoTraceUI": ("LangoTraceUI",),
 }
 
+# Host-only diagnostics with complete offline Python coverage. These paths are
+# validated by the Ubuntu tooling job and do not require SwiftPM or Xcode.
+# Keep this allowlist narrow. Unknown scripts remain full validation.
+TOOLING_ONLY_PATHS = {
+    "scripts/probe_openai_compatible_api.py",
+}
+
 # These feature assemblies consume package APIs. Keep UI integration checks
 # (some still inspect App sources), the App test host, and both iOS builds.
 # New files, bootstrap and shared infrastructure stay on the full path.
@@ -103,6 +110,8 @@ def classify_paths(paths: Iterable[str], event: str = "pull_request") -> dict[st
             and parts[2].endswith(".py")
             and parts[2][:-3].isidentifier()
         ):
+            continue
+        if path in TOOLING_ONLY_PATHS:
             continue
         if path in APP_FEATURE_ASSEMBLIES:
             affected.add("LangoTraceUI")
