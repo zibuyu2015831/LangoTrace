@@ -611,8 +611,11 @@ private extension GRDBLearningContentRepository {
                 ]
             )
         }
+        // Provider IDs are positions within one analysis. Reanalysis keeps the
+        // material ID, while saved cards retain their original candidate IDs.
+        let memoryBatchID = idGenerator()
         for candidate in analysis.memoryCandidates {
-            let persistedCandidateID = "\(materialID)-\(candidate.id)"
+            let persistedCandidateID = "\(memoryBatchID)-\(candidate.id)"
             let persistedSentenceRef = candidate.sentenceID.map { "\(materialID)-\($0)" }
             try db.execute(
                 sql: """

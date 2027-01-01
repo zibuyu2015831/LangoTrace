@@ -5,12 +5,15 @@ import GRDB
 enum ActiveMemoryCandidateQuery {
     /// A removed snapshot still owns the unique (space, source) key.
     /// Constraining status also lets the list use idx_memory_candidates_space_status in order.
+    /// Use the unique current material per entry. SQLite may otherwise walk
+    /// all historical versions for each candidate of the same entry.
     private static let source = """
     FROM memory_candidates
     JOIN language_spaces AS s ON s.id = memory_candidates.space_id AND s.deleted_at IS NULL
     JOIN entries AS e ON e.id = memory_candidates.entry_id
         AND e.space_id = memory_candidates.space_id AND e.deleted_at IS NULL
-    JOIN learning_materials AS m ON m.id = memory_candidates.material_id AND m.space_id = memory_candidates.space_id
+    JOIN learning_materials AS m INDEXED BY idx_learning_materials_current_per_entry
+        ON m.id = memory_candidates.material_id AND m.space_id = memory_candidates.space_id
         AND m.entry_id = e.id AND m.is_current = 1 AND m.deleted_at IS NULL
     LEFT JOIN memory_items AS saved ON saved.space_id = memory_candidates.space_id
         AND saved.source_candidate_id = memory_candidates.id

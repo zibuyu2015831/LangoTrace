@@ -333,6 +333,23 @@ extension MemoryItemRepositoryTests {
         return database
     }
 
+    @Test("Candidate joins do not rescan the full material history for every row")
+    func boundedCandidateJoins() async throws {
+        let database = try await makeCandidateDatabase()
+        try await database.databaseQueue.read { db in
+            for (query, arguments) in [
+                (ActiveMemoryCandidateQuery.list, ["space-1"]),
+                (ActiveMemoryCandidateQuery.forDeposit, ["space-1", "cand-x"]),
+            ] {
+                let plan = try Row.fetchAll(
+                    db, sql: "EXPLAIN QUERY PLAN " + query, arguments: StatementArguments(arguments)
+                ).map { $0["detail"] as String }
+                #expect(plan.contains { $0.contains("idx_learning_materials_current_per_entry") })
+                #expect(!plan.contains { $0.contains("USE TEMP B-TREE") })
+            }
+        }
+    }
+
     @Test("Candidate lists and new deposits require the same current source", arguments: [
         "UPDATE entries SET deleted_at = 1",
         "UPDATE learning_materials SET deleted_at = 1",
@@ -399,11 +416,13 @@ extension MemoryItemRepositoryTests {
         let database = try await makeCandidateDatabase()
         let repository = GRDBMemoryItemRepository(database: database)
         let item = try #require(try await repository.depositCandidate(candidateID: "cand-x", spaceID: "space-1"))
+        let before = try await repository.listMemoryItems(spaceID: "space-1")
+        #expect(before.map(\.id) == [item.id])
         try await database.databaseQueue.write { db in
             try db.execute(sql: "UPDATE learning_materials SET is_current = 0")
         }
         #expect(try await repository.depositCandidate(candidateID: "cand-x", spaceID: "space-1") == nil)
-        #expect(try await repository.listMemoryItems(spaceID: "space-1") == [item])
+        #expect(try await repository.listMemoryItems(spaceID: "space-1") == before)
     }
 
     @Test("depositCandidate returns nil for an unknown candidate")
