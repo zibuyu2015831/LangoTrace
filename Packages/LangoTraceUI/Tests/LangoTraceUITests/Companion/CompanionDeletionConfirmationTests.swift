@@ -20,6 +20,27 @@ struct CompanionDeletionConfirmationTests {
         return actions
     }
 
+    @Test("Browsing expressions retires old destructive actions and keeps the current draft local")
+    func localBrowseDisarmsDeletion() async throws {
+        let probe = DeletionProbe()
+        var actions = actions(probe)
+        actions.loadCandidates = { _ in ([], []) }
+        let store = CompanionChatStore(spaceID: "s", sourceEntryID: nil, actions: actions)
+        await store.load()
+        store.draftText = "keep"
+        let old = try #require(store.confirmation(for: .clear))
+        await store.browseCandidates()
+        #expect(store.confirmation(for: .clear) == nil)
+        #expect(!store.canChangePreferences)
+        #expect(!store.canSend)
+        #expect(!store.canExtract)
+        store.dismissCandidates()
+        await store.confirmDeletion(old)
+        #expect(await probe.count == 0)
+        #expect(store.draftText == "keep")
+        #expect(store.canSend && store.canExtract && store.canChangePreferences)
+    }
+
     @Test("An old dialog cannot change a reloaded conversation", arguments: [false, true])
     func oldConfirmation(clear: Bool) async throws {
         let probe = DeletionProbe()

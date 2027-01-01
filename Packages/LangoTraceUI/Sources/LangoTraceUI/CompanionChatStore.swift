@@ -52,7 +52,7 @@ final class CompanionChatStore: ObservableObject {
     // MARK: - Chat reflux extraction (LM03-S2a)
 
     @Published private(set) var isExtracting = false
-    /// Candidates surfaced after extraction, newest first. Carries the
+    /// Local or freshly extracted candidates, newest first. Carries the
     /// "source message deleted" display state per candidate (round-1 P2-2).
     @Published private(set) var candidates: [CompanionCandidatePresentation] = []
     /// Count of the last successful extraction read-back (nil before any run; 0 =
@@ -63,7 +63,7 @@ final class CompanionChatStore: ObservableObject {
     // MARK: - Session summary deposit (LM03-S3b-2)
 
     /// Source-candidate ids already deposited into the memory review system. Drives
-    /// the per-candidate "added" badge; refreshed on load and after a deposit. The
+    /// the per-candidate "added" badge; refreshed with results and after a deposit. The
     /// presentation stays unchanged — `isDeposited` is a dynamic, store-owned state
     /// (not a static presentation field), so the view queries it reactively.
     @Published private(set) var depositedCandidateIDs: Set<String> = []
@@ -96,31 +96,8 @@ final class CompanionChatStore: ObservableObject {
     private var operationGeneration = 0
     private var activeCancellation: CompanionOperationCancellation?
 
-    enum ChangeNotice: Equatable {
-        case send
-        case deletion
-
-        var key: String {
-            switch self {
-            case .send: "companion.send.changed"
-            case .deletion: "companion.deletion.changed"
-            }
-        }
-    }
-
     @Published private(set) var changeNotice: ChangeNotice?
-
-    enum DeletionTarget: Equatable {
-        case from(String)
-        case clear
-
-        var actionKey: String {
-            switch self {
-            case .from: "companion.action.deleteFrom"
-            case .clear: CompanionChatCopy.clearKey
-            }
-        }
-    }
+    @Published private(set) var candidatePanel: CandidatePanel?
 
     struct DeletionConfirmation: Equatable {
         let target: DeletionTarget
@@ -212,7 +189,7 @@ final class CompanionChatStore: ObservableObject {
     }
 
     var canChangePreferences: Bool {
-        phase == .ready && threadID != nil && !isMutating && !isDepositing
+        phase == .ready && threadID != nil && candidatePanel == nil && !isMutating && !isDepositing
     }
 
     func setUsesLearnerProfile(_ enabled: Bool) async {
@@ -257,7 +234,7 @@ final class CompanionChatStore: ObservableObject {
     }
 
     var canSend: Bool {
-        phase == .ready
+        phase == .ready && candidatePanel == nil
             && !draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && !isSending
             && !isExtracting
@@ -284,6 +261,7 @@ final class CompanionChatStore: ObservableObject {
         phase = .loading
         changeNotice = notice
         candidates = []
+        depositedCandidateIDs = []
         extractionFailure = nil
         lastExtractionCount = nil
         loadFailure = nil
@@ -318,21 +296,6 @@ final class CompanionChatStore: ObservableObject {
         gentleRecastEnabled = loaded.correction == .warmRecast
         memoryConsent = consentStore.consent
         topicConsent = topicConsentStore.consent
-        let depositedCandidateIDs: Set<String>
-        let depositedCandidateIDsFailure: CompanionMutationFailure?
-        do {
-            depositedCandidateIDs = try await actions.depositedCandidateIDs(spaceID)
-            depositedCandidateIDsFailure = nil
-        } catch let failure as CompanionMutationFailure {
-            depositedCandidateIDs = []
-            depositedCandidateIDsFailure = failure
-        } catch {
-            depositedCandidateIDs = []
-            depositedCandidateIDsFailure = .other
-        }
-        guard generation == loadGeneration else { return }
-        self.depositedCandidateIDs = depositedCandidateIDs
-        mutationFailure = depositedCandidateIDsFailure
         failure = nil
         phase = .ready
     }
@@ -442,8 +405,43 @@ extension CompanionChatStore {
     /// True when extraction can run: the thread has at least one message and no
     /// extraction is in flight.
     var canExtract: Bool {
-        phase == .ready && threadID != nil && !messages.isEmpty
+        canBrowseCandidates && candidatePanel == nil && !messages.isEmpty
+    }
+
+    var canBrowseCandidates: Bool {
+        phase == .ready && threadID != nil && (candidatePanel == nil || candidatePanel == .failed)
             && !isExtracting && !isSending && !isMutating && !isDepositing
+    }
+
+    func browseCandidates() async {
+        guard canBrowseCandidates, !Task.isCancelled else { return }
+        operationGeneration &+= 1
+        let request = UUID()
+        candidatePanel = .loading(request)
+        mutationIssue = nil
+        candidates = []
+        depositedCandidateIDs = []
+        lastExtractionCount = nil
+        extractionFailure = nil
+        do {
+            let snapshot = try await actions.loadCandidates(spaceID)
+            guard candidatePanel == .loading(request) else { return }
+            try Task.checkCancellation()
+            candidates = snapshot.candidates.map(CompanionCandidatePresentation.init)
+            depositedCandidateIDs = snapshot.depositedIDs
+            candidatePanel = .ready
+        } catch {
+            guard candidatePanel == .loading(request) else { return }
+            candidatePanel = Task.isCancelled ? nil : .failed
+        }
+    }
+
+    func dismissCandidates() {
+        guard candidatePanel != nil, !isDepositing else { return }
+        candidatePanel = nil
+        mutationFailure = nil
+        candidates = []
+        depositedCandidateIDs = []
     }
 
     /// Explicitly extracts vocabulary / expressions from the current conversation
@@ -472,7 +470,8 @@ extension CompanionChatStore {
         let outcome = await actions.extract(context)
         guard generation == operationGeneration, !cancellation.isCancelled else { return }
         switch outcome {
-        case let .extracted(extracted, addedCount):
+        case let .extracted(extracted, addedCount, depositedIDs):
+            depositedCandidateIDs = depositedIDs
             candidates = extracted.map(CompanionCandidatePresentation.init)
             lastExtractionCount = addedCount ?? extracted.count
         case let .failed(error):
@@ -528,7 +527,8 @@ extension CompanionChatStore {
     }
 
     func confirmation(for target: DeletionTarget) -> DeletionConfirmation? {
-        guard phase == .ready, !isMutating, let threadID, let last = messages.last else { return nil }
+        guard phase == .ready, candidatePanel == nil, !isMutating, let threadID,
+              let last = messages.last else { return nil }
         if case let .from(id) = target, !messages.contains(where: { $0.id.utf8.elementsEqual(id.utf8) }) {
             return nil
         }
@@ -578,6 +578,7 @@ extension CompanionChatStore {
         mutationIssue = nil
         isMutating = false
         isDepositing = false
+        dismissCandidates()
         operationGeneration &+= 1
         loadGeneration &+= 1
         activeCancellation?.cancel()

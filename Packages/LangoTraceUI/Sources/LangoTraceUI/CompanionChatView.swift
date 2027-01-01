@@ -27,6 +27,7 @@ private struct CompanionConversation: View {
     @State private var pendingDeletion: CompanionChatStore.DeletionConfirmation?
     @State private var preview: CompanionConsentPreview?
     @State private var loadAttempt = 0
+    @State private var resolvingConsent = true
 
     init(languageSpace: LanguageSpacePreview, seed: CompanionChatRouteSeed) {
         _store = StateObject(wrappedValue: CompanionChatStore(
@@ -43,6 +44,14 @@ private struct CompanionConversation: View {
         }
         .navigationTitle(localizedString(CompanionChatCopy.entryTitleKey))
         .toolbar {
+            ToolbarItem(placement: .secondaryAction) {
+                Button {
+                    Task { await store.browseCandidates() }
+                } label: {
+                    Label(localizedString("companion.saved.open"), systemImage: "text.book.closed")
+                }
+                .disabled(resolvingConsent || preview != nil || !store.canBrowseCandidates)
+            }
             ToolbarItem(placement: .secondaryAction) {
                 Button {
                     guard let end = store.messages.last?.id else { return }
@@ -85,6 +94,12 @@ private struct CompanionConversation: View {
         .sheet(item: $preview) { item in
             consentSheet(item)
         }
+        .sheet(isPresented: Binding(
+            get: { store.candidatePanel != nil },
+            set: { if !$0 { store.dismissCandidates() } }
+        )) {
+            savedExpressions
+        }
         .confirmationDialog(
             localizedString(pendingDeletion?.target.actionKey ?? CompanionChatCopy.clearKey),
             isPresented: Binding(
@@ -101,11 +116,13 @@ private struct CompanionConversation: View {
             localizedText("companion.deletion.consequence")
         }
         .task(id: loadAttempt) {
+            resolvingConsent = true
             store.reconnect(actions)
             await store.load()
             let item = await store.consentPreview()
             guard !Task.isCancelled else { return }
             preview = item
+            resolvingConsent = false
         }
     }
 
@@ -209,7 +226,7 @@ extension CompanionConversation {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                if let failure = store.mutationFailure {
+                if let failure = store.mutationFailure, store.candidatePanel == nil {
                     VStack(spacing: 8) {
                         Text(localizedString(CompanionChatCopy.mutationFailureMessageKey(failure)))
                             .font(.footnote)
@@ -285,22 +302,72 @@ extension CompanionConversation {
                     .font(.footnote.weight(.semibold))
             }
             if !store.candidates.isEmpty {
-                HStack {
-                    localizedText("companion.extraction.allCandidates")
-                        .font(.footnote.weight(.semibold))
-                    Spacer()
-                    Button {
-                        guard let request = store.depositRequest() else { return }
-                        Task { await store.depositAllCandidates(request) }
-                    } label: {
-                        localizedText(CompanionChatCopy.depositAllKey).font(.footnote)
+                candidateList
+            }
+        }
+    }
+
+    private var savedExpressions: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 16) {
+                    switch store.candidatePanel {
+                    case .loading:
+                        ProgressView(localizedString("companion.saved.loading"))
+                            .frame(maxWidth: .infinity)
+                    case .failed:
+                        localizedText("companion.saved.failed")
+                        Button(localizedString("learningContent.retry")) {
+                            Task { await store.browseCandidates() }
+                        }
+                        .buttonStyle(.bordered)
+                    case .ready:
+                        if store.candidates.isEmpty {
+                            localizedText("companion.saved.empty").foregroundStyle(.secondary)
+                        } else {
+                            if store.mutationFailure != nil {
+                                localizedText("companion.saved.depositFailed")
+                                    .foregroundStyle(.secondary)
+                            }
+                            candidateList
+                        }
+                    case nil:
+                        EmptyView()
                     }
-                    .disabled(!store.canDeposit)
                 }
-                ForEach(store.candidates) { candidate in
-                    candidateRow(candidate)
+                .padding()
+            }
+            .navigationTitle(localizedString("companion.extraction.allCandidates"))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(localizedString("common.close")) { store.dismissCandidates() }
+                        .disabled(store.isDepositing)
                 }
             }
+        }
+        .frame(minWidth: 280, minHeight: 300)
+        .interactiveDismissDisabled(store.isDepositing)
+    }
+
+    @ViewBuilder private var candidateList: some View {
+        if store.candidatePanel == nil {
+            localizedText("companion.extraction.allCandidates")
+                .font(.footnote.weight(.semibold))
+        }
+        Button {
+            guard let request = store.depositRequest() else { return }
+            Task { await store.depositAllCandidates(request) }
+        } label: {
+            if store.isDepositing {
+                ProgressView().accessibilityLabel(localizedString(CompanionChatCopy.depositAllKey))
+            } else {
+                localizedText(CompanionChatCopy.depositAllKey)
+            }
+        }
+        .buttonStyle(.bordered)
+        .disabled(!store.canDeposit)
+        ForEach(store.candidates) { candidate in
+            candidateRow(candidate)
         }
     }
 

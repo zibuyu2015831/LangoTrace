@@ -103,24 +103,34 @@ final class CompanionRequestBoundaryTests: XCTestCase {
         let space = try makeSpace(environment, target: "en")
         let repository = GRDBCompanionRepository(writer: database.writer)
         let thread = try repository.loadOrCreateThread(spaceID: space.id)
+        let source = try repository.appendMessage(
+            threadID: thread.id, role: .user, content: "hello", targetLanguageCode: "en"
+        )
         func extract(_ id: String) throws {
             let item = CompanionMemoryCandidate(
                 id: id, kind: .word, text: id, explanationNative: "meaning", exampleTarget: "t",
                 exampleNative: "n", createdAt: Date(timeIntervalSince1970: 0)
             )
-            try repository.appendCompanionCandidates(threadID: thread.id, messageID: nil, candidates: [item])
+            try repository.appendCompanionCandidates(threadID: thread.id, messageID: source.id, candidates: [item])
         }
 
         try extract("visible")
-        let request = CompanionDepositRequest(spaceID: space.id, candidateIDs: ["visible"])
-        try extract("elsewhere")
         let actions = environment.companionChatActions
+        let visible = try await actions.loadCandidates(space.id)
+        XCTAssertEqual(visible.candidates.map(\.id), ["visible"])
+        let request = CompanionDepositRequest(spaceID: space.id, candidateIDs: visible.candidates.map(\.id))
+        try extract("elsewhere")
+        try repository.clearThread(threadID: thread.id, in: space.id, expectingLastMessageID: source.id)
         let added = try await actions.depositAllCandidates(request)
         let repeated = try await actions.depositAllCandidates(request)
         let deposited = try await actions.depositedCandidateIDs(space.id)
         XCTAssertEqual(added, 1)
         XCTAssertEqual(repeated, 0)
         XCTAssertEqual(deposited, ["visible"])
+        let reopened = try await actions.loadCandidates(space.id)
+        XCTAssertEqual(reopened.depositedIDs, ["visible"])
+        XCTAssertEqual(Set(reopened.candidates.map(\.id)), ["visible", "elsewhere"])
+        XCTAssertTrue(reopened.candidates.allSatisfy { $0.messageID == nil })
     }
 
     private func makeSpace(_ environment: AppEnvironment, target: String) throws -> LanguageSpace {
