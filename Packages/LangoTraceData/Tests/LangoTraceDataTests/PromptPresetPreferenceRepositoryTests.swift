@@ -143,9 +143,8 @@ struct PromptPresetPreferenceRepositoryTests {
             level: .a2,
             displayName: "English"
         )
-        return (
-            try firstRepository.createLanguageSpace(input: input),
-            try secondRepository.createLanguageSpace(input: input)
-        )
+        let first = try firstRepository.createLanguageSpace(input: input)
+        let second = try secondRepository.createLanguageSpace(input: input)
+        return (first, second)
     }
 }
