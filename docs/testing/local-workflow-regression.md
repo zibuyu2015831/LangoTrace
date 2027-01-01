@@ -9,7 +9,7 @@
 | 改动 | 选择的聚焦命令 |
 | --- | --- |
 | 文件读写、目标空间、回滚和本地检索 | `swift test --package-path Packages/LangoTraceData --jobs 3 --filter 'LocalExportServiceTests|LocalSearchTests'` |
-| 重新分析和练习记录 | `swift test --package-path Packages/LangoTraceData --jobs 3 --filter 'GRDBPracticeRepositoryTests|PracticeTextAttemptRepositoryTests|GRDBPracticeReadinessTests'` |
+| 重新分析和练习记录 | `swift test --package-path Packages/LangoTraceData --jobs 3 --filter 'GRDBPracticeRepositoryTests|PracticeTextAttemptRepositoryTests|GRDBPracticeReadinessTests'`；UI 进度读取与重试使用 `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter 'PracticeListRefreshTests|LearningContentStoreTests'` |
 | 文件选择、确认和多语言提示 | `swift test --package-path Packages/LangoTraceUI --jobs 3 --filter 'PortableTransferTests|ThreePlatformPresentationCopyTests'` |
 | 记忆与筛选 | `swift test --package-path Packages/LangoTraceUI --jobs 3 --filter 'TimelineDepositTests|EntryTimeline|MemoryReviewSessionTests'` |
 | 查询与导航 | `swift test --package-path Packages/LangoTraceUI --jobs 3 --filter 'SearchPaletteStoreTests|SearchNavigationTests|PhoneTabNavigationModelTests|InterfaceLanguageReactivityTests'` |
@@ -50,6 +50,7 @@
 | 阅读失败与重试 | 用模拟动作分别制造列表与文档读取失败。列表保留上次可用行。空库不误报首次加载成功。文档打开失败有重试入口。重试成功后提示消失，切换空间后不显示旧提示。重试不能重复导入、删除或发送学习请求。 |
 | 阅读位置 | 手机详情、iPad 和 Mac 宽窄窗口分别打开多段长文。滚动后立刻离开或切后台，回到列表检查进度，重开应在原段附近。改变字体和宽度后，段内可有偏差。重开期间先手动滚动不应跳回。编辑正文后按百分比近似恢复。 |
 | 已读完 | 核对首屏能完整展示的短文、最后一段超过一屏的长文、底部回弹。长文仅恢复到文末附近不能自动标为已读完。读完后向上重读应保留完成状态并记住新位置。核对解释面板、选区滚动和折叠侧栏，未主动点击时无 AI 和 TTS 请求。 |
+| 练习进度失败恢复 | 让练习进度读取失败，卡片保留上次成功数量并显示重试。重试成功后更新计数，取消或切换空间的旧任务不能改写新空间。 |
 | 练习历史 | 在同一句完成跟读、听写和回译，卡片按句去重。重新分析后相同位置且目标文本一致的句子应能找回匹配历史。修改目标句、软删记录或切换空间后不可误用。录音回放依赖设备上的可用文件。 |
 | 交互与可访问性 | iPhone 窄屏、iPad 分屏与 Mac 窄窗口分别验证长文案、动态字体、按钮可达性和 VoiceOver。Mac 验证方向键跨组选择、滚动跟随、回车和 Esc。抽查八种界面语言的隐私提示和两个计数。 |
 

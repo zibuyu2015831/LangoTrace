@@ -166,6 +166,7 @@ struct PracticeView: View {
             if companionFeatureEnabled, let onCompanion {
                 CompanionEntryCard(action: onCompanion)
             }
+            PracticeProgressReadError(store: contentStore)
             let entries = contentStore.practiceEntries
             if entries.isEmpty {
                 LocalizedCompactPanel(
@@ -188,6 +189,32 @@ struct PracticeView: View {
             }
         }
         .task { await contentStore.refreshPracticeProgress() }
+    }
+}
+
+private struct PracticeProgressReadError: View {
+    @ObservedObject var store: LearningContentStore
+
+    var body: some View {
+        if store.practiceProgressLoadState == .failed {
+            VStack(alignment: .leading, spacing: 8) {
+                Label { LocalizedText("practice.progress.failed.title") } icon: {
+                    Image(systemName: "exclamationmark.triangle")
+                }
+                .foregroundStyle(LangoTraceDesign.ColorToken.stateError)
+                LocalizedText("practice.progress.failed.body")
+                    .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
+                Button {
+                    Task { await store.refreshPracticeProgress() }
+                } label: {
+                    LocalizedText("learningContent.retry")
+                }
+                .buttonStyle(.bordered)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .langoPanel(padding: 16)
+        }
     }
 }
 

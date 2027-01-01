@@ -28,6 +28,35 @@ struct PracticeListRefreshTests {
         #expect(store.rendering(for: "entry")?.targetText == "Text")
     }
 
+    @Test("A progress read failure keeps the last snapshot and exposes retry state")
+    func practiceProgressFailureKeepsSnapshotAndRetries() async {
+        let projection = testLearningContentProjection(
+            entryID: "entry", targetText: "Text", practiceProgress: PracticeProgress(completedCount: 2, problemCount: 1)
+        )
+        let probe = PracticeProgressRefreshProbe()
+        await probe.setShouldFail(true)
+        let store = LearningContentStore(
+            repository: InMemoryLearningContentRepository(seedEntries: projection.entries),
+            spaceID: "en",
+            loadProjection: { _ in projection },
+            refreshPracticeProgressAction: { spaceID in try await probe.load(spaceID) }
+        )
+        #expect(await waitForLearningContent { store.loadState == .ready })
+        #expect(store.practiceProgress(for: "entry") == PracticeProgress(completedCount: 2, problemCount: 1))
+
+        await store.refreshPracticeProgress()
+
+        #expect(store.practiceProgressLoadState == .failed)
+        #expect(store.practiceProgress(for: "entry") == PracticeProgress(completedCount: 2, problemCount: 1))
+        #expect(store.selectedEntry?.id == "entry")
+
+        await probe.setShouldFail(false)
+        await store.refreshPracticeProgress()
+
+        #expect(store.practiceProgressLoadState == .ready)
+        #expect(store.practiceProgress(for: "entry") == .zero)
+    }
+
     @Test("Practice list caches eligible entries until mutation")
     func practiceListCachesEligibleEntries() throws {
         let first = testLearningContentProjection(entryID: "ready", targetText: "First")
@@ -43,4 +72,21 @@ struct PracticeListRefreshTests {
         try store.deleteEntry(id: "ready")
         #expect(store.practiceEntries.isEmpty)
     }
+}
+
+private actor PracticeProgressRefreshProbe {
+    private var shouldFail = false
+
+    func setShouldFail(_ value: Bool) {
+        shouldFail = value
+    }
+
+    func load(_: String) throws -> [String: PracticeProgress] {
+        if shouldFail { throw PracticeProgressRefreshError.failed }
+        return [:]
+    }
+}
+
+private enum PracticeProgressRefreshError: Error {
+    case failed
 }

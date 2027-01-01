@@ -9,6 +9,13 @@ enum LearningContentLoadState: Equatable, Sendable {
     case failed
 }
 
+enum PracticeProgressLoadState: Equatable, Sendable {
+    case idle
+    case loading
+    case ready
+    case failed
+}
+
 @MainActor
 // The store owns the shared feature state and action coordinator for all platforms.
 // swiftlint:disable:next type_body_length
@@ -20,6 +27,7 @@ final class LearningContentStore: ObservableObject {
     private let sentenceAudioPlaybackActions: SentenceAudioPlaybackActions
     private let loadSettingsStatus: @Sendable () async -> SettingsStatusProjection
     private let loadProjection: (@Sendable (String) async throws -> LearningContentProjection)?
+    private let refreshPracticeProgressAction: (@Sendable (String) async throws -> [String: PracticeProgress])?
     private var settingsGeneration = 0
     private var runningOperationsByEntryID: [String: RunningLearningMaterialOperation] = [:]
     private var sentenceAudioPlaybackObservationTasks: [String: Task<Void, Never>] = [:]
@@ -45,6 +53,7 @@ final class LearningContentStore: ObservableObject {
     /// entryID → hasCompletedRecording; only entries with a current learning material appear here.
     @Published private(set) var practiceReadiness: [String: Bool] = [:]
     @Published private(set) var practiceProgressByEntryID: [String: PracticeProgress] = [:]
+    @Published private(set) var practiceProgressLoadState: PracticeProgressLoadState = .idle
     /// E12 settings row values (AI / sync / local data). Defaults to the truthful fresh state
     /// until `refreshSettingsStatus()` runs off the main thread when a settings surface appears.
     @Published private(set) var settingsStatus = SettingsStatusProjection()
@@ -56,7 +65,8 @@ final class LearningContentStore: ObservableObject {
         generationActions: LearningMaterialGenerationActions = .disabled,
         sentenceAudioPlaybackActions: SentenceAudioPlaybackActions = .disabled,
         loadSettingsStatus: @escaping @Sendable () async -> SettingsStatusProjection = { SettingsStatusProjection() },
-        loadProjection: (@Sendable (String) async throws -> LearningContentProjection)? = nil
+        loadProjection: (@Sendable (String) async throws -> LearningContentProjection)? = nil,
+        refreshPracticeProgressAction: (@Sendable (String) async throws -> [String: PracticeProgress])? = nil
     ) {
         self.repository = repository
         self.spaceID = spaceID
@@ -65,6 +75,7 @@ final class LearningContentStore: ObservableObject {
         self.sentenceAudioPlaybackActions = sentenceAudioPlaybackActions
         self.loadSettingsStatus = loadSettingsStatus
         self.loadProjection = loadProjection
+        self.refreshPracticeProgressAction = refreshPracticeProgressAction
         loadState = loadProjection == nil ? .ready : .loading
         reload()
     }
@@ -230,17 +241,31 @@ final class LearningContentStore: ObservableObject {
     }
 
     func refreshPracticeProgress() async {
-        guard !entries.isEmpty else { return }
+        guard !entries.isEmpty else {
+            practiceProgressLoadState = .ready
+            return
+        }
         progressGeneration &+= 1
         let generation = progressGeneration
         let snapshot = projectionGeneration
+        practiceProgressLoadState = .loading
         await projectionLoadTask?.value
-        guard !Task.isCancelled, generation == progressGeneration, snapshot == projectionGeneration,
-              let progress = try? await repository.refreshedPracticeProgress(for: spaceID),
-              !Task.isCancelled, generation == progressGeneration, snapshot == projectionGeneration,
-              progress != practiceProgressByEntryID
-        else { return }
-        practiceProgressByEntryID = progress
+        guard !Task.isCancelled, generation == progressGeneration, snapshot == projectionGeneration else { return }
+        do {
+            let progress = try await if let refreshPracticeProgressAction {
+                try await refreshPracticeProgressAction(spaceID)
+            } else {
+                try await repository.refreshedPracticeProgress(for: spaceID)
+            }
+            guard !Task.isCancelled, generation == progressGeneration, snapshot == projectionGeneration else { return }
+            if progress != practiceProgressByEntryID {
+                practiceProgressByEntryID = progress
+            }
+            practiceProgressLoadState = .ready
+        } catch {
+            guard !Task.isCancelled, generation == progressGeneration, snapshot == projectionGeneration else { return }
+            practiceProgressLoadState = .failed
+        }
     }
 
     func practiceProgress(for entryID: String) -> PracticeProgress {
