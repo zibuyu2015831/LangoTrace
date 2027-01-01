@@ -141,6 +141,7 @@ struct LocalExportServiceTests {
     enum InvalidComponent: CaseIterable, Sendable {
         case count, mixedSpace, wrongSource, emptyBody, duplicateEntry, duplicateMemory, wrongMemorySpace
         case invalidDifficulty, invalidKind, blankSpace, zeroVersion
+        case blankEntry, blankMemory, nulEntry, nulMemory, nulSpace
     }
 
     @Test("Preview and merge reject inconsistent packages before any writes", arguments: InvalidComponent.allCases)
@@ -163,6 +164,14 @@ struct LocalExportServiceTests {
         case .invalidDifficulty: package.memories[0].difficulty = "unknown"
         case .invalidKind: package.memories[0].kind = "unknown"
         case .blankSpace: package.manifest.spaceID = " "
+        case .blankEntry: package.entries[0].id = " "
+        case .blankMemory: package.memories[0].id = "\t"
+        case .nulEntry: package.entries[0].id = "e1\0x"
+        case .nulMemory: package.memories[0].id = "m\0x"
+        case .nulSpace:
+            package.manifest.spaceID = "space-1\0x"
+            package.entries[0].spaceID = package.manifest.spaceID
+            package.memories[0].spaceID = package.manifest.spaceID
         case .zeroVersion: package.manifest.formatVersion = 0
         }
         let data = try encodePackage(package)
@@ -246,6 +255,42 @@ struct LocalExportServiceTests {
             try Int.fetchOne(db, sql: "SELECT COUNT(entry_id) FROM memory_items")
         }
         #expect(references == 0)
+    }
+
+    @Test("Canonical Unicode equivalence cannot change the confirmed space or a row's owner")
+    func exactSpaceIdentity() async throws {
+        let service = try GRDBLocalExportService(database: makeDatabase(space: "café"))
+        var package = try await makeBatch(count: 1)
+        let alias = "cafe\u{301}"
+        package.manifest.spaceID = "café"
+        package.entries[0].spaceID = "café"
+        package.memories[0].spaceID = "café"
+        let data = try encodePackage(package)
+        await #expect(throws: ImportError(reason: .malformed)) {
+            try await service.importPackage(packageData: data, expectedSpaceID: alias)
+        }
+        package.entries[0].spaceID = alias
+        let wrongEntry = try encodePackage(package)
+        #expect(throws: ImportError(reason: .malformed)) { try service.preview(packageData: wrongEntry) }
+        package.entries[0].spaceID = "café"
+        package.memories[0].spaceID = alias
+        let wrongMemory = try encodePackage(package)
+        #expect(throws: ImportError(reason: .malformed)) { try service.preview(packageData: wrongMemory) }
+        #expect(try await service.exportPackage(spaceID: "café").entries.isEmpty)
+    }
+
+    @Test("A local entry absent from the package cannot acquire a memory via a Unicode alias")
+    func exactSourceIdentity() async throws {
+        let database = try makeDatabase()
+        let alias = "cafe\u{301}"
+        try await database.databaseQueue.write { try seedEntry($0, id: alias) }
+        var package = try await makeBatch(count: 1)
+        package.entries[0].id = "café"
+        package.memories[0].entryID = alias
+        let service = GRDBLocalExportService(database: database)
+        let result = try await service.importPackage(packageData: encodePackage(package))
+        #expect(result.importedMemories == 1)
+        #expect(try await service.exportPackage(spaceID: "space-1").memories.first?.entryID == nil)
     }
 
     @Test("Failure halfway through a merge rolls back entries and memories")

@@ -129,6 +129,19 @@
             #expect(store.phase == .imported(added: 2, skipped: 1))
         }
 
+        @Test("Preview must match the selected SQLite space ID byte for byte")
+        func exactSpaceIdentity() async {
+            let store = PortableTransferStore(spaceID: "café")
+            let actions = PortableTransferActions(
+                export: { _, _ in },
+                preview: { _ in ImportPreview(entryCount: 1, memoryCount: 0, spaceID: "cafe\u{301}") },
+                merge: { _, _ in throw CancellationError() }
+            )
+            await store.preview(using: actions) { Data([1]) }
+            #expect(store.phase == .failed(.wrongSpace))
+            #expect(await !store.confirm(using: actions))
+        }
+
         @Test("Wrong space, cancellation and invalid files leave no confirmation available")
         func rejectsWrongSpaceAndStaleWork() async {
             let actions = PortableTransferActions(

@@ -111,7 +111,7 @@
                 let summary = try await actions.preview(data)
                 try Task.checkCancellation()
                 guard generation == token else { return }
-                guard summary.spaceID == spaceID else { throw PortableTransferFailure.wrongSpace }
+                guard summary.spaceID.utf8.elementsEqual(spaceID.utf8) else { throw PortableTransferFailure.wrongSpace }
                 pendingImport = data
                 phase = .preview(summary)
             } catch {
