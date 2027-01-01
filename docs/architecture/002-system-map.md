@@ -313,6 +313,8 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 
 ### 4.11 语伴 MVP 单线程文本对话（LM03-S1）
 
+- 语伴对话和提取共用 `resolveCompanionProvider`。凭证查询前用 `AIProviderRequestTarget` 固定非敏感配置，查询后重新核对。若需要折叠历史，在摘要阶段结束后再核对。读取生活事实、风格及话题前和回复发出前都复查授权。配置变化不会自动改投其他提供方。
+
 - **入口**：设置开关（默认 OFF，`UserDefaultsCompanionFeatureStore`，per-device）→ 启用后三端入口出现：练习 Tab 二级（iPhone/macOS `CompanionEntryCard`）+ 记录详情「围绕这条记录对话」（三端 `CompanionEntryDetailButton`，方案 A 种子）。关闭即门控隐藏 + 不装配。
 - **数据流**：`CompanionChatView` → `CompanionChatStore`（@MainActor）→ `CompanionChatActions`（App 注入）→ `GRDBCompanionRepository`（v30 `conversation_companions`/`companion_threads`/`companion_messages`，per-space、local-only、可导出、不同步）+ `CompanionConversationEngine`（`LangoTraceAI`）。引擎装配 system（`CompanionPromptRegistry` 固定模板 + 三枚举受控片段 + 难度基线读 `LanguageSpace.level`）+ 历史（上下文截断保最近、不动持久）+ 方案 A 当前入口显式选择的单条 Entry，经 `CompanionStreamingTransport`→`AIChatStreamingService`（缓冲非流式 S1）。endpoint 有 credential ID 时必须先通过 `CompanionSecretResolution`，Keychain 失败不创建 transport。成功通过 `GRDBCompanionRepository.appendTurn` 在同一事务持久 user+assistant，失败保输入不伪装。
 - **记录来源**：每个页面用空间和路由标识自己的 Store。每次发送用 `CompanionSendContext` 传入当前空间、会话、待带入记录与取消检查。数据库内会话的 `sourceEntryID` 只描述创建来源。创建或复用会话时校验来源，发送时重新按有效空间取正文，在摘要处理后核对内容。授权在成功写入一轮、成功清空或删除消息后失效。主动找话题有独立授权。
