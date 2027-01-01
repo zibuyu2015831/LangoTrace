@@ -98,7 +98,7 @@ Sidebar 底部：当前语言空间 / 设置 / AI Provider 状态 / 同步状态
 - Prompt 管理。
 - 同步和 Provider 高级配置。
 
-macOS 应提供原生 `Settings` scene，并通过菜单命令或 `Cmd+,` 打开通用设置。New Entry、Search、Toggle Sidebar、Toggle Inspector 等高频工作台动作应有菜单或快捷键镜像；真实搜索未接入时，搜索命令只能打开明确的 unavailable / local mock 状态，不能伪装成已完成搜索能力。
+macOS 应提供原生 `Settings` scene，并通过菜单命令或 `Cmd+,` 打开通用设置。New Entry、Search、Toggle Sidebar、Toggle Inspector 等高频工作台动作应有菜单或快捷键镜像；搜索命令和今日页须与工具栏使用同一当前语言空间的本地搜索面板。
 
 ### 4.5 路由类型
 
@@ -180,12 +180,18 @@ iPad 和 macOS 的左右辅助面板属于主工作区的可召回上下文，�
 - route、section、filter、sheet 和面板展开状态属于 transient UI state，不进入语言空间模型、数据库、同步 manifest 或启动恢复。
 - 任何 Local Mock 或 unavailable 页面都必须说明当前边界、后续接入条件和不会发生的副作用。
 
+### 本地搜索结果导航
+
+在 iPhone 记录筛选条旁、iPad 顶部工具栏、Mac 工具栏与菜单及今日页打开搜索。查询仅在当前语言空间内执行，不自动发送给 Provider。面板丢弃其他空间、空对象 ID、类型不一致和过期的命中。变更查询后，前一次选择立即失效。
+
+记录命中打开目标详情，阅读命中打开文档，暂不定位到具体段落。记忆命中在列表顶部显示目标，离开列表后清除临时顺序。iPhone 保持四个 Tab，进入对应 Tab，其他 Tab 路径保留。关闭搜索取消未结束的查询。
+
 ## 5. 可演进部分
 
 - iPad 是否使用两栏或三栏，可根据可用屏幕宽度调整。
 - Mac 是否默认显示 Inspector，可根据窗口尺寸和任务场景调整。
 - iPad / macOS 是否自动根据窗口宽度收起辅助面板，后续在响应式布局设计时单独明确。
-- 全局搜索是否跨语言空间，可以在实现搜索功能时进一步明确。
+- 本地搜索限定当前语言空间。跨空间查询需要单独评估授权和导航边界。
 - Share Extension、Spotlight、Shortcuts、Widget 等外部入口后续单独设计。
 - 多窗口是否允许同时打开不同语言空间，后续在 macOS 实现时单独明确。
 

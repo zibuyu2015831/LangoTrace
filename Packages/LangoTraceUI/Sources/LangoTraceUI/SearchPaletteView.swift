@@ -2,12 +2,12 @@ import LangoTraceCore
 import SwiftUI
 
 /// Shared local-search palette used by the macOS command palette overlay and the
-/// iPad search sheet (E9). Renders grouped, space-scoped results from the
+/// iPhone and iPad search sheets (E9). Renders grouped, space-scoped results from the
 /// fully local FTS index; selecting a hit calls `onSelect`. The footer discloses
 /// that search is scoped to the current language space.
 struct SearchPaletteView: View {
     let spaceID: String
-    let onSelect: (SearchHit) -> Void
+    let onSelect: (SearchDestination) -> Void
     let onClose: () -> Void
 
     @Environment(\.localSearchActions) private var localSearchActions
@@ -15,7 +15,7 @@ struct SearchPaletteView: View {
 
     @FocusState private var queryFieldFocused: Bool
 
-    init(spaceID: String, onSelect: @escaping (SearchHit) -> Void, onClose: @escaping () -> Void) {
+    init(spaceID: String, onSelect: @escaping (SearchDestination) -> Void, onClose: @escaping () -> Void) {
         self.spaceID = spaceID
         self.onSelect = onSelect
         self.onClose = onClose
@@ -36,8 +36,25 @@ struct SearchPaletteView: View {
         .task {
             store.reconnect(localSearchActions)
             await store.prepare()
+            guard !Task.isCancelled else { return }
             queryFieldFocused = true
         }
+        .onDisappear { store.close() }
+        #if os(macOS)
+            .onExitCommand(perform: onClose)
+            .onMoveCommand { direction in
+                switch direction {
+                case .down: store.moveSelectionDown()
+                case .up: store.moveSelectionUp()
+                default: break
+                }
+            }
+        #endif
+    }
+
+    private func select(_ hit: SearchHit) {
+        guard let target = store.destination(for: hit) else { return }
+        onSelect(target)
     }
 
     private var queryField: some View {
@@ -50,16 +67,18 @@ struct SearchPaletteView: View {
                 .disabled(store.isIndexing || store.preparationFailed)
                 .onSubmit {
                     if let hit = store.selectedHit {
-                        onSelect(hit)
+                        select(hit)
                     }
                 }
-            if store.isIndexing {
+            if store.isIndexing || store.isSearching {
                 ProgressView().controlSize(.small)
             }
             Button {
                 onClose()
             } label: {
                 Image(systemName: "xmark.circle.fill")
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
                     .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
             }
             .buttonStyle(.plain)
@@ -77,13 +96,18 @@ struct SearchPaletteView: View {
         } else if store.showsZeroState {
             emptyState
         } else {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    ForEach(store.results.groups, id: \.kind) { group in
-                        groupView(group)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        ForEach(store.results.groups, id: \.kind) { group in
+                            groupView(group)
+                        }
                     }
+                    .padding(14)
                 }
-                .padding(14)
+                .onChange(of: store.selectedHitID) { _, id in
+                    if let id { proxy.scrollTo(id) }
+                }
             }
             .frame(maxHeight: 360)
         }
@@ -96,7 +120,7 @@ struct SearchPaletteView: View {
                 .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
             ForEach(group.hits) { hit in
                 Button {
-                    onSelect(hit)
+                    select(hit)
                 } label: {
                     hitRow(hit)
                 }
@@ -107,6 +131,8 @@ struct SearchPaletteView: View {
                         : Color.clear
                 )
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .accessibilityAddTraits(hit.id == store.selectedHitID ? .isSelected : [])
+                .id(hit.id)
             }
         }
     }
@@ -126,6 +152,7 @@ struct SearchPaletteView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(8)
+        .frame(minHeight: 44)
         .contentShape(Rectangle())
     }
 

@@ -198,19 +198,18 @@ struct MacMainView: View {
         }
     }
 
-    private func handleSearchSelection(_ hit: SearchHit) {
+    private func handleSearchSelection(_ destination: SearchDestination) {
         isSearchPresented = false
-        switch hit.kind {
-        case .entry:
+        switch destination {
+        case let .entry(id):
             selectedSection = .entries
-            selectedEntryID = hit.objectID
-            route = .entryDetail(hit.objectID)
-        case .readingDocument:
-            selectedSection = .reading
-            route = .overview
-        case .memoryItem:
-            selectedSection = .memory
-            route = .overview
+            if let entry = contentStore.entry(id: id) { showEntry(entry) }
+        case let .readingDocument(id):
+            selectSection(.reading)
+            Task { await readingLibraryStore.openDocument(id, platform: .mac) }
+        case let .memoryItem(id):
+            contentStore.memoryWorkspace.focusedItemID = id
+            selectSection(.memory)
         }
     }
 
@@ -306,6 +305,7 @@ private extension MacMainView {
                 onDeleteLanguageSpace: onDeleteLanguageSpace,
                 onInterfaceLanguagePreferenceChange: onInterfaceLanguagePreferenceChange,
                 onAppearancePreferenceChange: onAppearancePreferenceChange,
+                onShowSearch: { isSearchPresented = true },
                 onShowTransfer: { selectSection(.importExport) },
                 onShowEntry: showEntry,
                 onRoute: { route = $0 }

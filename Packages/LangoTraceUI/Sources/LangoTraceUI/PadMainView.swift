@@ -105,13 +105,17 @@ struct PadMainView: View {
             case .search:
                 SearchPaletteView(
                     spaceID: languageSpace.id,
-                    onSelect: { hit in
+                    onSelect: { destination in
                         presentedSheet = nil
-                        if hit.kind == .entry {
-                            selectedEntryID = hit.objectID
-                            setRoute(.entryDetail(hit.objectID))
-                        } else if hit.kind == .memoryItem {
-                            setRoute(.workspace)
+                        switch destination {
+                        case let .entry(id):
+                            if let entry = contentStore.entry(id: id) { selectEntry(entry) }
+                        case let .readingDocument(id):
+                            setRoute(.reading)
+                            Task { await readingLibraryStore.openDocument(id, platform: .pad) }
+                        case let .memoryItem(id):
+                            contentStore.memoryWorkspace.focusedItemID = id
+                            setRoute(.memory)
                         }
                     },
                     onClose: { presentedSheet = nil }

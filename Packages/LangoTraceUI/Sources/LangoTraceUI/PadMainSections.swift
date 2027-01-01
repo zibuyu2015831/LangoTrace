@@ -380,7 +380,7 @@ struct PadWorkspaceContentView: View {
             VStack(alignment: .leading, spacing: 14) {
                 SectionCaption(titleKey: "pad.memory.section.title", subtitleKey: "pad.memory.section.subtitle")
                 SectionCaption(titleKey: "phone.memory.deposited.title", subtitleKey: "phone.memory.deposited.subtitle")
-                DepositedMemoryList(state: contentStore.memoryWorkspace.items)
+                DepositedMemoryList(workspace: contentStore.memoryWorkspace)
                 MemoryLayerSummaryView(memoryItems: memoryItems)
                 ForEach(memoryItems) { item in
                     CompactPanel(title: item.text, text: item.note, systemImage: "bookmark")

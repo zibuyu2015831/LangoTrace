@@ -18,13 +18,15 @@ struct MemoryReadError<Value: Sendable>: View {
 }
 
 struct DepositedMemoryList: View {
-    let state: MemoryReadState<[DepositedMemoryItem]>
+    let workspace: MemoryWorkspace
+    private var state: MemoryReadState<[DepositedMemoryItem]> { workspace.items }
     @Environment(\.memoryDepositActions) private var actions
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             MemoryReadError(state: state)
-            if let items = state.value {
+            if state.value != nil {
+                let items = workspace.displayItems
                 if items.isEmpty, state.failure == nil {
                     LocalizedCompactPanel(
                         titleKey: "memory.deposited.empty.title",
@@ -33,13 +35,14 @@ struct DepositedMemoryList: View {
                     )
                 } else {
                     ForEach(items) { item in
-                        CompactPanel(title: item.text, text: item.note, systemImage: "checkmark.seal")
+                        CompactPanel(title: item.text, text: item.note, systemImage: item.id == workspace.focusedItemID ? "magnifyingglass" : "checkmark.seal")
                     }
                 }
             } else if state.failure == nil {
                 ProgressView()
             }
         }
+        .onDisappear { workspace.focusedItemID = nil }
         .task(id: state.revision) { await state.refresh(actions.listDeposited) }
     }
 }

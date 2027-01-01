@@ -155,11 +155,14 @@ struct PremiumUIBehaviorTests {
         #expect(EntryRenderingStatus.status(for: rendering(isMock: false)) == .ready)
     }
 
-    @Test("Unavailable capability content uses stable localization keys")
-    func unavailableCapabilityContentUsesStableLocalizationKeys() {
-        #expect(MacUnavailableContent(kind: "search").content == .search)
-        #expect(MacUnavailableContent(kind: "import-export").content == .importExport)
-        #expect(MacUnavailableContent(kind: "unknown").content == .generic)
+    @Test("Search and import are actionable on the Mac workspace")
+    func workspaceActions() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/LangoTraceUI")
+        let source = try String(contentsOf: root.appendingPathComponent("MacWorkspaceContentView.swift"), encoding: .utf8)
+        #expect(source.contains("action: onShowSearch"))
+        #expect(source.contains("action: onShowTransfer"))
+        #expect(!source.contains("macUnavailableView"))
     }
 
     @Test("Stage two sample paths keep migrated chrome in localization resources")

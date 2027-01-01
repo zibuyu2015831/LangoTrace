@@ -27,6 +27,7 @@ struct MacWorkspaceContentView: View {
     let onDeleteLanguageSpace: (String) -> Void
     let onInterfaceLanguagePreferenceChange: (InterfaceLanguagePreference) -> Void
     let onAppearancePreferenceChange: (AppearancePreference) -> Void
+    let onShowSearch: () -> Void
     let onShowTransfer: () -> Void
     let onShowEntry: (LearningEntry) -> Void
     let onRoute: (MacWorkspaceRoute) -> Void
@@ -80,8 +81,6 @@ struct MacWorkspaceContentView: View {
             CompanionChatView(languageSpace: languageSpace, seed: seed)
         case .languageSpaceManagement:
             languageSpaceManagement
-        case let .unavailable(kind):
-            macUnavailableView(kind: kind)
         }
     }
 
@@ -127,9 +126,9 @@ struct MacWorkspaceContentView: View {
                 CapabilityStatusRow(
                     localizedTitleKey: "mac.searchFilter.title",
                     localizedSummaryKey: "mac.searchFilter.summary",
-                    status: .unavailable,
+                    status: .ready,
                     systemImage: "magnifyingglass",
-                    action: { onRoute(.unavailable("search")) }
+                    action: onShowSearch
                 )
                 CapabilityStatusRow(
                     localizedTitleKey: "mac.bulkImport.title",
@@ -198,7 +197,7 @@ struct MacWorkspaceContentView: View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader(titleKey: "mac.memory.section.title", subtitleKey: "mac.memory.section.subtitle")
             SectionHeader(titleKey: "phone.memory.deposited.title", subtitleKey: "phone.memory.deposited.subtitle")
-            DepositedMemoryList(state: contentStore.memoryWorkspace.items)
+            DepositedMemoryList(workspace: contentStore.memoryWorkspace)
             MemoryLayerSummaryView(memoryItems: memoryItems)
             ForEach(memoryItems) { item in
                 CompactPanel(title: item.text, text: item.note, systemImage: "bookmark")
@@ -344,11 +343,6 @@ struct MacWorkspaceContentView: View {
                 systemImage: "gearshape"
             )
         }
-    }
-
-    private func macUnavailableView(kind: String) -> some View {
-        let content = MacUnavailableContent(kind: kind)
-        return UnavailableCapabilityView(content: content.content)
     }
 
     private var sentenceAudioStates: [String: SentenceAudioPresentationState] {

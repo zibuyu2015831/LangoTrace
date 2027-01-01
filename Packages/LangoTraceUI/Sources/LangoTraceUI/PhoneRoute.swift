@@ -19,6 +19,7 @@ enum PhoneRoute: Hashable {
 
 enum PhoneSheet: Identifiable {
     case entryEditor
+    case search
     case photoWriting
     case languageSpaceSwitcher
 
@@ -26,6 +27,8 @@ enum PhoneSheet: Identifiable {
         switch self {
         case .entryEditor:
             "entry-editor"
+        case .search:
+            "search"
         case .photoWriting:
             "photo-writing"
         case .languageSpaceSwitcher:

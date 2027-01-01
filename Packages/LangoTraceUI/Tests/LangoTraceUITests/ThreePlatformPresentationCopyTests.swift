@@ -19,6 +19,7 @@ struct ThreePlatformPresentationCopyTests {
             "practice.",
             "requestPreview.",
             "settings.",
+            "search.",
             "transfer.",
             "unavailable.",
         ]
@@ -41,6 +42,17 @@ struct ThreePlatformPresentationCopyTests {
                     "\(key) [\(locale)] exposes engineering wording: \(matches.joined(separator: ", "))"
                 )
             }
+        }
+    }
+
+    @Test("Local search has translated instructions and actions for every interface language")
+    func searchCopy() throws {
+        let catalog = try StringCatalog.load(from: sourceFileURL(named: "Resources/Localizable.xcstrings"))
+        let languages = Set(InterfaceLanguagePreference.supportedLanguageCodes)
+        for (key, entry) in catalog.strings
+            where key.hasPrefix("search.") || key.hasPrefix("mac.searchFilter.") || key == "common.search"
+        {
+            #expect(languages.isSubset(of: entry.localizedValues.map(\.locale)), "Missing translations for \(key)")
         }
     }
 
