@@ -1,0 +1,73 @@
+import Foundation
+@testable import LangoTrace
+import LangoTraceCore
+import LangoTraceData
+import LangoTraceUI
+import XCTest
+
+final class CompanionRequestBoundaryTests: XCTestCase {
+    func testEquivalentUnicodeEditInvalidatesPendingRecord() throws {
+        let database = try AppDatabase.inMemory()
+        let environment = AppEnvironment.bootstrap(preopenedDatabase: database)
+        let space = try makeSpace(environment, target: "en")
+        let content = GRDBLearningContentRepository(database: database)
+        let original = "caf\u{E9}"
+        let replacement = "cafe\u{301}"
+        XCTAssertEqual(original, replacement)
+        XCTAssertFalse(original.utf8.elementsEqual(replacement.utf8))
+        let entry = try content.createEntry(
+            NewLearningEntryDraft(title: "Coffee", body: original, source: .typedText, scene: "Daily"), in: space.id
+        )
+        let thread = try GRDBCompanionRepository(writer: database.writer).loadOrCreateThread(spaceID: space.id)
+        let context = CompanionSendContext(
+            threadID: thread.id, spaceID: space.id, sourceEntryID: entry.id, isCancelled: { false }
+        )
+        let factory = SharedAppDatabaseFactory(preopenedDatabase: database)
+        let pending = try XCTUnwrap(loadCompanionSendState(context: context, databaseFactory: factory))
+        XCTAssertTrue(pending.sourceIsCurrent())
+        XCTAssertTrue(try XCTUnwrap(pending.seedEntryBody).utf8.elementsEqual(original.utf8))
+
+        _ = try content.updateEntryBody(entryID: entry.id, spaceID: space.id, body: replacement)
+        XCTAssertFalse(pending.sourceIsCurrent())
+        let fresh = try XCTUnwrap(loadCompanionSendState(context: context, databaseFactory: factory))
+        XCTAssertTrue(fresh.sourceIsCurrent())
+        XCTAssertTrue(try XCTUnwrap(fresh.seedEntryBody).utf8.elementsEqual(replacement.utf8))
+    }
+
+    func testCancellationAndCrossSpaceRequestsFailBeforeProviderLookup() async throws {
+        let database = try AppDatabase.inMemory()
+        let environment = AppEnvironment.bootstrap(preopenedDatabase: database)
+        let space = try makeSpace(environment, target: "en")
+        let other = try makeSpace(environment, target: "ja")
+        let entry = try GRDBLearningContentRepository(database: database).createEntry(
+            NewLearningEntryDraft(title: "Test", body: "Private", source: .typedText, scene: "Daily"), in: other.id
+        )
+        let repository = GRDBCompanionRepository(writer: database.writer)
+        let thread = try repository.loadOrCreateThread(spaceID: space.id)
+        let actions = environment.companionChatActions
+        func send(_ spaceID: String, entryID: String? = nil, cancelled: Bool = false) async -> CompanionSendOutcome {
+            let context = CompanionSendContext(
+                threadID: thread.id, spaceID: spaceID, sourceEntryID: entryID, isCancelled: { cancelled }
+            )
+            return await actions.send(context, "Hello") { _ in XCTFail("Unexpected partial reply") }
+        }
+
+        let ordinary = await send(space.id)
+        XCTAssertEqual(ordinary, .failed(.providerUnavailable))
+        let cancelled = await send(space.id, cancelled: true)
+        XCTAssertEqual(cancelled, .failed(.cancelled))
+        let wrongThread = await send(other.id, entryID: entry.id)
+        XCTAssertEqual(wrongThread, .failed(.other))
+        let wrongRecord = await send(space.id, entryID: entry.id)
+        XCTAssertEqual(wrongRecord, .failed(.other))
+        XCTAssertTrue(try repository.messagePage(threadID: thread.id).messages.isEmpty)
+    }
+
+    private func makeSpace(_ environment: AppEnvironment, target: String) throws -> LanguageSpace {
+        try environment.makeLanguageSpaceRepository().createLanguageSpace(
+            input: CreateLanguageSpaceInput(
+                nativeLanguageCode: "zh-Hans", targetLanguageCode: target, level: .b1, displayName: target
+            )
+        )
+    }
+}
