@@ -151,14 +151,11 @@ class ProbeOpenAICompatibleAPITests(unittest.TestCase):
         self.assertNotIn("embedding\":[", rendered)
 
     def test_http_401_is_classified_as_authentication_failed(self) -> None:
+        body = io.BytesIO(b"private error response")
+        failure = probe.HTTPError("https://example.test", 401, "Unauthorized", hdrs=None, fp=body)
+
         def opener(request, timeout):
-            raise probe.HTTPError(
-                request.full_url,
-                401,
-                "Unauthorized",
-                hdrs=None,
-                fp=None,
-            )
+            raise failure
 
         result = probe.run_probe(
             base_url="https://example.test",
@@ -170,6 +167,8 @@ class ProbeOpenAICompatibleAPITests(unittest.TestCase):
         )
 
         self.assertFalse(result.ok)
+        self.assertTrue(body.closed)
+        self.assertNotIn("private error response", result.detail)
         self.assertEqual(result.category, "authentication_failed")
         self.assertNotIn("sk-secret", result.detail)
 

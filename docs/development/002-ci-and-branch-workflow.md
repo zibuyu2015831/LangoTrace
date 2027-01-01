@@ -92,6 +92,8 @@ PR CI 从合并基点计算变更范围，移动文件同时计入原路径和�
 | `APP_FEATURE_ASSEMBLIES` 已登记的装配文件 | UI 包，保留跨层回归 | iPhone、iPad、macOS 构建及 LangoTraceAppTests |
 | App 启动入口、共享基础设施、其他 App 文件、项目与 CI 配置 | 七个包 | 三端构建及 LangoTraceAppTests |
 
+普通 AI、Speech、Sync 生产文件验证对应包、macOS 构建和 AppTests。任一本地包的 Package.swift，或 IOS_BUILD_FILES 中的 KeychainAIProviderCredentialStore.swift、TTSAudioPlaybackService.swift 还会构建 iPhone 与 iPad。包集合仍按依赖闭包选取。新增平台条件编译或 SDK 依赖时核查该清单，改名时同时核查原路径。工具测试扫描现有单行 Apple 平台条件与 SwiftPM 字面量本地包引用，无法识别的写法需要人工评估并维护规则。
+
 混合改动取各路径所需验证范围的并集。测试文件改名或移动时同时检查原路径与目标路径。仅 AppTests 时即使包列表为空仍要启动 macOS 作业，跳过 Swift Package 构建缓存。可运行 `python3 scripts/changed_validation_scope.py --base origin/main --head HEAD` 检查实际分类。
 
 运行 Swift Package 测试时，先尝试还原共享构建缓存。PR 只读缓存，因为 [GitHub 将 PR 创建的缓存限制在该合并引用](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)。只有在 `main` 或 `dev` 上成功完成非 PR 验证、还原步骤生成有效键且没有精确命中时，才执行 `Save shared Swift package builds`。同一 PR 重跑时可能重新编译。缓存缺失不影响测试范围。核查耗时时，分别查看排队、包测试、构建和保存步骤，PR 的保存步骤应被跳过。
