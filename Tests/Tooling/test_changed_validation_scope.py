@@ -1,6 +1,7 @@
 import json
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -16,6 +17,67 @@ def classify(*paths, event="pull_request"):
 
 
 class ChangedValidationScopeTests(unittest.TestCase):
+    def test_package_tests_do_not_rebuild_app_or_dependents(self):
+        result = classify("Packages/LangoTraceCore/Tests/CoreTests/Example.swift", "docs/index.md")
+        self.assertEqual(result["packages"], ["LangoTraceCore"])
+        self.assertFalse(result["needs_app_build"])
+        self.assertFalse(result["needs_ios_builds"])
+
+    def test_mixed_test_and_source_use_union_and_source_platforms(self):
+        result = classify("Packages/LangoTraceCore/Tests/Test.swift", "Packages/LangoTraceAI/Sources/AI.swift")
+        self.assertEqual(result["packages"], ["LangoTraceCore", "LangoTraceAI"])
+        self.assertTrue(result["needs_app_build"])
+        self.assertFalse(result["needs_ios_builds"])
+
+    def test_package_markdown_resource_is_not_docs_only(self):
+        result = classify("Packages/LangoTraceUI/Sources/Resources/Article.md")
+        self.assertEqual(result["packages"], ["LangoTraceUI"])
+
+    def test_explicit_push_is_full(self):
+        self.assertTrue(classify("Packages/LangoTraceUI/Tests/Test.swift", event="push")["full_validation"])
+
+    def test_pr_diff_keeps_rename_source_and_ignores_main_only_changes(self):
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            def git(*args):
+                return subprocess.check_output(["git", *args], cwd=directory, text=True).strip()
+
+            git("init", "-q", "-b", "base")
+            git("config", "user.email", "test@example.invalid")
+            git("config", "user.name", "Test")
+            git("config", "commit.gpgsign", "false")
+            source = Path(directory, "Packages/LangoTraceUI/Sources/练习.swift")
+            source.parent.mkdir(parents=True)
+            source.write_text("test")
+            git("add", ".")
+            git("commit", "-qm", "base")
+            git("branch", "topic")
+            Path(directory, "project.yml").touch()
+            git("add", ".")
+            git("commit", "-qm", "main only")
+            git("switch", "-q", "topic")
+            source.rename(Path(directory, "README.md"))
+            git("add", "-A")
+            git("commit", "-qm", "rename")
+            output = subprocess.check_output(
+                [sys.executable, str(SCRIPT), "--base", "base", "--head", "topic"],
+                cwd=directory, text=True,
+            )
+            self.assertEqual(json.loads(output)["packages"], ["LangoTraceUI"])
+
+    def test_workflow_outputs_are_append_only_and_preserve_package_names(self):
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            output = Path(directory, "outputs")
+            output.write_text("prior=value\n")
+            subprocess.check_output([
+                sys.executable, str(SCRIPT), "--github-output", str(output),
+                "--paths", "Packages/LangoTraceData/Sources/Data.swift",
+            ])
+            self.assertEqual(output.read_text().splitlines(), [
+                "prior=value", "full_validation=false",
+                "packages=LangoTraceData,LangoTraceLearnerModel,LangoTraceUI",
+                "needs_app_build=true", "needs_ios_builds=true",
+            ])
+
     def test_docs_only_skips_code_validation(self):
         result = classify("docs/README.md", "README.md")
         self.assertFalse(result["full_validation"])

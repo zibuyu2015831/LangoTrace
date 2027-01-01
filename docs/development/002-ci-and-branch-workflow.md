@@ -8,7 +8,7 @@
 
 ## 1. CI 是什么
 
-- `.github/workflows/ci.yml` 在 GitHub 托管的 `macos-15` runner 上提供针对性 PR 验证和全量门禁。PR 会由 `scripts/changed_validation_scope.py` 按 changed paths 选择受影响 package 依赖闭包，并在需要时运行 macOS App build/test 或三端构建。main push 和手动 `workflow_dispatch` 继续运行 `scripts/verify.sh` 等价的全量门禁，包含 7 个 Swift Package 测试、`xcodegen generate`、iPhone / iPad / macOS 三端构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、`scripts/check-docs.sh` 和 `git diff --check`。
+- `.github/workflows/ci.yml` 在 GitHub 托管的 `macos-15` runner 上提供针对性 PR 验证和全量门禁。PR 会由 `scripts/changed_validation_scope.py` 按 changed paths 选择受影响 package 依赖闭包，并在需要时运行 macOS App build/test 或三端构建。带 `[ci]` 的 main / dev push 和手动 `workflow_dispatch` 继续运行 `scripts/verify.sh` 等价的全量门禁，包含 7 个 Swift Package 测试、`xcodegen generate`、iPhone / iPad / macOS 三端构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、`scripts/check-docs.sh` 和 `git diff --check`。
 - 本地 `scripts/verify.sh` 仍是开发收尾的权威门禁；远程 CI 是合并前的二次确认，不替代本地验证。
 - job 配了 `timeout-minutes: 40`，作为测试或构建挂起的硬兜底，避免 macOS runner 跑满默认 360 分钟浪费额度。若正常全流程（含三端构建）逼近该上限，应排查是否有挂起而非直接调大。
 - runner 默认 Xcode 与本机（Xcode 26 / iOS 26.5）不一定同代。工程部署目标为 iOS 18.0 / macOS 15.0 / Swift 6.0，可在 Xcode 16.x runner 上编译；CI 的 iOS 模拟器目标以本地基线（iPhone 17 / iPad Pro 13-inch (M5)）为优先，runner 镜像缺失时自动回退到最新同类模拟器或 generic SDK 构建。调整本地基线设备时应同步检查 CI 解析逻辑。
@@ -84,7 +84,7 @@ gh workflow run ci.yml --ref dev         # 手动触发
 
 后续开发按可独立验收的功能点拆分 PR。一个 PR 应对应一个清晰的行为变化、缺陷修复或架构切片，并包含该切片所需的测试、文档和验证记录。与当前功能无关的改动不应顺手塞入同一个 PR。
 
-PR CI 会先判断变更范围。只修改 `docs/` 或 Markdown 的 PR 运行 Ubuntu 上的 `Docs & Sanity` 轻量检查。package 变更运行受影响 package 的依赖闭包测试，并按规则补充 macOS App build/test 或三端构建。App、工程、脚本、workflow 或未知路径变更继续运行完整的 macOS `Build & Test`。同一 PR 推送新提交时，旧的运行会自动取消，避免重复消耗 runner。新增 package 或改变依赖图时，必须同步更新 `scripts/changed_validation_scope.py` 和 `Tests/Tooling/test_changed_validation_scope.py`。
+PR CI 从合并基点计算变更范围，移动文件同时计入原路径和新路径。只修改 `docs/` 或根目录 Markdown 的 PR 运行 Ubuntu 上的 `Docs & Sanity` 轻量检查。只改已知包的 `Tests/` 时仅测试所属包，跳过 App 构建。包内生产代码或资源变更运行受影响 package 的依赖闭包测试，并按规则补充 macOS App build/test 或三端构建。App、工程、脚本、workflow 或未知路径变更继续运行完整的 macOS `Build & Test`。同一 PR 推送新提交时，旧的运行会自动取消，避免重复消耗 runner。新增 package 或改变依赖图时，必须同步更新 `scripts/changed_validation_scope.py` 和 `Tests/Tooling/test_changed_validation_scope.py`。
 
 允许使用堆叠 PR 来拆分存在依赖关系的功能点：
 
@@ -174,7 +174,7 @@ gh run view <run-id> --web            # 在浏览器打开该 run
 
 - Python tooling 步骤始终运行，因为它只使用 fake response 的本地单元测试，不需要 `OPENAI_COMPATIBLE_API_KEY`。真实 Provider 连通性探针仍需显式在开发机运行，不进入 CI。
 - 模拟器 `destination` 解析失败时，优先检查 `Resolve iOS Simulator destinations` 步骤日志中的 `Resolved iPhone/iPad destination`。
-- SwiftLint / SwiftFormat 在 runner 上用 `brew` 装最新版，可能比本地新而报新规则；必要时在本地对齐版本复现。
+- SwiftLint 通过 brew 安装，SwiftFormat 按 workflow 固定版本与校验值。两项均在 Swift 编译前运行，检查失败时一并查看两项输出。
 - 某步骤长时间无进展疑似挂起时，并行 `swift test` 的块缓冲会让日志难以定位卡点。临时把该步骤改为 `script -q /dev/null swift test … --no-parallel`（macOS 无 `stdbuf` / `timeout`，用 `script` 伪终端强制实时行输出 + 串行），重跑后日志最后一条 `started` 即挂起用例；定位修复后回滚该诊断改动。可配一个轮询脚本在预算内 `gh run cancel` 以省额度。
 
 ## 7. secret 配置（可选）

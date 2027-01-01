@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 from collections.abc import Iterable
 from pathlib import Path
@@ -43,32 +44,13 @@ IOS_BUILD_PACKAGES = {
     "LangoTraceUI",
 }
 
-DOC_ONLY_SUFFIXES = {".md", ".mdx"}
-DOC_ONLY_PREFIXES = ("docs/",)
-FULL_VALIDATION_PREFIXES = (
-    ".github/workflows/",
-    "LangoTraceApp/",
-    "scripts/",
-    "Tests/Tooling/",
-    "project.yml",
-    "LangoTrace.xcodeproj/",
-)
-
-
-def _is_docs_only(path: str) -> bool:
-    normalized = path.strip().replace("\\", "/")
-    if not normalized:
-        return True
-    return normalized.startswith(DOC_ONLY_PREFIXES) or Path(normalized).suffix in DOC_ONLY_SUFFIXES
-
-
-def _package_for_path(path: str) -> str | None:
-    parts = path.replace("\\", "/").split("/")
-    if len(parts) >= 2 and parts[0] == "Packages":
-        candidate = parts[1]
-        if candidate in PACKAGE_ORDER:
-            return candidate
-    return None
+def _full_validation() -> dict[str, object]:
+    return {
+        "full_validation": True,
+        "packages": [],
+        "needs_app_build": True,
+        "needs_ios_builds": True,
+    }
 
 
 def classify_paths(paths: Iterable[str], event: str = "pull_request") -> dict[str, object]:
@@ -78,51 +60,36 @@ def classify_paths(paths: Iterable[str], event: str = "pull_request") -> dict[st
     also chooses full validation because it has no trustworthy diff boundary.
     """
 
-    normalized_paths = [path.strip().replace("\\", "/") for path in paths if path.strip()]
-    if event == "workflow_dispatch" or not normalized_paths:
-        return {
-            "full_validation": True,
-            "packages": [],
-            "needs_app_build": True,
-            "needs_ios_builds": True,
-        }
+    if event != "pull_request":
+        return _full_validation()
 
     affected: set[str] = set()
     needs_app_build = False
     needs_ios_builds = False
-
-    for path in normalized_paths:
-        if _is_docs_only(path):
+    saw_path = False
+    for path in paths:
+        if not path:
             continue
-        if any(path == prefix.rstrip("/") or path.startswith(prefix) for prefix in FULL_VALIDATION_PREFIXES):
-            return {
-                "full_validation": True,
-                "packages": [],
-                "needs_app_build": True,
-                "needs_ios_builds": True,
-            }
+        saw_path = True
+        parts = path.split("/")
+        if parts[0] != "Packages":
+            if path.startswith("docs/") or (len(parts) == 1 and Path(path).suffix in {".md", ".mdx"}):
+                continue
+            return _full_validation()
 
-        package = _package_for_path(path)
-        if package is None:
-            return {
-                "full_validation": True,
-                "packages": [],
-                "needs_app_build": True,
-                "needs_ios_builds": True,
-            }
-
+        if len(parts) < 3 or parts[1] not in PACKAGE_DEPENDENT_CLOSURE:
+            return _full_validation()
+        package = parts[1]
+        if parts[2] == "Tests":
+            affected.add(package)
+            continue
         affected.update(PACKAGE_DEPENDENT_CLOSURE[package])
         needs_app_build = True
         needs_ios_builds = needs_ios_builds or package in IOS_BUILD_PACKAGES
 
+    if not saw_path:
+        return _full_validation()
     ordered_packages = [package for package in PACKAGE_ORDER if package in affected]
-    if not ordered_packages:
-        return {
-            "full_validation": False,
-            "packages": [],
-            "needs_app_build": False,
-            "needs_ios_builds": False,
-        }
     return {
         "full_validation": False,
         "packages": ordered_packages,
@@ -133,12 +100,11 @@ def classify_paths(paths: Iterable[str], event: str = "pull_request") -> dict[st
 
 def _git_changed_paths(base: str, head: str) -> list[str]:
     result = subprocess.run(
-        ["git", "diff", "--name-only", base, head],
+        ["git", "diff", "--no-renames", "--name-only", "-z", f"{base}...{head}", "--"],
         check=True,
         capture_output=True,
-        text=True,
     )
-    return result.stdout.splitlines()
+    return [os.fsdecode(path) for path in result.stdout.split(b"\0") if path]
 
 
 def main() -> None:
@@ -148,6 +114,7 @@ def main() -> None:
     parser.add_argument("--head")
     parser.add_argument("--paths-file", type=Path)
     parser.add_argument("--paths", nargs="*", default=[])
+    parser.add_argument("--github-output", type=Path)
     args = parser.parse_args()
 
     if args.paths_file:
@@ -157,7 +124,13 @@ def main() -> None:
     else:
         paths = args.paths
 
-    print(json.dumps(classify_paths(paths, event=args.event), sort_keys=True))
+    scope = classify_paths(paths, event=args.event)
+    print(json.dumps(scope, sort_keys=True))
+    if args.github_output:
+        with args.github_output.open("a", encoding="utf-8") as output:
+            for key, value in scope.items():
+                encoded = ",".join(value) if isinstance(value, list) else json.dumps(value)
+                print(f"{key}={encoded}", file=output)
 
 
 if __name__ == "__main__":
