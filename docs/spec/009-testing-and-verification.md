@@ -17,9 +17,9 @@
 | 任务类型 | 最低验证 | 追加验证 |
 | --- | --- | --- |
 | 纯文档 | `find docs -maxdepth 3 -type f \| sort`、占位扫描、`git diff --check`、`git status --short` | 影响代码事实或核心决策时做语义审查 |
-| Swift package 逻辑 | 对应 package 的 `swift test` | 收尾运行 `scripts/verify.sh` |
-| SwiftUI 页面 / 路由 | `swift test --package-path Packages/LangoTraceUI` | iPhone / iPad / macOS 手动或截图验证 |
-| 数据库 / 附件 / 导出 | Repository、迁移、附件和导出测试 | 启动恢复、隐私扫描、`scripts/verify.sh` |
+| Swift package 逻辑 | 所属包的聚焦测试 | PR 验证受影响的依赖包，发布前在远端执行完整回归 |
+| SwiftUI 页面 / 路由 | `swift test --package-path Packages/LangoTraceUI --filter <相关套件>` | iPhone / iPad / macOS 手动或截图验证 |
+| 数据库 / 附件 / 导出 | Repository、迁移、附件和导出测试 | 启动恢复、隐私扫描及按风险选择的远端回归 |
 | AI Provider / Prompt | Provider、Prompt、结构化输出和失败测试 | 请求预览、日志脱敏和外部请求边界验证 |
 | 权限 / Speech / OCR / TTS / 练习录音 | 权限状态、Speech seam、TTS adapter / repository / UI 状态测试、练习录音 media artifact schema / metadata 测试 | 真机或模拟器权限、TTS 试听、录音 staging -> ready artifact、外部 Provider 失败路径手动验证 |
 | 本地化 | Core 语言偏好测试、String Catalog 检查 | 多语言截图、Dynamic Type、长文本和发布材料检查 |
@@ -31,7 +31,8 @@
 - 任何完成声明前必须有本轮新运行的验证证据。
 - 文档任务至少运行入口文档列出的四个文档检查命令。
 - Swift 日常改动先运行所属包的聚焦测试，提交后按变更范围核对 PR 检查。完整发布验证或需要全量回归时在远端执行，说明尚未验证的范围。
-- `scripts/verify.sh` 是 Swift 工程收尾门禁，至少覆盖 XcodeGen、Xcode project list、Core/Data/AI/Speech/Sync/LearnerModel/UI package 测试、Python tooling tests、iPhone build、iPad build、macOS build、SwiftLint、SwiftFormat 和文档占位扫描。
+- `scripts/verify.sh` 定义完整验证范围，至少覆盖 XcodeGen、Xcode project list、Core/Data/AI/Speech/Sync/LearnerModel/UI package 测试、Python tooling tests、iPhone build、iPad build、macOS build、SwiftLint、SwiftFormat 和文档占位扫描。
+- Ubuntu 范围判定任务在申请 macOS runner 前执行 Python 工具测试，并对 PR 合并基点到分支头执行空白检查。只改 `Tests/README.md` 或 `Tests/Tooling/` 顶层可发现的 Python 测试时跳过 Swift 构建。包内 Markdown 资源仍按包代码分类。
 - `.github/workflows/ci.yml` 是远端验证入口。PR 根据 `scripts/changed_validation_scope.py` 运行受影响 package 的依赖闭包和必要的 App build，仅变更包内测试时只运行对应包，带 `[ci]` 的 main / dev push 与手动 workflow 继续跑 `scripts/verify.sh` 等价的全量 package 测试、三端构建、lint 和 `scripts/check-docs.sh`。`scripts/verify.sh` 仍是全量验证内容的权威定义。
 - **测试场所策略（设备感知）**：本机开发设备是 MacBook Air M4（被动散热，长时间编译易发烫/超时），因此**重测试一律放 GitHub Actions**——全量验证、三端 `xcodebuild` 构建、跨多包测试、长时间套件都在 macOS runner 上跑；**本机只做轻量动作**——单个改动包的 `swift test --package-path`、`swiftformat .` / `swiftlint --no-cache` 自查、文档检查，不在本机跑全量 `verify.sh` 或三端构建。详见 [002 Runbook §1.1](../development/002-ci-and-branch-workflow.md)。
 - **仓库可见性约定**：public 仓库 Actions 免费无上限，private 仓库 macOS 额度紧（10× 倍率，约 200 分钟/月）。仓库平时可保持 private，**需要跑 CI 前临时设为 public**（`Settings → Danger Zone → Change visibility`），跑完可设回 private；AI 在触发 CI 前应主动提醒用户切到 public。

@@ -84,7 +84,7 @@ gh workflow run ci.yml --ref dev         # 手动触发
 
 后续开发按可独立验收的功能点拆分 PR。一个 PR 应对应一个清晰的行为变化、缺陷修复或架构切片，并包含该切片所需的测试、文档和验证记录。与当前功能无关的改动不应顺手塞入同一个 PR。
 
-PR CI 从合并基点计算变更范围，移动文件同时计入原路径和新路径。只修改 `docs/` 或根目录 Markdown 的 PR 运行 Ubuntu 上的 `Docs & Sanity` 轻量检查。只改已知包的 `Tests/` 时仅测试所属包，跳过 App 构建。包内生产代码或资源变更运行受影响 package 的依赖闭包测试，并按规则补充 macOS App build/test 或三端构建。App、工程、脚本、workflow 或未知路径变更继续运行完整的 macOS `Build & Test`。同一 PR 推送新提交时，旧的运行会自动取消，避免重复消耗 runner。新增 package 或改变依赖图时，必须同步更新 `scripts/changed_validation_scope.py` 和 `Tests/Tooling/test_changed_validation_scope.py`。
+PR CI 从合并基点计算变更范围，移动文件同时计入原路径和新路径。Ubuntu 的范围判定任务检查 PR 实际差异中的空白错误并执行 Python 工具测试，失败时不启动 macOS 构建。只修改 `docs/`、根目录 Markdown、`Tests/README.md` 或 `Tests/Tooling/` 顶层可被 unittest 发现的 `test_*.py` 时只运行该任务和 `Docs & Sanity`。只改已知包的 `Tests/` 时仅测试所属包，跳过 App 构建。包内生产代码或资源变更运行受影响 package 的依赖闭包测试，并按规则补充 macOS App build/test 或三端构建。App、工程、脚本、workflow 或未知路径变更继续运行完整的 macOS `Build & Test`。同一 PR 推送新提交时，旧的运行会自动取消，避免重复消耗 runner。新增 package 或改变依赖图时，必须同步更新 `scripts/changed_validation_scope.py` 和 `Tests/Tooling/test_changed_validation_scope.py`。
 
 等待检查时可以从最新集成分支继续独立任务。先提交当前分支并保存 PR 号与提交 SHA，再切分支，避免本机并发构建争用同一 SwiftPM 缓存。使用 `gh pr checks <PR号> --watch --fail-fast` 在后台跟踪。检查失败时读取对应 run 的失败步骤，在原分支用最小测试复现，修复并推送后重新核对最新提交。排队与测试失败分开处理。
 
@@ -174,7 +174,7 @@ gh run view <run-id> --web            # 在浏览器打开该 run
 
 排查提示：
 
-- Python tooling 步骤始终运行，因为它只使用 fake response 的本地单元测试，不需要 `OPENAI_COMPATIBLE_API_KEY`。真实 Provider 连通性探针仍需显式在开发机运行，不进入 CI。
+- Python tooling 步骤在 PR、手动运行和显式 [ci] push 中执行，因为它只使用 fake response 的本地单元测试，不需要 `OPENAI_COMPATIBLE_API_KEY`。真实 Provider 连通性探针仍需显式在开发机运行，不进入 CI。
 - 模拟器 `destination` 解析失败时，优先检查 `Resolve iOS Simulator destinations` 步骤日志中的 `Resolved iPhone/iPad destination`。
 - SwiftLint 通过 brew 安装，SwiftFormat 按 workflow 固定版本与校验值。两项均在 Swift 编译前运行，检查失败时一并查看两项输出。
 - 某步骤长时间无进展疑似挂起时，并行 `swift test` 的块缓冲会让日志难以定位卡点。临时把该步骤改为 `script -q /dev/null swift test … --no-parallel`（macOS 无 `stdbuf` / `timeout`，用 `script` 伪终端强制实时行输出 + 串行），重跑后日志最后一条 `started` 即挂起用例；定位修复后回滚该诊断改动。可配一个轮询脚本在预算内 `gh run cancel` 以省额度。

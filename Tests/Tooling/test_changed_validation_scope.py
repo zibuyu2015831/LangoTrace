@@ -78,6 +78,27 @@ class ChangedValidationScopeTests(unittest.TestCase):
                 "needs_app_build=true", "needs_ios_builds=true",
             ])
 
+    def test_tooling_tests_and_project_test_index_skip_swift(self):
+        for path in ("Tests/README.md", "Tests/Tooling/test_example.py"):
+            with self.subTest(path=path):
+                result = classify(path)
+                self.assertFalse(result["full_validation"])
+                self.assertEqual(result["packages"], [])
+                self.assertFalse(result["needs_app_build"])
+        mixed = classify("Tests/Tooling/test_example.py", "Packages/LangoTraceAI/Tests/Feature.swift")
+        self.assertEqual(mixed["packages"], ["LangoTraceAI"])
+        self.assertFalse(mixed["needs_app_build"])
+
+    def test_undiscovered_files_and_ci_logic_remain_conservative(self):
+        for path in (
+            "Tests/Tooling/helper.py", "Tests/Tooling/sub/test_nested.py", "Tests/Tooling/test-bad.py",
+            "Tests/Tooling/test_bad-name.py",
+            "Tests/Tooling/test_readme.md", "Tests/Integration/README.md",
+            "scripts/changed_validation_scope.py", "scripts/probe_openai_compatible_api.py",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(classify(path)["full_validation"])
+
     def test_docs_only_skips_code_validation(self):
         result = classify("docs/README.md", "README.md")
         self.assertFalse(result["full_validation"])

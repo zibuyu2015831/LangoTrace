@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-import re
 import unittest
 
 
@@ -57,16 +56,20 @@ class VerifyScriptContractTests(unittest.TestCase):
         for name in ("SwiftFormat", "SwiftLint", "Python tooling tests"):
             self.assertLess(self.workflow.index(f"      - name: {name}"), first_build)
 
-    def test_ci_always_runs_local_python_tooling_tests(self) -> None:
-        match = re.search(
-            r"      - name: Python tooling tests(?P<body>.*?)(?=\n      - name: SwiftLint)",
-            self.workflow,
-            flags=re.DOTALL,
-        )
-        self.assertIsNotNone(match)
-        body = match.group("body")
-        self.assertNotIn("if:", body)
-        self.assertIn("python3 -m unittest discover -s Tests/Tooling -p 'test_*.py'", body)
+    def test_ci_runs_python_before_allocating_a_mac_runner(self) -> None:
+        scope, mac = self.workflow.split("  verify:", 1)
+        command = "python3 -m unittest discover -s Tests/Tooling -p 'test_*.py'"
+        self.assertIn(command, scope)
+        self.assertIn("runs-on: ubuntu-latest", scope)
+        self.assertIn("needs: scope", mac)
+        self.assertNotIn(command, mac)
+        self.assertNotIn("continue-on-error", scope)
+
+    def test_whitespace_check_uses_the_pr_diff_with_history(self) -> None:
+        scope = self.workflow.split("  verify:", 1)[0]
+        self.assertIn("fetch-depth: 0", scope)
+        self.assertIn('git diff --check "$BASE_SHA...$HEAD_SHA" --', scope)
+        self.assertNotIn("run: git diff --check\n", self.workflow)
 
 
 if __name__ == "__main__":
