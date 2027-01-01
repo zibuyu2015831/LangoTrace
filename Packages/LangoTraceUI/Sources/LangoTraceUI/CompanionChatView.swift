@@ -204,8 +204,8 @@ extension CompanionConversation {
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .center)
                 }
-                if store.transcriptChanged {
-                    localizedText("companion.deletion.changed")
+                if let notice = store.changeNotice {
+                    localizedText(notice.key)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }

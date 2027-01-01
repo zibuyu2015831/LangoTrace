@@ -13,6 +13,7 @@ struct CompanionEntryScopeTests {
         actions.send = { context, text, _ in
             #expect(context.spaceID == "s1")
             #expect(context.threadID == "t1")
+            #expect(context.lastMessageID == (text == "next" ? "retry-reply" : "old"))
             await probe.record(context.sourceEntryID)
             if text == "fail" { return .failed(.other) }
             return .appended(user: Self.message(text), assistant: Self.message(text + "-reply"))
@@ -48,6 +49,36 @@ struct CompanionEntryScopeTests {
         store.draftText = "new start"
         await store.send()
         #expect(await probe.sources == ["chosen", nil, nil])
+    }
+
+    @Test("Changed history refreshes once without sending again or silently reusing an entry")
+    func staleWindow() async {
+        let probe = TurnProbe()
+        var actions = CompanionChatActions.disabled
+        actions.loadThread = { _, entry in
+            await probe.record(entry)
+            let refreshed = entry == nil
+            return CompanionLoadedThread(
+                threadID: "thread", messages: refreshed ? [Self.message("new")] : [], usesLearnerProfile: refreshed
+            )
+        }
+        actions.send = { context, _, _ in
+            #expect(context.lastMessageID == nil)
+            #expect(!context.usesLearnerProfile)
+            await probe.record("send")
+            return .contextChanged
+        }
+        let store = CompanionChatStore(spaceID: "s", sourceEntryID: "seed", actions: actions)
+        await store.load()
+        store.draftText = "still mine"
+        await store.send()
+        #expect(await probe.sources == ["seed", "send", nil])
+        #expect(store.messages.map(\.id) == ["new"])
+        #expect(store.usesLearnerProfile)
+        #expect(store.draftText == "still mine")
+        #expect(store.canSend)
+        #expect(store.changeNotice == .send)
+        #expect(store.failure == nil)
     }
 
     private nonisolated static func message(_ id: String) -> CompanionMessage {
