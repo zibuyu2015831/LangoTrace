@@ -262,5 +262,12 @@ extension ReadingSelectionContextTests {
         #expect(context.previousSentence == "Hello \(prefix).")
         #expect(context.nextSentence == "Last sentence.")
         #expect(context.sentenceID == second.id)
+
+        let fromGap = ReadingTextSegmenter.makeFragmentSelectionContext(input: .init(
+            selectedText: " Second", blockID: "b", characterOffset: offset - 1, characterLength: 7,
+            precomputedSentences: segments, documentID: "doc", contentRevision: 1, structureVersion: 2,
+            paragraphs: [], fullDocumentText: body
+        ))
+        #expect(fromGap.sentenceID == second.id)
     }
 }

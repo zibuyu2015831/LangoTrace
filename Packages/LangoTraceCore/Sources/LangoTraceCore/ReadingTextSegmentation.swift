@@ -68,6 +68,7 @@ public struct ReadingSentenceSegment: Equatable, Sendable {
     public var sentenceIndex: Int
     public var text: String
     public var containingParagraph: String
+    /// UTF-16 code units in the containing block, matching NSString and stored sentence rows.
     public var characterOffset: Int
     public var characterLength: Int
 
@@ -105,6 +106,7 @@ public struct ReadingSelectionContext: Equatable, Sendable {
     public var selectionScope: ReadingSelectionScope
     public var selectedText: String
     public var selectedTextHash: String
+    /// Block-relative UTF-16 units for sentences and Swift Characters for manual fragments.
     public var characterOffset: Int
     public var characterLength: Int
     public var containingSentence: String
@@ -150,6 +152,7 @@ public struct ReadingSelectionContext: Equatable, Sendable {
 public struct ReadingFragmentSelectionInput: Sendable {
     public var selectedText: String
     public var blockID: String
+    /// Swift Characters relative to the beginning of the rendered block.
     public var characterOffset: Int
     public var characterLength: Int
     public var precomputedSentences: [ReadingSentenceSegment]
@@ -323,41 +326,44 @@ public enum ReadingTextSegmenter {
         return segments
     }
 
+    private static func containingSentenceIndex(_ input: ReadingFragmentSelectionInput) -> Int? {
+        let sentences = input.precomputedSentences
+        guard let block = sentences.first?.containingParagraph,
+              input.characterOffset >= 0, input.characterOffset <= block.utf8.count,
+              input.characterLength > 0, input.characterLength <= block.utf8.count,
+              let start = block.index(block.startIndex, offsetBy: input.characterOffset, limitedBy: block.endIndex)
+        else { return nil }
+
+        func index(at point: String.Index) -> Int? {
+            let position = point.utf16Offset(in: block)
+            return sentences.firstIndex {
+                $0.characterOffset >= 0 && $0.characterOffset <= position &&
+                    position - $0.characterOffset < $0.characterLength
+            }
+        }
+
+        if let match = index(at: start) { return match }
+        // A drag can start in the gap between sentences. Compute the midpoint in
+        // Characters before converting it, so it never splits a grapheme.
+        guard let midpoint = block.index(start, offsetBy: input.characterLength / 2, limitedBy: block.endIndex)
+        else { return nil }
+        return index(at: midpoint)
+    }
+
     public static func makeFragmentSelectionContext(
         input: ReadingFragmentSelectionInput
     ) -> ReadingSelectionContext {
-        // Find the sentence that contains this character offset
-        var containingSeg = input.precomputedSentences.first(where: {
-            $0.characterOffset <= input.characterOffset &&
-                input.characterOffset < $0.characterOffset + $0.characterLength
-        })
-
-        // If the offset falls in whitespace between sentences, try the midpoint
-        if containingSeg == nil {
-            let mid = input.characterOffset + input.characterLength / 2
-            containingSeg = input.precomputedSentences.first(where: {
-                $0.characterOffset <= mid &&
-                    mid < $0.characterOffset + $0.characterLength
-            })
-        }
-
+        let sentences = input.precomputedSentences
         let sentenceID: String
         let containingSentence: String
         var previousSentence: String?
         var nextSentence: String?
 
-        if let seg = containingSeg {
-            sentenceID = seg.id
-            containingSentence = seg.text
-            let idx = input.precomputedSentences.firstIndex(where: { $0.id == seg.id })
-            if let idx {
-                if idx > 0 {
-                    previousSentence = input.precomputedSentences[idx - 1].text
-                }
-                if idx < input.precomputedSentences.count - 1 {
-                    nextSentence = input.precomputedSentences[idx + 1].text
-                }
-            }
+        if let index = containingSentenceIndex(input) {
+            sentenceID = sentences[index].id
+            containingSentence = sentences[index].text
+            if index > 0 { previousSentence = sentences[index - 1].text }
+            if index + 1 < sentences.count { nextSentence = sentences[index + 1].text }
         } else {
             // Fallback: use the block's full text as containing sentence
             let trimmed = input.fullDocumentText.trimmingCharacters(in: .whitespacesAndNewlines)

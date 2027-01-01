@@ -204,7 +204,7 @@ struct ReadingDocumentStoreSelectionTests {
 extension ReadingDocumentStoreSelectionTests {
     @Test("A committed fragment and an explained sentence highlight the correct native ranges")
     func mixedSelectionUnits() throws {
-        let text = "This is 👩🏽‍💻. Second word. Last."
+        let text = "Second 👩🏽‍💻. Second word. Last."
         let presentation = ReadingMarkdownBlockRenderer.render(
             document: ReadingMarkdownParser.parse(text, sourceFormat: .plainText),
             appearance: .default, platform: .phone,
@@ -215,7 +215,7 @@ extension ReadingDocumentStoreSelectionTests {
         let expected = (text as NSString).range(of: "Second word.")
         #expect(second.selection.nativeRange(in: text) == expected)
         #expect(second.selection.nativeRange(in: "This changed elsewhere.") == nil)
-        let word = (text as NSString).range(of: "Second")
+        let word = (text as NSString).range(of: "Second", options: .backwards)
         let fragment = try #require(characterRange(from: word, in: text))
         let store = Self.makeStore()
         store.selectTextFragment(
@@ -227,6 +227,7 @@ extension ReadingDocumentStoreSelectionTests {
         #expect(selection.sentenceID == second.id)
         #expect(selection.containingSentence == "Second word.")
         #expect(selection.nativeRange(in: text) == word)
+        #expect(selection.nativeRange(in: text.replacingOccurrences(of: "Second", with: "Before")) == nil)
         selection.characterOffset = -1
         #expect(selection.nativeRange(in: text) == nil)
         var broken = second.selection

@@ -54,6 +54,8 @@ The supported reading-learning selection scopes are:
 
 Both scopes produce a fully-populated `ReadingSelectionContext` with `characterOffset`, `characterLength`, `blockID`, `sentenceID` (the containing sentence), and context fields. `makeFragmentSelectionContext(precomputedSentences:)` accepts a pre-computed sentence array to avoid re-running the NLTokenizer on every selection change.
 
+Offsets and lengths are relative to the rendered block. Sentence rows and `sentence` selections use UTF-16 code units, consistent with NSString. Manual `text_fragment` selections retain Swift Character units in source anchors. Convert the fragment start (or its midpoint in a sentence gap) to a UTF-16 position in the block before matching sentences. Resolve highlights according to their scope and discard any range that splits a grapheme, exceeds the block or no longer matches the selected text.
+
 Manual selection records selected text, limited context, character offset and character length, and must not depend on English whitespace tokenization. CJK, Japanese, accented Latin text and RTL snippets are valid inputs. A minimum of 2 non-whitespace characters is required to trigger the learning panel.
 
 `ReadingSourceAnchor` must include document id, content revision, structure version, block id, selected text hash and character range. If content revision, structure version, block id, selected text hash or range no longer matches the current document structure, the anchor is stale and must not silently point at another text.
@@ -123,6 +125,8 @@ When opening a local search result, resolve the first case-insensitive match in 
 Prepare one immutable `ReadingDocumentContext` per render, scoped to that document. For normalized documents of at most 1,200 Swift Characters, reuse the normalized text. For longer documents keep block numbering, including empty blocks. Look up the two immediate neighbours by index and fall back to the current paragraph when either neighbour is unavailable. Use the precomputed sentence index only when the ID matches. Do not persist or share this transient context across documents. Preparing a context never initiates a request.
 
 ## Change Log
+
+- 2027-01-01: Corrected fragment matching and native highlights for Unicode content. The June 17 entry described sentence offsets as Swift Characters. Stored sentence ranges use UTF-16.
 
 - 2027-01-01: Eliminated repeated full-document scans when building per-sentence presentations.
 
