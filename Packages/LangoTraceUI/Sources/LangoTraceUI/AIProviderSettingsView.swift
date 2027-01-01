@@ -73,7 +73,7 @@ struct AIProviderSettingsView: View {
                 usesRegularWidth: usesRegularProbeWidth,
                 onRetry: validateConfiguration,
                 onClose: { isProbeResultPresented = false },
-                onPlaySpeechPreview: playSpeechPreview
+                onPlaySpeechPreview: actions.playSpeechPreview
             )
             .aiProviderProbePresentationStyle(compactWidth: isCompactWidth)
         }
@@ -248,7 +248,9 @@ private extension View {
     func aiProviderProbePresentationStyle(compactWidth: Bool) -> some View {
         #if os(iOS)
             if compactWidth {
-                presentationDetents([.medium, .large])
+                ScrollView { self }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.hidden)
             } else {
                 presentationSizing(.fitted)
@@ -421,12 +423,6 @@ private extension AIProviderSettingsView {
                 draft.testState = .failed(nil, nil)
             }
             scheduleTransientTestStatusClear()
-        }
-    }
-
-    func playSpeechPreview(_ resource: TTSAudioPreviewResource) {
-        Task {
-            await actions.playSpeechPreview(resource)
         }
     }
 

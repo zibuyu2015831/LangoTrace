@@ -102,12 +102,16 @@ public actor InMemoryTTSAudioPreviewStore: TTSAudioPreviewStore {
             guard resource.storage == .memory else {
                 throw TTSAudioPreviewPlaybackError.unsupportedPreviewResource
             }
-            guard let bytes = await previewStore.audioData(for: resource) else {
+            try Task.checkCancellation()
+            let bytes = await previewStore.audioData(for: resource)
+            try Task.checkCancellation()
+            guard let bytes else {
                 throw TTSAudioPreviewPlaybackError.missingPreviewAudio
             }
             stopActivePreview()
             let player = try AVAudioPlayer(data: bytes)
             player.prepareToPlay()
+            try Task.checkCancellation()
             guard player.play() else {
                 throw TTSAudioPreviewPlaybackError.playbackFailed
             }

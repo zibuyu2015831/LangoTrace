@@ -6,6 +6,27 @@ import Testing
 #if canImport(AVFoundation)
     @Suite("TTS audio preview playback service")
     struct TTSAudioPreviewPlaybackServiceTests {
+        @Test("Dismissal during a sample read cancels playback before decoding")
+        func cancelledPreviewRead() async {
+            struct CancellingStore: TTSAudioPreviewStore {
+                func storePreviewAudio(_: Data, format _: TTSAudioFormat) async -> TTSAudioPreviewResource {
+                    TTSAudioPreviewResource(storage: .memory, byteCount: 0)
+                }
+
+                func audioData(for _: TTSAudioPreviewResource) async -> Data? {
+                    withUnsafeCurrentTask { $0?.cancel() }
+                    return nil
+                }
+            }
+
+            let service = DefaultTTSAudioPreviewPlaybackService(previewStore: CancellingStore())
+            let sample = TTSAudioPreviewResource(id: "fixture", storage: .memory, byteCount: 1)
+            await #expect(throws: CancellationError.self) {
+                try await Task { try await service.playPreview(sample) }.value
+            }
+            #expect(await service.activePreviewPlayerCount == 0)
+        }
+
         @Test("Replaying a preview stops and replaces the previous preview player")
         func replayingPreviewStopsAndReplacesPreviousPreviewPlayer() async throws {
             let previewStore = InMemoryTTSAudioPreviewStore(maxRetainedPreviews: 2)

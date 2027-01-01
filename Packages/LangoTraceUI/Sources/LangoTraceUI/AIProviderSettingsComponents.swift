@@ -69,7 +69,7 @@ struct AIProviderProbeResultPanelContent: View {
     let displayedCapabilities: [AIProviderProbeCapability]
     let onRetry: () -> Void
     let onClose: () -> Void
-    var onPlaySpeechPreview: @MainActor (TTSAudioPreviewResource) -> Void = { _ in }
+    let onPlaySpeechPreview: AIProviderSettingsActions.PlaySpeechPreview
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -174,7 +174,7 @@ struct AIProviderProbeResultPanelSheet: View {
     let usesRegularWidth: Bool
     let onRetry: () -> Void
     let onClose: () -> Void
-    var onPlaySpeechPreview: @MainActor (TTSAudioPreviewResource) -> Void = { _ in }
+    let onPlaySpeechPreview: AIProviderSettingsActions.PlaySpeechPreview
 
     var body: some View {
         AIProviderProbeResultPanelContent(
@@ -249,7 +249,7 @@ private struct AIProviderProbeCapabilityList: View {
     let isTesting: Bool
     let activeCapabilities: [AIProviderProbeCapability]
     let displayedCapabilities: [AIProviderProbeCapability]
-    var onPlaySpeechPreview: @MainActor (TTSAudioPreviewResource) -> Void
+    let onPlaySpeechPreview: AIProviderSettingsActions.PlaySpeechPreview
 
     var body: some View {
         VStack(spacing: 0) {
@@ -277,75 +277,96 @@ private struct AIProviderProbeCapabilityList: View {
     }
 }
 
-/// Transient play confirmation button: briefly switches to speaker.wave.3 (louder icon)
-/// on tap to confirm audio was triggered, then reverts. Follows §4.19 pattern adapted
-/// for play actions where audio playback itself is the primary feedback but has latency.
-private struct AIProviderSpeechPreviewButton: View {
-    let resource: TTSAudioPreviewResource
-    var onPlay: @MainActor (TTSAudioPreviewResource) -> Void
-
-    @State private var isTriggered = false
-
-    var body: some View {
-        Button {
-            guard !isTriggered else { return }
-            onPlay(resource)
-            withAnimation(.snappy) { isTriggered = true }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-                withAnimation(.snappy) { isTriggered = false }
-            }
-        } label: {
-            Image(systemName: isTriggered ? "speaker.wave.3" : "speaker.wave.2")
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(
-                    isTriggered
-                        ? LangoTraceDesign.ColorToken.accent
-                        : LangoTraceDesign.ColorToken.textSecondary
-                )
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-                .contentTransition(.symbolEffect(.replace))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(localizedText(
-            isTriggered
-                ? "aiProviderSettings.probeCapability.speechPreviewPlaying"
-                : "aiProviderSettings.probeCapability.speechPreview"
-        ))
-    }
-}
-
 private struct AIProviderProbeCapabilityRow: View {
     let capability: AIProviderProbeCapability
     let result: AIProviderProbeCapabilityResult?
     let isTesting: Bool
-    var onPlaySpeechPreview: @MainActor (TTSAudioPreviewResource) -> Void = { _ in }
+    let onPlaySpeechPreview: AIProviderSettingsActions.PlaySpeechPreview
+
+    @Environment(\.locale) private var locale
+    @State private var feedback = SpeechPreviewFeedback()
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: iconName)
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(tone)
-                .frame(width: 24, height: 24)
-            localizedText(titleKey)
-                .font(.callout.weight(.semibold))
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 12) {
+                Image(systemName: iconName)
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(tone)
+                    .frame(width: 24, height: 24)
+                capabilitySummary
+                if let resource = speechPreviewResource, feedback.phase != .expired {
+                    previewButton(resource)
+                }
+            }
+            if speechPreviewResource != nil, let message = feedback.messageKey {
+                Label {
+                    LocalizedText(message)
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle")
+                }
+                .font(.callout)
                 .foregroundStyle(LangoTraceDesign.ColorToken.ink)
-            Spacer(minLength: 0)
-            localizedText(statusKey)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
-            if let previewResource = speechPreviewResource {
-                AIProviderSpeechPreviewButton(
-                    resource: previewResource,
-                    onPlay: onPlaySpeechPreview
-                )
+                .padding(.bottom, 8)
             }
         }
         .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+        .onChange(of: speechPreviewResource) { feedback.reset() }
+        .onDisappear { feedback.reset() }
+        .task(id: feedback.phase) {
+            guard feedback.phase == .started else { return }
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled, feedback.phase == .started else { return }
+            feedback.reset()
+        }
+    }
+
+    private var capabilitySummary: some View {
+        let title = LocalizedText(titleKey)
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(LangoTraceDesign.ColorToken.ink)
+        let status = LocalizedText(statusKey)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                title.fixedSize()
+                Spacer(minLength: 0)
+                status.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                title
+                status
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func previewButton(_ resource: TTSAudioPreviewResource) -> some View {
+        Button {
+            feedback.start(resource, using: onPlaySpeechPreview)
+        } label: {
+            Group {
+                if feedback.phase == .starting {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: feedback.phase == .started ? "speaker.wave.3" : "speaker.wave.2")
+                        .font(.callout.weight(.semibold))
+                        .contentTransition(.symbolEffect(.replace))
+                }
+            }
+            .foregroundStyle(LangoTraceDesign.ColorToken.accent)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!feedback.canPlay)
+        .accessibilityLabel(Text(localizedString(feedback.labelKey, locale: locale)))
     }
 
     private var speechPreviewResource: TTSAudioPreviewResource? {
-        guard capability == .speechSynthesis,
+        guard !isTesting, capability == .speechSynthesis,
               result?.status == .succeeded
         else {
             return nil
