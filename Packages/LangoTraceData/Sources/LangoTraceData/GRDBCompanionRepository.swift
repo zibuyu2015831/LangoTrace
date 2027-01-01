@@ -75,7 +75,10 @@ public struct GRDBCompanionRepository: Sendable {
         try writer.read { db in
             try Self.thread(from: Row.fetchOne(
                 db,
-                sql: "SELECT id, space_id, source_entry_id, created_at, uses_learner_profile FROM companion_threads WHERE id = ?",
+                sql: """
+                SELECT id, space_id, source_entry_id, created_at, uses_learner_profile
+                FROM companion_threads WHERE id = ?
+                """,
                 arguments: [id]
             ))
         }
@@ -161,26 +164,26 @@ public struct GRDBCompanionRepository: Sendable {
             ) else { return }
             let threadID: String = row["thread_id"]
             let sequence: Int = row["sequence"]
-            try db.execute(
-                sql: "DELETE FROM companion_messages WHERE thread_id = ? AND sequence >= ?",
-                arguments: [threadID, sequence]
-            )
-            try Self.invalidateSummaryIfCovered(db, threadID: threadID, deletedFromSequence: sequence)
+            try Self.deleteSuffix(db, threadID: threadID, sequence: sequence)
         }
     }
 
-    /// Removes all messages of a thread (清空 / restart). The thread row and
-    /// per-space persona survive; system-level data is untouched (ADR-008 §4). The
-    /// rolling summary is cleared too — clearing the whole conversation clears its
-    /// derived memory (idea-03 §3.2). Same transaction, atomic.
+    static func deleteSuffix(_ db: Database, threadID: String, sequence: Int) throws {
+        try db.execute(
+            sql: "DELETE FROM companion_messages WHERE thread_id = ? AND sequence >= ?",
+            arguments: [threadID, sequence]
+        )
+        try invalidateSummaryIfCovered(db, threadID: threadID, deletedFromSequence: sequence)
+    }
+
+    /// Removes messages and the rolling summary. The thread and persona survive.
     public func clearThread(threadID: String) throws {
-        try writer.write { db in
-            try db.execute(
-                sql: "DELETE FROM companion_messages WHERE thread_id = ?",
-                arguments: [threadID]
-            )
-            try Self.clearSummary(db, threadID: threadID)
-        }
+        try writer.write { try Self.clearThread($0, threadID: threadID) }
+    }
+
+    static func clearThread(_ db: Database, threadID: String) throws {
+        try db.execute(sql: "DELETE FROM companion_messages WHERE thread_id = ?", arguments: [threadID])
+        try clearSummary(db, threadID: threadID)
     }
 
     // MARK: - Rolling summary (LM03-S3b-1 对话记忆)
@@ -231,11 +234,13 @@ public struct GRDBCompanionRepository: Sendable {
             arguments: [threadID]
         )
     }
+}
 
-    // MARK: - Persona
+// MARK: - Persona
 
+public extension GRDBCompanionRepository {
     /// Loads the per-space persona, or the recommended default if none is stored.
-    public func loadPersona(spaceID: String) throws -> CompanionPersona {
+    func loadPersona(spaceID: String) throws -> CompanionPersona {
         try writer.read { db in
             guard let row = try Row.fetchOne(
                 db,
@@ -246,12 +251,13 @@ public struct GRDBCompanionRepository: Sendable {
         }
     }
 
-    public func savePersona(_ persona: CompanionPersona, spaceID: String, now: Date = Date()) throws {
+    func savePersona(_ persona: CompanionPersona, spaceID: String, now: Date = Date()) throws {
         try writer.write { db in
             try db.execute(
                 sql: """
                 INSERT INTO conversation_companions
-                (space_id, tone, formality, correction, sync_policy, backup_policy, export_policy, created_at, updated_at)
+                (space_id, tone, formality, correction, sync_policy, backup_policy, export_policy,
+                 created_at, updated_at)
                 VALUES (?, ?, ?, ?, 'localOnly', 'includedInSystemBackup', 'includedByDefault', ?, ?)
                 ON CONFLICT(space_id) DO UPDATE SET
                   tone = excluded.tone,
@@ -276,7 +282,7 @@ public struct GRDBCompanionRepository: Sendable {
     /// candidate's own `createdAt` is authoritative (deterministic ordering); the
     /// `messageID` argument — not any value on the candidate — is the persisted
     /// anchor. No-op for an empty batch or an unknown thread.
-    public func appendCompanionCandidates(
+    func appendCompanionCandidates(
         threadID: String,
         messageID: String?,
         candidates: [CompanionMemoryCandidate],
@@ -311,7 +317,7 @@ public struct GRDBCompanionRepository: Sendable {
     }
 
     /// All chat-reflux candidates for a space, newest first (review-queue order).
-    public func companionCandidates(spaceID: String) throws -> [CompanionMemoryCandidate] {
+    func companionCandidates(spaceID: String) throws -> [CompanionMemoryCandidate] {
         try writer.read { db in
             let rows = try Row.fetchAll(
                 db,
@@ -340,7 +346,7 @@ public struct GRDBCompanionRepository: Sendable {
     /// consumer-less dead code; band keeps modelling only the struggling signal).
     /// `after == nil` returns the full history; otherwise only messages strictly
     /// after it. No limit — the window is the caller's decision.
-    public func productionUtterances(spaceID: String, after: Date?) throws -> [CompanionMessage] {
+    func productionUtterances(spaceID: String, after: Date?) throws -> [CompanionMessage] {
         try writer.read { db in
             var sql = """
             SELECT m.id, m.thread_id, m.sequence, m.role, m.content, m.detected_language,
