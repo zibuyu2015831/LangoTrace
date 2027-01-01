@@ -224,12 +224,13 @@ E8 在 E7 `memory_items`（v26）的 review 列上落地本地固定间隔复习
 
 ## 变更记录补充：非敏感导出/导入引擎落地（E10 Slice 1，2026-06-18）
 
-E10 Slice 1 落地本地非敏感导出/导入引擎（无新 migration，导出只读、导入走 INSERT OR IGNORE 同 id skip）：
+E10 Slice 1 落地本地非敏感导出/导入引擎（无新 migration，导出只读、导入仅跳过已有 ID）：
 
 - Core `ImportExport`：`PortableEntrySnapshot`/`PortableMemorySnapshot`/`ExportManifest`/`PortableExportPackage` + 确定性 SHA-256 payload checksum（按 id 排序，与行序无关）+ `formatVersion` 兼容门。
-- Data `GRDBLocalExportService`：`exportPackage(spaceID:)`/`exportPackageData` 导出 entries + deposited memory_items（用户主数据）；`preview`/`importPackage` verify-before-write（先校验 formatVersion ≤ 当前 + checksum，再同 id skip 合并）。明文开放格式，**无加密**——secrets 是排除而非保护（核心决策 9）；manifest `schemaVersion` 自动读取 `AppDatabase.currentSchemaVersion`，当前为 `v36`（informational），不会再与迁移头漂移。
+- Data `GRDBLocalExportService`：`exportPackage(spaceID:)`/`exportPackageData` 导出 entries + deposited memory_items（用户主数据）；`preview`/`importPackage` verify-before-write（先校验受支持版本、校验和及内容，再同 ID 跳过合并）。明文开放格式，**无加密**——secrets 是排除而非保护（核心决策 9）；manifest `schemaVersion` 自动读取 `AppDatabase.currentSchemaVersion`，当前为 `v36`（informational），不会再与迁移头漂移。
 - 排除保证（有测试断言导出 JSON 不含 keychain/secret/api_key）：凭证/Keychain 列、provider/TTS 配置、ai_request_logs 与 operation 摘要、search_index/向量/cache/tts artifacts 派生、app_state 设备本地。
 - **已落地的性能基础**：`GRDBLocalExportService.writeExportPackage` 在一个 `DatabaseReader.read` 快照内完成 checksum/count cursor pass 和 bounded JSON byte sink pass，保持 v1 checksum、manifest 和旧 Data API 兼容。
+- 预览与合并均检查 v1 格式、载荷校验和、清单计数、记录与记忆的空间归属、同类唯一 ID 和值域。App 确认导入须绑定预览时的目标空间，写事务内复核空间有效，取消或中途失败回滚。导出仅保留本空间未删除来源，导入仅关联包内且目标空间有效的记录。来源已删除、包内缺失或 ID 被其他空间占用时，沉淀记忆独立保留。JSON 含私人正文，文件需妥善保管。
 - **deferred**（见 `docs/architecture/notes/2026-06-18-export-backup-deferred-slices.md`）：Slice 2（macOS `fileExporter`/`fileImporter` + entitlement + 附件文件打包，需 macOS runner 验证）、加密/口令备份包（依赖不存在的 KDF/安全存储）、其余主数据表（learning materials/reading/practice）导出和流式 import。
 
 ## 变更记录补充：学习者模型 Memory 层落地（LM02 Slice 1，2026-06-25）

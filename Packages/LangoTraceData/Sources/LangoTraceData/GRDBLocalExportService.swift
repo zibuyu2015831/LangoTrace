@@ -20,15 +20,9 @@ public enum ExportStreamError: Error, Equatable, Sendable {
     case invalidChunkSize
 }
 
-/// Local, non-sensitive export/import engine (E10 Slice 1).
-///
-/// Exports the user's own main data (entries + deposited memory) as a plain
-/// JSON package with a manifest + SHA-256 — no encryption needed because
-/// secrets are *excluded*, not protected (核心决策 9; spec 007 §4). Import is
-/// verify-before-write: format-version + checksum are checked first, then rows
-/// merge with same-id skip (never overwrite). Works on `Data` blobs so it is
-/// fully testable without file panels; the macOS file-panel + attachment
-/// bundling layer is a separate (deferred) slice.
+/// Plain JSON can contain private writing and deposited memories. Credentials,
+/// generated caches, attachments and practice evidence stay out of this format.
+/// Preview and import both validate the package before any data is applied.
 public struct GRDBLocalExportService: @unchecked Sendable {
     private let databaseQueue: any DatabaseWriter
     /// Informational DB schema version stamped into the manifest. Keep this
@@ -41,38 +35,13 @@ public struct GRDBLocalExportService: @unchecked Sendable {
 
     public func exportPackage(spaceID: String) async throws -> PortableExportPackage {
         try await databaseQueue.read { db in
+            try Self.requireActiveSpace(spaceID, in: db)
             let entries = try Row.fetchAll(
-                db,
-                sql: """
-                SELECT id, space_id, title, body, source, scene, created_at, updated_at
-                FROM entries WHERE space_id = ? AND deleted_at IS NULL
-                ORDER BY created_at ASC, id ASC
-                """,
-                arguments: [spaceID]
-            ).map { row in
-                PortableEntrySnapshot(
-                    id: row["id"], spaceID: row["space_id"], title: row["title"], body: row["body"],
-                    source: row["source"], scene: row["scene"],
-                    createdAt: Date(timeIntervalSince1970: row["created_at"]),
-                    updatedAt: Date(timeIntervalSince1970: row["updated_at"])
-                )
-            }
+                db, sql: Self.entryExportSQL(orderByID: false), arguments: [spaceID]
+            ).map(Self.entrySnapshot)
             let memories = try Row.fetchAll(
-                db,
-                sql: """
-                SELECT id, space_id, entry_id, kind, text, note, example_target, example_native, difficulty, created_at
-                FROM memory_items WHERE space_id = ? AND soft_deleted_at IS NULL
-                ORDER BY created_at ASC, id ASC
-                """,
-                arguments: [spaceID]
-            ).map { row in
-                PortableMemorySnapshot(
-                    id: row["id"], spaceID: row["space_id"], entryID: row["entry_id"], kind: row["kind"],
-                    text: row["text"], note: row["note"], exampleTarget: row["example_target"],
-                    exampleNative: row["example_native"], difficulty: row["difficulty"],
-                    createdAt: Date(timeIntervalSince1970: row["created_at"])
-                )
-            }
+                db, sql: Self.memoryExportSQL(orderByID: false), arguments: [spaceID]
+            ).map(Self.memorySnapshot)
             let manifest = ExportManifest(
                 formatVersion: LangoTraceExportFormat.currentFormatVersion,
                 schemaVersion: Self.schemaVersion,
@@ -106,6 +75,7 @@ public struct GRDBLocalExportService: @unchecked Sendable {
         guard chunkSize > 0 else { throw ExportStreamError.invalidChunkSize }
 
         return try await databaseQueue.read { db in
+            try Self.requireActiveSpace(spaceID, in: db)
             let scan = try Self.scanExportPayload(in: db, spaceID: spaceID)
             let manifest = ExportManifest(
                 formatVersion: LangoTraceExportFormat.currentFormatVersion,
@@ -138,12 +108,17 @@ public struct GRDBLocalExportService: @unchecked Sendable {
     }
 
     /// Verifies then merges into the package's space with same-id skip.
-    public func importPackage(packageData: Data) async throws -> ImportResult {
+    public func importPackage(packageData: Data, expectedSpaceID: String? = nil) async throws -> ImportResult {
         let package = try Self.decodeAndVerify(packageData)
+        if let expectedSpaceID, package.manifest.spaceID != expectedSpaceID {
+            throw ImportError(reason: .malformed)
+        }
         return try await databaseQueue.write { db in
+            try Self.requireActiveSpace(package.manifest.spaceID, in: db)
             var importedEntries = 0
             var skippedEntries = 0
             for entry in package.entries {
+                try Task.checkCancellation()
                 let changed = try Self.insertOrIgnoreEntry(entry, in: db)
                 if changed {
                     importedEntries += 1
@@ -154,6 +129,7 @@ public struct GRDBLocalExportService: @unchecked Sendable {
             var importedMemories = 0
             var skippedMemories = 0
             for memory in package.memories {
+                try Task.checkCancellation()
                 let changed = try Self.insertOrIgnoreMemory(memory, in: db)
                 if changed {
                     importedMemories += 1
@@ -161,6 +137,7 @@ public struct GRDBLocalExportService: @unchecked Sendable {
                     skippedMemories += 1
                 }
             }
+            try Task.checkCancellation()
             return ImportResult(
                 importedEntries: importedEntries,
                 skippedEntries: skippedEntries,
@@ -259,10 +236,12 @@ private extension GRDBLocalExportService {
 
     static func memoryExportSQL(orderByID: Bool) -> String {
         """
-        SELECT id, space_id, entry_id, kind, text, note, example_target, example_native,
-               difficulty, created_at
-        FROM memory_items WHERE space_id = ? AND soft_deleted_at IS NULL
-        ORDER BY \(orderByID ? "id ASC" : "created_at ASC, id ASC")
+        SELECT m.id, m.space_id, e.id AS entry_id, m.kind, m.text, m.note, m.example_target, m.example_native,
+               m.difficulty, m.created_at
+        FROM memory_items m
+        LEFT JOIN entries e ON e.id = m.entry_id AND e.space_id = m.space_id AND e.deleted_at IS NULL
+        WHERE m.space_id = ? AND m.soft_deleted_at IS NULL
+        ORDER BY \(orderByID ? "m.id ASC" : "m.created_at ASC, m.id ASC")
         """
     }
 
@@ -297,21 +276,64 @@ private extension GRDBLocalExportService {
         guard let package = try? decoder.decode(PortableExportPackage.self, from: data) else {
             throw ImportError(reason: .malformed)
         }
-        guard package.manifest.formatVersion <= LangoTraceExportFormat.currentFormatVersion else {
+        guard package.manifest.formatVersion == LangoTraceExportFormat.currentFormatVersion else {
             throw ImportError(reason: .unsupportedFormatVersion)
         }
         let checksum = LangoTraceExportFormat.payloadChecksum(entries: package.entries, memories: package.memories)
         guard checksum == package.manifest.payloadChecksum else {
             throw ImportError(reason: .checksumMismatch)
         }
-        return package
+        return try validatedPackage(package)
+    }
+
+    static func requireActiveSpace(_ spaceID: String, in db: Database) throws {
+        try Task.checkCancellation()
+        guard try Int.fetchOne(
+            db, sql: "SELECT 1 FROM language_spaces WHERE id = ? AND deleted_at IS NULL", arguments: [spaceID]
+        ) == 1 else {
+            throw ImportError(reason: .malformed)
+        }
+    }
+
+    static func validatedPackage(_ package: PortableExportPackage) throws -> PortableExportPackage {
+        let manifest = package.manifest
+        guard !manifest.spaceID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              manifest.entryCount == package.entries.count,
+              manifest.memoryCount == package.memories.count
+        else { throw ImportError(reason: .malformed) }
+
+        var entryIDs = Set<String>()
+        for entry in package.entries {
+            try Task.checkCancellation()
+            guard entry.spaceID == manifest.spaceID, !entry.id.isEmpty,
+                  entryIDs.insert(entry.id).inserted,
+                  EntrySource(rawValue: entry.source) != nil,
+                  !entry.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else { throw ImportError(reason: .malformed) }
+        }
+        var result = package
+        var memoryIDs = Set<String>()
+        for (index, memory) in package.memories.enumerated() {
+            try Task.checkCancellation()
+            guard memory.spaceID == manifest.spaceID, !memory.id.isEmpty,
+                  memoryIDs.insert(memory.id).inserted,
+                  MemoryItemKind(rawValue: memory.kind) != nil,
+                  LearningMemoryCandidate.Difficulty(rawValue: memory.difficulty) != nil
+            else { throw ImportError(reason: .malformed) }
+            // Earlier v1 exports could retain an ID for a soft-deleted source.
+            if let entryID = memory.entryID, !entryIDs.contains(entryID) {
+                result.memories[index].entryID = nil
+            }
+        }
+        return result
     }
 
     static func insertOrIgnoreEntry(_ entry: PortableEntrySnapshot, in db: Database) throws -> Bool {
         try db.execute(
             sql: """
-            INSERT OR IGNORE INTO entries (id, space_id, title, body, source, scene, created_at, updated_at)
+            INSERT INTO entries (id, space_id, title, body, source, scene, created_at, updated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO NOTHING
             """,
             arguments: [
                 entry.id, entry.spaceID, entry.title, entry.body, entry.source, entry.scene,
@@ -324,14 +346,16 @@ private extension GRDBLocalExportService {
     static func insertOrIgnoreMemory(_ memory: PortableMemorySnapshot, in db: Database) throws -> Bool {
         try db.execute(
             sql: """
-            INSERT OR IGNORE INTO memory_items
+            INSERT INTO memory_items
             (id, space_id, entry_id, source_kind, source_candidate_id, kind, text, note,
              example_target, example_native, difficulty, review_state, review_rung,
              review_due_at, last_reviewed_at, review_count, mastered_at, created_at)
-            VALUES (?, ?, ?, 'candidate', NULL, ?, ?, ?, ?, ?, ?, 'new', 0, NULL, NULL, 0, NULL, ?)
+            VALUES (?, ?, (SELECT id FROM entries WHERE id = ? AND space_id = ? AND deleted_at IS NULL),
+                    'candidate', NULL, ?, ?, ?, ?, ?, ?, 'new', 0, NULL, NULL, 0, NULL, ?)
+            ON CONFLICT(id) DO NOTHING
             """,
             arguments: [
-                memory.id, memory.spaceID, memory.entryID, memory.kind, memory.text, memory.note,
+                memory.id, memory.spaceID, memory.entryID, memory.spaceID, memory.kind, memory.text, memory.note,
                 memory.exampleTarget, memory.exampleNative, memory.difficulty,
                 memory.createdAt.timeIntervalSince1970,
             ]
