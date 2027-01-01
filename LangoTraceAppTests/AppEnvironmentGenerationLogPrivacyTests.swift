@@ -17,7 +17,7 @@ final class AppEnvironmentGenerationLogPrivacyTests: XCTestCase {
             "generationLogger.error(\"analyze failed: credentialMissing\")",
             "generationLogger.error(\"analyze failed: unknown\")",
         ] {
-            XCTAssertTrue(source.contains(expectedLog), "Missing stable log category: (expectedLog)")
+            XCTAssertTrue(source.contains(expectedLog), "Missing stable log category: \(expectedLog)")
         }
     }
 
