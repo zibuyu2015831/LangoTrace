@@ -1,6 +1,6 @@
 # CI 工具脚本最小验证范围
 
-状态：User Approved
+状态：Verified
 自审核状态：Reviewed
 类型：chore
 创建日期：2027-01-02
@@ -57,7 +57,7 @@
 1. 新增 `TOOLING_ONLY_PATHS` allowlist，并在 classifier 中跳过这些路径。
 2. 更新 classifier 测试，保留未知脚本和高风险脚本 full validation 断言。
 3. 更新测试入口文档，说明 probe 脚本的 scope 边界。
-4. 运行 Python 单测、文档检查和差异检查，推送分支，等当前 macOS PR 收口后创建 PR。
+4. 运行 Python 单测、文档检查和差异检查，推送分支，等当前 macOS PR 收口后创建 PR，classifier 自身变更会按高风险规则触发一次完整验证。
 
 ## 验证命令
 
@@ -78,3 +78,15 @@
 ## 剩余风险
 
 probe 脚本新增依赖或平台相关行为时，仍需要另开任务提升 scope。当前 allowlist 只接受这一条已覆盖脚本。
+
+
+## 实施与验证记录
+
+- 已在当前分支实现，待 PR 验证后合并。
+- `python3 -m unittest Tests/Tooling/test_changed_validation_scope.py Tests/Tooling/test_probe_openai_compatible_api.py` 通过，共 35 tests。
+- `scripts/check-docs.sh` 和 `git diff --check` 通过。
+- 由于本次修改包含 `scripts/changed_validation_scope.py`，其自身按高风险规则触发一次完整 CI。合并后仅修改 `scripts/probe_openai_compatible_api.py` 将保持 tooling-only scope。
+
+## 结果
+
+宿主机 OpenAI-compatible API probe 已登记为 Ubuntu tooling-only 路径，未知脚本、验证脚本、工作流和 Swift 生成脚本继续使用完整验证。
