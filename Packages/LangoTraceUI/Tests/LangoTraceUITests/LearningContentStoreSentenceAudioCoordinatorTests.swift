@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import LangoTraceCore
 import LangoTraceData
@@ -7,13 +8,25 @@ import Testing
 @Suite("Learning content store coordinator sentence audio")
 @MainActor
 struct LearningContentStoreSentenceAudioCoordinatorTests {
-    @Test("Store keeps coordinator state subscription alive until playback completion")
+    @Test("Store keeps coordinator state subscription alive until playback completion", .timeLimit(.minutes(1)))
     func storeKeepsCoordinatorStateSubscriptionAliveUntilPlaybackCompletion() async throws {
+        try await verifyCompletion(.success(()), expected: .idle)
+    }
+
+    @Test("Playback failures reach the store without appearing as a successful reset", .timeLimit(.minutes(1)))
+    func playbackFailureReachesStore() async throws {
+        try await verifyCompletion(.failure(.playbackFailed), expected: .failed(.playbackFailed))
+    }
+
+    private func verifyCompletion(
+        _ result: Result<Void, SentenceAudioPlaybackFailure>, expected: SentenceAudioPresentationState
+    ) async throws {
         let completion = PlaybackCompletionProbe()
         let coordinator = try SentenceAudioPlaybackCoordinator(
             availabilityService: FakeAvailabilityService(status: .available(playableConfiguration())),
             secretResolver: FakeSecretResolver(secret: "sk-test"),
-            mediaStore: FakeMediaStore(lookup: .hit(mediaArtifact())),
+            // No duration fallback. Only the player's completion may end this playback.
+            mediaStore: FakeMediaStore(lookup: .hit(mediaArtifact(durationSeconds: nil))),
             generationService: FakeGenerator(),
             playbackSourceResolver: FakePlaybackSourceResolver(),
             player: FakePlayer(completion: completion.session)
@@ -40,14 +53,26 @@ struct LearningContentStoreSentenceAudioCoordinatorTests {
                 level: .a1
             )
         )
-        #expect(store.sentenceAudioPlaybackState(for: sentence.id).activeKey != nil)
+        let id = sentence.id
+        try #require(store.sentenceAudioPlaybackState(for: id).activeKey != nil)
 
-        await completion.complete(.success(()))
-        let didReset = await waitUntil {
-            store.sentenceAudioPlaybackState(for: sentence.id) == .idle
+        // Subscribe before completing. Buffer the first terminal event even if the
+        // coordinator finishes before the test task resumes on the main actor.
+        let (events, signal) = AsyncStream.makeStream(of: SentenceAudioPresentationState.self)
+        let observation = store.$sentenceAudioPlaybackStates.sink { states in
+            guard let state = states[id], state.activeKey == nil else { return }
+            signal.yield(state)
+            signal.finish()
         }
-
-        #expect(didReset)
+        defer {
+            observation.cancel()
+            signal.finish()
+        }
+        await completion.complete(result)
+        var iterator = events.makeAsyncIterator()
+        let terminal = await iterator.next()
+        #expect(terminal == expected)
+        #expect(store.sentenceAudioPlaybackState(for: id) == expected)
     }
 }
 
@@ -261,7 +286,7 @@ private func playableConfiguration() throws -> PlayableTTSConfiguration {
     )
 }
 
-private func mediaArtifact(durationSeconds: Double? = 0.4) -> MediaArtifact {
+private func mediaArtifact(durationSeconds: Double?) -> MediaArtifact {
     MediaArtifact(
         id: "artifact-1",
         languageSpaceID: "space-1",
@@ -279,16 +304,4 @@ private func mediaArtifact(durationSeconds: Double? = 0.4) -> MediaArtifact {
         invalidatedAt: nil,
         policy: .defaultDerivedMediaPolicy
     )
-}
-
-@MainActor
-private func waitUntil(
-    timeoutNanoseconds: UInt64 = 1_000_000_000,
-    condition: @escaping () -> Bool
-) async -> Bool {
-    let deadline = ContinuousClock.now + .nanoseconds(Int(timeoutNanoseconds))
-    while !condition(), ContinuousClock.now < deadline {
-        await Task.yield()
-    }
-    return condition()
 }

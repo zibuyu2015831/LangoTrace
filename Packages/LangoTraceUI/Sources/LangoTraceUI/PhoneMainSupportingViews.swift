@@ -1066,23 +1066,43 @@ struct EntryCard: View {
     @Environment(\.photoDisplayActions) private var photoDisplayActions
     @State private var thumbnailImage: Image?
 
+    @Environment(\.locale) private var locale
+
     var body: some View {
+        let row = EntryRowPresentation(
+            entry: entry, targetLanguage: targetLanguage, status: materialStatus(entry: entry, rendering: rendering),
+            locale: locale, opensDetail: true
+        )
         Button(action: action) {
             VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(entry.title)
-                            .font(.headline)
-                        Text("\(entry.displaySourceTitle) · \(targetLanguage) · \(entry.scene)")
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
+                let heading = VStack(alignment: .leading, spacing: 4) {
+                    Text(row.title)
+                        .font(.headline)
+                    Text(row.metadata)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
+                }
+                let status = InlineStatusLabel(text: row.statusText, systemImage: row.statusIcon)
+                let chevron = Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
+                    .accessibilityHidden(true)
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        heading
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 6) {
+                            status
+                            chevron
+                        }
                     }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 6) {
-                        EntryMaterialStatusPill(entry: entry, rendering: rendering)
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.bold))
-                            .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            heading
+                            Spacer()
+                            chevron
+                        }
+                        status
                     }
                 }
 
@@ -1112,7 +1132,7 @@ struct EntryCard: View {
             .langoPanel()
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(localizedString("entryCard.openDetail.label", entry.title))
+        .accessibilityLabel(Text(row.accessibilityLabel))
         .task(id: entry.id) {
             guard entry.source == .photoWriting, let data = await photoDisplayActions.loadPhotoData(
                 PhotoDisplayRequest(entryID: entry.id, maxPixelSize: 256)
