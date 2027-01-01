@@ -57,7 +57,9 @@ extension MemoryReadState where Value == Set<String> {
 final class MemoryWorkspace {
     let spaceID: String
     private(set) var isDepositing = false
-    private(set) var depositFailure: MemoryDepositFailure?
+    private var failedDeposit: (id: String, reason: MemoryDepositFailure)?
+    var failedCandidateID: String? { failedDeposit?.id }
+    var depositFailure: MemoryDepositFailure? { failedDeposit?.reason }
 
     var focusedItemID: String? {
         get { items.focusedItemID }
@@ -81,17 +83,17 @@ final class MemoryWorkspace {
         guard !isDepositing, !Task.isCancelled, let ids = candidates.value, !ids.contains(candidateID) else { return }
         isDepositing = true
         defer { isDepositing = false }
-        depositFailure = nil
+        failedDeposit = nil
         do {
             guard try await write(candidateID, spaceID) else {
-                depositFailure = .other
+                failedDeposit = (candidateID, .other)
                 return
             }
             candidates.include(candidateID)
             invalidate()
         } catch {
             guard !Task.isCancelled, !(error is CancellationError) else { return }
-            depositFailure = error as? MemoryDepositFailure ?? .other
+            failedDeposit = (candidateID, error as? MemoryDepositFailure ?? .other)
         }
     }
 

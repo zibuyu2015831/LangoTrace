@@ -6,6 +6,25 @@ import Testing
 
 @MainActor
 struct TimelineDepositTests {
+    @Test("Candidate actions and empty states have translations in every interface language")
+    func candidateTranslations() throws {
+        let url = langoTraceUISourceFileURL(named: "Resources/Localizable.xcstrings")
+        let root = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let strings = try #require(root["strings"] as? [String: [String: Any]])
+        for key in [
+            "memory.deposit.action", "memory.deposit.added", "memory.deposit.failed.body",
+            "memory.empty.title", "memory.empty.body", "memory.deposited.empty.body", "memory.deposited.empty.title",
+            "phone.memory.personal.title", "phone.memory.personal.subtitle",
+            "phone.memory.deposited.title", "phone.memory.deposited.subtitle",
+            "pad.memory.section.title", "pad.memory.section.subtitle",
+            "mac.memory.section.title", "mac.memory.section.subtitle",
+        ] {
+            let localized = try #require(strings[key]?["localizations"] as? [String: Any])
+            let missing = InterfaceLanguagePreference.supportedLanguageCodes.filter { localized[$0] == nil }
+            #expect(missing.isEmpty, "Missing translations for \(key)")
+        }
+    }
+
     @Test("Read errors describe a refresh rather than a failed deposit")
     func readFailureCopy() {
         for code in InterfaceLanguagePreference.supportedLanguageCodes {
@@ -53,6 +72,10 @@ struct TimelineDepositTests {
         await workspace.candidates.refresh { _ in [] }
         await workspace.deposit("word") { _, _ in false }
         #expect(workspace.depositFailure == .other)
+        #expect(workspace.failedCandidateID == "word")
+        await workspace.deposit("other") { _, _ in throw MemoryDepositFailure.unavailable }
+        #expect(workspace.failedCandidateID == "other")
+        #expect(workspace.depositFailure == .unavailable)
         #expect(workspace.items.revision == 0)
         #expect(workspace.candidates.ids.isEmpty)
         await workspace.deposit("word") { candidate, space in
@@ -65,6 +88,7 @@ struct TimelineDepositTests {
             return true
         }
         #expect(workspace.depositFailure == nil)
+        #expect(workspace.failedCandidateID == nil)
         #expect(!workspace.isDepositing)
         #expect(workspace.items.revision == 1)
         await workspace.deposit("word") { _, _ in
