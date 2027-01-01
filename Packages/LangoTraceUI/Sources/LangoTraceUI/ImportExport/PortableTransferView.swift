@@ -52,7 +52,7 @@
             VStack(alignment: .leading, spacing: 18) {
                 destination
                 if let actions {
-                    feedback(actions)
+                    feedback
                     if store.phase.allowsNewOperation {
                         transferOptions(actions)
                     }
@@ -151,7 +151,7 @@
         }
 
         @ViewBuilder
-        private func feedback(_ actions: PortableTransferActions) -> some View {
+        private var feedback: some View {
             switch store.phase {
             case .idle, .saving:
                 EmptyView()
@@ -159,7 +159,7 @@
                 ProgressView { LocalizedText("transfer.working") }
                     .controlSize(.small)
             case let .preview(estimate):
-                preview(estimate, actions: actions)
+                preview(estimate)
             case let .imported(added, skipped):
                 Label { counts("transfer.result", added, skipped) } icon: { Image(systemName: "checkmark.circle") }
             case let .exported(savedMode):
@@ -172,7 +172,7 @@
             }
         }
 
-        private func preview(_ estimate: ImportResult, actions: PortableTransferActions) -> some View {
+        private func preview(_ estimate: ImportResult) -> some View {
             VStack(alignment: .leading, spacing: 12) {
                 LocalizedText(estimate.hasAdditions ? "transfer.preview" : "transfer.noChanges")
                     .font(.headline)
@@ -186,8 +186,8 @@
                     LocalizedText(store.mode.confirmationDetailKey)
                         .foregroundStyle(LangoTraceDesign.ColorToken.mutedInk)
                     ViewThatFits(in: .horizontal) {
-                        HStack { confirmationButtons(actions) }.fixedSize(horizontal: true, vertical: false)
-                        VStack(alignment: .leading) { confirmationButtons(actions) }
+                        HStack { confirmationButtons }.fixedSize(horizontal: true, vertical: false)
+                        VStack(alignment: .leading) { confirmationButtons }
                     }
                     #if os(iOS)
                     .controlSize(.large)
@@ -200,13 +200,13 @@
         }
 
         @ViewBuilder
-        private func confirmationButtons(_ actions: PortableTransferActions) -> some View {
+        private var confirmationButtons: some View {
             Button { store.reset() } label: { LocalizedText("transfer.cancel") }
                 .keyboardShortcut(.cancelAction)
                 .buttonStyle(.bordered)
             Button {
                 operation = Task {
-                    if await store.confirm(using: actions) { onImported() }
+                    if await store.confirm() { onImported() }
                 }
             } label: { LocalizedText(migrating ? "transfer.migrationConfirm" : "transfer.confirm") }
                 .buttonStyle(.borderedProminent)

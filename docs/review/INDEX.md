@@ -4,7 +4,7 @@
 
 ## 最新状态摘要
 
-- 最近审查轮次：`2027-01-01-review-transfer-controls`。
+- 最近审查轮次：`2027-01-01-prepared-import`。
 - 最近完成时间：2027-01-01。
 - 待用户澄清的问题数：0。
 - 延后项：1。
@@ -13,6 +13,7 @@
 
 | 轮次 ID | 类型 | 启动时间 | 完成时间 | 状态 | 当前事实源 | 后续覆盖记录 | 可作为依据 | 链接 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `2027-01-01-prepared-import` | 专项审查 | 2027-01-01 | 2027-01-01 | Verified | 规范 007、系统地图、E10、验收手册 | none | Yes | [README](rounds/2027-01-01-prepared-import/README.md) |
 | `2027-01-01-review-transfer-controls` | 专项审查 | 2027-01-01 | 2027-01-01 | Verified | 入口、平台清单、规范 007、本地回归手册 | none | Yes | [README](rounds/2027-01-01-review-transfer-controls/README.md) |
 | `2027-01-01-review-progress-migration` | 专项审查 | 2027-01-01 | 2027-01-01 | Verified | 规范 007、系统地图、E10 备忘录 | none | Yes | [README](rounds/2027-01-01-review-progress-migration/README.md) |
 | `2027-01-01-preview-profile-refresh` | 专项审查 | 2027-01-01 | 2027-01-01 | Verified | 系统地图、规范 005、本地回归手册 | none | Yes | [README](rounds/2027-01-01-preview-profile-refresh/README.md) |

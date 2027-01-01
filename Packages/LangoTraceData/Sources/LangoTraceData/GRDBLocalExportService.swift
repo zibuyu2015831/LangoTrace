@@ -20,6 +20,26 @@ public enum ExportStreamError: Error, Equatable, Sendable {
     case invalidChunkSize
 }
 
+/// The immutable import plan belongs to the file panel, never to a shared cache.
+/// Only aggregate counts cross the presentation boundary. Consuming or dropping
+/// this handle releases the validated rows, even on failure or cancellation.
+public actor PreparedLocalImport {
+    public nonisolated let preview: ImportPreview
+    private var apply: (@Sendable () async throws -> ImportResult)?
+
+    fileprivate init(preview: ImportPreview, apply: (@Sendable () async throws -> ImportResult)? = nil) {
+        self.preview = preview
+        self.apply = apply
+    }
+
+    public func confirm() async throws -> ImportResult {
+        guard let operation = apply else { throw ImportError(reason: .previewChanged) }
+        apply = nil
+        try Task.checkCancellation()
+        return try await operation()
+    }
+}
+
 /// Plain JSON can contain private writing and deposited memories. Credentials,
 /// generated caches, attachments and practice evidence stay out of this format.
 /// Preview and import both validate the package before any data is applied.
@@ -119,13 +139,23 @@ public struct GRDBLocalExportService: @unchecked Sendable {
     public func preview(
         packageData: Data, expectedSpaceID: String, mode: PortableTransferMode = .sameSpace
     ) async throws -> ImportPreview {
+        try await prepareImport(packageData: packageData, expectedSpaceID: expectedSpaceID, mode: mode).preview
+    }
+
+    /// Bind verified rows to this database and destination without holding a read
+    /// transaction while the user decides. Do not retain a payload with no additions.
+    public func prepareImport(
+        packageData: Data, expectedSpaceID: String, mode: PortableTransferMode = .sameSpace
+    ) async throws -> PreparedLocalImport {
         let package = try Self.decodeAndVerify(packageData, mode: mode)
         var preview = ImportPreview(
             entryCount: package.entries.count, memoryCount: package.memories.count, spaceID: package.manifest.spaceID,
             languages: package.manifest.languages, includesReviewProgress: mode.includesReviewProgress
         )
-        if mode == .sameSpace, !preview.spaceID.utf8.elementsEqual(expectedSpaceID.utf8) { return preview }
-        preview.estimate = try await databaseQueue.read { db in
+        if mode == .sameSpace, !preview.spaceID.utf8.elementsEqual(expectedSpaceID.utf8) {
+            return PreparedLocalImport(preview: preview)
+        }
+        let estimate = try await databaseQueue.read { db in
             try Self.checkDestination(expectedSpaceID, for: package.manifest, in: db)
             let entries = try ImportTable.entries.conflicts(in: db, rows: package.entries, id: \.id)
             let memories = try ImportTable.memories.conflicts(in: db, rows: package.memories, id: \.id)
@@ -135,7 +165,13 @@ public struct GRDBLocalExportService: @unchecked Sendable {
                 importedMemories: package.memories.count - memories, skippedMemories: memories
             )
         }
-        return preview
+        preview.estimate = estimate
+        guard estimate.importedEntries > 0 || estimate.importedMemories > 0 else {
+            return PreparedLocalImport(preview: preview)
+        }
+        return PreparedLocalImport(preview: preview) {
+            try await applyVerified(package, destination: expectedSpaceID, expectedResult: estimate)
+        }
     }
 
     /// Object IDs stay stable across installations. Only space ownership is remapped.
@@ -153,7 +189,13 @@ public struct GRDBLocalExportService: @unchecked Sendable {
         case .deviceMigration, .migrationWithReviews:
             guard expectedSpaceID != nil, expectedResult != nil else { throw ImportError(reason: .malformed) }
         }
-        return try await databaseQueue.write { db in
+        return try await applyVerified(package, destination: destination, expectedResult: expectedResult)
+    }
+
+    private func applyVerified(
+        _ package: PortableExportPackage, destination: String, expectedResult: ImportResult?
+    ) async throws -> ImportResult {
+        try await databaseQueue.write { db in
             try Self.checkDestination(destination, for: package.manifest, in: db)
             var importedEntries = 0
             if !package.entries.isEmpty {

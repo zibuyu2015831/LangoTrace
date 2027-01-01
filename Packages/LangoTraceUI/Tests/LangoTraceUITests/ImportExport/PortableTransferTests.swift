@@ -54,7 +54,7 @@
         @Test("A late file selection cannot resurrect an abandoned preview")
         func ignoresAbandonedPreview() async {
             let store = PortableTransferStore(spaceID: "space")
-            let actions = PortableTransferActions(
+            let actions = PortableTransferActions.stub(
                 export: { _, _ in },
                 preview: { _, _ in
                     await store.reset()
@@ -64,13 +64,13 @@
             )
             await store.preview(using: actions) { Data([1]) }
             #expect(store.phase == .idle)
-            #expect(await !store.confirm(using: actions))
+            #expect(await !store.confirm())
         }
 
         @Test("A cancelled panel task never starts a file read or database export")
         func cancelledBeforeStarting() async {
             let touches = Mutex(0)
-            let actions = PortableTransferActions(
+            let actions = PortableTransferActions.stub(
                 export: { _, _ in touches.withLock { $0 += 1 } },
                 preview: { _, _ in throw CancellationError() },
                 merge: { _, _, _ in throw CancellationError() }
@@ -112,7 +112,7 @@
         func previewAndConfirm() async {
             let calls = Mutex<[Data]>([])
             let estimate = ImportResult(importedEntries: 1, skippedEntries: 0, importedMemories: 1, skippedMemories: 1)
-            let actions = PortableTransferActions(
+            let actions = PortableTransferActions.stub(
                 export: { _, _ in },
                 preview: { _, space in
                     #expect(space.spaceID == "space" && space.mode == .sameSpace)
@@ -130,10 +130,10 @@
             #expect(store.phase == .preview(estimate))
             #expect(calls.withLock { $0.isEmpty })
             store.reset()
-            #expect(await !store.confirm(using: actions))
+            #expect(await !store.confirm())
             await store.preview(using: actions) { Data([2]) }
-            #expect(await store.confirm(using: actions))
-            #expect(await !store.confirm(using: actions))
+            #expect(await store.confirm())
+            #expect(await !store.confirm())
             #expect(calls.withLock { $0 } == [Data([2])])
             #expect(store.phase == .imported(added: 2, skipped: 1))
         }
@@ -145,7 +145,7 @@
                 let estimate = ImportResult(
                     importedEntries: 0, skippedEntries: skipped, importedMemories: 0, skippedMemories: 0
                 )
-                let actions = PortableTransferActions(
+                let actions = PortableTransferActions.stub(
                     export: { _, _ in },
                     preview: { _, space in
                         ImportPreview(entryCount: skipped, memoryCount: 0, spaceID: space.spaceID, estimate: estimate)
@@ -158,7 +158,7 @@
                 await store.preview(using: actions) { Data([1]) }
                 #expect(store.phase == .preview(estimate))
                 #expect(store.phase.allowsNewOperation)
-                #expect(await !store.confirm(using: actions))
+                #expect(await !store.confirm())
             }
         }
 
@@ -166,7 +166,7 @@
         func changedDestination() async {
             let store = PortableTransferStore(spaceID: "space")
             let estimate = ImportResult(importedEntries: 1, skippedEntries: 0, importedMemories: 0, skippedMemories: 0)
-            let actions = PortableTransferActions(
+            let actions = PortableTransferActions.stub(
                 export: { _, _ in },
                 preview: { _, space in
                     ImportPreview(entryCount: 1, memoryCount: 0, spaceID: space.spaceID, estimate: estimate)
@@ -174,9 +174,9 @@
                 merge: { _, _, _ in throw PortableTransferFailure.previewChanged }
             )
             await store.preview(using: actions) { Data([1]) }
-            #expect(await !store.confirm(using: actions))
+            #expect(await !store.confirm())
             #expect(store.phase == .failed(.previewChanged))
-            #expect(await !store.confirm(using: actions))
+            #expect(await !store.confirm())
             await store.preview(using: actions) { Data([2]) }
             #expect(store.phase == .preview(estimate))
         }
@@ -184,19 +184,19 @@
         @Test("Preview must match the selected SQLite space ID byte for byte")
         func exactSpaceIdentity() async {
             let store = PortableTransferStore(spaceID: "café")
-            let actions = PortableTransferActions(
+            let actions = PortableTransferActions.stub(
                 export: { _, _ in },
                 preview: { _, _ in ImportPreview(entryCount: 1, memoryCount: 0, spaceID: "cafe\u{301}") },
                 merge: { _, _, _ in throw CancellationError() }
             )
             await store.preview(using: actions) { Data([1]) }
             #expect(store.phase == .failed(.wrongSpace))
-            #expect(await !store.confirm(using: actions))
+            #expect(await !store.confirm())
         }
 
         @Test("Wrong space, cancellation and invalid files leave no confirmation available")
         func rejectsWrongSpaceAndStaleWork() async {
-            let actions = PortableTransferActions(
+            let actions = PortableTransferActions.stub(
                 export: { _, _ in },
                 preview: { _, _ in ImportPreview(entryCount: 1, memoryCount: 0, spaceID: "other") },
                 merge: { _, _, _ in throw CancellationError() }
@@ -204,12 +204,12 @@
             let store = PortableTransferStore(spaceID: "space")
             await store.preview(using: actions) { Data([1]) }
             #expect(store.phase == .failed(.wrongSpace))
-            #expect(await !store.confirm(using: actions))
+            #expect(await !store.confirm())
             await store.preview(using: actions) { throw CancellationError() }
             #expect(store.phase == .idle)
             await store.preview(using: actions) { throw CocoaError(.fileReadCorruptFile) }
             #expect(store.phase == .failed(.read))
-            #expect(await !store.confirm(using: actions))
+            #expect(await !store.confirm())
         }
 
         @Test("File mode errors have a different recovery path from language and file failures")
@@ -226,7 +226,7 @@
             let pair = try #require(TransferLanguages(native: "zh-Hans", target: "en"))
             let store = PortableTransferStore(spaceID: "destination", languages: pair)
             let estimate = ImportResult(importedEntries: 1, skippedEntries: 0, importedMemories: 0, skippedMemories: 0)
-            let actions = PortableTransferActions(
+            let actions = PortableTransferActions.stub(
                 export: { target, write in
                     #expect(target.spaceID == "destination" && target.mode == .deviceMigration)
                     try write(Data([1]))
@@ -253,7 +253,7 @@
             store.selectMode(.sameSpace)
             #expect(store.mode == .deviceMigration && store.phase == .preview(estimate))
             #expect(!store.phase.allowsNewOperation)
-            #expect(await store.confirm(using: actions))
+            #expect(await store.confirm())
             store.reset()
             #expect(store.mode == .sameSpace && store.phase == .idle)
         }
@@ -265,7 +265,7 @@
             let estimate = ImportResult(importedEntries: 1, skippedEntries: 0, importedMemories: 0, skippedMemories: 0)
             store.selectMode(.deviceMigration)
             for languages in [nil, TransferLanguages(native: "zh-Hans", target: "ja")] {
-                let actions = PortableTransferActions(
+                let actions = PortableTransferActions.stub(
                     export: { _, _ in },
                     preview: { _, _ in
                         ImportPreview(
@@ -276,14 +276,14 @@
                 )
                 await store.preview(using: actions) { Data([1]) }
                 #expect(store.phase == .failed(.languageMismatch))
-                #expect(await !store.confirm(using: actions))
+                #expect(await !store.confirm())
             }
         }
 
         @Test("Export is byte bounded and completion waits for the native panel")
         func exportLifecycle() async {
             let store = PortableTransferStore(spaceID: "space")
-            let actions = PortableTransferActions(
+            let actions = PortableTransferActions.stub(
                 export: { space, write in
                     #expect(space.spaceID == "space" && space.mode == .sameSpace)
                     try write(Data([1, 2]))

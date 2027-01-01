@@ -12,22 +12,31 @@ public struct PortableTransferTarget: Sendable {
     }
 }
 
+/// The confirmation belongs to this preview. Its file, destination and mode
+/// cannot be supplied again by a view or swapped while the panel is open.
+public struct PortableTransferPlan: Sendable {
+    public let preview: ImportPreview
+    public let confirm: @Sendable () async throws -> ImportResult
+
+    public init(preview: ImportPreview, confirm: @escaping @Sendable () async throws -> ImportResult) {
+        self.preview = preview
+        self.confirm = confirm
+    }
+}
+
 public struct PortableTransferActions: Sendable {
     public typealias Export = @Sendable (
         PortableTransferTarget, @escaping @Sendable (Data) throws -> Void
     ) async throws -> Void
     public let export: Export
-    public let preview: @Sendable (Data, PortableTransferTarget) async throws -> ImportPreview
-    public let merge: @Sendable (Data, PortableTransferTarget, ImportResult) async throws -> ImportResult
+    public let prepare: @Sendable (Data, PortableTransferTarget) async throws -> PortableTransferPlan
 
     public init(
         export: @escaping Export,
-        preview: @escaping @Sendable (Data, PortableTransferTarget) async throws -> ImportPreview,
-        merge: @escaping @Sendable (Data, PortableTransferTarget, ImportResult) async throws -> ImportResult
+        prepare: @escaping @Sendable (Data, PortableTransferTarget) async throws -> PortableTransferPlan
     ) {
         self.export = export
-        self.preview = preview
-        self.merge = merge
+        self.prepare = prepare
     }
 }
 
