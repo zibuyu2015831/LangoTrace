@@ -124,7 +124,7 @@ struct CompanionHistoryTests {
         #expect(!store.canLoadEarlierMessages)
         await store.loadEarlierMessages()
         #expect(await gate.calls == 1)
-        await store.clear()
+        await store.confirmVisibleDeletion(.clear)
         await gate.finish()
         await operation.value
         #expect(store.messages.isEmpty)

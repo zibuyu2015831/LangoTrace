@@ -86,6 +86,24 @@ enum CompanionSecretResolution: Equatable, Sendable {
     case unavailable
 }
 
+private func applyCompanionDeletion(
+    _ databaseFactory: SharedAppDatabaseFactory,
+    _ gate: CompanionMutationGate,
+    delete: @escaping @Sendable (GRDBCompanionRepository) throws -> Void
+) async throws {
+    guard let database = try? databaseFactory.database() else { throw CompanionMutationFailure.unavailable }
+    let result: Result<Void, Error> = await gate.withExclusive {
+        Result { try delete(GRDBCompanionRepository(writer: database.writer)) }
+    }
+    do {
+        try result.get()
+    } catch is CompanionDeletionConflict {
+        throw CompanionTranscriptChanged()
+    } catch {
+        throw CompanionMutationFailure.other
+    }
+}
+
 private func persistCompanionLearnerProfileToggle(
     threadID: String,
     enabled: Bool,
@@ -247,34 +265,21 @@ func makeCompanionChatActions(
                 )
             )
         },
-        deleteFrom: { messageID in
-            guard let database = try? databaseFactory.database() else {
-                throw CompanionMutationFailure.unavailable
+        deleteFrom: { deletion in
+            let snapshot = deletion.snapshot
+            try await applyCompanionDeletion(databaseFactory, mutationGate) { repository in
+                try repository.deleteMessageAndSubsequent(
+                    messageID: deletion.messageID, threadID: snapshot.threadID, in: snapshot.spaceID,
+                    expectingLastMessageID: snapshot.lastMessageID
+                )
             }
-            let didSucceed = await mutationGate.withExclusive {
-                do {
-                    try GRDBCompanionRepository(writer: database.writer)
-                        .deleteMessageAndSubsequent(messageID: messageID)
-                    return true
-                } catch {
-                    return false
-                }
-            }
-            guard didSucceed else { throw CompanionMutationFailure.other }
         },
-        clear: { threadID in
-            guard let database = try? databaseFactory.database() else {
-                throw CompanionMutationFailure.unavailable
+        clear: { snapshot in
+            try await applyCompanionDeletion(databaseFactory, mutationGate) { repository in
+                try repository.clearThread(
+                    threadID: snapshot.threadID, in: snapshot.spaceID, expectingLastMessageID: snapshot.lastMessageID
+                )
             }
-            let didSucceed = await mutationGate.withExclusive {
-                do {
-                    try GRDBCompanionRepository(writer: database.writer).clearThread(threadID: threadID)
-                    return true
-                } catch {
-                    return false
-                }
-            }
-            guard didSucceed else { throw CompanionMutationFailure.other }
         },
         extract: { context in
             await companionExtract(

@@ -24,8 +24,7 @@ struct CompanionChatView: View {
 private struct CompanionConversation: View {
     @Environment(\.companionChatActions) private var actions
     @StateObject private var store: CompanionChatStore
-    @State private var isPresentingClearConfirm = false
-    @State private var confirmingRetryID: UUID?
+    @State private var pendingDeletion: CompanionChatStore.DeletionConfirmation?
     @State private var preview: CompanionConsentPreview?
     @State private var loadAttempt = 0
 
@@ -76,29 +75,30 @@ private struct CompanionConversation: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Button(role: .destructive) {
-                    confirmingRetryID = nil
-                    isPresentingClearConfirm = true
+                    pendingDeletion = store.confirmation(for: .clear)
                 } label: {
                     localizedText(CompanionChatCopy.clearKey)
                 }
-                .disabled(store.phase != .ready || store.messages.isEmpty || store.isMutating)
+                .disabled(store.confirmation(for: .clear) == nil)
             }
         }
         .sheet(item: $preview) { item in
             consentSheet(item)
         }
         .confirmationDialog(
-            localizedString(CompanionChatCopy.clearKey),
-            isPresented: $isPresentingClearConfirm,
-            titleVisibility: .visible
-        ) {
-            Button(localizedString(CompanionChatCopy.clearKey), role: .destructive) {
-                if let id = confirmingRetryID {
-                    Task { await store.retryClear(id: id) }
-                } else {
-                    Task { await store.clear() }
-                }
+            localizedString(pendingDeletion?.target.actionKey ?? CompanionChatCopy.clearKey),
+            isPresented: Binding(
+                get: { pendingDeletion != nil },
+                set: { if !$0 { pendingDeletion = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: pendingDeletion
+        ) { request in
+            Button(localizedString(request.target.actionKey), role: .destructive) {
+                Task { await store.confirmDeletion(request) }
             }
+        } message: { _ in
+            localizedText("companion.deletion.consequence")
         }
         .task(id: loadAttempt) {
             store.reconnect(actions)
@@ -172,6 +172,15 @@ extension CompanionConversation {
                                 ))
                             }
                             .disabled(!store.canExtract)
+                            Button(role: .destructive) {
+                                pendingDeletion = store.confirmation(for: .from(message.id))
+                            } label: {
+                                Label(localizedString("companion.action.deleteFrom"), systemImage: "trash")
+                            }
+                            .disabled(store.phase != .ready || store.isMutating)
+                        }
+                        .accessibilityAction(named: Text(localizedString("companion.action.deleteFrom"))) {
+                            pendingDeletion = store.confirmation(for: .from(message.id))
                         }
                 }
                 // Transient streaming bubble (LM03-S3a): grows as deltas arrive, then
@@ -195,15 +204,19 @@ extension CompanionConversation {
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .center)
                 }
+                if store.transcriptChanged {
+                    localizedText("companion.deletion.changed")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
                 if let failure = store.mutationFailure {
                     VStack(spacing: 8) {
                         Text(localizedString(CompanionChatCopy.mutationFailureMessageKey(failure)))
                             .font(.footnote)
                             .foregroundStyle(.secondary)
-                        if let id = store.clearRetryID {
-                            Button(localizedString(CompanionChatCopy.clearKey), role: .destructive) {
-                                confirmingRetryID = id
-                                isPresentingClearConfirm = true
+                        if let retry = store.retryDeletion {
+                            Button(localizedString(retry.target.actionKey), role: .destructive) {
+                                pendingDeletion = retry
                             }
                         }
                     }

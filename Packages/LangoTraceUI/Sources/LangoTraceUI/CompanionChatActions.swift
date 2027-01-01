@@ -74,12 +74,31 @@ public struct CompanionSendContext: Sendable {
     }
 }
 
+/// The visible end of a transcript at confirmation time, even when only a page is loaded.
+public struct CompanionTranscriptSnapshot: Equatable, Sendable {
+    public let spaceID: String
+    public let threadID: String
+    public let lastMessageID: String
+}
+
+public struct CompanionSuffixDeletion: Sendable {
+    public let snapshot: CompanionTranscriptSnapshot
+    public let messageID: String
+}
+
+/// The operation did not delete anything. Reload and let the user make a new choice.
+public struct CompanionTranscriptChanged: Error, Sendable {
+    public init() {}
+}
+
 /// Companion conversation seam, injected from App Shell and backed by
 /// `GRDBCompanionRepository` + `CompanionConversationEngine`. The `send` closure
 /// runs the engine against the persisted history and persists the user + assistant
 /// turns **only on success** — local-first, no system-auto-injection in S1.
 public struct CompanionChatActions: Sendable {
-    public var loadThread: @Sendable (_ spaceID: String, _ sourceEntryID: String?) async throws -> CompanionLoadedThread?
+    public var loadThread: @Sendable (
+        _ spaceID: String, _ sourceEntryID: String?
+    ) async throws -> CompanionLoadedThread?
     /// Loads one page older than `beforeSequence`, oldest-first. The page seam
     /// keeps long local transcripts out of the initial view state.
     public var loadEarlierMessages: @Sendable (
@@ -89,8 +108,8 @@ public struct CompanionChatActions: Sendable {
     public var send: @Sendable (
         _ context: CompanionSendContext, _ userInput: String, _ onPartial: @escaping @Sendable (String) -> Void
     ) async -> CompanionSendOutcome
-    public var deleteFrom: @Sendable (_ messageID: String) async throws -> Void
-    public var clear: @Sendable (_ threadID: String) async throws -> Void
+    public var deleteFrom: @Sendable (CompanionSuffixDeletion) async throws -> Void
+    public var clear: @Sendable (CompanionTranscriptSnapshot) async throws -> Void
     /// Explicit chat reflux: extract vocabulary / expressions from the thread's
     /// conversation and persist them as review candidates (LM03-S2a deliverable A).
     /// A user-triggered action — same shape as generate / re-analyse learning
@@ -127,8 +146,8 @@ public struct CompanionChatActions: Sendable {
         send: @escaping @Sendable (
             CompanionSendContext, String, @escaping @Sendable (String) -> Void
         ) async -> CompanionSendOutcome,
-        deleteFrom: @escaping @Sendable (String) async throws -> Void,
-        clear: @escaping @Sendable (String) async throws -> Void,
+        deleteFrom: @escaping @Sendable (CompanionSuffixDeletion) async throws -> Void,
+        clear: @escaping @Sendable (CompanionTranscriptSnapshot) async throws -> Void,
         extract: @escaping @Sendable (CompanionExtractionContext) async -> CompanionExtractionOutcome,
         loadEarlierMessages: @escaping @Sendable (String, Int, Int) async throws -> CompanionMessagePage = { _, _, _ in
             throw CompanionLoadFailure.unavailable

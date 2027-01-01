@@ -155,7 +155,7 @@ public struct GRDBCompanionRepository: Sendable {
     /// the deleted content keeps influencing replies through the stale summary.
     /// Atomic by construction: there is no intermediate state where messages are
     /// gone but the summary still references them.
-    public func deleteMessageAndSubsequent(messageID: String) throws {
+    func deleteMessageAndSubsequent(messageID: String) throws {
         try writer.write { db in
             guard let row = try Row.fetchOne(
                 db,
@@ -177,7 +177,7 @@ public struct GRDBCompanionRepository: Sendable {
     }
 
     /// Removes messages and the rolling summary. The thread and persona survive.
-    public func clearThread(threadID: String) throws {
+    func clearThread(threadID: String) throws {
         try writer.write { try Self.clearThread($0, threadID: threadID) }
     }
 

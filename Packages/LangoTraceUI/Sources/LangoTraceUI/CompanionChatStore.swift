@@ -96,15 +96,31 @@ final class CompanionChatStore: ObservableObject {
     private var operationGeneration = 0
     private var activeCancellation: CompanionOperationCancellation?
 
-    private enum PendingMutation: Equatable {
-        case delete(messageID: String)
-        case clear(threadID: String)
+    @Published private(set) var transcriptChanged = false
+
+    enum DeletionTarget: Equatable {
+        case from(String)
+        case clear
+
+        var actionKey: String {
+            switch self {
+            case .from: "companion.action.deleteFrom"
+            case .clear: CompanionChatCopy.clearKey
+            }
+        }
+    }
+
+    struct DeletionConfirmation: Equatable {
+        let target: DeletionTarget
+        fileprivate let snapshot: CompanionTranscriptSnapshot
+        fileprivate let generation: Int
+        fileprivate let issueID: UUID?
     }
 
     private struct MutationIssue {
         let id = UUID()
         let failure: CompanionMutationFailure
-        let retry: PendingMutation?
+        let retry: DeletionTarget?
     }
 
     init(
@@ -247,9 +263,17 @@ final class CompanionChatStore: ObservableObject {
     }
 
     func load() async {
+        await load(transcriptChanged: false)
+    }
+
+    private func load(transcriptChanged: Bool) async {
         invalidateActiveOperation()
         let generation = loadGeneration
         phase = .loading
+        self.transcriptChanged = transcriptChanged
+        candidates = []
+        extractionFailure = nil
+        lastExtractionCount = nil
         loadFailure = nil
         olderMessagesFailure = nil
         hasEarlierMessages = false
@@ -479,54 +503,51 @@ extension CompanionChatStore {
         isDepositing = false
     }
 
-    func deleteFrom(id: String) async {
-        await apply(.delete(messageID: id))
+    func confirmation(for target: DeletionTarget) -> DeletionConfirmation? {
+        guard phase == .ready, !isMutating, let threadID, let last = messages.last else { return nil }
+        if case let .from(id) = target, !messages.contains(where: { $0.id.utf8.elementsEqual(id.utf8) }) {
+            return nil
+        }
+        return DeletionConfirmation(
+            target: target,
+            snapshot: CompanionTranscriptSnapshot(spaceID: spaceID, threadID: threadID, lastMessageID: last.id),
+            generation: operationGeneration,
+            issueID: mutationIssue?.id
+        )
     }
 
-    var canRetryMutation: Bool {
-        phase == .ready && !isMutating && mutationIssue?.retry != nil
+    var retryDeletion: DeletionConfirmation? {
+        guard let target = mutationIssue?.retry else { return nil }
+        return confirmation(for: target)
     }
 
-    var clearRetryID: UUID? {
-        guard canRetryMutation, case .clear = mutationIssue?.retry else { return nil }
-        return mutationIssue?.id
-    }
+    var canRetryMutation: Bool { retryDeletion != nil }
 
-    func retryMutation() async {
-        guard canRetryMutation, let retry = mutationIssue?.retry else { return }
-        await apply(retry)
-    }
-
-    func retryClear(id: UUID) async {
-        guard clearRetryID == id else { return }
-        await retryMutation()
-    }
-
-    private func apply(_ mutation: PendingMutation) async {
-        guard phase == .ready, !isMutating else { return }
+    func confirmDeletion(_ request: DeletionConfirmation) async {
+        guard request == confirmation(for: request.target) else { return }
         invalidateActiveOperation()
         let generation = loadGeneration
         isMutating = true
+        transcriptChanged = false
         do {
-            switch mutation {
-            case let .delete(messageID):
-                try await actions.deleteFrom(messageID)
-            case let .clear(threadID):
-                try await actions.clear(threadID)
+            switch request.target {
+            case let .from(messageID):
+                try await actions.deleteFrom(CompanionSuffixDeletion(snapshot: request.snapshot, messageID: messageID))
+            case .clear:
+                try await actions.clear(request.snapshot)
             }
             guard generation == loadGeneration else { return }
             sourceEntryID = nil
             await load()
+        } catch is CompanionTranscriptChanged {
+            guard generation == loadGeneration else { return }
+            sourceEntryID = nil
+            await load(transcriptChanged: true)
         } catch {
             guard generation == loadGeneration else { return }
             isMutating = false
-            mutationIssue = MutationIssue(failure: error as? CompanionMutationFailure ?? .other, retry: mutation)
+            mutationIssue = MutationIssue(failure: error as? CompanionMutationFailure ?? .other, retry: request.target)
         }
-    }
-
-    func clear() async {
-        guard let threadID else { return }
-        await apply(.clear(threadID: threadID))
     }
 
     private func invalidateActiveOperation() {

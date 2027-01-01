@@ -36,7 +36,7 @@ struct CompanionEntryScopeTests {
         var actions = CompanionChatActions.disabled
         actions.loadThread = { _, source in
             await probe.record(source)
-            return CompanionLoadedThread(threadID: "t1", messages: [])
+            return CompanionLoadedThread(threadID: "t1", messages: [Self.message("existing")])
         }
         actions.send = { context, _, _ in
             await probe.record(context.sourceEntryID)
@@ -44,7 +44,7 @@ struct CompanionEntryScopeTests {
         }
         let store = CompanionChatStore(spaceID: "s1", sourceEntryID: "chosen", actions: actions)
         await store.load()
-        await store.clear()
+        await store.confirmVisibleDeletion(.clear)
         store.draftText = "new start"
         await store.send()
         #expect(await probe.sources == ["chosen", nil, nil])
