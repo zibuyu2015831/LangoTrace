@@ -1,6 +1,6 @@
 # Practice card real progress counts
 
-状态：User Approved
+状态：Verified
 自审核状态：Reviewed
 类型：feature
 创建日期：2027-01-01
@@ -82,3 +82,7 @@ swift test --package-path Packages/LangoTraceUI --filter PracticeRouteSeedTests
 ## 剩余风险
 
 本轮不包含真实设备截图或多端手动验证。练习卡片共用 `PracticeView`，远端 App build 会验证三端编译。无 rendering 的记录仍可能出现在练习列表，另立队列准入修复。
+
+## 合并验证
+
+[PR #40](https://github.com/zibuyu2015831/LangoTrace/pull/40) 已合并，[Build & Test](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53068858636) 通过。

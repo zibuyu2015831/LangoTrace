@@ -1,6 +1,6 @@
 # CI targeted validation scope
 
-状态：User Approved
+状态：Verified
 自审核状态：Reviewed
 类型：refactor
 创建日期：2027-01-01
@@ -102,4 +102,8 @@ ruby -e 'require "yaml"; YAML.load_file(".github/workflows/ci.yml"); puts "workf
 
 ## 剩余风险
 
-CI scope 依赖路径规则，未来新增 package 或改变依赖图时需同步更新 classifier 和测试。main push 与手动 workflow 保持全量，可作为遗漏分类的最终兜底。
+CI scope 依赖路径规则，未来新增 package 或改变依赖图时需同步更新 classifier 和测试。后续 #42 明确仅带 `[ci]` 的 main / dev push 和手动触发保持全量。
+
+## 合并验证
+
+[PR #39](https://github.com/zibuyu2015831/LangoTrace/pull/39) 已合并，[Build & Test](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53063429891) 通过。

@@ -1,6 +1,6 @@
 # 区分 AI 配置与请求日志的空数据和读取失败
 
-状态：User Approved
+状态：Verified
 类型：bug
 自审核状态：Reviewed
 创建日期：2027-01-01
@@ -19,3 +19,7 @@
 ## 验证记录
 
 配置表缺失和早期请求延迟覆盖成功结果两项测试先失败。修复后 Data 5 项、UI 19 项通过。同步规范 005 的显示边界，保留原日志存储、导出和隐私策略。SwiftLint 无阻断错误，固定版本 SwiftFormat 和文档检查通过。
+
+## 合并验证
+
+[PR #44](https://github.com/zibuyu2015831/LangoTrace/pull/44) 已合并，[Build & Test](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53071973770) 通过。

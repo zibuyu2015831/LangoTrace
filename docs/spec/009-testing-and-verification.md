@@ -30,7 +30,7 @@
 
 - 任何完成声明前必须有本轮新运行的验证证据。
 - 文档任务至少运行入口文档列出的四个文档检查命令。
-- 涉及 Swift 工程状态的任务，收尾优先运行 `scripts/verify.sh`；无法运行时必须说明原因和剩余风险。
+- Swift 日常改动先运行所属包的聚焦测试，提交后按变更范围核对 PR 检查。完整发布验证或需要全量回归时在远端执行，说明尚未验证的范围。
 - `scripts/verify.sh` 是 Swift 工程收尾门禁，至少覆盖 XcodeGen、Xcode project list、Core/Data/AI/Speech/Sync/LearnerModel/UI package 测试、Python tooling tests、iPhone build、iPad build、macOS build、SwiftLint、SwiftFormat 和文档占位扫描。
 - `.github/workflows/ci.yml` 是远端验证入口。PR 根据 `scripts/changed_validation_scope.py` 运行受影响 package 的依赖闭包和必要的 App build，仅变更包内测试时只运行对应包，带 `[ci]` 的 main / dev push 与手动 workflow 继续跑 `scripts/verify.sh` 等价的全量 package 测试、三端构建、lint 和 `scripts/check-docs.sh`。`scripts/verify.sh` 仍是全量验证内容的权威定义。
 - **测试场所策略（设备感知）**：本机开发设备是 MacBook Air M4（被动散热，长时间编译易发烫/超时），因此**重测试一律放 GitHub Actions**——全量验证、三端 `xcodebuild` 构建、跨多包测试、长时间套件都在 macOS runner 上跑；**本机只做轻量动作**——单个改动包的 `swift test --package-path`、`swiftformat .` / `swiftlint --no-cache` 自查、文档检查，不在本机跑全量 `verify.sh` 或三端构建。详见 [002 Runbook §1.1](../development/002-ci-and-branch-workflow.md)。
@@ -39,7 +39,7 @@
 - CI 的 iOS 模拟器目标以本地基线（iPhone 17 / iPad Pro 13-inch (M5)）为优先，并在 runner 镜像缺失该设备时自动回退到最新同类模拟器或 generic SDK 构建；若调整本地基线设备，应同步检查 CI 解析逻辑。
 - 涉及 UI 的任务不能只靠编译通过；需要按 `docs/testing/README.md` 做三端页面、截图或手动验证。
 - 涉及隐私、权限、AI 请求、日志、导出或同步的任务必须检查敏感数据不会出现在日志、导出包或未经确认的外部请求中。
-- 涉及 AI Provider 保存、Keychain、诊断日志或请求边界的任务，必须至少运行 Core、Data、AI、UI 中受影响 package 的测试，并执行敏感字段扫描；收尾再运行 `scripts/verify.sh`。
+- 涉及 AI Provider 保存、Keychain、诊断日志或请求边界的任务，必须至少运行 Core、Data、AI、UI 中受影响 package 的测试，并执行敏感字段扫描。跨模块变更按依赖范围补齐远端验证。
 - 涉及 TTS Provider 配置、测试、试听或逐句播放前置的任务，必须同时运行 Core、Data、AI、Speech、UI 中受影响 package 的测试；Speech package 用于证明音频校验 / preview seam，不能用 AI package 的 HTTP 响应校验替代。
 - 涉及练习录音、回放、media artifact schema 或 `MediaArtifacts` 文件晋升路径的任务，必须覆盖 UI 状态机、Data repository / migration、App assembly seam 和真实模拟器或真机的 staging -> ready artifact 验证；同类故障优先按 `docs/testing/practice-recording-troubleshooting.md` 排查。
 - 涉及 iOS / iPadOS Keychain 的模拟器验证不得使用完全禁用 code signing 的构建产物。验证前应确认 iOS target 的 `CODE_SIGNING_ALLOWED` 不是 `NO`，并检查构建日志中有模拟器 entitlement 注入或本地签名步骤。

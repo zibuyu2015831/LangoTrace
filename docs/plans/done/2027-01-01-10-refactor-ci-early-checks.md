@@ -1,6 +1,6 @@
 # 先执行低成本检查，准确计算 PR 的测试范围
 
-状态：User Approved
+状态：Verified
 类型：refactor
 自审核状态：Reviewed
 创建日期：2027-01-01
@@ -20,3 +20,7 @@
 ## 验证结果
 
 六项反例先失败。修复后工具测试 29 项通过，含临时 Git 历史与 GitHub 输出格式。提取 YAML 实际命令重放 #40，正确选择全部七个包与三端构建。文档、空白检查通过。
+
+## 合并验证
+
+[PR #42](https://github.com/zibuyu2015831/LangoTrace/pull/42) 已合并，[Build & Test](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53070141085) 通过。

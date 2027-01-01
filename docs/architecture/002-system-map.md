@@ -140,6 +140,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 3. 非敏感配置写入 SQLite / GRDB；API Key 写入 Keychain；数据库只保存 credential metadata / reference。
 4. 用户显式触发 probe 时，服务发送固定低敏请求，例如文本回复、JSON 输出、语言支持、图片理解和 TTS probe。
 5. probe 结果写入 validation event 和 UI 结果状态。
+6. 配置和请求日志的数据库读取错误由设置页显式展示。请求历史支持重试，旧请求不能覆盖更新的结果。日志保留不含正文的请求元数据，见[隐私规范](../spec/005-ai-provider-prompt-and-privacy.md)。
 
 关键文件：
 
@@ -184,7 +185,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 - `Packages/LangoTraceSpeech/Tests/LangoTraceSpeechTests/TTSAudioPlaybackServiceTests.swift`
 - `LangoTraceAppTests/SentenceAudioPlaybackAssemblyTests.swift`
 
-### 4.6 单句跟读练习录音、示范播放和完成态
+### 4.6 跟读、听写和回译
 
 1. 用户从练习 Tab 记录卡片或记录详情逐句 `练` 进入句子列表 / 单句练习页。
 2. UI 创建 `PracticeSessionRouteSeed`，携带 entry、learning material、sentence identity、sentence index、target text hash、target language code 和句子快照。
@@ -226,8 +227,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 #### 听写、回译与练习状态
 
 - 句子列表按练习方式进入单句页。`GRDBPracticeRepository` 保存文本作答，听写记录本地差异，回译仅展示参考。用户另行请求回译点评时必须先确认语言空间、目标语和水平仍可用，失败时保留本地答案。
-- 记录卡片、时间线筛选、句子续练分别使用跨方式去重计数、跟读完成录音引用、当前方式的句子集合。三者的口径见[练习学习域规范 §7](../spec/013-practice-learning-domain.md)。
-- 配置和请求日志的数据库读取错误由设置页显式展示。请求历史支持重试，旧请求不能覆盖更新的结果。日志保留不含正文的请求元数据，见[隐私规范](../spec/005-ai-provider-prompt-and-privacy.md)。
+- iPhone 练习列表返回时只刷新进度，读取失败保留上次快照。`PracticeProgressQuery` 统一按当前材料和句子匹配。记录卡片、时间线筛选、句子续练分别使用跨方式去重计数、跟读完成录音引用、当前方式的句子集合。三者的口径见[练习学习域规范 §7](../spec/013-practice-learning-domain.md)。
 
 ### 4.7 同步、导出、权限和 StoreKit
 
