@@ -9,7 +9,7 @@ public struct AppDatabase: @unchecked Sendable {
     /// The migration head stamped into local export manifests and diagnostics.
     /// Keep this value alongside the newest migration registration below so
     /// compatibility metadata cannot silently lag behind the schema.
-    public static let currentSchemaVersion = "v36"
+    public static let currentSchemaVersion = "v37"
     static let localSearchIndexSchemaVersion = 1
 
     /// The backing writer is a queue for ephemeral in-memory databases and a
@@ -186,6 +186,13 @@ private extension AppDatabase {
         }
         migrator.registerMigration("v36_add_search_index_freshness") { db in
             try createSearchIndexFreshnessInfrastructure(db)
+        }
+        migrator.registerMigration("v37_add_companion_memory_index") { db in
+            try db.execute(sql: """
+            CREATE INDEX idx_companion_memory_recency
+            ON learner_memory_facts(kind, created_at DESC, id DESC)
+            WHERE soft_deleted_at IS NULL AND visibility = 'global'
+            """)
         }
         try migrator.migrate(databaseQueue)
     }

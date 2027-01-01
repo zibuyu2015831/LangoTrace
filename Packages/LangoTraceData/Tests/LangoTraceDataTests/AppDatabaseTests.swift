@@ -52,7 +52,7 @@ func appDatabaseCurrentSchemaVersionAndPersistentPragmas() throws {
         .appendingPathComponent("LangoTrace.sqlite")
     let database = try AppDatabase.persistent(at: databaseURL)
 
-    #expect(AppDatabase.currentSchemaVersion == "v36")
+    #expect(AppDatabase.currentSchemaVersion == "v37")
     // DatabasePool uses a separate readonly connection for `reader`. Inspect
     // the writer here so this assertion continues to cover the application's
     // configured five-second busy policy instead of GRDB's reader fallback.
@@ -637,4 +637,35 @@ private func insertPracticeRecordingArtifact(_ db: Database) throws {
         )
         """
     )
+}
+
+@Test("Upgrade existing memory facts and serve per-kind recency directly from the partial index")
+func companionMemoryIndexUpgrade() throws {
+    let queue = try DatabaseQueue()
+    _ = try AppDatabase(databaseQueue: queue)
+    try queue.write { db in
+        try db.execute(sql: "DROP INDEX IF EXISTS idx_companion_memory_recency")
+        try db.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = 'v37_add_companion_memory_index'")
+        try db.execute(sql: """
+        INSERT INTO learner_memory_facts(id, kind, text, created_at, visibility, soft_deleted_at)
+        VALUES ('active','lifeFact','one',1,'global',NULL),
+               ('deleted','lifeFact','two',2,'global',3),
+               ('private','lifeFact','three',4,'companionOnly',NULL)
+        """)
+    }
+    _ = try AppDatabase(databaseQueue: queue)
+    _ = try AppDatabase(databaseQueue: queue)
+    try queue.read { db in
+        #expect(try Int.fetchOne(db, sql: "SELECT count(*) FROM learner_memory_facts") == 3)
+        let query = """
+        SELECT id, text FROM learner_memory_facts
+        WHERE kind = ? AND soft_deleted_at IS NULL AND visibility = 'global'
+        ORDER BY created_at DESC, id DESC LIMIT 5
+        """
+        let plan = try Row.fetchAll(db, sql: "EXPLAIN QUERY PLAN " + query, arguments: ["lifeFact"])
+            .map { $0["detail"] as String }
+        #expect(plan.contains { $0.contains("idx_companion_memory_recency") })
+        #expect(!plan.contains { $0.contains("TEMP B-TREE") })
+        #expect(try String.fetchAll(db, sql: query, arguments: ["lifeFact"]) == ["active"])
+    }
 }
