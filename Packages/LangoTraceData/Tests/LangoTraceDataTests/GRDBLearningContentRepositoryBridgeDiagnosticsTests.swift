@@ -46,6 +46,26 @@ struct GRDBLearningContentRepositoryBridgeDiagnosticsTests {
         #expect(errorAttr?.valueDescription == "LearningContentRepositoryError")
     }
 
+    @Test("rendering read failure emits diagnostic event")
+    func renderingReadFailureEmitsDiagnosticEvent() async throws {
+        let repository = FailingReadLearningContentRepository()
+        let logger = InMemoryDiagnosticLogger()
+        let bridge = GRDBLearningContentRepositoryBridge(
+            repository: repository,
+            diagnosticLogger: logger,
+            clock: { Date(timeIntervalSince1970: 100) }
+        )
+
+        #expect(bridge.rendering(for: "entry-1") == nil)
+
+        let events = await waitForDiagnosticEvents(logger, count: 1)
+        let event = try #require(events.first)
+        let operation = event.attributes.first { $0.key == "repository_read_operation" }
+        #expect(operation?.valueDescription == "rendering")
+        let errorCategory = event.attributes.first { $0.key == "error_category" }
+        #expect(errorCategory?.valueDescription == "LearningContentRepositoryError")
+    }
+
     @Test("practiceItems read failure emits diagnostic event")
     func practiceItemsReadFailureEmitsDiagnosticEvent() async throws {
         let repository = FailingReadLearningContentRepository()
