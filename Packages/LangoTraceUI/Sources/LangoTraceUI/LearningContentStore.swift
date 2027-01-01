@@ -15,6 +15,7 @@ enum LearningContentLoadState: Equatable, Sendable {
 final class LearningContentStore: ObservableObject {
     private let repository: any LearningContentRepository
     private let spaceID: String
+    let memoryWorkspace: MemoryWorkspace
     private let generationActions: LearningMaterialGenerationActions
     private let sentenceAudioPlaybackActions: SentenceAudioPlaybackActions
     private let loadSettingsStatus: @Sendable () async -> SettingsStatusProjection
@@ -59,6 +60,7 @@ final class LearningContentStore: ObservableObject {
     ) {
         self.repository = repository
         self.spaceID = spaceID
+        memoryWorkspace = MemoryWorkspace(spaceID: spaceID)
         self.generationActions = generationActions
         self.sentenceAudioPlaybackActions = sentenceAudioPlaybackActions
         self.loadSettingsStatus = loadSettingsStatus
@@ -93,6 +95,11 @@ final class LearningContentStore: ObservableObject {
         guard loadProjection == nil else {
             return
         }
+        reload()
+    }
+
+    func reloadAfterImport() {
+        memoryWorkspace.invalidate()
         reload()
     }
 

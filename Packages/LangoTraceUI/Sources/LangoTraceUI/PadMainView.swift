@@ -29,8 +29,6 @@ struct PadMainView: View {
     @State private var presentedSheet: PadSheet?
     @State private var activeFilter: EntryTimelineFilter = .all
     @Environment(\.memoryDepositActions) private var memoryDepositActions
-    @State private var depositedEntryIDs: Set<String> = []
-    @State private var depositedEntryFailure: MemoryDepositFailure?
 
     private let learningPanelTrailingInset: CGFloat = 24
 
@@ -124,17 +122,8 @@ struct PadMainView: View {
             selectedEntryID = selectedEntryID ?? contentStore.selectedEntry?.id
             applyAdaptivePanelVisibility()
         }
-        .task(id: languageSpace.id) {
-            do {
-                depositedEntryIDs = try await memoryDepositActions.depositedEntryIDs(languageSpace.id)
-                depositedEntryFailure = nil
-            } catch let failure as MemoryDepositFailure {
-                depositedEntryIDs = []
-                depositedEntryFailure = failure
-            } catch {
-                depositedEntryIDs = []
-                depositedEntryFailure = .other
-            }
+        .task(id: contentStore.memoryWorkspace.entries.revision) {
+            await contentStore.memoryWorkspace.entries.refresh(memoryDepositActions.depositedEntryIDs)
         }
         .onChange(of: horizontalSizeClass) {
             applyAdaptivePanelVisibility()
@@ -237,8 +226,7 @@ struct PadMainView: View {
         PadSidebarView(
             languageSpace: languageSpace,
             entries: entries,
-            depositedEntryIDs: depositedEntryIDs,
-            depositedEntryFailure: depositedEntryFailure,
+            deposits: contentStore.memoryWorkspace.entries,
             practiceReadiness: contentStore.practiceReadiness,
             renderingForEntry: { contentStore.rendering(for: $0) },
             selectedEntry: selectedEntry,

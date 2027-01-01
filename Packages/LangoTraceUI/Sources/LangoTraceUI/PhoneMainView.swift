@@ -21,6 +21,7 @@ struct PhoneMainView: View {
     let onInterfaceLanguagePreferenceChange: (InterfaceLanguagePreference) -> Void
     let onAppearancePreferenceChange: (AppearancePreference) -> Void
 
+    @Environment(\.memoryDepositActions) private var memoryDepositActions
     @State private var navModel = PhoneTabNavigationModel()
     @State private var presentedSheet: PhoneSheet?
 
@@ -31,6 +32,7 @@ struct PhoneMainView: View {
                 PhoneRecordWorkspaceView(
                     languageSpace: languageSpace,
                     entries: entries,
+                    deposits: contentStore.memoryWorkspace.entries,
                     practiceReadiness: contentStore.practiceReadiness,
                     renderingForEntry: rendering(for:),
                     onNewEntry: { presentedSheet = .entryEditor },
@@ -98,6 +100,7 @@ struct PhoneMainView: View {
                 MemoryView(
                     languageSpace: languageSpace,
                     memoryItems: contentStore.memoryItems,
+                    workspace: contentStore.memoryWorkspace,
                     onLanguageSpaceAction: { presentedSheet = .languageSpaceSwitcher },
                     onSettingsAction: { navModel.push(.settingsList, on: .memory) }
                 )
@@ -113,6 +116,9 @@ struct PhoneMainView: View {
             .tag(PhoneRootTab.memory)
         }
         .phoneTabBarBackground()
+        .task(id: contentStore.memoryWorkspace.entries.revision) {
+            await contentStore.memoryWorkspace.entries.refresh(memoryDepositActions.depositedEntryIDs)
+        }
         .sheet(item: $presentedSheet) { sheet in
             switch sheet {
             case .entryEditor:
@@ -279,7 +285,7 @@ struct PhoneMainView: View {
                 onLanguageSpaceAction: { presentedSheet = .languageSpaceSwitcher },
                 showsContextHeader: false
             ) {
-                PortableTransferView(space: languageSpace, onImported: contentStore.retryLoading)
+                PortableTransferView(space: languageSpace, onImported: contentStore.reloadAfterImport)
                     .id(languageSpace.id)
             }
         case .settings(.languageSpace):
