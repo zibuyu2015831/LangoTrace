@@ -37,7 +37,7 @@ public extension ReadingDocumentStore {
 
     /// Fetch the cached entry for the overlapping sentence and display it.
     func showOverlappingExplainedSentenceResult() {
-        guard let sentenceID = overlappingExplainedSentenceID else { return }
+        guard explanationState != .loading, let sentenceID = overlappingExplainedSentenceID else { return }
         let repo = cacheStorage
         let docID = documentID
         let spaceID = spaceID

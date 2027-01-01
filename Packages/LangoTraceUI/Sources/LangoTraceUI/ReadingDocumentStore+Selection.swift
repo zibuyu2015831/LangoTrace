@@ -116,7 +116,8 @@ public extension ReadingDocumentStore {
             return
         }
         audioState = .loading
-        let token = nextToken()
+        audioGeneration += 1
+        let token = audioGeneration
         let request = ReadingTTSRequest(
             documentID: documentID,
             spaceID: spaceID,
@@ -126,6 +127,7 @@ public extension ReadingDocumentStore {
         )
         ttsTask?.cancel()
         ttsTask = Task {
+            guard !Task.isCancelled else { return }
             let outcome = await ttsAction(request)
             completeTTS(token: token, request: request, outcome: outcome)
         }
