@@ -81,6 +81,23 @@ struct LearningContentProjectionReaderTests {
             try insertPracticeCandidate(id: "practice-material-mismatch", entryID: "entry-active", spaceID: "space-1", materialID: "material-space-mismatch", db: db)
             try insertPracticeCandidate(id: "practice-other-entry", entryID: "entry-active", spaceID: "space-1", materialID: "material-other-entry", db: db)
             try insertMemory(id: "memory-other", entryID: "entry-other", spaceID: "space-2", materialID: "material-current", db: db)
+            try db.execute(
+                sql: """
+                INSERT INTO practice_sessions (
+                    id, language_space_id, entry_id, learning_material_id, sentence_id,
+                    sentence_index, target_text_snapshot, translation_snapshot, note_snapshot,
+                    target_text_hash, target_language_code, source_entry_body_hash,
+                    material_analysis_source_hash, exercise_type, status, problem_marked,
+                    completed_recording_id, completed_at, created_at, updated_at, soft_deleted_at
+                ) VALUES (
+                    'practice-session-active', 'space-1', 'entry-active', 'material-current', NULL,
+                    0, 'Target 0', NULL, NULL,
+                    'text-hash', 'en', NULL,
+                    NULL, 'shadowing', 'completed', 0,
+                    NULL, 20, 10, 20, NULL
+                )
+                """
+            )
         }
 
         let reader = LearningContentProjectionReader(database: database)
@@ -92,6 +109,7 @@ struct LearningContentProjectionReaderTests {
         #expect(projection.practiceItemsByEntryID["entry-active"]?.map(\.id) == ["practice-active"])
         #expect(projection.practiceItemsByEntryID.values.flatMap(\.self).map(\.id) == ["practice-active"])
         #expect(projection.practiceReadiness == ["entry-active": false])
+        #expect(projection.practiceProgressByEntryID == ["entry-active": PracticeProgress(completedCount: 1, problemCount: 0)])
         #expect(Array(projection.renderingsByEntryID.keys) == ["entry-active"])
         #expect(projection.renderingsByEntryID["entry-active"]?.sentences.map(\.id) == ["sentence-0", "sentence-1"])
         #expect(projection.renderingsByEntryID["entry-active"]?.sentences.first?.targetText == "Target 0")
