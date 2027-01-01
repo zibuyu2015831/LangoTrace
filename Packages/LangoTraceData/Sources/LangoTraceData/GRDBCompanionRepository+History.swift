@@ -2,6 +2,9 @@ import Foundation
 import GRDB
 import LangoTraceCore
 
+/// The visible conversation must be reloaded before requesting another deletion.
+public struct CompanionDeletionConflict: Error, Sendable {}
+
 /// Messages are append-only with suffix deletion. The last message ID distinguishes
 /// a replacement tail even when its count and sequence match the old transcript.
 public struct CompanionHistoryRevision: Sendable, Equatable {
@@ -66,7 +69,8 @@ public extension GRDBCompanionRepository {
                   )
             else { throw CompanionLoadFailure.unavailable }
             let messages = try Self.messageRows(
-                db, threadID: threadID, beforeSequence: sequence == Int.max ? nil : sequence + 1, limit: messageIDs.count
+                db, threadID: threadID, beforeSequence: sequence == Int.max ? nil : sequence + 1,
+                limit: messageIDs.count
             ).reversed().compactMap(Self.message(from:))
             guard messages.elementsEqual(messageIDs, by: { $0.id.utf8.elementsEqual($1.utf8) }) else {
                 throw CompanionLoadFailure.unavailable
@@ -104,6 +108,41 @@ public extension GRDBCompanionRepository {
             threadID: threadID, lastMessageID: row["last_message_id"],
             spaceID: row["space_id"], usesLearnerProfile: row["uses_learner_profile"]
         )
+    }
+
+    /// Only the confirmed tail may be removed. Check and delete under one write lock.
+    func deleteMessageAndSubsequent(
+        messageID: String, threadID: String, in spaceID: String, expectingLastMessageID lastID: String
+    ) throws {
+        try writer.write { db in
+            try Self.requireTail(db, spaceID: spaceID, threadID: threadID, lastID: lastID)
+            guard let sequence = try Int.fetchOne(
+                db, sql: "SELECT sequence FROM companion_messages WHERE thread_id = ? AND id = ?",
+                arguments: [threadID, messageID]
+            ) else { throw CompanionDeletionConflict() }
+            try Self.deleteSuffix(db, threadID: threadID, sequence: sequence)
+        }
+    }
+
+    func clearThread(threadID: String, in spaceID: String, expectingLastMessageID lastID: String) throws {
+        try writer.write { db in
+            try Self.requireTail(db, spaceID: spaceID, threadID: threadID, lastID: lastID)
+            try Self.clearThread(db, threadID: threadID)
+        }
+    }
+
+    private static func requireTail(
+        _ db: Database, spaceID: String, threadID: String, lastID: String
+    ) throws {
+        let current: CompanionHistoryRevision
+        do {
+            current = try revision(db, threadID: threadID)
+        } catch CompanionMutationFailure.unavailable {
+            throw CompanionDeletionConflict()
+        }
+        guard current.spaceID.utf8.elementsEqual(spaceID.utf8),
+              let tail = current.lastMessageID, tail.utf8.elementsEqual(lastID.utf8)
+        else { throw CompanionDeletionConflict() }
     }
 
     /// All messages of a thread, ordered by sequence.
