@@ -227,7 +227,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 #### 听写、回译与练习状态
 
 - 句子列表按练习方式进入单句页。`GRDBPracticeRepository` 保存文本作答，听写记录本地差异，回译仅展示参考。用户另行请求回译点评时必须先确认语言空间、目标语和水平仍可用，失败时保留本地答案。
-- iPhone 练习列表返回时只刷新进度，读取失败保留上次快照。`PracticeProgressQuery` 统一按当前材料和句子匹配。记录卡片、时间线筛选、句子续练分别使用跨方式去重计数、跟读完成录音引用、当前方式的句子集合。三者的口径见[练习学习域规范 §7](../spec/013-practice-learning-domain.md)。
+- iPhone 练习列表返回时只刷新进度，读取失败保留上次快照并显示可重试错误。`PracticeProgressLoadState` 由 `LearningContentStore` 持有，`PracticeView` 不把失败显示为零进度。`PracticeProgressQuery` 统一按当前材料和句子匹配。记录卡片、时间线筛选、句子续练分别使用跨方式去重计数、跟读完成录音引用、当前方式的句子集合。三者的口径见[练习学习域规范 §7](../spec/013-practice-learning-domain.md)。
 - 重新分析替换句子后，续练优先使用精确关联。旧句子引用被清空时，按当前语言空间、记录、材料、练习方式、句子位置和目标文本匹配，在写事务内重新关联。保留原录音和作答。文本改变或会话已删除时不复用。
 
 #### 时间线、记忆和本地搜索
