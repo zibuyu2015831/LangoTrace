@@ -1,6 +1,6 @@
 # Prompt Preset 语言空间偏好持久化
 
-状态：User Approved
+状态：Verified
 自审核状态：Reviewed
 类型：feature
 创建日期：2027-01-02
@@ -59,3 +59,17 @@
 ## 剩余风险
 
 UI 尚未读取或写入该偏好，当前入口仍使用内置默认 preset。自定义 preset 的存储、Prompt 正文安全边界、导入导出和同步需要独立方案。
+
+
+## 实施与验证记录
+
+- 实现 PR：[ #155 ](https://github.com/zibuyu2015831/LangoTrace/pull/155)。
+- 分支提交：`cfdd84cf4d6a9321f084f0a5d64bdd46e0339710`。
+- main 合并提交：`9a80274f`。
+- CI Build & Test：run `53201614488`，通过。
+- Core focused test：2 tests passed。
+- Data focused tests：6 tests passed，包含软删除保留偏好与物理删除级联。
+- AppDatabase tests：2 tests passed。
+- `scripts/check-docs.sh`、`git diff --check` 和 targeted SwiftLint 通过。
+
+UI 选择器和内置 preset 文案由后续 PR #156 承接，本方案不再保留未完成实现状态。
