@@ -34,3 +34,32 @@ struct CompanionMemoryPreviewModel: Equatable {
         model = projection.modelName ?? "—"
     }
 }
+
+/// A sticky decision requires a complete disclosure for the specific feature.
+struct CompanionConsentPreview: Identifiable, Equatable {
+    enum Kind { case memory, topic }
+
+    let kind: Kind
+    let generation: Int
+    let model: CompanionMemoryPreviewModel
+    var id: Kind { kind }
+
+    init?(kind: Kind, generation: Int, projection: AIRequestPreviewProjection) {
+        let required: [AIRequestContentDescriptor] = kind == .memory
+            ? [.curatedLearnerMemory, .curatedLearnerStyle] : [.broughtInRecords]
+        let excluded: [AIRequestContentDescriptor] = [.longTermMemory, .photoAttachments, .audioRecordings]
+        guard projection.capability == .companionConversation,
+              projection.includedContent.contains(.companionConversation),
+              required.allSatisfy(projection.includedContent.contains),
+              excluded.allSatisfy(projection.excludedContent.contains),
+              !projection.includedContent.contains(where: projection.excludedContent.contains)
+        else { return nil }
+        let model = CompanionMemoryPreviewModel(projection: projection)
+        guard model.includedLabels.count == projection.includedContent.count,
+              model.excludedLabels.count == excluded.count
+        else { return nil }
+        self.kind = kind
+        self.generation = generation
+        self.model = model
+    }
+}

@@ -143,11 +143,31 @@ final class CompanionChatStore: ObservableObject {
         topicConsent = consent
     }
 
-    /// Builds the one-time topic-sourcing preview from the real "will-send"
-    /// projection (nil when no provider is configured).
-    func topicPreviewModel() async -> CompanionMemoryPreviewModel? {
-        guard let threadID, let projection = await actions.recordTopicPreviewProjection(threadID) else { return nil }
-        return CompanionMemoryPreviewModel(projection: projection)
+    private var pendingConsent: CompanionConsentPreview.Kind? {
+        guard phase == .ready, usesLearnerProfile, !isMutating else { return nil }
+        if needsMemoryConsentPreview {
+            return consentStore.consent == .notDecided ? .memory : nil
+        }
+        guard consentStore.consent == memoryConsent, needsTopicSourcingPreview,
+              topicConsentStore.consent == .notDecided else { return nil }
+        return .topic
+    }
+
+    func consentPreview() async -> CompanionConsentPreview? {
+        guard !Task.isCancelled, let threadID, let kind = pendingConsent else { return nil }
+        let generation = loadGeneration
+        let project = kind == .memory ? actions.memoryPreviewProjection : actions.recordTopicPreviewProjection
+        guard let projection = await project(threadID), generation == loadGeneration,
+              !Task.isCancelled, pendingConsent == kind else { return nil }
+        return CompanionConsentPreview(kind: kind, generation: generation, projection: projection)
+    }
+
+    func decide(_ preview: CompanionConsentPreview, enabled: Bool) {
+        guard preview.generation == loadGeneration, preview.kind == pendingConsent else { return }
+        switch preview.kind {
+        case .memory: setMemoryConsent(enabled ? .enabled : .disabled)
+        case .topic: setTopicConsent(enabled ? .enabled : .disabled)
+        }
     }
 
     /// Flips the per-conversation toggle and persists it.
@@ -162,13 +182,6 @@ final class CompanionChatStore: ObservableObject {
         } catch {
             mutationFailure = .other
         }
-    }
-
-    /// Builds the one-time injection preview from the real "will-send" projection
-    /// (nil when no provider is configured — the view falls back to local copy).
-    func memoryPreviewModel() async -> CompanionMemoryPreviewModel? {
-        guard let threadID, let projection = await actions.memoryPreviewProjection(threadID) else { return nil }
-        return CompanionMemoryPreviewModel(projection: projection)
     }
 
     /// Swaps in the environment-injected actions (created `.disabled` before the

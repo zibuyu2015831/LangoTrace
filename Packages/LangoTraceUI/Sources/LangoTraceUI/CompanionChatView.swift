@@ -25,10 +25,8 @@ private struct CompanionConversation: View {
     @Environment(\.companionChatActions) private var actions
     @StateObject private var store: CompanionChatStore
     @State private var isPresentingClearConfirm = false
-    @State private var memoryPreview: CompanionMemoryPreviewModel?
-    @State private var isPresentingMemoryPreview = false
-    @State private var topicPreview: CompanionMemoryPreviewModel?
-    @State private var isPresentingTopicPreview = false
+    @State private var preview: CompanionConsentPreview?
+    @State private var loadAttempt = 0
 
     init(languageSpace: LanguageSpacePreview, seed: CompanionChatRouteSeed) {
         _store = StateObject(wrappedValue: CompanionChatStore(
@@ -78,11 +76,8 @@ private struct CompanionConversation: View {
                 .disabled(store.phase != .ready || store.messages.isEmpty || store.isMutating)
             }
         }
-        .sheet(isPresented: $isPresentingMemoryPreview) {
-            memoryConsentPreview
-        }
-        .sheet(isPresented: $isPresentingTopicPreview) {
-            topicSourcingPreview
+        .sheet(item: $preview) { item in
+            consentSheet(item)
         }
         .confirmationDialog(
             localizedString(CompanionChatCopy.clearKey),
@@ -93,91 +88,52 @@ private struct CompanionConversation: View {
                 Task { await store.clear() }
             }
         }
-        .task {
+        .task(id: loadAttempt) {
             store.reconnect(actions)
             await store.load()
-            // One-time disclosure: surface a preview once when the user has not yet
-            // decided (zero-friction afterwards — never per-send). Memory first; the
-            // topic-sourcing preview surfaces on a later open once Memory is decided.
-            if store.needsMemoryConsentPreview {
-                memoryPreview = await store.memoryPreviewModel()
-                isPresentingMemoryPreview = true
-            } else if store.needsTopicSourcingPreview {
-                topicPreview = await store.topicPreviewModel()
-                isPresentingTopicPreview = true
-            }
+            let item = await store.consentPreview()
+            guard !Task.isCancelled else { return }
+            preview = item
         }
     }
 
-    /// The one-time topic-sourcing consent preview (LM03-S2b-2). Honestly shows
-    /// that a record body may be sent to find a topic, then records the decision.
-    private var topicSourcingPreview: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            localizedText(CompanionChatCopy.topicPreviewTitleKey)
-                .font(.headline)
-            if let preview = topicPreview {
+    private func consentSheet(_ item: CompanionConsentPreview) -> some View {
+        let memory = item.kind == .memory
+        let title = memory ? CompanionChatCopy.memoryPreviewTitleKey : CompanionChatCopy.topicPreviewTitleKey
+        let decline = memory ? CompanionChatCopy.memoryDeclineKey : CompanionChatCopy.topicDeclineKey
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                localizedText(title)
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                Text("\(item.model.provider) · \(item.model.model)")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
                 localizedText(CompanionChatCopy.memoryPreviewSendsKey)
                     .font(.subheadline.weight(.semibold))
-                ForEach(preview.includedLabels, id: \.self) { label in
+                ForEach(item.model.includedLabels, id: \.self) { label in
                     Text("• \(label)").font(.footnote)
                 }
                 localizedText(CompanionChatCopy.memoryPreviewNotSendsKey)
                     .font(.subheadline.weight(.semibold))
-                ForEach(preview.excludedLabels, id: \.self) { label in
+                ForEach(item.model.excludedLabels, id: \.self) { label in
                     Text("• \(label)").font(.footnote).foregroundStyle(.secondary)
                 }
-            }
-            Spacer()
-            HStack {
-                Button(localizedString(CompanionChatCopy.topicDeclineKey), role: .cancel) {
-                    store.setTopicConsent(.disabled)
-                    isPresentingTopicPreview = false
-                }
-                Spacer()
+                Divider()
                 Button(localizedString(CompanionChatCopy.memoryUseKey)) {
-                    store.setTopicConsent(.enabled)
-                    isPresentingTopicPreview = false
+                    store.decide(item, enabled: true)
+                    preview = nil
                 }
                 .buttonStyle(.borderedProminent)
+                Button(localizedString(decline), role: .cancel) {
+                    store.decide(item, enabled: false)
+                    preview = nil
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding()
         }
-        .padding()
-    }
-
-    /// The one-time Memory-injection consent preview (LM03-S2b-1). Honestly shows
-    /// the curated subset that will be sent and the full memory store that will
-    /// not, then records the sticky decision.
-    private var memoryConsentPreview: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            localizedText(CompanionChatCopy.memoryPreviewTitleKey)
-                .font(.headline)
-            if let preview = memoryPreview {
-                localizedText(CompanionChatCopy.memoryPreviewSendsKey)
-                    .font(.subheadline.weight(.semibold))
-                ForEach(preview.includedLabels, id: \.self) { label in
-                    Text("• \(label)").font(.footnote)
-                }
-                localizedText(CompanionChatCopy.memoryPreviewNotSendsKey)
-                    .font(.subheadline.weight(.semibold))
-                ForEach(preview.excludedLabels, id: \.self) { label in
-                    Text("• \(label)").font(.footnote).foregroundStyle(.secondary)
-                }
-            }
-            Spacer()
-            HStack {
-                Button(localizedString(CompanionChatCopy.memoryDeclineKey), role: .cancel) {
-                    store.setMemoryConsent(.disabled)
-                    isPresentingMemoryPreview = false
-                }
-                Spacer()
-                Button(localizedString(CompanionChatCopy.memoryUseKey)) {
-                    store.setMemoryConsent(.enabled)
-                    isPresentingMemoryPreview = false
-                }
-                .buttonStyle(.borderedProminent)
-            }
-        }
-        .padding()
+        .frame(minWidth: 280, minHeight: 260)
     }
 
     private var transcript: some View {
@@ -203,6 +159,9 @@ private struct CompanionConversation: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .center)
+                    Button(localizedString(CompanionChatCopy.retryKey)) {
+                        loadAttempt += 1
+                    }
                 }
                 if let failure = store.failure {
                     Text(localizedString(CompanionChatCopy.failureKey(failure)))
