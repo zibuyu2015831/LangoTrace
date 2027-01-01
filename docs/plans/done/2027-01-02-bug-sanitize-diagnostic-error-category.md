@@ -1,6 +1,6 @@
 # 诊断错误分类去除原始描述
 
-状态：User Approved
+状态：Verified
 自审核状态：Reviewed
 类型：bug
 创建日期：2027-01-02
@@ -85,3 +85,16 @@
 ## 剩余风险
 
 历史诊断事件中的原始 `error_category` 不会被自动迁移清理。后续如需清理历史敏感摘要，应另开数据治理任务评估保留和迁移策略。
+
+
+## 实施与验证记录
+
+- 已在 PR #145 实现并合并，提交 `e609b2203a20443d43b8b846296033d1c1b7587b`，主干合并提交 `71c11f8279ae29b0f92c61b67a77601f0bb2a8bb`。
+- Data package 聚焦测试通过：`DiagnosticErrorCategoryTests`、`GRDBLearningContentRepositoryBridgeDiagnosticsTests`、`LearningContentProjectionReaderTests`。
+- `swiftlint`、`scripts/check-docs.sh` 和 `git diff --check` 通过。
+- GitHub Actions run `53188118592` 的 Determine validation scope、Docs & Sanity 和 Build & Test 均通过。
+- 历史诊断记录未做回溯改写，仍保留原有内容，后续如需清理应单独设计迁移或保留策略。
+
+## 结果
+
+新的 learning-content 诊断事件只保存具体错误类型名，不再保存错误实例描述。
