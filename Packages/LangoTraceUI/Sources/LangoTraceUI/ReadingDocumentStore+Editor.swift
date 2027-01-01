@@ -4,6 +4,7 @@ import LangoTraceCore
 public extension ReadingDocumentStore {
     func beginEditing(document: ReadingLibraryDocumentContent) {
         editorSession += 1
+        editingOriginal = document
         draftTitle = document.title
         draftBody = document.body
         saveState = .idle
@@ -26,11 +27,16 @@ public extension ReadingDocumentStore {
     }
 
     func completeSavingEdit(with document: ReadingLibraryDocumentContent) {
-        replaceDocument(
-            documentID: document.id,
-            spaceID: document.spaceID,
-            contentRevision: document.contentRevision
-        )
+        if let editingOriginal, editingOriginal.hasSameReadingSource(as: document) {
+            editorSession += 1
+            self.editingOriginal = nil
+        } else {
+            replaceDocument(
+                documentID: document.id,
+                spaceID: document.spaceID,
+                contentRevision: document.contentRevision
+            )
+        }
         draftTitle = document.title
         draftBody = document.body
         saveState = .idle
@@ -40,15 +46,16 @@ public extension ReadingDocumentStore {
 
     func failSavingEdit(_ error: Error) {
         saveState = .failed
-        if let updateError = error as? ReadingDocumentUpdateError, updateError == .emptyBody {
-            saveFailure = .emptyBody
-        } else {
-            saveFailure = .generic
+        switch error as? ReadingDocumentUpdateError {
+        case .emptyBody: saveFailure = .emptyBody
+        case .conflict: saveFailure = .conflict
+        case nil: saveFailure = .generic
         }
     }
 
     func cancelEditing() {
         editorSession += 1
+        editingOriginal = nil
         isEditorPresented = false
         saveState = .idle
         saveFailure = nil
@@ -60,6 +67,9 @@ extension ReadingDocumentStore {
         _ document: ReadingLibraryDocumentContent, in library: ReadingLibraryStore, platform: ReadingPlatformRole
     ) async {
         guard isEditorPresented, saveState != .loading,
+              let editingOriginal,
+              editingOriginal.id.utf8.elementsEqual(document.id.utf8),
+              editingOriginal.spaceID.utf8.elementsEqual(document.spaceID.utf8),
               document.id == documentID, document.spaceID == spaceID,
               library.selectedDocument.map(ReadingSourceVersion.init) == ReadingSourceVersion(document)
         else { return }
@@ -67,8 +77,7 @@ extension ReadingDocumentStore {
         markSavingEdit()
         do {
             let input = try ReadingDocumentUpdateInput(
-                documentID: document.id, spaceID: document.spaceID, title: draftTitle,
-                body: draftBody, sourceFormat: document.sourceFormat
+                original: editingOriginal, title: draftTitle, body: draftBody
             )
             let updated = try await library.saveDocumentEdits(input, platform: platform)
             guard session == editorSession else { return }
@@ -77,5 +86,13 @@ extension ReadingDocumentStore {
             guard session == editorSession else { return }
             failSavingEdit(error)
         }
+    }
+}
+
+extension ReadingLibraryDocumentContent {
+    func hasSameReadingSource(as other: Self) -> Bool {
+        ReadingSourceVersion(self) == ReadingSourceVersion(other)
+            && sourceFormat == other.sourceFormat
+            && body.utf8.elementsEqual(other.body.utf8)
     }
 }

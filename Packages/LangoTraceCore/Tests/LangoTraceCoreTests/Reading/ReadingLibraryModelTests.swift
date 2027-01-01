@@ -31,24 +31,21 @@ struct ReadingLibraryModelTests {
 
     @Test("reading document update input rejects empty body and preserves source format")
     func readingDocumentUpdateInputRejectsEmptyBodyAndPreservesSourceFormat() throws {
-        #expect(throws: ReadingDocumentUpdateError.emptyBody) {
-            try ReadingDocumentUpdateInput(
-                documentID: "doc-1",
-                spaceID: "space-1",
-                title: "Updated",
-                body: "   \n",
-                sourceFormat: .markdown
-            )
-        }
-
-        let input = try ReadingDocumentUpdateInput(
-            documentID: "doc-1",
-            spaceID: "space-1",
-            title: " Updated Title ",
-            body: "## Updated body",
-            sourceFormat: .markdown
+        var original = ReadingLibraryDocumentContent(
+            id: "doc-1", spaceID: "space-1", title: "Original", body: "First",
+            sourceFormat: .markdown, targetLanguageCode: "en", contentRevision: 4, structureVersion: 3
         )
-
+        #expect(throws: ReadingDocumentUpdateError.emptyBody) {
+            try ReadingDocumentUpdateInput(original: original, title: "Updated", body: "   \n")
+        }
+        let input = try ReadingDocumentUpdateInput(
+            original: original, title: " Updated Title ", body: "## Updated body"
+        )
+        original.title = "Changed"
+        original.contentRevision += 1
+        #expect(input.original.title == "Original")
+        #expect(input.original.contentRevision == 4)
+        #expect(input.original.structureVersion == 3)
         #expect(input.documentID == "doc-1")
         #expect(input.spaceID == "space-1")
         #expect(input.title == "Updated Title")

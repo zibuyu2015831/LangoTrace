@@ -432,11 +432,9 @@ struct ReadingLibraryStoreTests {
         await store.reload()
         await store.openDocument("doc-a", platform: .phone)
         let updated = try ReadingDocumentUpdateInput(
-            documentID: "doc-a",
-            spaceID: "space-a",
+            original: #require(store.selectedDocument),
             title: "Updated",
-            body: "# Updated",
-            sourceFormat: .markdown
+            body: "# Updated"
         )
 
         let content = try await store.saveDocumentEdits(updated, platform: .phone)
@@ -1068,7 +1066,7 @@ extension ReadingLibraryStoreTests {
         let store = ReadingLibraryStore(languageSpace: .preview(id: "s", targetLanguageCode: "en"), actions: actions)
         await store.openDocument("a")
         let input = try ReadingDocumentUpdateInput(
-            documentID: "a", spaceID: "s", title: "Saved", body: "Updated", sourceFormat: .markdown
+            original: #require(store.selectedDocument), title: "Saved", body: "Updated"
         )
         let saving = Task { try? await store.saveDocumentEdits(input, platform: .pad) }
         await gate.waitForEntry()
@@ -1160,7 +1158,7 @@ extension ReadingLibraryStoreTests {
         let store = ReadingLibraryStore(languageSpace: .preview(id: "s", targetLanguageCode: "en"), actions: actions)
         await store.openDocument("a")
         let input = try ReadingDocumentUpdateInput(
-            documentID: "a", spaceID: "s", title: "Saved", body: "Updated", sourceFormat: .markdown
+            original: #require(store.selectedDocument), title: "Saved", body: "Updated"
         )
         await #expect(throws: ReadingLibraryActionError.unavailable) {
             _ = try await store.saveDocumentEdits(input, platform: .phone)

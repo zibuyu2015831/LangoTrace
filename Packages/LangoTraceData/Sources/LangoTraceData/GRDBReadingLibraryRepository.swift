@@ -339,71 +339,24 @@ public extension GRDBReadingLibraryRepository {
 
     func updateDocument(_ input: ReadingDocumentUpdateInput) throws -> ReadingLibraryDocumentContent {
         try databaseQueue.write { db in
-            let documentRow = try requireDocumentRow(id: input.documentID, spaceID: input.spaceID, db: db)
-            let libraryStatus = StoredEnumDecoding.decode(
-                ReadingLibraryStatus.self,
-                from: documentRow["library_status"] as String,
-                fallback: .softDeleted,
-                context: "reading_documents.library_status",
-                diagnosticLogger: diagnosticLogger,
-                clock: clock
+            let change = try ReadingDocumentChange(
+                checking: input, in: db, diagnosticLogger: diagnosticLogger, clock: clock
             )
-            guard libraryStatus == .active else {
-                throw ReadingLibraryRepositoryError.softDeletedDocumentNotEditable
+            switch change {
+            case .unchanged: break
+            case let .replaceBody(languageCode):
+                try updateBody(input, languageCode: languageCode, db: db)
+            case .rename:
+                try db.execute(sql: """
+                UPDATE reading_documents SET title = ?, updated_at = ? WHERE id = ? AND space_id = ?
+                """, arguments: [input.title, clock().timeIntervalSince1970, input.documentID, input.spaceID])
             }
-
-            let currentFormat = StoredEnumDecoding.decode(
-                ReadingSourceFormat.self,
-                from: documentRow["source_format"] as String,
-                fallback: .plainText,
-                context: "reading_documents.source_format",
-                diagnosticLogger: diagnosticLogger,
-                clock: clock
-            )
-            guard currentFormat == input.sourceFormat else {
-                throw ReadingLibraryRepositoryError.sourceFormatChangeNotAllowed
+            if change != .unchanged {
+                try rebuildSearchIndex(
+                    documentID: input.documentID, spaceID: input.spaceID, title: input.title, body: input.body, db: db
+                )
+                try recordLifecycle(documentID: input.documentID, spaceID: input.spaceID, eventType: .updated, db: db)
             }
-
-            let nextContentRevision = (documentRow["content_revision"] as Int) + 1
-            let nextStructureVersion = (documentRow["structure_version"] as Int) + 1
-            let now = clock().timeIntervalSince1970
-
-            try db.execute(
-                sql: """
-                UPDATE reading_documents
-                SET title = ?, body = ?, body_hash = ?, content_revision = ?,
-                    structure_version = ?, body_word_count = ?, updated_at = ?
-                WHERE id = ? AND space_id = ?
-                """,
-                arguments: [
-                    input.title,
-                    input.body,
-                    StableHashing.sha256Hex(input.body),
-                    nextContentRevision,
-                    nextStructureVersion,
-                    ReadingWordCounter.wordCount(for: input.body, languageCode: documentRow["target_language_code"]),
-                    now,
-                    input.documentID,
-                    input.spaceID,
-                ]
-            )
-            try rebuildSearchIndex(
-                documentID: input.documentID,
-                spaceID: input.spaceID,
-                title: input.title,
-                body: input.body,
-                db: db
-            )
-            try rebuildStructure(
-                documentID: input.documentID,
-                spaceID: input.spaceID,
-                sourceFormat: input.sourceFormat,
-                body: input.body,
-                structureVersion: nextStructureVersion,
-                contentRevision: nextContentRevision,
-                db: db
-            )
-            try recordLifecycle(documentID: input.documentID, spaceID: input.spaceID, eventType: .updated, db: db)
             guard let updated = try documentContent(id: input.documentID, spaceID: input.spaceID, db: db) else {
                 throw ReadingLibraryRepositoryError.documentNotFound
             }
@@ -702,6 +655,41 @@ public extension GRDBReadingLibraryRepository {
 }
 
 private extension GRDBReadingLibraryRepository {
+    func updateBody(_ input: ReadingDocumentUpdateInput, languageCode: String, db: Database) throws {
+        let nextContentRevision = input.original.contentRevision + 1
+        let nextStructureVersion = input.original.structureVersion + 1
+        let now = clock().timeIntervalSince1970
+
+        try db.execute(
+            sql: """
+            UPDATE reading_documents
+            SET title = ?, body = ?, body_hash = ?, content_revision = ?,
+                structure_version = ?, body_word_count = ?, updated_at = ?
+            WHERE id = ? AND space_id = ?
+            """,
+            arguments: [
+                input.title,
+                input.body,
+                StableHashing.sha256Hex(input.body),
+                nextContentRevision,
+                nextStructureVersion,
+                ReadingWordCounter.wordCount(for: input.body, languageCode: languageCode),
+                now,
+                input.documentID,
+                input.spaceID,
+            ]
+        )
+        try rebuildStructure(
+            documentID: input.documentID,
+            spaceID: input.spaceID,
+            sourceFormat: input.sourceFormat,
+            body: input.body,
+            structureVersion: nextStructureVersion,
+            contentRevision: nextContentRevision,
+            db: db
+        )
+    }
+
     struct ReadingLibraryQueryParts {
         var conditions: [String]
         var arguments: StatementArguments

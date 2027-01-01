@@ -530,11 +530,9 @@ struct GRDBReadingLibraryRepositoryUpdateTests {
 
         let updated = try repository.updateDocument(
             ReadingDocumentUpdateInput(
-                documentID: document.id,
-                spaceID: "space-1",
+                original: #require(try repository.documentContent(id: document.id, spaceID: document.spaceID)),
                 title: "Updated Title",
-                body: "# Heading\n\nUpdated markdown body.",
-                sourceFormat: .markdown
+                body: "# Heading\n\nUpdated markdown body."
             )
         )
 
@@ -558,16 +556,15 @@ struct GRDBReadingLibraryRepositoryUpdateTests {
         let database = try seededDatabase()
         let repository = GRDBReadingLibraryRepository(database: database, clock: { Date(timeIntervalSince1970: 100) })
         let document = try repository.importInlineDocument(.sample(spaceID: "space-1", title: "Restorable"))
+        let original = try #require(try repository.documentContent(id: document.id, spaceID: "space-1"))
 
         try repository.softDeleteDocument(id: document.id, spaceID: "space-1")
         #expect(throws: ReadingLibraryRepositoryError.softDeletedDocumentNotEditable) {
             try repository.updateDocument(
                 ReadingDocumentUpdateInput(
-                    documentID: document.id,
-                    spaceID: "space-1",
+                    original: original,
                     title: "Updated",
-                    body: "Updated body.",
-                    sourceFormat: .markdown
+                    body: "Updated body."
                 )
             )
         }
@@ -578,15 +575,15 @@ struct GRDBReadingLibraryRepositoryUpdateTests {
         let database = try seededDatabase()
         let repository = GRDBReadingLibraryRepository(database: database, clock: { Date(timeIntervalSince1970: 100) })
         let document = try repository.importInlineDocument(.sample(spaceID: "space-1", title: "Formatted"))
+        var original = try #require(try repository.documentContent(id: document.id, spaceID: "space-1"))
+        original.sourceFormat = .pastedText
 
         #expect(throws: ReadingLibraryRepositoryError.sourceFormatChangeNotAllowed) {
             try repository.updateDocument(
                 ReadingDocumentUpdateInput(
-                    documentID: document.id,
-                    spaceID: "space-1",
+                    original: original,
                     title: "Formatted",
-                    body: "Updated body.",
-                    sourceFormat: .pastedText
+                    body: "Updated body."
                 )
             )
         }
@@ -620,11 +617,9 @@ struct GRDBReadingLibraryRepositoryUpdateTests {
 
         _ = try repository.updateDocument(
             ReadingDocumentUpdateInput(
-                documentID: document.id,
-                spaceID: "space-1",
+                original: #require(try repository.documentContent(id: document.id, spaceID: document.spaceID)),
                 title: "Updated",
-                body: "# Heading\n\nUpdated markdown body.",
-                sourceFormat: .markdown
+                body: "# Heading\n\nUpdated markdown body."
             )
         )
 
@@ -705,11 +700,9 @@ struct GRDBReadingLibraryRepositoryUpdateTests {
 
         let updated = try repository.updateDocument(
             ReadingDocumentUpdateInput(
-                documentID: imported.id,
-                spaceID: "space-1",
+                original: #require(try repository.documentContent(id: imported.id, spaceID: imported.spaceID)),
                 title: "测试文本已修改",
-                body: originalBody + "\n\n新增一行。",
-                sourceFormat: .pastedText
+                body: originalBody + "\n\n新增一行。"
             )
         )
 

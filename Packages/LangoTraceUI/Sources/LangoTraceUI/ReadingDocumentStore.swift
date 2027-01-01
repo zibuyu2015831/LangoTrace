@@ -49,6 +49,7 @@ public final class ReadingDocumentStore: ObservableObject {
     private(set) var userDidOverrideMode = false
 
     var editorSession = 0
+    var editingOriginal: ReadingLibraryDocumentContent?
     // An explanation and a pronunciation can be in progress for the same selection.
     var generation = 0
     var audioGeneration = 0
@@ -236,6 +237,7 @@ public final class ReadingDocumentStore: ObservableObject {
         self.spaceID = spaceID
         self.contentRevision = contentRevision
         editorSession += 1
+        editingOriginal = nil
         clearSelection()
         invalidateInFlightWork()
         saveState = .idle
