@@ -147,7 +147,12 @@ struct PhoneMainView: View {
                             let originalTab = navModel.selectedTab
                             Task {
                                 guard await readingLibraryStore.openDocument(
-                                    id, platform: .phone, searchQuery: query
+                                    id, platform: .phone, searchQuery: query,
+                                    onCurrentFailure: {
+                                        guard navModel.selectedTab == originalTab else { return }
+                                        navModel.readingPath = []
+                                        navModel.selectedTab = .reading
+                                    }
                                 ), navModel.selectedTab == originalTab else { return }
                                 navModel.openSearchResult(.readingDocument(id))
                             }

@@ -1029,7 +1029,7 @@ extension ReadingLibraryStoreTests {
     }
 }
 
-private struct ReadingMutationGate: Sendable {
+struct ReadingMutationGate: Sendable {
     let entered = AsyncStream<Void>.makeStream()
     let release = AsyncStream<Void>.makeStream()
 

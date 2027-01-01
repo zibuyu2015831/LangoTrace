@@ -37,6 +37,7 @@ final class ReadingLibraryStore: ObservableObject {
     @Published private(set) var isLoadingMoreDeleted = false
     @Published private(set) var loadState: ReadingAsyncState = .idle
     @Published private(set) var importState: ReadingAsyncState = .idle
+    @Published private(set) var failedDocumentID: String?
     @Published private(set) var selectedDocument: ReadingLibraryDocumentContent?
     @Published private(set) var selectedPresentation: ReadingDocumentPresentation?
     private var pageCursor: ReadingLibraryPageCursor?
@@ -72,6 +73,7 @@ final class ReadingLibraryStore: ObservableObject {
         }
         self.languageSpace = languageSpace
         spaceGeneration += 1
+        failedDocumentID = nil
         openingDocumentID = nil
         searchAnchor = nil
         loadState = .idle
@@ -345,9 +347,11 @@ final class ReadingLibraryStore: ObservableObject {
     func openDocument(
         _ id: String,
         platform: ReadingPlatformRole = .phone,
-        searchQuery: String? = nil
+        searchQuery: String? = nil,
+        onCurrentFailure: () -> Void = {}
     ) async -> Bool {
         let token = nextDocumentToken()
+        failedDocumentID = nil
         openingDocumentID = id
         defer {
             if token == documentGeneration { openingDocumentID = nil }
@@ -360,12 +364,7 @@ final class ReadingLibraryStore: ObservableObject {
             guard !Task.isCancelled, isCurrentDocument(token: token, spaceID: spaceID) else { return false }
             guard let document = try await actions.loadDocument(id, spaceID),
                   document.id == id, document.spaceID == spaceID
-            else {
-                guard !Task.isCancelled, isCurrentDocument(token: token, spaceID: spaceID) else { return false }
-                selectedDocument = nil
-                selectedPresentation = nil
-                return false
-            }
+            else { throw ReadingLibraryActionError.unavailable }
             guard !Task.isCancelled, isCurrentDocument(token: token, spaceID: spaceID) else { return false }
             let (presentation, anchor) = await Self.renderPresentation(
                 document: document, platform: platform, searchQuery: searchQuery
@@ -380,6 +379,9 @@ final class ReadingLibraryStore: ObservableObject {
             guard !Task.isCancelled, isCurrentDocument(token: token, spaceID: spaceID) else { return false }
             selectedDocument = nil
             selectedPresentation = nil
+            searchAnchor = nil
+            failedDocumentID = id
+            onCurrentFailure()
             return false
         }
     }
@@ -416,6 +418,7 @@ final class ReadingLibraryStore: ObservableObject {
         do {
             try await actions.softDeleteDocument(id, languageSpace.id)
             guard session == spaceGeneration else { return }
+            if failedDocumentID == id { failedDocumentID = nil }
             // A can still be visible while B is opening. Invalidate only the matching request.
             if openingDocumentID == id || (openingDocumentID == nil && selectedDocument?.id == id) {
                 documentGeneration += 1
