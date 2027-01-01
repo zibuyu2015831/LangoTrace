@@ -47,6 +47,20 @@ public struct GRDBMemoryItemRepository: MemoryItemRepository, @unchecked Sendabl
         }
     }
 
+    public func depositedEntryCandidateIDs(spaceID: String) async throws -> Set<String> {
+        try Task.checkCancellation()
+        return try await databaseQueue.read { db in
+            let statement = try db.cachedStatement(sql: ActiveMemoryCandidateQuery.depositedIDs)
+            let rows = try String.fetchCursor(statement, arguments: [spaceID])
+            var result: Set<String> = []
+            while let id = try rows.next() {
+                try Task.checkCancellation()
+                result.insert(id)
+            }
+            return result
+        }
+    }
+
     public func depositedCandidateIDs(spaceID: String) async throws -> Set<String> {
         try await databaseQueue.read { db in
             let ids = try String.fetchAll(
