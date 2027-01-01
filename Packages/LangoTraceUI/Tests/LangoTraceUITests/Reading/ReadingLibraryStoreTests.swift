@@ -910,3 +910,77 @@ private func waitUntilLibraryCondition(
     }
     return condition()
 }
+
+private actor ProgressWriteLog {
+    private(set) var values: [String] = []
+    func append(id: String, spaceID: String, percent: Int) {
+        values.append("\(spaceID)/\(id)/\(percent)")
+    }
+}
+
+extension ReadingLibraryStoreTests {
+    @Test("Confirmed progress updates the active row and reopening snapshot, preserving completion")
+    func savesReadingPosition() async {
+        let document = ReadingLibraryDocumentContent.content(id: "d", spaceID: "s", title: "Doc", body: "One")
+        let fake = FakeReadingLibraryActions(
+            documents: [.summary(id: "d", spaceID: "s", title: "Doc")], loadedDocuments: ["d": document]
+        )
+        let store = ReadingLibraryStore(
+            languageSpace: .preview(id: "s", targetLanguageCode: "en"), actions: fake.actions
+        )
+        await store.reload()
+        await store.openDocument("d")
+        let source = ReadingSourceVersion(document)
+        let first = Date(timeIntervalSince1970: 10)
+        let anchor = ReadingPosition.Anchor(blockIndex: 0, characterOffset: 0, structureVersion: 1, contentRevision: 1)
+        store.saveReadingProgress(.init(percent: 100, anchor: anchor, completedAt: first), for: source)
+        store.saveReadingProgress(.init(percent: 10, anchor: anchor, completedAt: nil), for: source)
+        await store.waitForReadingProgress()
+        #expect(store.documents.first?.readingProgressState == .completed(at: first))
+        #expect(store.selectedDocument?.readingPosition?.percent == 10)
+        #expect(store.selectedDocument?.readingPosition?.completedAt == first)
+    }
+
+    @Test("A failed position write leaves the confirmed document and list unchanged")
+    func failedProgressWrite() async {
+        let document = ReadingLibraryDocumentContent.content(id: "d", spaceID: "s", title: "Doc", body: "One")
+        let fake = FakeReadingLibraryActions(
+            documents: [.summary(id: "d", spaceID: "s", title: "Doc")], loadedDocuments: ["d": document]
+        )
+        var actions = fake.actions
+        actions.updateReadingProgress = { _, _, _, _, _, _, _, _ in throw CancellationError() }
+        let store = ReadingLibraryStore(languageSpace: .preview(id: "s", targetLanguageCode: "en"), actions: actions)
+        await store.reload()
+        await store.openDocument("d")
+        let anchor = ReadingPosition.Anchor(blockIndex: 0, characterOffset: 1, structureVersion: 1, contentRevision: 1)
+        store.saveReadingProgress(
+            .init(percent: 30, anchor: anchor, completedAt: nil), for: ReadingSourceVersion(document)
+        )
+        await store.waitForReadingProgress()
+        #expect(store.documents.first?.readingProgressState == .unstarted)
+        #expect(store.selectedDocument?.readingPosition == nil)
+    }
+
+    @Test("A queued write uses the original space after the store switches to a namesake document")
+    func progressSpaceIsolation() async {
+        let original = ReadingLibraryDocumentContent.content(id: "d", spaceID: "a", title: "Doc", body: "One")
+        let fake = FakeReadingLibraryActions(documents: [.summary(id: "d", spaceID: "b", title: "Other")])
+        var actions = fake.actions
+        let writes = ProgressWriteLog()
+        actions.updateReadingProgress = { id, spaceID, percent, _, _, _, _, _ in
+            await writes.append(id: id, spaceID: spaceID, percent: percent)
+        }
+        let store = ReadingLibraryStore(languageSpace: .preview(id: "a", targetLanguageCode: "en"), actions: actions)
+        let anchor = ReadingPosition.Anchor(blockIndex: 0, characterOffset: 1, structureVersion: 1, contentRevision: 1)
+        for percent in 1 ... 99 {
+            store.saveReadingProgress(
+                .init(percent: percent, anchor: anchor, completedAt: nil), for: ReadingSourceVersion(original)
+            )
+        }
+        store.replaceLanguageSpace(.preview(id: "b", targetLanguageCode: "fr"))
+        await store.reload()
+        await store.waitForReadingProgress()
+        #expect(await writes.values == ["a/d/99"])
+        #expect(store.documents.first?.readingProgressState == .unstarted)
+    }
+}

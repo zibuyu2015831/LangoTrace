@@ -20,6 +20,8 @@ final class ReadingLibraryStore: ObservableObject {
     private let fileImportLoader: ReadingFileImportLoader
     private var listGeneration = 0
     private var documentGeneration = 0
+    private var progressTask: Task<Void, Never>?
+    private var pendingPositions: [ReadingSourceVersion: ReadingPosition] = [:]
     private var searchReloadTask: Task<Void, Never>?
     private var loadMoreTask: Task<Void, Never>?
     private var deletedLoadMoreTask: Task<Void, Never>?
@@ -325,24 +327,53 @@ final class ReadingLibraryStore: ObservableObject {
         }
     }
 
-    func saveReadingProgress(
-        documentID: String,
-        percent: Int,
-        blockIndex: Int,
-        characterOffset: Int,
-        structureVersion: Int,
-        contentRevision: Int,
-        completedAt: Date?
-    ) async {
+    /// Keep the most recent pending position per document while one database write is in flight.
+    func saveReadingProgress(_ position: ReadingPosition, for source: ReadingSourceVersion) {
+        guard let anchor = position.anchor, source.matches(anchor) else { return }
+        let previous = pendingPositions[source]
+        pendingPositions[source] = ReadingPosition(
+            percent: position.percent, anchor: anchor, completedAt: previous?.completedAt ?? position.completedAt
+        )
+        guard progressTask == nil else { return }
+        progressTask = Task {
+            while let (source, position) = pendingPositions.first {
+                pendingPositions[source] = nil
+                await persist(position, for: source)
+            }
+            progressTask = nil
+        }
+    }
+
+    func waitForReadingProgress() async {
+        await progressTask?.value
+    }
+
+    private func persist(_ position: ReadingPosition, for source: ReadingSourceVersion) async {
+        guard let anchor = position.anchor else { return }
         do {
             try await actions.updateReadingProgress(
-                documentID, languageSpace.id,
-                percent, blockIndex, characterOffset,
-                structureVersion, contentRevision, completedAt
+                source.documentID, source.spaceID, position.percent, anchor.blockIndex, anchor.characterOffset,
+                source.structure, source.revision, position.completedAt
             )
         } catch {
-            // progress is best-effort; don't surface to user
+            // A deleted document or a superseded version must not publish a successful bookmark.
+            return
         }
+        guard source.spaceID == languageSpace.id else { return }
+        var completed = position.completedAt
+        if let document = selectedDocument, document.id == source.documentID {
+            guard ReadingSourceVersion(document) == source else { return }
+            completed = document.readingPosition?.completedAt ?? completed
+            selectedDocument?.readingPosition = ReadingPosition(
+                percent: position.percent, anchor: anchor, completedAt: completed
+            )
+        }
+        guard let index = documents.firstIndex(where: {
+            $0.id == source.documentID && $0.spaceID == source.spaceID
+        }) else { return }
+        if case .completed = documents[index].readingProgressState { return }
+        documents[index].readingProgressState = completed.map { .completed(at: $0) }
+            ?? .reading(percent: position.percent)
     }
 
     func assignCollection(documentID: String, title: String) async throws {
@@ -366,6 +397,8 @@ final class ReadingLibraryStore: ObservableObject {
         let token = nextDocumentToken()
         let spaceID = languageSpace.id
         do {
+            await waitForReadingProgress()
+            guard isCurrentDocument(token: token, spaceID: spaceID) else { return }
             try await actions.markDocumentOpened(id, spaceID)
             guard let document = try await actions.loadDocument(id, spaceID) else {
                 guard isCurrentDocument(token: token, spaceID: spaceID) else { return }

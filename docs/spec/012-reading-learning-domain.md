@@ -112,7 +112,13 @@ Document loads and edit results include the saved percentage, optional versioned
 
 Persist progress only for the active document and space with matching content and structure versions. Progress updates must preserve the first completion time and the ordering timestamps used by library pagination. Reading position stays local and never triggers AI, TTS, export or sync.
 
+All three platforms use the same scroll observer. Capture the first visible block and estimate its Swift Character offset from the visible fraction of its measured height. This is a paragraph bookmark with an approximate in-paragraph position. Restore once after layout settles, unless the user already started scrolling. A missing or stale anchor uses the saved percentage of the new text height. Headings and blocks count as content. The document header and page margins do not.
+
+Record completion when the last block is fully visible, or its bottom is reached for a block taller than the viewport. A short article that fits in the opening viewport counts as read. Programmatic restoration near the end of a longer article must not by itself count as completion. Coalesce progress for one second and flush pending progress when the reader disappears or the scene becomes inactive. Update the list and selected document only after a successful write. A forced termination may prevent the final write.
+
 ## Change Log
+
+- 2027-01-01: Connected iPhone detail and both workbench layouts to local reading progress capture and restoration.
 
 - 2027-01-01: Added the local reading position contract. Document edits now recompute the word count and retain the original anchor versions.
 

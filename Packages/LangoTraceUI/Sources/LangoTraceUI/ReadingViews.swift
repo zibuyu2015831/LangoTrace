@@ -173,7 +173,9 @@ struct ReadingLibraryView: View {
 
     private func readerWorkbenchPane(layout: ReadingLayoutModel) -> some View {
         let folded = effectiveFolded(layout: layout)
-        return ScrollView {
+        return ReadingProgressScroll(
+            store: store, document: store.selectedDocument, presentation: store.selectedPresentation
+        ) {
             readerWorkbenchBody(layout: layout)
                 .padding(.horizontal, layout.workspaceStyle == .balancedWorkbench ? 28 : 24)
                 .padding(.vertical, 24)
@@ -271,7 +273,9 @@ struct ReadingLibraryView: View {
     private var readerPane: some View {
         if let document = store.selectedDocument {
             if let presentation = store.selectedPresentation {
-                readerContent(document: document, presentation: presentation, includeOuterPadding: true)
+                ReadingProgressScroll(store: store, document: document, presentation: presentation) {
+                    readerContent(document: document, presentation: presentation, includeOuterPadding: true)
+                }
             } else {
                 ReadingReaderEmptyState()
             }
@@ -467,7 +471,7 @@ struct ReadingDocumentDetailView: View {
             if activeDocument != nil {
                 if let presentation = activePresentation {
                     ScrollViewReader { proxy in
-                        ScrollView {
+                        ReadingProgressScroll(store: store, document: activeDocument, presentation: presentation) {
                             VStack(alignment: .leading, spacing: 20) {
                                 ReadingDocumentCanvas(
                                     presentation: presentation,
@@ -949,15 +953,17 @@ private struct ReadingDocumentCanvas: View {
     var body: some View {
         VStack(alignment: .leading, spacing: presentation.style.paragraphSpacing) {
             ForEach(presentation.blocks, id: \.id) { block in
-                if block.sentences.isEmpty {
-                    ReadingBlockView(block: block, style: presentation.style)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 4)
-                        .id(block.id)
-                } else {
-                    selectableBlock(block)
-                        .id(block.id)
+                Group {
+                    if block.sentences.isEmpty {
+                        ReadingBlockView(block: block, style: presentation.style)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 4)
+                    } else {
+                        selectableBlock(block)
+                    }
                 }
+                .readingFrame(id: block.id)
+                .id(block.id)
             }
         }
     }
