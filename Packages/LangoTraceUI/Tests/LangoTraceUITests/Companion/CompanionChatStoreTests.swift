@@ -179,6 +179,42 @@ struct CompanionChatStoreTests {
         #expect(store.depositedCandidateIDs == ["latest-candidate"])
     }
 
+    @Test("stale deposited-ID failure cannot overwrite the latest mutation state")
+    func staleDepositedIDFailureCannotOverwriteLatestMutationState() async {
+        let loadGate = LoadGate()
+        let depositedGate = ThrowingDepositedIDsGate()
+        let old = CompanionLoadedThread(threadID: "old", messages: [])
+        let latest = CompanionLoadedThread(threadID: "latest", messages: [])
+        let actions = CompanionChatActions(
+            loadThread: { _, _ in await loadGate.suspend() },
+            send: { _, _, _ in .failed(.other) },
+            deleteFrom: { _ in },
+            clear: { _ in },
+            extract: { _ in .extracted([]) },
+            depositedCandidateIDs: { _ in try await depositedGate.suspend() }
+        )
+        let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
+
+        let firstLoad = Task { await store.load() }
+        await loadGate.waitForCallCount(1)
+        await loadGate.resume(call: 0, with: old)
+        await depositedGate.waitForCallCount(1)
+
+        let secondLoad = Task { await store.load() }
+        await loadGate.waitForCallCount(2)
+        await loadGate.resume(call: 1, with: latest)
+        await depositedGate.waitForCallCount(2)
+        await depositedGate.resume(call: 1, with: .failure(.unavailable))
+        await secondLoad.value
+
+        #expect(store.mutationFailure == .unavailable)
+
+        await depositedGate.resume(call: 0, with: .failure(.other))
+        await firstLoad.value
+
+        #expect(store.mutationFailure == .unavailable)
+    }
+
     @Test("lateSendResultIsIgnoredAfterClear")
     func lateSendResultIsIgnoredAfterClear() async {
         let gate = SendGate()
@@ -408,6 +444,30 @@ private actor DepositedIDsGate {
     }
 
     func resume(call: Int, with result: Set<String>) {
+        waiters.removeValue(forKey: call)?.resume(returning: result)
+    }
+}
+
+private actor ThrowingDepositedIDsGate {
+    private var callCount = 0
+    private var waiters: [Int: CheckedContinuation<Result<Set<String>, CompanionMutationFailure>, Never>] = [:]
+
+    func suspend() async throws -> Set<String> {
+        let call = callCount
+        callCount += 1
+        let result = await withCheckedContinuation { continuation in
+            waiters[call] = continuation
+        }
+        return try result.get()
+    }
+
+    func waitForCallCount(_ expected: Int) async {
+        while callCount < expected {
+            await Task.yield()
+        }
+    }
+
+    func resume(call: Int, with result: Result<Set<String>, CompanionMutationFailure>) {
         waiters.removeValue(forKey: call)?.resume(returning: result)
     }
 }

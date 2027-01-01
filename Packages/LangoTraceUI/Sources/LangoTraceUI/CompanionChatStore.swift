@@ -218,18 +218,20 @@ final class CompanionChatStore: ObservableObject {
         memoryConsent = consentStore.consent
         topicConsent = topicConsentStore.consent
         let depositedCandidateIDs: Set<String>
+        let depositedCandidateIDsFailure: CompanionMutationFailure?
         do {
             depositedCandidateIDs = try await actions.depositedCandidateIDs(spaceID)
-            mutationFailure = nil
+            depositedCandidateIDsFailure = nil
         } catch let failure as CompanionMutationFailure {
             depositedCandidateIDs = []
-            mutationFailure = failure
+            depositedCandidateIDsFailure = failure
         } catch {
             depositedCandidateIDs = []
-            mutationFailure = .other
+            depositedCandidateIDsFailure = .other
         }
         guard generation == loadGeneration else { return }
         self.depositedCandidateIDs = depositedCandidateIDs
+        mutationFailure = depositedCandidateIDsFailure
         failure = nil
         phase = .ready
     }
