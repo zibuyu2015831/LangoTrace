@@ -2435,6 +2435,54 @@
         }
       }
     },
+    "aiRequestLog.loading": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading request history"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在读取请求记录"
+          }
+        }
+      }
+    },
+    "aiRequestLog.readFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t load request history."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取请求记录。"
+          }
+        }
+      }
+    },
+    "aiRequestLog.retry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try Again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重试"
+          }
+        }
+      }
+    },
     "aiRequestLog.status.cancelled": {
       "localizations": {
         "en": {
@@ -24420,6 +24468,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "开启后，只有在你主动对话、且你已同意使用学习者画像时，记录才会发送给 Provider。语音和场景模式尚未提供。"
+          }
+        }
+      }
+    },
+    "settings.value.aiProvider.readFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t load settings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读取失败"
           }
         }
       }

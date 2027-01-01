@@ -16,11 +16,14 @@ public struct SettingsCapabilityProjectionService: Sendable {
     }
 
     /// AI provider row value, derived from the default profile's non-sensitive snapshot.
-    /// Returns `.notConfigured` if the profile cannot be loaded — a stable fallback that
-    /// never surfaces development-stage wording.
+    /// Only a successful read can establish that no default profile exists.
     public func aiProviderStatus() async -> AIProviderListStatus {
-        let profile = await (try? configurationRepository.loadDefaultProfile()) ?? nil
-        return AIProviderListStatus.make(from: profile)
+        do {
+            let profile = try await configurationRepository.loadDefaultProfile()
+            return AIProviderListStatus.make(from: profile)
+        } catch {
+            return .readFailed
+        }
     }
 
     /// Sync row value. v1 sources the sole truthful value from `isEnabled` (the real

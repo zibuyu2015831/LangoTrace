@@ -48,7 +48,7 @@ func settingsLocalDataValue(bytes: Int64) -> String {
 func capabilityStatus(forAIProvider status: AIProviderListStatus) -> CapabilityStatus {
     switch status {
     case .configured, .partiallyAvailable: .ready
-    case .missingKey, .notConfigured: .unavailable
+    case .missingKey, .notConfigured, .readFailed: .unavailable
     }
 }
 

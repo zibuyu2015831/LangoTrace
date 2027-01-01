@@ -17,6 +17,8 @@ import Foundation
 public enum AIProviderListStatus: String, Sendable, Equatable, CaseIterable {
     /// No usable provider configured yet (no profile, draft profile, or no enabled endpoint).
     case notConfigured
+    /// The local snapshot is unavailable, so the configuration is unknown.
+    case readFailed
     /// At least one enabled endpoint, and every enabled endpoint's credential is present.
     case configured
     /// Enabled endpoints exist but their credentials are all missing/inaccessible.
@@ -28,6 +30,7 @@ public enum AIProviderListStatus: String, Sendable, Equatable, CaseIterable {
     public var localizedValueKey: String {
         switch self {
         case .notConfigured: "settings.value.aiProvider.notConfigured"
+        case .readFailed: "settings.value.aiProvider.readFailed"
         case .configured: "settings.value.aiProvider.configured"
         case .missingKey: "settings.value.aiProvider.missingKey"
         case .partiallyAvailable: "settings.value.aiProvider.partial"
@@ -41,7 +44,7 @@ public enum AIProviderListStatus: String, Sendable, Equatable, CaseIterable {
         switch self {
         case .notConfigured: .notConfigured
         case .configured, .partiallyAvailable: .configured
-        case .missingKey: .error
+        case .missingKey, .readFailed: .error
         }
     }
 

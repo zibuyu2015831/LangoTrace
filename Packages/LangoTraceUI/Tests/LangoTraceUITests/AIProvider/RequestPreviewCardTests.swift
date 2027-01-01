@@ -83,6 +83,38 @@ struct RequestPreviewCardTests {
         #expect(model.state == .offline)
     }
 
+    @MainActor
+    @Test("Request logs distinguish an unavailable store, failed read, empty log and successful retry")
+    func logStateAndRetry() async {
+        let model = AIRequestLogListModel()
+        #expect(model.state == .loading)
+        await model.load(.disabled)
+        #expect(model.state == .failed)
+        await model.load(AIRequestLogActions { [] })
+        #expect(model.state == .loaded([]))
+        await model.load(AIRequestLogActions { throw CocoaError(.fileReadUnknown) })
+        #expect(model.state == .failed)
+        let entry = logEntry(status: .success, failureBucket: nil)
+        await model.load(AIRequestLogActions { [entry] })
+        #expect(model.state == .loaded([AIRequestLogRowModel(entry: entry)]))
+    }
+
+    @MainActor
+    @Test("Cancelled log reads cannot publish a stale empty result")
+    func cancelledLogRead() async {
+        let model = AIRequestLogListModel()
+        let task = Task {
+            await model.load(AIRequestLogActions {
+                withUnsafeCurrentTask { $0?.cancel() }
+                return []
+            })
+        }
+        await task.value
+        #expect(model.state == .loading)
+        await model.load(.disabled)
+        #expect(model.state == .failed)
+    }
+
     @Test("a failed log row carries a failure label, a successful one does not")
     func logRowFailureLabel() {
         let failed = AIRequestLogRowModel(entry: logEntry(status: .failed, failureBucket: .network))
