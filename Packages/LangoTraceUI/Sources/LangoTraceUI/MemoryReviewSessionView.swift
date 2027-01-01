@@ -91,6 +91,17 @@ struct MemoryReviewSessionView: View {
                 textKey: "memory.review.finished.body",
                 systemImage: "sparkles"
             )
+            if let continuation = store.continuation {
+                Button {
+                    Task { await store.continueReview(continuation) }
+                } label: {
+                    LocalizedText("memory.review.nextBatch")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minHeight: LangoTraceDesign.Density.minimumTouchTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+            }
             Button(action: onClose) {
                 LocalizedText("memory.review.done")
                     .frame(minHeight: LangoTraceDesign.Density.minimumTouchTarget)

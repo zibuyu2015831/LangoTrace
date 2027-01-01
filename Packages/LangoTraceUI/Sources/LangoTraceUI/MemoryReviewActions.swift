@@ -86,7 +86,7 @@ final class MemoryReviewSessionViewModel: ObservableObject {
     init(spaceID: String, actions: MemoryReviewActions, batchLimit: Int = 10) {
         self.spaceID = spaceID
         self.actions = actions
-        self.batchLimit = batchLimit
+        self.batchLimit = min(max(0, batchLimit), 10)
     }
 
     /// Swaps in the environment-injected actions (created with `.disabled`
@@ -104,12 +104,24 @@ final class MemoryReviewSessionViewModel: ObservableObject {
     }
 
     private var loadGeneration = 0
+    private var nextBatchID: UUID?
+
+    /// Only the current completion screen can request a fresh queue.
+    var continuation: UUID? {
+        phase == .finished ? nextBatchID : nil
+    }
+
+    func continueReview(_ id: UUID) async {
+        guard continuation == id else { return }
+        await load()
+    }
 
     func load() async {
         guard !isMutating, !Task.isCancelled else { return }
         loadGeneration &+= 1
         let generation = loadGeneration
         phase = .loading
+        nextBatchID = nil
         failure = nil
         pendingMutation = nil
         batch = []
@@ -117,12 +129,19 @@ final class MemoryReviewSessionViewModel: ObservableObject {
         isRevealed = false
         reviewedCount = 0
         do {
-            let cards = try await actions.loadDueBatch(spaceID, batchLimit)
+            guard batchLimit > 0 else {
+                phase = .empty
+                return
+            }
+            let cards = try await actions.loadDueBatch(spaceID, batchLimit + 1)
             guard generation == loadGeneration, !Task.isCancelled else { return }
             guard cards.allSatisfy({ $0.spaceID.utf8.elementsEqual(spaceID.utf8) }) else {
                 throw MemoryReviewActionError.unavailable
             }
-            batch = cards
+            // A lookahead row is a hint, not the next card. Other windows
+            // may review it before the learner opts into another batch.
+            nextBatchID = cards.count > batchLimit ? UUID() : nil
+            batch = Array(cards.prefix(batchLimit))
             phase = cards.isEmpty ? .empty : .reviewing
         } catch {
             guard generation == loadGeneration, !Task.isCancelled else { return }
