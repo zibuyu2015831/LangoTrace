@@ -16,6 +16,7 @@ struct AIProviderSettingsView: View {
     @State private var isProbeResultPresented = false
     @State private var latestProbeResult: AIProviderConfigurationProbeResult?
     @State private var activeProbeCapabilities: [AIProviderProbeCapability] = []
+    @State private var loadFailure = false
 
     init(languageContext: AIProviderProbeLanguageContext? = nil) {
         self.languageContext = languageContext
@@ -39,6 +40,15 @@ struct AIProviderSettingsView: View {
                 modelTitleKey: "aiProviderSettings.embeddingModelGroup.modelTitle",
                 configuration: embeddingBinding
             )
+            if loadFailure {
+                Label {
+                    localizedText("aiProviderSettings.load.failed")
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle")
+                }
+                .font(.footnote)
+                .foregroundStyle(LangoTraceDesign.ColorToken.stateError)
+            }
             actionSection
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -252,12 +262,17 @@ private extension View {
 private extension AIProviderSettingsView {
     @MainActor
     func loadSavedConfiguration() async {
-        guard let profile = try? await actions.loadDefaultProfile() else {
-            return
+        loadFailure = false
+        do {
+            guard let profile = try await actions.loadDefaultProfile() else {
+                return
+            }
+            savedCredentialMetadataByID = credentialMetadataByID(from: profile)
+            draft.applyLoadedProfile(profile)
+            await applyLoadedTTSVoiceProfile(from: profile)
+        } catch {
+            loadFailure = true
         }
-        savedCredentialMetadataByID = credentialMetadataByID(from: profile)
-        draft.applyLoadedProfile(profile)
-        await applyLoadedTTSVoiceProfile(from: profile)
     }
 
     @MainActor
