@@ -22,7 +22,11 @@ final class CompanionChatStore: ObservableObject {
     @Published private(set) var hasEarlierMessages = false
     @Published private(set) var isLoadingEarlier = false
     @Published private(set) var olderMessagesFailure: CompanionLoadFailure?
-    @Published var draftText: String = ""
+    @Published var draftText: String = "" {
+        didSet { draftRevision &+= 1 }
+    }
+
+    private var draftRevision = 0
     @Published private(set) var isSending = false
     @Published private(set) var failure: CompanionReplyFailure?
     @Published private var mutationIssue: MutationIssue?
@@ -317,6 +321,7 @@ final class CompanionChatStore: ObservableObject {
     func send() async {
         let text = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canSend, let threadID else { return }
+        let submittedRevision = draftRevision
         if canRetryMutation { mutationIssue = nil }
         operationGeneration &+= 1
         let generation = operationGeneration
@@ -345,10 +350,7 @@ final class CompanionChatStore: ObservableObject {
         continuation.finish()
         await consumer.value
 
-        guard generation == operationGeneration, !cancellation.isCancelled else {
-            inFlightReply = ""
-            return
-        }
+        guard generation == operationGeneration, !cancellation.isCancelled else { return }
 
         switch outcome {
         case let .appended(user, assistant):
@@ -356,7 +358,7 @@ final class CompanionChatStore: ObservableObject {
             messages.append(CompanionMessagePresentation(user))
             messages.append(CompanionMessagePresentation(assistant))
             showsColdStartGreeting = false
-            draftText = ""
+            if submittedRevision == draftRevision { draftText = "" }
         case let .failed(reason):
             // Keep the draft so the user never loses their input; do not append a
             // faked assistant turn.
@@ -394,7 +396,7 @@ final class CompanionChatStore: ObservableObject {
     /// failure that keeps the conversation. Mirrors `send()` — uses the internal
     /// thread id, never injects Memory / profile content.
     func extractCandidates() async {
-        guard phase == .ready, let threadID, !isExtracting, !isSending else { return }
+        guard canExtract, let threadID else { return }
         operationGeneration &+= 1
         let generation = operationGeneration
         let cancellation = CompanionOperationCancellation()
@@ -402,10 +404,7 @@ final class CompanionChatStore: ObservableObject {
         isExtracting = true
         extractionFailure = nil
         let outcome = await actions.extractWithCancellation(threadID) { cancellation.isCancelled }
-        guard generation == operationGeneration, !cancellation.isCancelled else {
-            isExtracting = false
-            return
-        }
+        guard generation == operationGeneration, !cancellation.isCancelled else { return }
         switch outcome {
         case let .extracted(extracted):
             candidates = extracted.map(CompanionCandidatePresentation.init)

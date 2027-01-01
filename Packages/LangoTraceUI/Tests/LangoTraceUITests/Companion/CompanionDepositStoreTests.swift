@@ -21,11 +21,19 @@ struct CompanionDepositStoreTests {
         )
     }
 
+    private nonisolated static func transcript() -> CompanionLoadedThread {
+        let message = CompanionMessage(
+            id: "m1", threadID: "t1", sequence: 0, role: .user, content: "hello",
+            targetLanguageCode: "en", createdAt: .init(timeIntervalSince1970: 0)
+        )
+        return CompanionLoadedThread(threadID: "t1", messages: [message])
+    }
+
     private func makeStore(_ box: Box, preDeposited: Set<String> = []) -> CompanionChatStore {
         box.deposited = preDeposited
         let extracted = [candidate("c1"), candidate("c2")]
         let actions = CompanionChatActions(
-            loadThread: { _, _ in CompanionLoadedThread(threadID: "t1", messages: []) },
+            loadThread: { _, _ in Self.transcript() },
             send: { _, _, _ in .failed(.other) },
             deleteFrom: { _ in },
             clear: { _ in },
@@ -84,7 +92,7 @@ struct CompanionDepositStoreTests {
             exampleTarget: "t", exampleNative: "v", createdAt: .init(timeIntervalSince1970: 0)
         )
         let actions = CompanionChatActions(
-            loadThread: { _, _ in CompanionLoadedThread(threadID: "t1", messages: []) },
+            loadThread: { _, _ in Self.transcript() },
             send: { _, _, _ in .failed(.other) },
             deleteFrom: { _ in }, clear: { _ in }, extract: { _ in .extracted([extractedCandidate]) },
             depositAllCandidates: { _ in throw CompanionMutationFailure.other },
@@ -93,6 +101,7 @@ struct CompanionDepositStoreTests {
         let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
         await store.load()
         await store.extractCandidates()
+        #expect(store.canDeposit)
 
         await store.depositAllCandidates()
         #expect(store.mutationFailure == .other)
