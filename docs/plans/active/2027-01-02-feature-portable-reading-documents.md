@@ -59,7 +59,7 @@
 
 ## 文档影响
 
-更新 `docs/spec/007-data-storage-migration-export-and-attachments.md`、`docs/technical-framework-roadmap.md` 和 `docs/README.md` 的当前导出事实。新增 Prompt 或 ADR 不需要。
+更新 `docs/spec/007-data-storage-migration-export-and-attachments.md`、`docs/technical-framework-roadmap.md`、`docs/README.md` 和 `docs/architecture/002-system-map.md` 的当前导出事实。新增 Prompt 或 ADR 不需要。
 
 ## 剩余风险
 
