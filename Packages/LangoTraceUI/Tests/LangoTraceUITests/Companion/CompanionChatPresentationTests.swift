@@ -40,6 +40,8 @@ struct CompanionChatPresentationTests {
         #expect(CompanionChatCopy.gentleRecastToggleKey == "companion.recast.toggle")
         #expect(CompanionChatCopy.depositAllKey == "companion.deposit.all")
         #expect(CompanionChatCopy.depositedBadgeKey == "companion.deposit.added")
+        #expect(CompanionChatCopy.loadEarlierKey == "companion.history.loadEarlier")
+        #expect(CompanionChatCopy.loadingEarlierKey == "companion.history.loadingEarlier")
     }
 
     @Test("Message presentation maps role to isUser")

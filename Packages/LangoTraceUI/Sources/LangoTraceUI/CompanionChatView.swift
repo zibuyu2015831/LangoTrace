@@ -65,7 +65,7 @@ struct CompanionChatView: View {
                 } label: {
                     localizedText(CompanionChatCopy.clearKey)
                 }
-                .disabled(store.messages.isEmpty || store.isMutating)
+                .disabled(store.phase != .ready || store.messages.isEmpty || store.isMutating)
             }
         }
         .sheet(isPresented: $isPresentingMemoryPreview) {
@@ -173,6 +173,7 @@ struct CompanionChatView: View {
     private var transcript: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
+                earlierMessagesControl
                 if store.showsColdStartGreeting {
                     bubble(text: localizedString(CompanionChatCopy.coldStartGreetingKey), isUser: false)
                 }
@@ -214,6 +215,44 @@ struct CompanionChatView: View {
                 extractionResults
             }
             .padding()
+        }
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .defaultScrollAnchor(.bottom, for: .sizeChanges)
+    }
+
+    @ViewBuilder private var earlierMessagesControl: some View {
+        if store.isLoadingEarlier {
+            HStack {
+                ProgressView()
+                LocalizedText(CompanionChatCopy.loadingEarlierKey)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .center)
+        } else if store.olderMessagesFailure != nil {
+            VStack(spacing: 8) {
+                LocalizedText("companion.history.failed")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Button {
+                    Task { await store.retryEarlierMessages() }
+                } label: {
+                    LocalizedText("learningContent.retry")
+                        .frame(minHeight: 44)
+                }
+                .disabled(!store.canRetryEarlierMessages)
+            }
+            .frame(maxWidth: .infinity)
+        } else if store.hasEarlierMessages {
+            Button {
+                Task { await store.loadEarlierMessages() }
+            } label: {
+                LocalizedText(CompanionChatCopy.loadEarlierKey)
+                    .font(.footnote.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .disabled(!store.canLoadEarlierMessages)
         }
     }
 

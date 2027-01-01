@@ -179,6 +179,31 @@ final class AppEnvironmentBootstrapTests: XCTestCase {
         }
     }
 
+    func testCompanionTranscriptOpensOnTheLatestPage() async throws {
+        let database = try AppDatabase.inMemory()
+        let environment = AppEnvironment.bootstrap(preopenedDatabase: database)
+        let space = try environment.makeLanguageSpaceRepository().createLanguageSpace(
+            input: CreateLanguageSpaceInput(
+                nativeLanguageCode: "zh-Hans", targetLanguageCode: "en", level: .b1, displayName: "English"
+            )
+        )
+        let repository = GRDBCompanionRepository(writer: database.writer)
+        let thread = try repository.loadOrCreateThread(spaceID: space.id)
+        for _ in 0 ..< 26 {
+            _ = try repository.appendTurn(
+                threadID: thread.id, userInput: "Hi", assistantText: "Hello", targetLanguageCode: "en"
+            )
+        }
+        let actions = environment.companionChatActions
+        let loaded = try await actions.loadThread(space.id, nil)
+        let recent = try XCTUnwrap(loaded)
+        XCTAssertEqual(recent.messages.map(\.sequence), Array(2 ..< 52))
+        XCTAssertTrue(recent.hasEarlierMessages)
+        let previous = try await actions.loadEarlierMessages(thread.id, 2, 50)
+        XCTAssertEqual(previous.messages.map(\.sequence), [0, 1])
+        XCTAssertFalse(previous.hasEarlierMessages)
+    }
+
     func testCompanionCredentialResolutionFailureDoesNotProduceSecret() async {
         let credentialID = "companion-credential-\(UUID().uuidString)"
         let profileID = "companion-profile-\(UUID().uuidString)"

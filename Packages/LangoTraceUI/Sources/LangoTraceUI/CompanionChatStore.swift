@@ -19,6 +19,9 @@ final class CompanionChatStore: ObservableObject {
     @Published private(set) var phase: Phase = .loading
     @Published private(set) var loadFailure: CompanionLoadFailure?
     @Published private(set) var messages: [CompanionMessagePresentation] = []
+    @Published private(set) var hasEarlierMessages = false
+    @Published private(set) var isLoadingEarlier = false
+    @Published private(set) var olderMessagesFailure: CompanionLoadFailure?
     @Published var draftText: String = ""
     @Published private(set) var isSending = false
     @Published private(set) var failure: CompanionReplyFailure?
@@ -183,12 +186,23 @@ final class CompanionChatStore: ObservableObject {
             && !isMutating
     }
 
+    /// True when the transcript has an older page that can be requested.
+    var canLoadEarlierMessages: Bool {
+        hasEarlierMessages && !isLoadingEarlier && !isMutating && phase == .ready
+    }
+
+    /// True when the previous older-page request failed and can be retried.
+    var canRetryEarlierMessages: Bool {
+        olderMessagesFailure != nil && canLoadEarlierMessages
+    }
+
     func load() async {
         invalidateActiveOperation()
-        loadGeneration &+= 1
         let generation = loadGeneration
         phase = .loading
         loadFailure = nil
+        olderMessagesFailure = nil
+        hasEarlierMessages = false
         let loaded: CompanionLoadedThread?
         do {
             loaded = try await actions.loadThread(spaceID, sourceEntryID)
@@ -212,6 +226,7 @@ final class CompanionChatStore: ObservableObject {
         guard generation == loadGeneration else { return }
         threadID = loaded.threadID
         messages = loaded.messages.map(CompanionMessagePresentation.init)
+        hasEarlierMessages = loaded.hasEarlierMessages
         showsColdStartGreeting = loaded.messages.isEmpty
         usesLearnerProfile = loaded.usesLearnerProfile
         gentleRecastEnabled = loaded.correction == .warmRecast
@@ -234,6 +249,47 @@ final class CompanionChatStore: ObservableObject {
         mutationFailure = depositedCandidateIDsFailure
         failure = nil
         phase = .ready
+    }
+
+    /// Prepends one older transcript page. The page is explicitly requested by
+    /// the user so a long conversation does not inflate the initial UI state.
+    func loadEarlierMessages() async {
+        guard !Task.isCancelled, canLoadEarlierMessages, let threadID, let firstMessage = messages.first else { return }
+        let generation = loadGeneration
+        isLoadingEarlier = true
+        olderMessagesFailure = nil
+        defer {
+            if generation == loadGeneration {
+                isLoadingEarlier = false
+            }
+        }
+        do {
+            let page = try await actions.loadEarlierMessages(threadID, firstMessage.sequence, CompanionMessagePage.size)
+            guard generation == loadGeneration, !Task.isCancelled else { return }
+            guard page.messages.count <= CompanionMessagePage.size,
+                  !page.hasEarlierMessages || !page.messages.isEmpty
+            else { throw CompanionLoadFailure.other }
+            var boundary = firstMessage.sequence
+            for message in page.messages.reversed() {
+                guard message.threadID == threadID, message.sequence < boundary else {
+                    throw CompanionLoadFailure.other
+                }
+                boundary = message.sequence
+            }
+            messages.insert(contentsOf: page.messages.map(CompanionMessagePresentation.init), at: 0)
+            hasEarlierMessages = page.hasEarlierMessages
+        } catch let failure as CompanionLoadFailure {
+            guard generation == loadGeneration, !Task.isCancelled else { return }
+            olderMessagesFailure = failure
+        } catch {
+            guard generation == loadGeneration, !Task.isCancelled else { return }
+            olderMessagesFailure = .other
+        }
+    }
+
+    func retryEarlierMessages() async {
+        guard canRetryEarlierMessages else { return }
+        await loadEarlierMessages()
     }
 
     func send() async {
@@ -408,17 +464,19 @@ final class CompanionChatStore: ObservableObject {
     }
 
     func clear() async {
-        guard let threadID, !isMutating else { return }
+        guard phase == .ready, let threadID, !isMutating else { return }
         pendingMutation = .clear(threadID: threadID)
         await applyPendingMutation()
     }
 
     private func invalidateActiveOperation() {
         operationGeneration &+= 1
+        loadGeneration &+= 1
         activeCancellation?.cancel()
         activeCancellation = nil
         isSending = false
         isExtracting = false
+        isLoadingEarlier = false
         inFlightReply = ""
     }
 }
