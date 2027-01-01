@@ -69,6 +69,43 @@ struct EntryTimelineProjectionTests {
         #expect(groups[0].entries.count == 1)
     }
 
+    @Test("Day slices preserve source indices across both daylight-saving transitions")
+    func keepsSourceRanges() throws {
+        var local = calendar
+        local.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        for (month, day, hours) in [(3, 8, 23), (11, 1, 25)] {
+            let start = try #require(local.date(from: DateComponents(year: 2026, month: month, day: day)))
+            let end = start.addingTimeInterval(Double(hours * 3600))
+            let dates = [end, end - 1, start, start, start - 1]
+            let entries = dates.enumerated().map { entry(id: String($0.offset), createdAt: $0.element) }
+            let groups = groupEntriesByDay(entries, calendar: local)
+            #expect(groups.map { Array($0.entries.indices) } == [[0], [1, 2, 3], [4]])
+            #expect(groups.flatMap { $0.entries.map(\.id) } == entries.map(\.id))
+            #expect(groups.map(\.date) == [end, start, local.startOfDay(for: start - 1)])
+        }
+    }
+
+    @Test("Measure grouping of dense and distributed timelines",
+          .enabled(if: ProcessInfo.processInfo.environment["LANGOTRACE_TIMELINE_BENCHMARK"] == "1"))
+    func benchmarkGrouping() {
+        let clock = ContinuousClock()
+        let local = calendar
+        for perDay in [2000, 20, 1] {
+            let entries = (0 ..< 2000).map { index in
+                entry(id: String(index), createdAt: Self.fixedToday - Double(index / perDay) * 86400)
+            }
+            var samples = [Duration]()
+            for _ in 0 ..< 5 {
+                let start = clock.now
+                let groups = groupEntriesByDay(entries, calendar: local)
+                samples.append(start.duration(to: clock.now))
+                #expect(groups.count == entries.count / perDay)
+                #expect(groups.flatMap { $0.entries.map(\.id) } == entries.map(\.id))
+            }
+            print("timeline median perDay=\(perDay) duration=\(samples.sorted()[2])")
+        }
+    }
+
     // MARK: - timelineCounts
 
     @Test("total count equals entry count")
@@ -135,15 +172,39 @@ struct EntryTimelineProjectionTests {
         #expect(counts.needsPractice == 1)
     }
 
-    @Test("settled count is always 0 until E7")
-    func settledCountIsAlwaysZero() {
-        let entries = [entry(id: "e1", createdAt: Self.fixedToday)]
+    @Test("Counts and filtered rows agree, ignoring stale deposited and practice IDs")
+    func matchingFilterCounts() {
+        let entries = [
+            entry(id: "e1", createdAt: Self.fixedToday, source: .photoWriting),
+            entry(id: "e2", createdAt: Self.fixedToday),
+            entry(id: "e3", createdAt: Self.fixedYesterday),
+        ]
+        let readiness = ["e1": false, "e2": true, "gone": false]
+        let deposited: Set = ["e1", "e3", "gone"]
         let counts = timelineCounts(
-            entries: entries,
-            practiceReadiness: ["e1": true],
-            today: Self.fixedToday,
-            calendar: calendar
+            entries: entries, practiceReadiness: readiness, depositedEntryIDs: deposited,
+            today: Self.fixedToday, calendar: calendar
         )
-        #expect(counts.settled == 0)
+        #expect(counts.settled == 2)
+        let expected: [EntryTimelineFilter: [String]] = [
+            .all: ["e1", "e2", "e3"], .photo: ["e1"], .needsPractice: ["e1"], .settled: ["e1", "e3"],
+        ]
+        for filter in EntryTimelineFilter.allCases {
+            let rows = filter.filtered(entries, practiceReadiness: readiness, depositedEntryIDs: deposited)
+            #expect(rows.map(\.id) == expected[filter])
+            #expect(counts.count(for: filter) == rows.count)
+        }
+    }
+
+    @Test("Today is half-open even on the 25-hour fall-back day")
+    func todayOnLongDay() throws {
+        var local = calendar
+        local.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        let start = try #require(local.date(from: DateComponents(year: 2026, month: 11, day: 1)))
+        let end = start.addingTimeInterval(25 * 3600)
+        let dates = [end, end - 1, start, start - 1]
+        let entries = dates.enumerated().map { entry(id: String($0.offset), createdAt: $0.element) }
+        let counts = timelineCounts(entries: entries, practiceReadiness: [:], today: start, calendar: local)
+        #expect(counts.today == 2)
     }
 }

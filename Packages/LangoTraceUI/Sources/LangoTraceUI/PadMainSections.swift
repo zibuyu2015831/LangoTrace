@@ -7,7 +7,6 @@ struct PadSidebarView: View {
     let entries: [LearningEntry]
     let depositedEntryIDs: Set<String>
     let depositedEntryFailure: MemoryDepositFailure?
-    let filteredEntries: [LearningEntry]
     let practiceReadiness: [String: Bool]
     let renderingForEntry: (LearningEntry) -> LearningRendering?
     let selectedEntry: LearningEntry?
@@ -55,10 +54,14 @@ struct PadSidebarView: View {
                     SidebarSectionTitle("pad.sidebar.filters")
                         .padding(.top, 4)
                     VStack(alignment: .leading, spacing: 8) {
+                        let counts = timelineCounts(
+                            entries: entries, practiceReadiness: practiceReadiness,
+                            depositedEntryIDs: depositedEntryIDs, today: Date()
+                        )
                         ForEach(visibleFilters, id: \.self) { filter in
                             FilterPill(
                                 titleKey: filter.titleKey,
-                                count: "\(matchCount(for: filter))",
+                                count: "\(counts.count(for: filter))",
                                 active: activeFilter == filter
                             ) {
                                 onSelectFilter(filter)
@@ -117,18 +120,9 @@ struct PadSidebarView: View {
     }
 
     private var dayGroups: [EntryDayGroup] {
-        groupEntriesByDay(filteredEntries)
-    }
-
-    private func matchCount(for filter: EntryTimelineFilter) -> Int {
-        entries.count { entry in
-            filter.includes(
-                entry: entry,
-                hasMaterialWithoutRecording: practiceReadiness[entry.id] == false,
-                hasPhotoAttachment: false,
-                hasDepositedMemory: depositedEntryIDs.contains(entry.id)
-            )
-        }
+        groupEntriesByDay(activeFilter.filtered(
+            entries, practiceReadiness: practiceReadiness, depositedEntryIDs: depositedEntryIDs
+        ))
     }
 }
 

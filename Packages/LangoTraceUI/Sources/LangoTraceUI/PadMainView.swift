@@ -149,17 +149,6 @@ struct PadMainView: View {
         contentStore.memoryItems
     }
 
-    private var filteredEntries: [LearningEntry] {
-        entries.filter { entry in
-            activeFilter.includes(
-                entry: entry,
-                hasMaterialWithoutRecording: contentStore.practiceReadiness[entry.id] == false,
-                hasPhotoAttachment: false,
-                hasDepositedMemory: depositedEntryIDs.contains(entry.id)
-            )
-        }
-    }
-
     private var selectedEntry: LearningEntry? {
         if let selectedEntryID, let entry = entries.first(where: { $0.id == selectedEntryID }) {
             return entry
@@ -250,7 +239,6 @@ struct PadMainView: View {
             entries: entries,
             depositedEntryIDs: depositedEntryIDs,
             depositedEntryFailure: depositedEntryFailure,
-            filteredEntries: filteredEntries,
             practiceReadiness: contentStore.practiceReadiness,
             renderingForEntry: { contentStore.rendering(for: $0) },
             selectedEntry: selectedEntry,

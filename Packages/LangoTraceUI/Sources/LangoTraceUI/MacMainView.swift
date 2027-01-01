@@ -225,11 +225,12 @@ struct MacMainView: View {
                 .font(.title2.weight(.semibold))
 
             VStack(spacing: 8) {
+                let sidebarCounts = counts
                 ForEach(MacWorkspaceSection.allCases, id: \.self) { section in
                     MacSidebarItem(
                         title: localizedString(section.titleKey),
                         subtitle: section.subtitle(
-                            counts: counts,
+                            counts: sidebarCounts,
                             memoryCount: memoryItems.count
                         ),
                         active: selectedSection == section,

@@ -20,6 +20,20 @@ enum EntryTimelineFilter: CaseIterable, Equatable, Hashable {
         }
     }
 
+    func filtered(
+        _ entries: [LearningEntry], practiceReadiness: [String: Bool], depositedEntryIDs: Set<String>
+    ) -> [LearningEntry] {
+        guard self != .all else { return entries }
+        return entries.filter { entry in
+            includes(
+                entry: entry,
+                hasMaterialWithoutRecording: practiceReadiness[entry.id] == false,
+                hasPhotoAttachment: false,
+                hasDepositedMemory: depositedEntryIDs.contains(entry.id)
+            )
+        }
+    }
+
     /// hasMaterialWithoutRecording: caller computes `practiceReadiness[entry.id] == false`
     /// (present in dict = has material, value false = no completed recording yet).
     /// hasPhotoAttachment: caller provides per-entry attachment presence.
@@ -44,7 +58,7 @@ enum EntryTimelineFilter: CaseIterable, Equatable, Hashable {
 
 struct EntryDayGroup: Identifiable {
     let date: Date
-    let entries: [LearningEntry]
+    let entries: ArraySlice<LearningEntry>
 
     var id: TimeInterval {
         date.timeIntervalSince1970
@@ -55,16 +69,16 @@ struct EntryDayGroup: Identifiable {
 /// Returns groups newest-day-first, each group's entries in the original order.
 func groupEntriesByDay(_ entries: [LearningEntry], calendar: Calendar = .current) -> [EntryDayGroup] {
     var groups: [EntryDayGroup] = []
-    for entry in entries {
-        let dayStart = calendar.startOfDay(for: entry.createdAt)
-        if let last = groups.last, last.date == dayStart {
-            groups[groups.count - 1] = EntryDayGroup(
-                date: dayStart,
-                entries: last.entries + [entry]
-            )
-        } else {
-            groups.append(EntryDayGroup(date: dayStart, entries: [entry]))
+    var start = entries.startIndex
+    while start < entries.endIndex {
+        // Descending order bounds the upper edge. Only compute local midnight once per day.
+        let dayStart = calendar.startOfDay(for: entries[start].createdAt)
+        var end = start + 1
+        while end < entries.endIndex, entries[end].createdAt >= dayStart {
+            end += 1
         }
+        groups.append(EntryDayGroup(date: dayStart, entries: entries[start ..< end]))
+        start = end
     }
     return groups
 }
@@ -77,6 +91,15 @@ struct EntryTimelineCounts {
     let photo: Int
     let needsPractice: Int
     let settled: Int
+
+    func count(for filter: EntryTimelineFilter) -> Int {
+        switch filter {
+        case .all: total
+        case .photo: photo
+        case .needsPractice: needsPractice
+        case .settled: settled
+        }
+    }
 }
 
 /// `practiceReadiness`: entryID → hasCompletedRecording (true = done, false = material but no recording).
@@ -84,16 +107,18 @@ struct EntryTimelineCounts {
 func timelineCounts(
     entries: [LearningEntry],
     practiceReadiness: [String: Bool],
+    depositedEntryIDs: Set<String> = [],
     today: Date,
     calendar: Calendar = .current
 ) -> EntryTimelineCounts {
-    let todayStart = calendar.startOfDay(for: today)
+    let interval = calendar.dateInterval(of: .day, for: today)
     var todayCount = 0
     var photoCount = 0
     var needsPracticeCount = 0
+    var settledCount = 0
 
     for entry in entries {
-        if calendar.startOfDay(for: entry.createdAt) == todayStart {
+        if let interval, entry.createdAt >= interval.start, entry.createdAt < interval.end {
             todayCount += 1
         }
         if entry.source == .photoWriting {
@@ -102,6 +127,9 @@ func timelineCounts(
         if practiceReadiness[entry.id] == false {
             needsPracticeCount += 1
         }
+        if depositedEntryIDs.contains(entry.id) {
+            settledCount += 1
+        }
     }
 
     return EntryTimelineCounts(
@@ -109,7 +137,7 @@ func timelineCounts(
         today: todayCount,
         photo: photoCount,
         needsPractice: needsPracticeCount,
-        settled: 0 // E7
+        settled: settledCount
     )
 }
 
