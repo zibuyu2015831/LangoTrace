@@ -1,6 +1,6 @@
 # 学习材料渲染读取诊断
 
-状态：User Approved
+状态：Verified
 自审核状态：Reviewed
 类型：bug
 创建日期：2027-01-02
@@ -42,3 +42,15 @@
 - 读取错误产生一个 `learningContentRepositoryReadFailed` 事件，operation 为 `rendering`。
 - 读取错误仍返回 `nil`。
 - 无材料的正常 `nil` 不产生错误事件。
+
+
+## 实施与验证记录
+
+- 已在 PR #148 实现并合并，提交 `57527febef89765b4b1e153da0c15d0ef9e0b5fb`，主干合并提交 `29ca12ac4516617cab193536657ef9c4b5b12c24`。
+- `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter GRDBLearningContentRepositoryBridgeDiagnosticsTests` 通过，7 tests passed。
+- `swiftlint`、`scripts/check-docs.sh` 和 `git diff --check` 通过。
+- GitHub Actions run `53192269061` 的 Determine validation scope、Docs & Sanity 和 Build & Test 均通过。
+
+## 结果
+
+学习材料渲染读取异常现在会记录脱敏诊断事件，同时保持原有 `nil` 返回行为。无材料的正常空结果不产生失败事件。
