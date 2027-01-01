@@ -7,8 +7,8 @@ import LangoTraceCore
 /// ceiling** so the companion never imposes native-language complexity on a
 /// learner whose target-language ability is lower (idea-01 §13.5).
 ///
-/// **Band is READ-ONLY here**: this consumes an already-resolved `LearnerBand`
-/// value and never touches the band hysteresis or explanation-mode write path
+/// **Band is READ-ONLY here**: this resolves a `LearnerBand` only for a
+/// qualifying group and never touches the band hysteresis or explanation-mode write path
 /// (ADR-006 §10 red line) — it only reads the estimate.
 public enum CompanionStyleProjection {
     /// Projects the imprint group matching `nativeLanguageCode` against `band`.
@@ -18,9 +18,9 @@ public enum CompanionStyleProjection {
     public static func project(
         imprint: StyleImprint,
         nativeLanguageCode: String,
-        band: LearnerBand,
+        band: @autoclosure () throws -> LearnerBand,
         minimumSampleCount: Int = 3
-    ) -> CompanionStyleDescriptor? {
+    ) rethrows -> CompanionStyleDescriptor? {
         guard
             let group = imprint.groups.first(where: {
                 primarySubtag($0.nativeLanguageCode) == primarySubtag(nativeLanguageCode)
@@ -29,10 +29,10 @@ public enum CompanionStyleProjection {
         else {
             return nil
         }
-        return CompanionStyleDescriptor(
+        return try CompanionStyleDescriptor(
             formality: formality(fromTendency: group.metrics.formalityTendency),
             nativeElaboration: elaboration(from: group.metrics),
-            complexityCeiling: band.estimatedLevel
+            complexityCeiling: band().estimatedLevel
         )
     }
 

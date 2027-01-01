@@ -162,4 +162,82 @@ struct GRDBLearnerBlindSpotProviderTests {
         }
         #expect(try provider.blindSpots(languageCode: "en").isEmpty)
     }
+
+    @Test("The band threshold counts exactly the eligible segments in the current attempt window")
+    func thresholdMatchesFull() throws {
+        let (_, queue) = try makeProvider()
+        try queue.write { db in
+            try seedSpace(db, id: "space", code: "en")
+            let attempts = [
+                "there cat", "their cat", "their is a cat", "extra their cat",
+                String(repeating: "z", count: 2001), "wrong",
+            ]
+            for (index, attempt) in attempts.enumerated() {
+                try seedAttempt(
+                    db, id: "row\(index)", spaceID: "space", attempt: attempt, reference: "their cat",
+                    createdAt: Double(index), softDeleted: index == 5, attemptNumber: index + 1
+                )
+            }
+        }
+        for limit in [0, 1, 2, 3, 5, 200] {
+            let provider = GRDBLearnerBlindSpotProvider(reader: queue, recomputeLimit: limit)
+            let count = try provider.blindSpots(languageCode: "en").reduce(0) { $0 + $1.occurrenceCount }
+            for threshold in 0 ... count + 1 {
+                let reached = try provider.hasOccurrences(atLeast: threshold, languageCode: "en")
+                #expect(reached == (count >= threshold))
+            }
+            #expect(try !provider.hasOccurrences(atLeast: 1, languageCode: "fr"))
+        }
+    }
+
+    @Test("A single eligible lookup and one dictation mistake combine at the exact threshold")
+    func combinedSignal() throws {
+        let (spots, queue) = try makeProvider()
+        try queue.write { db in
+            try seedSpace(db, id: "space", code: "en")
+            try seedAttempt(db, id: "error", spaceID: "space", attempt: "there cat", reference: "their cat")
+            try db.execute(sql: """
+            INSERT INTO dictionary_lookup_events
+            (id, language_space_id, looked_up_term, source_content_id, source_content_origin,
+             sync_policy, backup_policy, export_policy, occurred_at)
+            VALUES ('lookup','space','term','doc','userAuthored','localOnly','excludedFromSystemBackup',
+                    'excludedByDefault',0)
+            """)
+        }
+        let provider = GRDBLearnerBandProvider(reader: queue, blindSpotProvider: spots, strugglingThreshold: 2)
+        #expect(try provider.band(languageCode: "en", seedLevel: .b2).estimatedLevel == .b1)
+        #expect(try provider.band(languageCode: "ja", seedLevel: .b2).estimatedLevel == .b2)
+        try queue.write { db in try db.execute(sql: "UPDATE dictionary_lookup_events SET soft_deleted_at = 1") }
+        #expect(try provider.band(languageCode: "en", seedLevel: .b2).estimatedLevel == .b2)
+    }
+
+    @Test("Opt-in cost of a threshold versus a full blind-spot report")
+    func thresholdSample() throws {
+        guard ProcessInfo.processInfo.environment["LANGOTRACE_BAND_BENCHMARK"] == "1" else { return }
+        let (provider, queue) = try makeProvider()
+        try queue.write { db in
+            try seedSpace(db, id: "space", code: "en")
+            for index in 1 ... 200 {
+                try seedAttempt(
+                    db, id: "row\(index)", spaceID: "space",
+                    attempt: String(repeating: "there cat ", count: 12),
+                    reference: String(repeating: "their cat ", count: 12), attemptNumber: index
+                )
+            }
+        }
+        let clock = ContinuousClock()
+        var full: [Duration] = []
+        var partial: [Duration] = []
+        for _ in 0 ..< 5 {
+            let start = clock.now
+            let count = try provider.blindSpots(languageCode: "en").reduce(0) { $0 + $1.occurrenceCount }
+            let middle = clock.now
+            let reached = try provider.hasOccurrences(atLeast: 12, languageCode: "en")
+            let end = clock.now
+            #expect(reached && count >= 12)
+            full.append(start.duration(to: middle))
+            partial.append(middle.duration(to: end))
+        }
+        print("benchmark: threshold median \(full.sorted()[2]) -> \(partial.sorted()[2])")
+    }
 }

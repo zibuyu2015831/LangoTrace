@@ -34,36 +34,40 @@ public struct GRDBLearnerBandProvider: LearnerBandProvider {
     }
 
     public func band(languageCode: String, seedLevel: LanguageLevel) throws -> LearnerBand {
-        // userAuthored lookups across all spaces of this target language. The
-        // `aiGenerated` filter breaks the second-order closure (S4a forward seam).
+        let lower = Self.oneLevelDown(seedLevel)
+        let needsSupport = try lower != seedLevel && meetsThreshold(languageCode: languageCode)
+        return LearnerBand(
+            languageCode: languageCode,
+            estimatedLevel: needsSupport ? lower : seedLevel,
+            confidence: .low,
+            trend: .steady
+        )
+    }
+
+    private func meetsThreshold(languageCode: String) throws -> Bool {
+        guard strugglingThreshold > 0 else { return true }
         let lookupCount = try reader.read { db in
             try Int.fetchOne(
                 db,
                 sql: """
-                SELECT COUNT(*)
-                FROM dictionary_lookup_events dle
-                JOIN language_spaces ls ON dle.language_space_id = ls.id
-                WHERE ls.target_language_code = ?
-                  AND dle.source_content_origin = 'userAuthored'
-                  AND dle.soft_deleted_at IS NULL
-                  AND ls.deleted_at IS NULL
+                SELECT COUNT(*) FROM (
+                    SELECT 1
+                    FROM dictionary_lookup_events dle
+                    JOIN language_spaces ls ON dle.language_space_id = ls.id
+                    WHERE ls.target_language_code = ?
+                      AND dle.source_content_origin = 'userAuthored'
+                      AND dle.soft_deleted_at IS NULL
+                      AND ls.deleted_at IS NULL
+                    LIMIT ?
+                )
                 """,
-                arguments: [languageCode]
+                arguments: [languageCode, strugglingThreshold]
             ) ?? 0
         }
-        let errorCount = try blindSpotProvider.blindSpots(languageCode: languageCode)
-            .reduce(0) { $0 + $1.occurrenceCount }
-        let strugglingScore = lookupCount + errorCount
-
-        let estimatedLevel = strugglingScore >= strugglingThreshold
-            ? Self.oneLevelDown(seedLevel)
-            : seedLevel
-        return LearnerBand(
-            languageCode: languageCode,
-            estimatedLevel: estimatedLevel,
-            confidence: .low,
-            trend: .steady
-        )
+        // Dictation recomputation cannot change an already-decided estimate.
+        let remaining = strugglingThreshold - lookupCount
+        if remaining <= 0 { return true }
+        return try blindSpotProvider.hasOccurrences(atLeast: remaining, languageCode: languageCode)
     }
 
     private static func oneLevelDown(_ level: LanguageLevel) -> LanguageLevel {

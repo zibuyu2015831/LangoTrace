@@ -122,4 +122,31 @@ struct GRDBLearnerBandProviderTests {
         }
         #expect(storedLevel == "b1")
     }
+
+    private enum Unavailable: Error { case blindSpots }
+
+    private struct ThrowingSpots: LearnerBlindSpotProvider {
+        func blindSpots(languageCode _: String) throws -> [BlindSpot] {
+            throw Unavailable.blindSpots
+        }
+    }
+
+    @Test("A floor level or enough authored lookups needs no dictation recomputation")
+    func stopAtThreshold() throws {
+        let (_, queue) = try makeProvider()
+        let provider = GRDBLearnerBandProvider(
+            reader: queue, blindSpotProvider: ThrowingSpots(), strugglingThreshold: 2
+        )
+        try queue.write { db in
+            try seedSpace(db, id: "s1")
+            try seedLookup(db, id: "one", space: "s1")
+            try seedLookup(db, id: "unrelated", space: "s1", origin: "aiGenerated")
+        }
+        #expect(try provider.band(languageCode: "en", seedLevel: .a1).estimatedLevel == .a1)
+        #expect(throws: Unavailable.blindSpots) {
+            try provider.band(languageCode: "en", seedLevel: .b1)
+        }
+        try queue.write { db in try seedLookup(db, id: "two", space: "s1") }
+        #expect(try provider.band(languageCode: "en", seedLevel: .b1).estimatedLevel == .a2)
+    }
 }

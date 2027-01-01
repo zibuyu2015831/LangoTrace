@@ -90,4 +90,23 @@ struct CompanionStyleProjectionTests {
         )
         #expect(descriptor != nil)
     }
+
+    @Test("Only an eligible style group needs to resolve a band, and failures propagate")
+    func deferredBand() throws {
+        enum Unavailable: Error { case missing }
+        var count = 0
+        func load() throws -> LearnerBand {
+            count += 1
+            throw Unavailable.missing
+        }
+        let empty = try CompanionStyleProjection.project(
+            imprint: imprint(sampleCount: 2), nativeLanguageCode: "zh", band: load()
+        )
+        #expect(empty == nil)
+        #expect(count == 0)
+        #expect(throws: Unavailable.missing) {
+            try CompanionStyleProjection.project(imprint: imprint(), nativeLanguageCode: "zh", band: load())
+        }
+        #expect(count == 1)
+    }
 }

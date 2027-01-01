@@ -43,6 +43,19 @@ public struct GRDBLearnerStyleProvider: LearnerStyleProvider {
     }
 
     public func styleImprint() throws -> StyleImprint {
+        try styleImprint(nativeLanguageCode: nil)
+    }
+
+    /// Only inspect writing in spaces whose native language can participate
+    /// in the requested projection. Preserve the exact regional group labels.
+    public func styleImprint(nativeLanguageCode: String?) throws -> StyleImprint {
+        let primary = nativeLanguageCode.map(Self.primarySubtag)
+        let scope = primary == nil ? "" : """
+        AND e.space_id IN (
+            SELECT id FROM language_spaces
+            WHERE lower(substr(native_language_code, 1, instr(native_language_code || '-', '-') - 1)) = ?
+        )
+        """
         let rows = try reader.read { db in
             try Row.fetchAll(
                 db,
@@ -55,8 +68,10 @@ public struct GRDBLearnerStyleProvider: LearnerStyleProvider {
                 JOIN language_spaces ls ON e.space_id = ls.id
                 WHERE e.deleted_at IS NULL
                   AND ls.deleted_at IS NULL
+                  \(scope)
                 ORDER BY e.created_at ASC, e.id ASC
-                """
+                """,
+                arguments: primary.map { [$0] } ?? []
             )
         }
         return aggregate(rows: rows)
@@ -93,16 +108,13 @@ public struct GRDBLearnerStyleProvider: LearnerStyleProvider {
             else {
                 continue
             }
-            var accumulator = byNative[native] ?? {
-                order.append(native)
-                return Accumulator()
-            }()
-            Self.accumulate(body: body, into: &accumulator)
-            accumulator.sampleCount += 1
-            if accumulator.evidence.count < evidenceSampleLimit {
-                accumulator.evidence.append(LearnerEvidenceRef(sourceType: .entryBody, sourceID: id))
-            }
-            byNative[native] = accumulator
+            if byNative[native] == nil { order.append(native) }
+            // Mutate the dictionary value in place. Copying it for each entry
+            // forces the distinct-token set to copy on every insertion.
+            Self.accumulate(
+                body: body, id: id, evidenceLimit: evidenceSampleLimit,
+                into: &byNative[native, default: Accumulator()]
+            )
         }
 
         let groups = order.compactMap { native -> StyleNativeLanguageImprint? in
@@ -126,7 +138,11 @@ public struct GRDBLearnerStyleProvider: LearnerStyleProvider {
     /// Mechanical tokenization (deterministic, no `NaturalLanguage`): CJK glyphs
     /// count as individual tokens; runs of letters/digits count as word tokens;
     /// sentences split on terminal punctuation.
-    private static func accumulate(body: String, into accumulator: inout Accumulator) {
+    private static func accumulate(body: String, id: String, evidenceLimit: Int, into accumulator: inout Accumulator) {
+        accumulator.sampleCount += 1
+        if accumulator.evidence.count < evidenceLimit {
+            accumulator.evidence.append(LearnerEvidenceRef(sourceType: .entryBody, sourceID: id))
+        }
         var current = ""
         var sentenceHadContent = false
 
