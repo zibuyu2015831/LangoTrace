@@ -312,7 +312,7 @@ struct AppEnvironment {
                     throw MemoryDepositFailure.unavailable
                 }
                 do {
-                    return try await memoryItemRepository.depositedCandidateIDs(spaceID: spaceID)
+                    return try await memoryItemRepository.depositedEntryCandidateIDs(spaceID: spaceID)
                 } catch {
                     throw MemoryDepositFailure.other
                 }

@@ -27,6 +27,13 @@ enum ActiveMemoryCandidateQuery {
     ORDER BY memory_candidates.created_at DESC
     """
 
+    /// Skip candidate traversal for an empty library. ?1 reuses the space ID.
+    static let depositedIDs = """
+    SELECT memory_candidates.id
+    \(source) AND saved.id IS NOT NULL
+      AND EXISTS (SELECT 1 FROM memory_items WHERE space_id = ?1 AND soft_deleted_at IS NULL)
+    """
+
     static let forDeposit = """
     SELECT memory_candidates.entry_id, memory_candidates.kind, memory_candidates.text,
            memory_candidates.explanation_native, memory_candidates.example_target,

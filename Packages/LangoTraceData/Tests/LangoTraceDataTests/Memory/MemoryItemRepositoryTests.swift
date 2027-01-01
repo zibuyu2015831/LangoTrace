@@ -333,12 +333,51 @@ extension MemoryItemRepositoryTests {
         return database
     }
 
+    @Test("Badges only include saved current entry candidates in a live space")
+    func entryBadges() async throws {
+        let database = try await makeCandidateDatabase()
+        let repository = GRDBMemoryItemRepository(database: database)
+        #expect(try await repository.depositedEntryCandidateIDs(spaceID: "space-1").isEmpty)
+        _ = try await repository.deposit(input(candidateID: "unrelated"))
+        #expect(try await repository.depositedEntryCandidateIDs(spaceID: "space-1").isEmpty)
+        let item = try #require(try await repository.depositCandidate(candidateID: "cand-x", spaceID: "space-1"))
+        #expect(try await repository.depositedCandidateIDs(spaceID: "space-1") == ["cand-x", "unrelated"])
+        #expect(try await repository.depositedEntryCandidateIDs(spaceID: "space-1") == ["cand-x"])
+        #expect(try await repository.depositedEntryCandidateIDs(spaceID: "other").isEmpty)
+        try await repository.softDelete(id: item.id)
+        #expect(try await repository.depositedEntryCandidateIDs(spaceID: "space-1").isEmpty)
+    }
+
+    @Test("Removing the space hides even a matching live badge")
+    func deletedSpaceBadges() async throws {
+        let database = try await makeCandidateDatabase()
+        let repository = GRDBMemoryItemRepository(database: database)
+        _ = try await repository.depositCandidate(candidateID: "cand-x", spaceID: "space-1")
+        try await database.databaseQueue.write { db in
+            try db.execute(sql: "UPDATE language_spaces SET deleted_at = 1")
+        }
+        #expect(try await repository.depositedEntryCandidateIDs(spaceID: "space-1").isEmpty)
+    }
+
+    @Test("Cancelling a badge read cannot return partial results")
+    func cancelledBadges() async throws {
+        let database = try await makeCandidateDatabase()
+        let repository = GRDBMemoryItemRepository(database: database)
+        await #expect(throws: CancellationError.self) {
+            try await Task {
+                withUnsafeCurrentTask { $0?.cancel() }
+                _ = try await repository.depositedEntryCandidateIDs(spaceID: "space-1")
+            }.value
+        }
+    }
+
     @Test("Candidate joins do not rescan the full material history for every row")
     func boundedCandidateJoins() async throws {
         let database = try await makeCandidateDatabase()
         try await database.databaseQueue.read { db in
             for (query, arguments) in [
                 (ActiveMemoryCandidateQuery.list, ["space-1"]),
+                (ActiveMemoryCandidateQuery.depositedIDs, ["space-1"]),
                 (ActiveMemoryCandidateQuery.forDeposit, ["space-1", "cand-x"]),
             ] {
                 let plan = try Row.fetchAll(
@@ -346,6 +385,7 @@ extension MemoryItemRepositoryTests {
                 ).map { $0["detail"] as String }
                 #expect(plan.contains { $0.contains("idx_learning_materials_current_per_entry") })
                 #expect(!plan.contains { $0.contains("USE TEMP B-TREE") })
+                #expect(plan.contains { $0.contains("idx_memory_items_candidate_dedupe") })
             }
         }
     }
@@ -422,6 +462,7 @@ extension MemoryItemRepositoryTests {
             try db.execute(sql: "UPDATE learning_materials SET is_current = 0")
         }
         #expect(try await repository.depositCandidate(candidateID: "cand-x", spaceID: "space-1") == nil)
+        #expect(try await repository.depositedEntryCandidateIDs(spaceID: "space-1").isEmpty)
         #expect(try await repository.listMemoryItems(spaceID: "space-1") == before)
     }
 

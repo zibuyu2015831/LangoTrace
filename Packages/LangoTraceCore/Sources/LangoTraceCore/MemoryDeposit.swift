@@ -184,7 +184,9 @@ public protocol MemoryItemRepository: Sendable {
     func deposit(_ input: MemoryDepositInput) async throws -> DepositedMemoryItem
     func listMemoryItems(spaceID: String) async throws -> [DepositedMemoryItem]
     func memoryPage(_ request: MemoryPageRequest) async throws -> DepositedMemoryPage
-    /// Source-candidate ids already deposited in a space (for the "已加入" state).
+    /// Badges for the current entry candidates, excluding chat and superseded analyses.
+    func depositedEntryCandidateIDs(spaceID: String) async throws -> Set<String>
+    /// All live snapshot source IDs in the space, including non-entry sources.
     func depositedCandidateIDs(spaceID: String) async throws -> Set<String>
     /// Entry ids that have at least one deposited memory item (drives the
     /// `settled` timeline filter).
