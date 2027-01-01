@@ -382,7 +382,7 @@ struct PadWorkspaceContentView: View {
                 MemoryReviewDashboard(workspace: contentStore.memoryWorkspace)
                 SectionCaption(titleKey: "phone.memory.deposited.title", subtitleKey: "phone.memory.deposited.subtitle")
                 DepositedMemoryList(store: contentStore)
-                MemoryCandidateList(items: memoryItems, workspace: contentStore.memoryWorkspace)
+                MemoryCandidateList(items: memoryItems, store: contentStore)
             }
             .padding(26)
             .frame(maxWidth: 820, alignment: .leading)

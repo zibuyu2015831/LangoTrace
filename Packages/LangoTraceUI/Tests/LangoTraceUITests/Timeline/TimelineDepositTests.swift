@@ -12,6 +12,7 @@ struct TimelineDepositTests {
         let root = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         let strings = try #require(root["strings"] as? [String: [String: Any]])
         for key in [
+            "memory.deposit.changed", "memory.deposit.refresh", "memory.deposit.refreshFailed",
             "memory.deposit.action", "memory.deposit.added", "memory.deposit.failed.body",
             "memory.empty.title", "memory.empty.body", "memory.deposited.empty.body", "memory.deposited.empty.title",
             "phone.memory.personal.title", "phone.memory.personal.subtitle",
@@ -66,11 +67,74 @@ struct TimelineDepositTests {
         #expect(workspace.items.value == [])
     }
 
-    @Test("A missing candidate surfaces a write error without invalidating data, and retry is single-flight")
-    func missingCandidateAndRetry() async {
+    @Test("Stale candidates require a read and never replay a write on refresh")
+    func staleSource() async throws {
+        let loader = CandidateProjectionLoader()
+        let store = LearningContentStore(
+            repository: InMemoryLearningContentRepository(seedEntries: []),
+            spaceID: "en", loadProjection: { _ in try await loader.load() }
+        )
+        let workspace = store.memoryWorkspace
+        try await waitUntil { store.loadState == .ready }
+        let previous = try #require(store.memoryItems.first)
+        await workspace.candidates.refresh { _ in [] }
+        await store.depositCandidate(previous) { _, _ in false }
+        #expect(workspace.staleCandidates == [previous.id])
+        #expect(workspace.depositFailure == nil)
+        store.refreshCandidateSources()
+        store.refreshCandidateSources()
+        try await waitUntil { workspace.sourceRefresh == .failed }
+        #expect(await loader.count == 2)
+        #expect(store.memoryItems == [previous])
+        await store.depositCandidate(previous) { _, _ in
+            Issue.record("Stale save replayed after a read failure")
+            return true
+        }
+        store.refreshCandidateSources()
+        try await waitUntil { workspace.sourceRefresh == .idle }
+        #expect(store.memoryItems.map(\.id) == ["new"])
+        #expect(workspace.staleCandidates.isEmpty)
+        #expect(workspace.candidates.revision == 1)
+        #expect(workspace.items.revision == 0)
+        await store.depositCandidate(previous) { _, _ in
+            Issue.record("Old tap after reload")
+            return true
+        }
+        let fresh = try #require(store.memoryItems.first)
+        await store.depositCandidate(fresh) { id, space in id == "new" && space == "en" }
+        #expect(workspace.candidates.ids == ["new"])
+    }
+
+    private func waitUntil(_ ready: () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(2)
+        while !ready(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        try #require(ready())
+    }
+
+    @Test("A stale row does not block another candidate or become writable on an unchanged reload")
+    func staleRowIsolation() async {
         let workspace = MemoryWorkspace(spaceID: "en")
         await workspace.candidates.refresh { _ in [] }
-        await workspace.deposit("word") { _, _ in false }
+        await workspace.deposit("old") { _, _ in false }
+        await workspace.deposit("current") { _, _ in true }
+        #expect(workspace.candidates.ids == ["current"])
+        #expect(workspace.staleCandidates == ["old"])
+        #expect(workspace.beginSourceRefresh())
+        workspace.didLoadSources(["old", "current"])
+        #expect(workspace.sourceRefresh == .failed)
+        await workspace.deposit("old") { _, _ in
+            Issue.record("Unchanged stale row submitted again")
+            return true
+        }
+        workspace.didLoadSources(["current"])
+        #expect(workspace.staleCandidates.isEmpty)
+    }
+
+    @Test("A transient failure surfaces a write error without invalidating data, and retry is single-flight")
+    func transientFailureAndRetry() async {
+        let workspace = MemoryWorkspace(spaceID: "en")
+        await workspace.candidates.refresh { _ in [] }
+        await workspace.deposit("word") { _, _ in throw MemoryDepositFailure.other }
         #expect(workspace.depositFailure == .other)
         #expect(workspace.failedCandidateID == "word")
         await workspace.deposit("other") { _, _ in throw MemoryDepositFailure.unavailable }
@@ -188,5 +252,22 @@ struct TimelineDepositTests {
         await deposits.refresh { _ in [] }
         #expect(deposits.ids.isEmpty)
         #expect(deposits.failure == nil)
+    }
+}
+
+private actor CandidateProjectionLoader {
+    private(set) var count = 0
+
+    func load() throws -> LearningContentProjection {
+        count += 1
+        if count == 2 { throw MemoryDepositFailure.unavailable }
+        let candidate = MemoryItem(
+            id: count == 1 ? "old" : "new", spaceID: "en", entryID: "entry", text: "Word", note: ""
+        )
+        return LearningContentProjection(
+            entries: testLearningContentProjection(entryID: "entry", targetText: "Word").entries,
+            selectedEntry: nil, memoryItems: [candidate], settingsCapabilities: [],
+            practiceReadiness: [:], practiceItemsByEntryID: [:], renderingsByEntryID: [:]
+        )
     }
 }

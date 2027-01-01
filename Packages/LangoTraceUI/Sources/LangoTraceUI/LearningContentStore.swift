@@ -114,6 +114,20 @@ final class LearningContentStore: ObservableObject {
         reload()
     }
 
+    func depositCandidate(
+        _ item: MemoryItem,
+        using write: @Sendable (String, String) async throws -> Bool
+    ) async {
+        guard item.spaceID.utf8.elementsEqual(spaceID.utf8),
+              memoryItems.contains(where: { $0.id.utf8.elementsEqual(item.id.utf8) && $0 == item }) else { return }
+        await memoryWorkspace.deposit(item.id, using: write)
+    }
+
+    func refreshCandidateSources() {
+        guard memoryWorkspace.beginSourceRefresh() else { return }
+        reload()
+    }
+
     func retryLoading() {
         reload()
     }
@@ -533,6 +547,7 @@ final class LearningContentStore: ObservableObject {
         entries = repository.entries(for: spaceID)
         selectedEntry = repository.selectedEntry(for: spaceID)
         memoryItems = repository.memoryItems(for: spaceID)
+        memoryWorkspace.didLoadSources(memoryItems.lazy.map(\.id))
         settingsCapabilities = repository.settingsCapabilities(for: spaceID)
         practiceReadiness = repository.learningPracticeReadiness(for: spaceID)
         practiceProgressByEntryID = repository.learningPracticeProgress(for: spaceID)
@@ -545,6 +560,7 @@ final class LearningContentStore: ObservableObject {
         entries = projection.entries
         selectedEntry = entries.first(where: { $0.id == preferredSelection }) ?? projection.selectedEntry ?? entries.first
         memoryItems = projection.memoryItems
+        memoryWorkspace.didLoadSources(memoryItems.lazy.map(\.id))
         settingsCapabilities = projection.settingsCapabilities
         practiceReadiness = projection.practiceReadiness
         practiceProgressByEntryID = projection.practiceProgressByEntryID
@@ -558,6 +574,7 @@ final class LearningContentStore: ObservableObject {
 
     private func projectionLoadFailed(generation: Int) {
         guard generation == projectionGeneration else { return }
+        memoryWorkspace.sourceRefreshFailed()
         loadState = entries.isEmpty ? .failed : .ready
         projectionLoadTask = nil
     }

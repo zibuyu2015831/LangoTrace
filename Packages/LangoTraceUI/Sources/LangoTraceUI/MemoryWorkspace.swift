@@ -57,6 +57,9 @@ extension MemoryReadState where Value == Set<String> {
 final class MemoryWorkspace {
     let spaceID: String
     private(set) var isDepositing = false
+    enum SourceRefresh { case idle, loading, failed }
+    private(set) var staleCandidates = Set<String>()
+    private(set) var sourceRefresh = SourceRefresh.idle
     private var failedDeposit: (id: String, reason: MemoryDepositFailure)?
     var failedCandidateID: String? { failedDeposit?.id }
     var depositFailure: MemoryDepositFailure? { failedDeposit?.reason }
@@ -80,13 +83,15 @@ final class MemoryWorkspace {
     }
 
     func deposit(_ candidateID: String, using write: @Sendable (String, String) async throws -> Bool) async {
-        guard !isDepositing, !Task.isCancelled, let ids = candidates.value, !ids.contains(candidateID) else { return }
+        guard !isDepositing, !Task.isCancelled, !staleCandidates.contains(candidateID),
+              let ids = candidates.value, !ids.contains(candidateID) else { return }
         isDepositing = true
         defer { isDepositing = false }
         failedDeposit = nil
         do {
             guard try await write(candidateID, spaceID) else {
-                failedDeposit = (candidateID, .other)
+                guard !Task.isCancelled else { return }
+                staleCandidates.insert(candidateID)
                 return
             }
             candidates.include(candidateID)
@@ -95,6 +100,23 @@ final class MemoryWorkspace {
             guard !Task.isCancelled, !(error is CancellationError) else { return }
             failedDeposit = (candidateID, error as? MemoryDepositFailure ?? .other)
         }
+    }
+
+    func beginSourceRefresh() -> Bool {
+        guard !staleCandidates.isEmpty, sourceRefresh != .loading else { return false }
+        sourceRefresh = .loading
+        return true
+    }
+
+    func didLoadSources(_ ids: some Sequence<String>) {
+        guard !staleCandidates.isEmpty else { return }
+        staleCandidates.formIntersection(ids)
+        if sourceRefresh == .loading { candidates.invalidate() }
+        sourceRefresh = staleCandidates.isEmpty ? .idle : .failed
+    }
+
+    func sourceRefreshFailed() {
+        if sourceRefresh == .loading { sourceRefresh = .failed }
     }
 
     func didDepositCompanionItems(spaceID: String) {
