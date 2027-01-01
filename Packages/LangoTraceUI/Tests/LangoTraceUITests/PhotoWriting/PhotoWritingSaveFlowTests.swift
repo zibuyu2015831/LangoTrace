@@ -47,6 +47,33 @@ struct PhotoWritingSaveFlowTests {
         #expect(deletedEntryIDs == ["entry-photo-1"])
     }
 
+    @Test("Photo writing save surfaces a rollback failure with the created entry ID")
+    func photoWritingSaveSurfacesRollbackFailure() {
+        let createdEntry = LearningEntry(
+            id: "entry-photo-rollback",
+            spaceID: "space-en",
+            title: "Photo note",
+            body: "Photo note body",
+            source: .photoWriting,
+            scene: "今天",
+            createdAt: Date(timeIntervalSince1970: 1_800_000_000),
+            practiceStatus: .notStarted
+        )
+        let coordinator = PhotoWritingSaveCoordinator(
+            createEntry: { _, _, _ in createdEntry },
+            deleteEntry: { _ in throw PhotoWritingSaveFlowTestError.rollbackFailed },
+            importPhoto: { _, _, _ in throw PhotoWritingSaveFlowTestError.importFailed }
+        )
+
+        #expect(throws: PhotoWritingSaveError.rollbackFailed(entryID: createdEntry.id)) {
+            _ = try coordinator.save(
+                body: "Photo note body",
+                imageData: Data([0x01, 0x02]),
+                spaceID: "space-en"
+            )
+        }
+    }
+
     @Test("Photo writing save succeeds only after the photo import succeeds")
     func photoWritingSaveSucceedsOnlyAfterPhotoImportSucceeds() throws {
         let createdEntry = LearningEntry(
@@ -154,4 +181,5 @@ struct PhotoWritingSaveFlowTests {
 
 private enum PhotoWritingSaveFlowTestError: Error {
     case importFailed
+    case rollbackFailed
 }
