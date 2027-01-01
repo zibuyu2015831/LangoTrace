@@ -21,18 +21,21 @@ struct ReadingLibraryFeedback: View {
 }
 
 struct ReadingRetryNotice: View {
+    @Environment(\.locale) private var locale
     let messageKey: String
     let retry: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(localizedString(messageKey), systemImage: "exclamationmark.triangle")
+            Label(localizedString(messageKey, locale: locale), systemImage: "exclamationmark.triangle")
                 .font(.callout)
                 .foregroundStyle(LangoTraceDesign.ColorToken.stateError)
                 .fixedSize(horizontal: false, vertical: true)
-            Button(localizedString("reading.retry"), action: retry)
-                .buttonStyle(.bordered)
-                .accessibilityHint(localizedString(messageKey))
+            Button(action: retry) {
+                LocalizedText("reading.retry")
+            }
+            .buttonStyle(.bordered)
+            .accessibilityHint(localizedString(messageKey, locale: locale))
         }
     }
 }
