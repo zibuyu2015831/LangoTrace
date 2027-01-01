@@ -199,28 +199,13 @@ public struct LearningContentProjectionReader: @unchecked Sendable {
 
                 let memoryCursor = try Row.fetchCursor(
                     db,
-                    sql: """
-                    SELECT memory_candidates.id, memory_candidates.space_id,
-                           memory_candidates.entry_id, memory_candidates.text,
-                           memory_candidates.explanation_native
-                    FROM memory_candidates
-                    JOIN entries ON entries.id = memory_candidates.entry_id
-                    JOIN learning_materials ON learning_materials.id = memory_candidates.material_id
-                    WHERE memory_candidates.space_id = ?
-                      AND entries.space_id = ?
-                      AND learning_materials.space_id = ?
-                      AND learning_materials.entry_id = entries.id
-                      AND entries.deleted_at IS NULL
-                      AND learning_materials.deleted_at IS NULL
-                      AND learning_materials.is_current = 1
-                    ORDER BY memory_candidates.created_at DESC
-                    """,
-                    arguments: [spaceID, spaceID, spaceID]
+                    sql: ActiveMemoryCandidateQuery.list,
+                    arguments: [spaceID]
                 )
                 var memoryItems: [MemoryItem] = []
                 while let row = try memoryCursor.next() {
                     try Self.checkCancellation()
-                    memoryItems.append(Self.memoryItem(from: row))
+                    memoryItems.append(ActiveMemoryCandidateQuery.item(from: row))
                 }
 
                 let practiceCursor = try Row.fetchCursor(
@@ -344,16 +329,6 @@ private extension LearningContentProjectionReader {
                 targetText: row["target_sentence"],
                 note: notes.joined(separator: "\n")
             )
-        )
-    }
-
-    static func memoryItem(from row: Row) -> MemoryItem {
-        MemoryItem(
-            id: row["id"],
-            spaceID: row["space_id"],
-            entryID: row["entry_id"],
-            text: row["text"],
-            note: row["explanation_native"]
         )
     }
 

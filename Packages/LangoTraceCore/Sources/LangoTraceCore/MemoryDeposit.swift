@@ -192,7 +192,7 @@ public protocol MemoryItemRepository: Sendable {
     func softDelete(id: String) async throws
     /// Deposits from a persisted analysis candidate by id (resolves the full
     /// candidate from storage, then deposits idempotently). Returns nil if the
-    /// candidate no longer exists. The UI only knows the candidate id.
+    /// source is no longer current or its card has been removed.
     func depositCandidate(candidateID: String, spaceID: String) async throws -> DepositedMemoryItem?
 
     // MARK: - Review queue (E8)

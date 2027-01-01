@@ -200,6 +200,8 @@ E7 落地 `memory_items` 作为用户主数据（§3.1.1），归属语言空间
 
 - migration `v26_create_memory_item_infrastructure`：`memory_items`（space_id NOT NULL、entry_id ON DELETE SET NULL 使沉淀项在来源记录删除后仍存活、source_kind='candidate'、kind CHECK('wordPhrase','sentence')、difficulty、created_at、soft_deleted_at）+ E8 复习生命周期列（review_state CHECK('new','scheduled','mastered')、review_rung、review_due_at、last_reviewed_at、review_count、mastered_at），候选去重 partial unique index `(space_id, source_candidate_id)`。
 - 记忆库分页接口按有效空间和全部或已掌握筛选读取。按创建时间和 ID 倒序，续页携带原始数据库时间和 ID，每页不超过 50 张。首次读取在同一事务内额外查询当前空间的指定搜索命中，后续页排除该项。查询条件改变需重读首批。分页不会固定长期数据库快照，晚于锚点的新卡下次刷新显示。
+- 记录候选列表和单条加入记忆共用 `ActiveMemoryCandidateQuery`，要求当前有效空间、记录和未删除的当前材料相互匹配。写入事务重新检查来源。已软删除卡片仍占用来源键，不再提供该候选，不自动恢复。有效来源重复点击返回已有卡片。
+- 每次写入分析结果都给记忆候选分配新的批次标识。模型输出的位置序号仅在批内有效。同一材料重新分析后，旧操作不能写入新候选，新候选也不会继承原卡的已加入标记。原卡保持独立，即使相同文本再次出现也不会自动合并。
 - 语伴批量沉淀只接收点击时展示的候选 ID。按有效语言空间在一次事务内读取来源并创建记忆快照。已有来源的记忆和复习进度保持不变。批量操作跳过已软删除的记忆。任一来源缺失、空间不符或插入失败均不可提交部分结果。消息来源被删后，合法的独立候选仍可加入。
 - 主数据 vs 派生：沉淀项是**快照**（text/note/example 从候选拷贝），与 `memory_candidates`（派生、reanalysis 时 CASCADE 删除）解耦——候选重生成不影响已沉淀记忆。候选 5 kind→沉淀 2 kind 映射：word/phrase→wordPhrase、sentencePattern/grammarPoint/errorPattern→sentence。
 - `MemoryItemRepository`（Core 协议）+ `GRDBMemoryItemRepository`：幂等 `depositCandidate`（同候选二次沉淀返回既有项）、`listMemoryItems`、`depositedCandidateIDs`/`depositedEntryIDs`、`softDelete`。
@@ -221,7 +223,7 @@ E7 落地 `memory_items` 作为用户主数据（§3.1.1），归属语言空间
 E8 在 E7 `memory_items`（v26）的 review 列上落地本地固定间隔复习，**不新增 migration**：
 
 - Core 纯 `MemoryReviewScheduler`（注入 clock，间隔阶梯 [1,3,7,14,30] 天，状态机 `new→scheduled→(阶梯顶端)mastered`，`还要再看` 重置至第一级、`markMastered`/`resumeReview`）+ `MemoryReviewOutcome`（记得/还要再看）+ `MemoryStatistics`。
-- `MemoryItemRepository` 扩展：`dueItems`（state IN new/scheduled 且 due<=now，new 视为立即可复习）、`recordReviewOutcome`（单事务读→scheduler→写回并自增 review_count）、`markMastered`/`resumeReview`、`memoryStatistics`（本周沉淀按 `created_at` 落在本地周一起始当周，在 Swift 用 Calendar 派生而非 SQL；待复习；已掌握）。
+- `MemoryItemRepository` 扩展：`dueItems`（state IN new/scheduled 且 due<=now，new 视为立即可复习）、`recordReviewOutcome`（单事务读→scheduler→写回并自增 review_count）、`markMastered`/`resumeReview`、`memoryStatistics`（本周沉淀按 `created_at` 落在当地周一零点到统计时刻的闭区间，周界由 Swift Calendar 计算；待复习；已掌握）。
 - 复习读取仅限有效空间。未指定到期时间的卡片在前，其余按到期时间递增，再按创建时间递增。沿用 v34 索引合并新卡和排期卡各自的无日期、已到期区间。先限制批量再读取正文。统计沿用相同范围，已删除空间返回空队列与零统计。
 - 复习写入只接受所见卡片。反馈和标记掌握要求当前到期，恢复复习要求已掌握。单条条件更新核对空间有效、卡片身份、内容、调度时间与次数。已删除、过期或被其他窗口更新时抛出 `MemoryReviewError.changed`，不重放旧操作。可重试的普通保存失败保留原卡片。
 - 三端已掌握卡片可主动恢复复习。按原调度器在操作后 24 小时到期，保留累计次数、上次复习时间。已提交的卡片在全部视图原位更新，在已掌握视图移除并保留续页。冲突重新读取，普通错误提供重试。
