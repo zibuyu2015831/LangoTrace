@@ -4,7 +4,8 @@ import SwiftUI
 /// The host supplies candidates from its local learning content projection.
 struct MemoryCandidateList: View {
     let items: [MemoryItem]
-    let workspace: MemoryWorkspace
+    let store: LearningContentStore
+    private var workspace: MemoryWorkspace { store.memoryWorkspace }
     @Environment(\.memoryDepositActions) private var actions
     @Environment(\.locale) private var locale
 
@@ -47,6 +48,8 @@ struct MemoryCandidateList: View {
                 }
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(.secondary)
+            } else if workspace.staleCandidates.contains(item.id) {
+                refreshControls
             } else {
                 if workspace.failedCandidateID == item.id {
                     Label { LocalizedText("memory.deposit.failed.body") } icon: {
@@ -56,7 +59,7 @@ struct MemoryCandidateList: View {
                     .foregroundStyle(.secondary)
                 }
                 Button {
-                    Task { await workspace.deposit(item.id, using: actions.depositCandidate) }
+                    Task { await store.depositCandidate(item, using: actions.depositCandidate) }
                 } label: {
                     Label { LocalizedText("memory.deposit.action") } icon: {
                         Image(systemName: "plus.circle")
@@ -74,5 +77,24 @@ struct MemoryCandidateList: View {
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .langoPanel(padding: 16)
+    }
+
+    @ViewBuilder
+    private var refreshControls: some View {
+        let loading = workspace.sourceRefresh == .loading
+        LocalizedText(workspace.sourceRefresh == .failed ? "memory.deposit.refreshFailed" : "memory.deposit.changed")
+            .font(.callout)
+            .foregroundStyle(.secondary)
+        Button(action: store.refreshCandidateSources) {
+            HStack {
+                if loading { ProgressView().controlSize(.small) }
+                LocalizedText("memory.deposit.refresh")
+                    .multilineTextAlignment(.leading)
+            }
+            .frame(minHeight: LangoTraceDesign.Density.minimumTouchTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .disabled(loading)
     }
 }

@@ -236,7 +236,7 @@ struct MemoryView: View {
             MemoryReviewDashboard(workspace: workspace)
             SectionCaption(titleKey: "phone.memory.deposited.title", subtitleKey: "phone.memory.deposited.subtitle")
             DepositedMemoryList(store: contentStore)
-            MemoryCandidateList(items: memoryItems, workspace: workspace)
+            MemoryCandidateList(items: memoryItems, store: contentStore)
         }
     }
 }
