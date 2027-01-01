@@ -52,7 +52,7 @@ func appDatabaseCurrentSchemaVersionAndPersistentPragmas() throws {
         .appendingPathComponent("LangoTrace.sqlite")
     let database = try AppDatabase.persistent(at: databaseURL)
 
-    #expect(AppDatabase.currentSchemaVersion == "v39")
+    #expect(AppDatabase.currentSchemaVersion == "v40")
     // DatabasePool uses a separate readonly connection for `reader`. Inspect
     // the writer here so this assertion continues to cover the application's
     // configured five-second busy policy instead of GRDB's reader fallback.
@@ -68,6 +68,21 @@ func appDatabaseCurrentSchemaVersionAndPersistentPragmas() throws {
         #expect(autoCheckpoint == 1000)
         #expect(journalSizeLimit == 8 * 1024 * 1024)
     }
+}
+
+@Test("AppDatabase creates the Prompt Preset preference primary key and foreign key")
+func appDatabaseCreatesPromptPresetPreferenceConstraints() throws {
+    let database = try AppDatabase.inMemory()
+    let constraints = try database.databaseQueue.read { db in
+        try String.fetchOne(
+            db,
+            sql: "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'prompt_preset_preferences'"
+        ) ?? ""
+    }
+
+    #expect(constraints.contains("PRIMARY KEY (space_id, task)"))
+    #expect(constraints.contains("REFERENCES language_spaces(id)"))
+    #expect(constraints.contains("prompt_preset_id"))
 }
 
 @Test("AppDatabase creates the composite indexes used by hot local reads")
