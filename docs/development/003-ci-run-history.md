@@ -832,3 +832,27 @@
 | Job 总耗时 | 9m56s（排队约 0m） |
 | 结论 | ✅ success |
 | 结果 | 所有 Package tests、XcodeGen、iPhone / iPad / macOS 构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、docs 和 whitespace 全部通过。 |
+
+### Run 53179243839
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [53179243839](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53179243839) |
+| 触发时间 | 2027-01-02 02:17 CST |
+| 触发 commit | `8506831` |
+| 覆盖内容 | PR #140，Practice progress await 语义清理。受影响路径为 UI / App / iOS，未执行其他 Package 测试。首次调度因 macOS runner 排队约 15 分钟未执行而取消，随后同一 run 重试成功。 |
+| Job 总耗时 | 7m10s（最终 attempt，不含首次排队取消） |
+| 结论 | ✅ success |
+| 结果 | Determine validation scope、Docs & Sanity、SwiftLint、SwiftFormat、UI 受影响路径测试、XcodeGen、iPhone / iPad / macOS 构建和 AppTests 全部通过。 |
+
+### Run 53183128812
+
+| 字段 | 值 |
+|---|---|
+| Run ID | [53183128812](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53183128812) |
+| 触发时间 | 2027-01-02 02:48 CST |
+| 触发 commit | `ba5f824` |
+| 覆盖内容 | PR #141，Prompt Preset catalog foundation。受影响路径为 AI / macOS App，iOS 构建按变更范围跳过。 |
+| Job 总耗时 | 3m36s |
+| 结论 | ✅ success |
+| 结果 | Determine validation scope、Docs & Sanity、SwiftLint、SwiftFormat、AI 受影响路径测试、XcodeGen、macOS 构建和 AppTests 全部通过。 |
