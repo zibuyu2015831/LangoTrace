@@ -1,6 +1,6 @@
 # Prompt Preset 输入链路接线
 
-状态：User Approved
+状态：Verified
 自审核状态：Reviewed
 类型：feature
 创建日期：2027-01-02
@@ -56,3 +56,16 @@ runtime resolver 已能校验 service request 上的 preset ID，但 `LearningMa
 ## 剩余风险
 
 UI 仍未暴露 preset 选择，当前所有现有入口继续使用默认 ID。用户自定义 preset 需要独立的数据模型和隐私审查。
+
+
+## 实施与验证记录
+
+- 已在 PR #152 实现并合并，提交 `b0679e71e17463ecac05d97236bf0d6e905c274c`，主干合并提交 `9f4354757e699147ef178834193bf2fdebe33c98`。
+- Core 聚焦测试通过 10 项，覆盖输入携带可选 preset ID。
+- AI 聚焦测试通过 30 项，覆盖输入继承、显式覆盖、预览和日志保持实际 preset ID。
+- `scripts/check-docs.sh`、`git diff --check` 和目标文件 SwiftLint 通过，SwiftLint 仅有既有 warning。
+- GitHub Actions run `53197918545` 的 Determine validation scope、Docs & Sanity 和 Build & Test 均通过，Build & Test 用时 10 分 54 秒。
+
+## 结果
+
+生成和分析输入现在可以携带可选 Prompt Preset ID。AI service 在未显式指定时从输入继承该 ID，预览、日志和 App action 记录也使用同一 ID。现有入口继续使用内置默认 preset，UI 选择器和自定义 preset 持久化仍属于后续切片。
