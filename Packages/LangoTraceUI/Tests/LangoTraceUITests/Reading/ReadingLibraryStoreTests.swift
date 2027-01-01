@@ -1164,3 +1164,76 @@ extension ReadingLibraryStoreTests {
         #expect(store.selectedDocument?.title == "a")
     }
 }
+
+extension ReadingLibraryStoreTests {
+    @Test("File decoding cannot move an import across space sessions", arguments: [false, true])
+    func changedSpaceDuringDecode(switchBack: Bool) async throws {
+        let gate = ReadingMutationGate()
+        let actions = FakeReadingLibraryActions()
+        let initial = LanguageSpacePreview.preview(id: "s", targetLanguageCode: "en")
+        let store = ReadingLibraryStore(
+            languageSpace: initial, actions: actions.actions,
+            fileImportLoader: { _, _, _ in
+                await gate.suspend()
+                return ReadingImportPreflightResult(decision: .accept, text: "Original")
+            }
+        )
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".md")
+        try Data("Original".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let task = Task { try await store.importFile(url: url) }
+        await gate.waitForEntry()
+        #expect(store.importState == .loading)
+        store.replaceLanguageSpace(.preview(id: "other", targetLanguageCode: "ja"))
+        if switchBack { store.replaceLanguageSpace(initial) }
+        gate.release.continuation.finish()
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(await actions.importedInputs.isEmpty)
+        #expect(store.importState == .idle)
+    }
+
+    @Test("Paste rejects a duplicate save and a stale failure cannot overwrite the new space")
+    func stalePasteAndReentry() async {
+        let gate = ReadingMutationGate()
+        var actions = raceActions()
+        actions.importPastedText = { input in
+            if input.body == "first" { await gate.suspend() }
+            throw ReadingLibraryActionError.unavailable
+        }
+        let store = ReadingLibraryStore(languageSpace: .preview(id: "s", targetLanguageCode: "en"), actions: actions)
+        let first = Task { try await store.importPastedText(title: "", body: "first") }
+        await gate.waitForEntry()
+        await #expect(throws: CancellationError.self) {
+            try await store.importPastedText(title: "", body: "duplicate")
+        }
+        #expect(store.importState == .loading)
+        store.replaceLanguageSpace(.preview(id: "other", targetLanguageCode: "ja"))
+        gate.release.continuation.finish()
+        await #expect(throws: CancellationError.self) { try await first.value }
+        #expect(store.importState == .idle)
+    }
+
+    @Test("An old successful paste cannot end another space’s active import")
+    func completedPasteAfterSpaceChange() async throws {
+        let old = ReadingMutationGate()
+        let current = ReadingMutationGate()
+        var actions = raceActions()
+        actions.importPastedText = { input in
+            let gate = input.spaceID == "s" ? old : current
+            await gate.suspend()
+            return .summary(id: "new", spaceID: input.spaceID, title: "Imported")
+        }
+        let store = ReadingLibraryStore(languageSpace: .preview(id: "s", targetLanguageCode: "en"), actions: actions)
+        let first = Task { try await store.importPastedText(title: "", body: "first") }
+        await old.waitForEntry()
+        store.replaceLanguageSpace(.preview(id: "other", targetLanguageCode: "ja"))
+        let second = Task { try await store.importPastedText(title: "", body: "second") }
+        await current.waitForEntry()
+        old.release.continuation.finish()
+        await #expect(throws: CancellationError.self) { try await first.value }
+        #expect(store.importState == .loading)
+        current.release.continuation.finish()
+        try await second.value
+        #expect(store.importState == .idle)
+    }
+}

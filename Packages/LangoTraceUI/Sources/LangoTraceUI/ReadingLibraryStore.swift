@@ -7,12 +7,6 @@ import LangoTraceCore
 // mutation boundary.
 // swiftlint:disable type_body_length
 
-typealias ReadingFileImportLoader = @Sendable (
-    URL,
-    String,
-    ReadingImportPreflightLimits
-) throws -> ReadingImportPreflightResult
-
 @MainActor
 final class ReadingLibraryStore: ObservableObject {
     private let actions: ReadingLibraryActions
@@ -21,7 +15,7 @@ final class ReadingLibraryStore: ObservableObject {
     private var listGeneration = 0
     private var documentGeneration = 0
     private var openingDocumentID: String?
-    private var spaceGeneration = 0
+    private(set) var spaceGeneration = 0
     @Published private(set) var readingOpenToken = 0
     private var searchAnchor: ReadingPosition.Anchor?
     private var progressTask: Task<Void, Never>?
@@ -159,99 +153,39 @@ final class ReadingLibraryStore: ObservableObject {
     }
 
     func importPastedText(title: String, body: String) async throws {
-        let result = ReadingImportPreflight.evaluatePastedText(
-            body,
-            limits: .verticalSliceDefaults
-        )
-        guard result.decision == .accept else {
-            importState = .failed
-            throw ReadingLibraryStoreError.preflightRejected
-        }
-
-        importState = .loading
-        let input = ReadingInlineDocumentImportInput(
-            spaceID: languageSpace.id,
-            title: title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? String(body.prefix(40))
-                : title.trimmingCharacters(in: .whitespacesAndNewlines),
-            body: body,
-            sourceFormat: .pastedText,
-            adapterID: "builtin.pasted_text",
-            adapterVersion: 1,
-            targetLanguageCode: languageSpace.targetLanguageCode,
-            originalFilename: nil,
-            originalFileExtension: nil,
-            originalMimeType: "text/plain",
-            originalUTI: "public.plain-text",
-            originalByteSize: Data(body.utf8).count
-        )
-        do {
-            try Task.checkCancellation()
-            _ = try await actions.importPastedText(input)
-            importState = .idle
-            await reload()
-        } catch {
-            importState = .failed
-            throw error
+        try await performImport { space in
+            try ReadingImportPreparation.paste(title: title, body: body, space: space)
         }
     }
 
     func importFile(url: URL) async throws {
-        do {
-            try await performFileImport(url: url)
-        } catch is CancellationError {
-            importState = .idle
-            throw CancellationError()
-        } catch {
-            importState = .failed
-            throw error
+        try await performImport { space in
+            try await ReadingImportPreparation.file(url: url, space: space, loader: fileImportLoader)
         }
     }
 
-    private func performFileImport(url: URL) async throws {
-        let hasScopedAccess = url.startAccessingSecurityScopedResource()
-        defer {
-            if hasScopedAccess {
-                url.stopAccessingSecurityScopedResource()
-            }
-        }
-
-        let values = try url.resourceValues(forKeys: [.fileSizeKey, .nameKey, .typeIdentifierKey])
-        let filename = values.name ?? url.lastPathComponent
-        let byteSize = values.fileSize ?? 0
-        let metadata = ReadingImportPreflight.evaluateFileMetadata(
-            filename: filename,
-            byteSize: byteSize,
-            limits: .verticalSliceDefaults
-        )
-        guard metadata.decision == .accept, metadata.shouldReadFileBody else {
-            importState = .failed
-            throw ReadingLibraryStoreError.preflightRejected
-        }
-
-        try Task.checkCancellation()
-        let decoded = try await loadFileImport(
-            url: url,
-            filename: filename,
-            limits: .verticalSliceDefaults
-        )
-        try Task.checkCancellation()
-        guard decoded.decision == .accept, let body = decoded.text else {
-            importState = .failed
-            throw ReadingLibraryStoreError.preflightRejected
-        }
-
+    private func performImport(
+        prepare: (LanguageSpacePreview) async throws -> ReadingInlineDocumentImportInput
+    ) async throws {
+        guard importState != .loading else { throw CancellationError() }
+        let session = spaceGeneration
+        let space = languageSpace
         importState = .loading
-        let input = fileImportInput(
-            url: url,
-            filename: filename,
-            typeIdentifier: values.typeIdentifier,
-            body: body,
-            byteSize: decoded.byteSize ?? byteSize
-        )
-        _ = try await actions.importPastedText(input)
-        importState = .idle
-        await reload()
+        do {
+            try Task.checkCancellation()
+            let input = try await prepare(space)
+            try Task.checkCancellation()
+            guard session == spaceGeneration else { throw CancellationError() }
+            _ = try await actions.importPastedText(input)
+            guard session == spaceGeneration else { throw CancellationError() }
+            await reload()
+            guard session == spaceGeneration else { throw CancellationError() }
+            importState = .idle
+        } catch {
+            guard session == spaceGeneration else { throw CancellationError() }
+            importState = error is CancellationError ? .idle : .failed
+            throw error
+        }
     }
 
     func updateCollectionFilter(_ value: String?) {
@@ -574,56 +508,6 @@ final class ReadingLibraryStore: ObservableObject {
     private func normalizedFilter(_ value: String?) -> String? {
         let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return trimmed.isEmpty ? nil : trimmed
-    }
-
-    private func fileImportInput(
-        url: URL,
-        filename: String,
-        typeIdentifier: String?,
-        body: String,
-        byteSize: Int
-    ) -> ReadingInlineDocumentImportInput {
-        let ext = url.pathExtension.lowercased()
-        let sourceFormat: ReadingSourceFormat = ext == "md" ? .markdown : .plainText
-        let fallbackUTI = sourceFormat == .markdown
-            ? "net.daringfireball.markdown"
-            : "public.plain-text"
-        return ReadingInlineDocumentImportInput(
-            spaceID: languageSpace.id,
-            title: url.deletingPathExtension().lastPathComponent,
-            body: body,
-            sourceFormat: sourceFormat,
-            adapterID: sourceFormat == .markdown ? "builtin.markdown" : "builtin.plain_text",
-            adapterVersion: 1,
-            targetLanguageCode: languageSpace.targetLanguageCode,
-            originalFilename: filename,
-            originalFileExtension: ext.isEmpty ? nil : ext,
-            originalMimeType: sourceFormat == .markdown ? "text/markdown" : "text/plain",
-            originalUTI: typeIdentifier ?? fallbackUTI,
-            originalByteSize: byteSize
-        )
-    }
-
-    private func loadFileImport(
-        url: URL,
-        filename: String,
-        limits: ReadingImportPreflightLimits
-    ) async throws -> ReadingImportPreflightResult {
-        try Task.checkCancellation()
-        let loader = fileImportLoader
-        let task = Task.detached(priority: .utility) {
-            try Task.checkCancellation()
-            let result = try loader(url, filename, limits)
-            try Task.checkCancellation()
-            return result
-        }
-        let result = try await withTaskCancellationHandler(operation: {
-            try await task.value
-        }, onCancel: {
-            task.cancel()
-        })
-        try Task.checkCancellation()
-        return result
     }
 
     private func scheduleFilterReload() {

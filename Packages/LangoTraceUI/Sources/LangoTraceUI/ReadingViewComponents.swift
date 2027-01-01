@@ -18,6 +18,7 @@ private func copyToPasteboard(_ text: String) {
 struct ReadingImportSheetView: View {
     @Binding var importTitle: String
     @Binding var importBody: String
+    let isImporting: Bool
     var errorTextKey: String?
     let onCancel: () -> Void
     let onSave: () -> Void
@@ -44,15 +45,18 @@ struct ReadingImportSheetView: View {
                 }
                 Spacer()
             }
+            .disabled(isImporting)
+            .interactiveDismissDisabled(isImporting)
             .padding(20)
             .navigationTitle(localizedString("reading.library.import.paste"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(localizedString("common.close"), action: onCancel)
+                        .disabled(isImporting)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(localizedString("common.save"), action: onSave)
-                        .disabled(importBody.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(isImporting || importBody.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
         }
@@ -217,6 +221,7 @@ struct ReadingLibraryPane: View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader(titleKey: "tab.reading", subtitleKey: "reading.library.subtitle")
             importButtons
+                .disabled(store.importState == .loading)
             if store.importState == .failed {
                 Label {
                     Text(localizedString("reading.import.error.generic"))
