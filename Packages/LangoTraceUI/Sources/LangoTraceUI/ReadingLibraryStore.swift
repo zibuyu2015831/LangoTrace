@@ -20,6 +20,8 @@ final class ReadingLibraryStore: ObservableObject {
     private let fileImportLoader: ReadingFileImportLoader
     private var listGeneration = 0
     private var documentGeneration = 0
+    private var openingDocumentID: String?
+    private var spaceGeneration = 0
     @Published private(set) var readingOpenToken = 0
     private var searchAnchor: ReadingPosition.Anchor?
     private var progressTask: Task<Void, Never>?
@@ -75,6 +77,11 @@ final class ReadingLibraryStore: ObservableObject {
             return
         }
         self.languageSpace = languageSpace
+        spaceGeneration += 1
+        openingDocumentID = nil
+        searchAnchor = nil
+        loadState = .idle
+        importState = .idle
         documents = []
         deletedDocuments = []
         selectedDocument = nil
@@ -407,11 +414,16 @@ final class ReadingLibraryStore: ObservableObject {
         searchQuery: String? = nil
     ) async -> Bool {
         let token = nextDocumentToken()
+        openingDocumentID = id
+        defer {
+            if token == documentGeneration { openingDocumentID = nil }
+        }
         let spaceID = languageSpace.id
         do {
             await waitForReadingProgress()
             guard !Task.isCancelled, isCurrentDocument(token: token, spaceID: spaceID) else { return false }
             try await actions.markDocumentOpened(id, spaceID)
+            guard !Task.isCancelled, isCurrentDocument(token: token, spaceID: spaceID) else { return false }
             guard let document = try await actions.loadDocument(id, spaceID),
                   document.id == id, document.spaceID == spaceID
             else {
@@ -442,35 +454,58 @@ final class ReadingLibraryStore: ObservableObject {
         _ input: ReadingDocumentUpdateInput,
         platform: ReadingPlatformRole
     ) async throws -> ReadingLibraryDocumentContent {
+        let token = documentGeneration
+        func checkSelection() throws {
+            guard !Task.isCancelled, isCurrentDocument(token: token, spaceID: input.spaceID),
+                  openingDocumentID == nil, selectedDocument?.id == input.documentID
+            else { throw CancellationError() }
+        }
+
+        try checkSelection()
         let updated = try await actions.updateDocument(input)
+        try checkSelection()
+        guard updated.id == input.documentID, updated.spaceID == input.spaceID else {
+            throw ReadingLibraryActionError.unavailable
+        }
         let (presentation, _) = await Self.renderPresentation(document: updated, platform: platform)
+        try checkSelection()
         searchAnchor = nil
         selectedDocument = updated
         selectedPresentation = presentation
         await reload()
+        try checkSelection()
         return updated
     }
 
     func softDelete(_ id: String) async {
+        let session = spaceGeneration
         do {
             try await actions.softDeleteDocument(id, languageSpace.id)
+            guard session == spaceGeneration else { return }
+            // A can still be visible while B is opening. Invalidate only the matching request.
+            if openingDocumentID == id || (openingDocumentID == nil && selectedDocument?.id == id) {
+                documentGeneration += 1
+                openingDocumentID = nil
+            }
             if selectedDocument?.id == id {
+                searchAnchor = nil
                 selectedDocument = nil
                 selectedPresentation = nil
-                documentGeneration += 1
             }
             await reload()
         } catch {
-            loadState = .failed
+            if session == spaceGeneration { loadState = .failed }
         }
     }
 
     func restore(_ id: String) async {
+        let session = spaceGeneration
         do {
             try await actions.restoreDocument(id, languageSpace.id)
+            guard session == spaceGeneration else { return }
             await reload()
         } catch {
-            loadState = .failed
+            if session == spaceGeneration { loadState = .failed }
         }
     }
 

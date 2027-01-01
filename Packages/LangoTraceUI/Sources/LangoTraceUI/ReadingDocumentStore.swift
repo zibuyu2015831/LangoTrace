@@ -48,6 +48,7 @@ public final class ReadingDocumentStore: ObservableObject {
     /// suggestions are suppressed for this document.
     private(set) var userDidOverrideMode = false
 
+    var editorSession = 0
     var generation: Int = 0
     var explanationTask: Task<Void, Never>?
     var ttsTask: Task<Void, Never>?
@@ -227,6 +228,7 @@ public final class ReadingDocumentStore: ObservableObject {
         self.documentID = documentID
         self.spaceID = spaceID
         self.contentRevision = contentRevision
+        editorSession += 1
         clearSelection()
         invalidateInFlightWork()
         saveState = .idle

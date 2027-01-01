@@ -111,7 +111,7 @@ struct ReadingLibraryView: View {
                     canSave: documentStore.canSaveDraft,
                     sourceFormat: document.sourceFormat,
                     onCancel: { documentStore.cancelEditing() },
-                    onSave: { Task { await saveEdits(document) } }
+                    onSave: { Task { await documentStore.saveEdits(document, in: store, platform: platform) } }
                 )
             }
         }
@@ -126,8 +126,7 @@ struct ReadingLibraryView: View {
             onSettingsAction: onSettingsAction,
             onOpenDocument: { documentID in
                 Task {
-                    await store.openDocument(documentID, platform: .phone)
-                    guard store.selectedDocument?.id == documentID else { return }
+                    guard await store.openDocument(documentID, platform: .phone) else { return }
                     onOpenPhoneDocument?(documentID)
                 }
             }
@@ -412,23 +411,6 @@ struct ReadingLibraryView: View {
             documentStore.replaceDocument(documentID: "", spaceID: store.languageSpace.id, contentRevision: 1)
         }
     }
-
-    private func saveEdits(_ document: ReadingLibraryDocumentContent) async {
-        do {
-            documentStore.markSavingEdit()
-            let input = try ReadingDocumentUpdateInput(
-                documentID: document.id,
-                spaceID: document.spaceID,
-                title: documentStore.draftTitle,
-                body: documentStore.draftBody,
-                sourceFormat: document.sourceFormat
-            )
-            let updated = try await store.saveDocumentEdits(input, platform: platform)
-            documentStore.completeSavingEdit(with: updated)
-        } catch {
-            documentStore.failSavingEdit(error)
-        }
-    }
 }
 
 struct ReadingDocumentDetailView: View {
@@ -578,7 +560,7 @@ struct ReadingDocumentDetailView: View {
                     canSave: documentStore.canSaveDraft,
                     sourceFormat: document.sourceFormat,
                     onCancel: { documentStore.cancelEditing() },
-                    onSave: { Task { await saveDetailEdits(document) } }
+                    onSave: { Task { await documentStore.saveEdits(document, in: store, platform: platform) } }
                 )
             }
         }
@@ -646,23 +628,6 @@ struct ReadingDocumentDetailView: View {
                 spaceID: document.spaceID,
                 contentRevision: document.contentRevision
             )
-        }
-    }
-
-    private func saveDetailEdits(_ document: ReadingLibraryDocumentContent) async {
-        do {
-            documentStore.markSavingEdit()
-            let input = try ReadingDocumentUpdateInput(
-                documentID: document.id,
-                spaceID: document.spaceID,
-                title: documentStore.draftTitle,
-                body: documentStore.draftBody,
-                sourceFormat: document.sourceFormat
-            )
-            let updated = try await store.saveDocumentEdits(input, platform: platform)
-            documentStore.completeSavingEdit(with: updated)
-        } catch {
-            documentStore.failSavingEdit(error)
         }
     }
 }
@@ -927,11 +892,14 @@ private struct ReadingDocumentEditorSheet: View {
                     }
                 }
             }
+            .disabled(saveState == .loading)
+            .interactiveDismissDisabled(saveState == .loading)
             .padding(20)
             .navigationTitle(localizedString("reading.document.editTitle"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(localizedString("common.cancel"), action: onCancel)
+                        .disabled(saveState == .loading)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(localizedString("common.save"), action: onSave)
