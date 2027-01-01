@@ -4,7 +4,7 @@
 
 ## 最新状态摘要
 
-- 最近审查轮次：`2027-01-01-speech-preview-feedback`。
+- 最近审查轮次：`2027-01-01-request-preview-locale`。
 - 最近完成时间：2027-01-01。
 - 待用户澄清的问题数：0。
 - 延后项：1。
@@ -13,6 +13,7 @@
 
 | 轮次 ID | 类型 | 启动时间 | 完成时间 | 状态 | 当前事实源 | 后续覆盖记录 | 可作为依据 | 链接 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `2027-01-01-request-preview-locale` | 专项审查 | 2027-01-01 | 2027-01-01 | Verified | 规范 005/006、本地回归手册 | none | Yes | [README](rounds/2027-01-01-request-preview-locale/README.md) |
 | `2027-01-01-speech-preview-feedback` | 专项审查 | 2027-01-01 | 2027-01-01 | Verified | 规范 011、本地回归手册 | none | Yes | [README](rounds/2027-01-01-speech-preview-feedback/README.md) |
 | `2027-01-01-ci-pr-cache-uploads` | 专项审查 | 2027-01-01 | 2027-01-01 | Verified | CI Runbook、规范 009、工作流约定测试 | none | Yes | [README](rounds/2027-01-01-ci-pr-cache-uploads/README.md) |
 | `2027-01-01-memory-badge-query-order` | 专项审查 | 2027-01-01 | 2027-01-01 | Verified | 系统地图、规范 007、回归手册 | none | Yes | [README](rounds/2027-01-01-memory-badge-query-order/README.md) |

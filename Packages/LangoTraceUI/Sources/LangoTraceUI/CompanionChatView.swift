@@ -22,6 +22,7 @@ struct CompanionChatView: View {
 }
 
 private struct CompanionConversation: View {
+    @Environment(\.locale) private var locale
     @Environment(\.companionChatActions) private var actions
     @StateObject private var store: CompanionChatStore
     @State private var pendingDeletion: CompanionChatStore.DeletionConfirmation?
@@ -127,30 +128,31 @@ private struct CompanionConversation: View {
     }
 
     private func consentSheet(_ item: CompanionConsentPreview) -> some View {
+        let model = item.model(in: locale)
         let memory = item.kind == .memory
         let title = memory ? CompanionChatCopy.memoryPreviewTitleKey : CompanionChatCopy.topicPreviewTitleKey
         let decline = memory ? CompanionChatCopy.memoryDeclineKey : CompanionChatCopy.topicDeclineKey
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                localizedText(title)
+                LocalizedText(title)
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
-                Text("\(item.model.provider) · \(item.model.model)")
+                Text("\(model.provider) · \(model.model)")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                disclosureSection(CompanionChatCopy.memoryPreviewSendsKey, labels: item.model.includedLabels)
-                disclosureSection("companion.preview.base", labels: item.model.contextLabels)
-                disclosureSection(CompanionChatCopy.memoryPreviewNotSendsKey, labels: item.model.excludedLabels)
-                localizedText("companion.preview.scope")
+                disclosureSection(CompanionChatCopy.memoryPreviewSendsKey, labels: model.includedLabels)
+                disclosureSection("companion.preview.base", labels: model.contextLabels)
+                disclosureSection(CompanionChatCopy.memoryPreviewNotSendsKey, labels: model.excludedLabels)
+                LocalizedText("companion.preview.scope")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 Divider()
-                Button(localizedString(CompanionChatCopy.memoryUseKey)) {
+                Button(localizedString(CompanionChatCopy.memoryUseKey, locale: locale)) {
                     store.decide(item, enabled: true)
                     preview = nil
                 }
                 .buttonStyle(.borderedProminent)
-                Button(localizedString(decline), role: .cancel) {
+                Button(localizedString(decline, locale: locale), role: .cancel) {
                     store.decide(item, enabled: false)
                     preview = nil
                 }
@@ -163,7 +165,7 @@ private struct CompanionConversation: View {
 
     private func disclosureSection(_ key: String, labels: [String]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            localizedText(key)
+            LocalizedText(key)
                 .font(.subheadline.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
             ForEach(labels, id: \.self) { label in

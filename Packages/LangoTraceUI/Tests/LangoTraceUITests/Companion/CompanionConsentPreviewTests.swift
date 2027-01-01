@@ -206,7 +206,7 @@ struct CompanionConsentPreviewTests {
             let preview = try #require(CompanionConsentPreview(
                 kind: kind, generation: 0, projection: Self.projection(extra)
             ))
-            #expect(preview.model.includedLabels == extra.map(RequestPreviewCardModel.label(for:)))
+            #expect(preview.model.includedLabels == extra.map { RequestPreviewCardModel.label(for: $0) })
             #expect(preview.model.contextLabels.count == 4)
             #expect(preview.model.contextLabels.contains(localizedString("companion.preview.context")))
             #expect(!preview.model.contextLabels.contains(RequestPreviewCardModel.label(for: .companionConversation)))
@@ -259,5 +259,25 @@ struct CompanionConsentPreviewTests {
                 #expect(unit["value"]?.isEmpty == false)
             }
         }
+    }
+}
+
+extension CompanionConsentPreviewTests {
+    @Test("An open disclosure can relocalize without changing its scope or destination")
+    func consentLocale() throws {
+        let preview = try #require(CompanionConsentPreview(
+            kind: .topic, generation: 7, projection: Self.projection([.broughtInRecords])
+        ))
+        let en = preview.model(in: Locale(identifier: "en"))
+        let zh = preview.model(in: Locale(identifier: "zh-Hans"))
+        #expect(zh.includedLabels != en.includedLabels)
+        #expect(zh.contextLabels != en.contextLabels)
+        #expect(zh.excludedLabels != en.excludedLabels)
+        #expect(zh.provider == en.provider)
+        #expect(zh.model == en.model)
+        #expect(zh.includedLabels.count == 1)
+        #expect(zh.contextLabels.count == 4)
+        #expect(zh.excludedLabels.count == 3)
+        #expect(preview.generation == 7)
     }
 }

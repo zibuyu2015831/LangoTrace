@@ -83,11 +83,12 @@ enum LangoTraceStatusKind: String, CaseIterable, Equatable {
 struct RequestPreviewCopy: Equatable {
     let body: String
 
-    static func localMock(entryTitle: String, promptLabel: String?) -> RequestPreviewCopy {
-        let prompt = promptLabel ?? localizedString("requestPreview.promptFallback")
-        return RequestPreviewCopy(
-            body: localizedString("requestPreview.localMock.body", entryTitle, prompt)
-        )
+    static func localMock(
+        entryTitle: String, promptLabel: String?, locale: Locale = RequestPreviewCardModel.defaultLocale
+    ) -> RequestPreviewCopy {
+        let prompt = promptLabel ?? localizedString("requestPreview.promptFallback", locale: locale)
+        let format = localizedString("requestPreview.localMock.body", locale: locale)
+        return RequestPreviewCopy(body: String(format: format, locale: locale, arguments: [entryTitle, prompt]))
     }
 
     static func externalRequest(entryTitle: String, promptLabel: String?) -> RequestPreviewCopy {
