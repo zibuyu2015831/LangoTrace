@@ -32,6 +32,22 @@ struct InterfaceLanguageReactivityTests {
         #expect(sections.contains("LocalizedText"), "FilterChipButton must render via LocalizedText")
     }
 
+    @Test("Search follows the scene locale without rebuilding the query or translating user text")
+    func searchUsesSceneLocale() throws {
+        let view = try chromeSource(named: "SearchPaletteView.swift")
+        #expect(view.contains("@Environment(\\.locale)"))
+        #expect(view.contains("localizedString(\"search.placeholder\", locale: locale)"))
+        #expect(view.contains("localizedString(\"common.close\", locale: locale)"))
+        #expect(!view.contains("localizedText("))
+        #expect(!view.contains(".id(locale"))
+        #expect(view.contains("Text(hit.title)"))
+        #expect(view.contains("Text(hit.snippet)"))
+        let chinese = Locale(identifier: "zh-Hans")
+        #expect(localizedString("search.scope.currentSpace", locale: chinese) == "仅搜索当前语言空间")
+        let english = Locale(identifier: "en")
+        #expect(localizedString("search.scope.currentSpace", locale: english) == "Current language space only")
+    }
+
     @Test("localizedString resolves per supplied locale")
     func localizedStringResolvesPerLocale() {
         #expect(localizedString("timeline.empty.title", locale: Locale(identifier: "en")) == "No entries yet")
