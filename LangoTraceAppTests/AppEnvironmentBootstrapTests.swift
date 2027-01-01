@@ -364,6 +364,73 @@ final class AppEnvironmentBootstrapTests: XCTestCase {
     }
 }
 
+extension AppEnvironmentBootstrapTests {
+    private func savedCompanionProfile() throws -> AIProviderConfigurationProfile {
+        var profile = companionProfile(profileID: "default", credentialID: "key")
+        profile.endpoints = try [AIProviderEndpointConfiguration(
+            input: companionEndpoint(profileID: profile.id, credentialID: "key"),
+            createdAt: profile.createdAt, updatedAt: profile.updatedAt
+        )]
+        return profile
+    }
+
+    func testCancelledCompanionLookupSkipsCredentialRead() async throws {
+        let database = try AppDatabase.inMemory()
+        let repository = GRDBAIProviderConfigurationRepository(database: database)
+        let profile = try savedCompanionProfile()
+        try await repository.saveProfile(profile)
+        let store = TestCompanionCredentialStore { XCTFail("Cancelled request must not read credentials") }
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await resolveCompanionProvider(database: database, credentialStore: store)
+        }
+        let result = await task.value
+        XCTAssertNil(result)
+    }
+
+    func testCompanionStopsIfProviderChangesDuringCredentialLookup() async throws {
+        let database = try AppDatabase.inMemory()
+        let repository = GRDBAIProviderConfigurationRepository(database: database)
+        var profile = try savedCompanionProfile()
+        try await repository.saveProfile(profile)
+        let stable = await resolveCompanionProvider(
+            database: database, credentialStore: TestCompanionCredentialStore(onResolve: {})
+        )
+        let binding = try XCTUnwrap(stable)
+        let initiallyCurrent = await binding.isCurrent(in: database)
+        XCTAssertTrue(initiallyCurrent)
+
+        profile.endpoints[0].baseURL = "https://new.example.invalid/v1"
+        let edited = profile
+        let changed = await resolveCompanionProvider(
+            database: database,
+            credentialStore: TestCompanionCredentialStore { try await repository.saveProfile(edited) }
+        )
+        XCTAssertNil(changed)
+        let stillCurrent = await binding.isCurrent(in: database)
+        XCTAssertFalse(stillCurrent)
+    }
+}
+
+private struct TestCompanionCredentialStore: AIProviderCredentialStore {
+    let onResolve: @Sendable () async throws -> Void
+
+    func resolveSecret(for _: AIProviderCredentialKeychainReference) async throws -> AIProviderResolvedSecret {
+        try await onResolve()
+        return AIProviderResolvedSecret(value: "fixture")
+    }
+
+    func hasSecret(for _: AIProviderCredentialKeychainReference) async -> AIProviderSecretPresence { .present }
+
+    func upsertSecret(_: AIProviderSecretInput, for _: AIProviderCredentialKeychainReference) async throws {
+        XCTFail("Unexpected write")
+    }
+
+    func deleteSecret(for _: AIProviderCredentialKeychainReference) async throws {
+        XCTFail("Unexpected deletion")
+    }
+}
+
 private actor CompanionMutationGateProbe {
     private(set) var events: [String] = []
     private var entered = false

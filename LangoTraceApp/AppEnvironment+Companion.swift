@@ -131,7 +131,7 @@ private func persistCompanionGentleRecast(
     let repository = GRDBCompanionRepository(writer: database.writer)
     let current: CompanionPersona
     do {
-        current = try repository.loadPersona(spaceID: spaceID) ?? .default
+        current = try repository.loadPersona(spaceID: spaceID)
     } catch {
         throw CompanionMutationFailure.other
     }
@@ -375,28 +375,10 @@ private func companionExtract(
     else { return .failed(.other) }
     guard !isCancelled() else { return .failed(.cancelled) }
 
-    // Resolve the provider endpoint + secret (honest failure when not configured).
-    let configurationRepository = GRDBAIProviderConfigurationRepository(database: database)
-    guard
-        let profile = try? await configurationRepository.loadDefaultProfile(),
-        let endpoint = profile.textGenerationEndpointInput,
-        case let .available(plaintextSecret) = await resolveCompanionSecret(
-            endpoint: endpoint,
-            profile: profile,
-            credentialStore: credentialStore
-        )
-    else {
-        return .failed(.providerUnavailable)
+    guard let provider = await resolveCompanionProvider(database: database, credentialStore: credentialStore) else {
+        return .failed(isCancelled() || Task.isCancelled ? .cancelled : .providerUnavailable)
     }
-
-    let engine = CompanionExtractionEngine(
-        transport: CompanionStreamingTransport(
-            service: AIChatStreamingService(httpClient: URLSessionAIProviderHTTPClient()),
-            endpoint: endpoint,
-            plaintextSecret: plaintextSecret
-        ),
-        scrub: PIIScrubber.scrub
-    )
+    let engine = CompanionExtractionEngine(transport: provider.transport, scrub: PIIScrubber.scrub)
     guard !isCancelled() else { return .failed(.cancelled) }
     guard (try? repository.isCurrent(window.revision)) == true else { return .failed(.other) }
     let result = await engine.extract(
@@ -477,9 +459,23 @@ struct CompanionSendState: Sendable {
     }
 }
 
-private struct CompanionProviderBinding: Sendable {
-    let endpoint: AIProviderEndpointInput
-    let plaintextSecret: String?
+struct CompanionProviderBinding: Sendable {
+    fileprivate let target: AIProviderRequestTarget
+    fileprivate let plaintextSecret: String?
+
+    fileprivate var transport: CompanionStreamingTransport {
+        CompanionStreamingTransport(
+            service: AIChatStreamingService(httpClient: URLSessionAIProviderHTTPClient()),
+            endpoint: target.endpoint,
+            plaintextSecret: plaintextSecret
+        )
+    }
+
+    func isCurrent(in database: AppDatabase) async -> Bool {
+        let repository = GRDBAIProviderConfigurationRepository(database: database)
+        let current = try? await repository.loadDefaultProfile()
+        return target.matches(current)
+    }
 }
 
 func loadCompanionSendState(
@@ -529,23 +525,23 @@ func loadCompanionSendState(
     )
 }
 
-private func resolveCompanionProvider(
+/// The credential lookup may suspend while another window edits the endpoint.
+/// Never retarget an in-flight user action or keep using a retired binding.
+func resolveCompanionProvider(
     database: AppDatabase,
     credentialStore: any AIProviderCredentialStore
 ) async -> CompanionProviderBinding? {
-    let configurationRepository = GRDBAIProviderConfigurationRepository(database: database)
-    guard
-        let profile = try? await configurationRepository.loadDefaultProfile(),
-        let endpoint = profile.textGenerationEndpointInput,
-        case let .available(plaintextSecret) = await resolveCompanionSecret(
-            endpoint: endpoint,
-            profile: profile,
-            credentialStore: credentialStore
-        )
-    else {
-        return nil
-    }
-    return CompanionProviderBinding(endpoint: endpoint, plaintextSecret: plaintextSecret)
+    let repository = GRDBAIProviderConfigurationRepository(database: database)
+    guard !Task.isCancelled,
+          let profile = try? await repository.loadDefaultProfile(),
+          let target = AIProviderRequestTarget(defaultProfile: profile, purpose: .textGeneration),
+          !Task.isCancelled,
+          case let .available(plaintextSecret) = await resolveCompanionSecret(
+              endpoint: target.endpoint, profile: profile, credentialStore: credentialStore
+          ) else { return nil }
+    let binding = CompanionProviderBinding(target: target, plaintextSecret: plaintextSecret)
+    guard !Task.isCancelled, await binding.isCurrent(in: database), !Task.isCancelled else { return nil }
+    return binding
 }
 
 private func foldCompanionSummaryIfNeeded(
@@ -634,16 +630,13 @@ private func companionSend(
         database: state.database,
         credentialStore: dependencies.credentialStore
     ) else {
-        return .failed(.providerUnavailable)
+        return .failed(isCancelled() || Task.isCancelled ? .cancelled : .providerUnavailable)
     }
     guard !isCancelled() else { return .failed(.cancelled) }
+    guard consents == dependencies.readConsents() else { return .failed(.other) }
 
     let engine = CompanionConversationEngine(
-        transport: CompanionStreamingTransport(
-            service: AIChatStreamingService(httpClient: URLSessionAIProviderHTTPClient()),
-            endpoint: provider.endpoint,
-            plaintextSecret: provider.plaintextSecret
-        ),
+        transport: provider.transport,
         detectLanguage: dependencies.detectLanguage,
         scrub: PIIScrubber.scrub
     )
@@ -657,40 +650,61 @@ private func companionSend(
         return .failed(failure)
     }
     guard !isCancelled() else { return .failed(.cancelled) }
-    let summary: CompanionRollingSummary?
-    let enrichment: CompanionReplyEnrichment
-    do {
-        summary = try state.repository.loadRollingSummary(threadID: threadID)
-        enrichment = try companionReplyEnrichment(state: state, consents: consents)
-    } catch {
-        return .failed(.other)
+    if state.needsSummaryFold {
+        guard await provider.isCurrent(in: state.database) else { return .failed(.providerUnavailable) }
     }
-    let replyHistory = summary.map { current in
-        state.history.filter { $0.sequence > current.coversThroughSequence }
-    } ?? state.history
-    guard !isCancelled() else { return .failed(.cancelled) }
-    guard state.sourceIsCurrent(), consents == dependencies.readConsents() else { return .failed(.other) }
-    let outcome = await engine.reply(
-        userInput: userInput,
-        history: replyHistory,
-        persona: state.persona,
-        targetLanguageCode: state.space.targetLanguageCode,
-        nativeLanguageCode: state.space.nativeLanguageCode,
-        proficiencyLevel: state.space.level,
-        seedEntryBody: state.seedEntryBody,
-        memoryContext: enrichment.memoryContext,
-        broughtInRecords: enrichment.broughtInRecords,
-        conversationMemory: summary?.text,
-        styleDescriptor: enrichment.styleDescriptor,
-        onPartial: onPartial
-    )
-    return await persistCompanionReply(
-        outcome,
-        state: state,
-        userInput: userInput,
-        dependencies: dependencies,
-        isCancelled: isCancelled
-    )
+    let reply = CompanionPendingReply(state: state, engine: engine, dependencies: dependencies, consents: consents)
+    return await reply.send(userInput, onPartial: onPartial, isCancelled: isCancelled)
+}
+
+private struct CompanionPendingReply {
+    let state: CompanionSendState
+    let engine: CompanionConversationEngine
+    let dependencies: CompanionSendDependencies
+    let consents: CompanionInjectionConsents
+
+    func send(
+        _ userInput: String,
+        onPartial: @escaping @Sendable (String) -> Void,
+        isCancelled: @escaping @Sendable () -> Bool
+    ) async -> CompanionSendOutcome {
+        guard !Task.isCancelled, !isCancelled() else { return .failed(.cancelled) }
+        guard consents == dependencies.readConsents() else { return .failed(.other) }
+        let summary: CompanionRollingSummary?
+        let enrichment: CompanionReplyEnrichment
+        do {
+            summary = try state.repository.loadRollingSummary(threadID: state.thread.id)
+            enrichment = try companionReplyEnrichment(state: state, consents: consents)
+        } catch {
+            return .failed(.other)
+        }
+        let replyHistory = summary.map { current in
+            state.history.filter { $0.sequence > current.coversThroughSequence }
+        } ?? state.history
+        guard !isCancelled() else { return .failed(.cancelled) }
+        guard state.sourceIsCurrent(), consents == dependencies.readConsents() else { return .failed(.other) }
+        let outcome = await engine.reply(
+            userInput: userInput,
+            history: replyHistory,
+            persona: state.persona,
+            targetLanguageCode: state.space.targetLanguageCode,
+            nativeLanguageCode: state.space.nativeLanguageCode,
+            proficiencyLevel: state.space.level,
+            seedEntryBody: state.seedEntryBody,
+            memoryContext: enrichment.memoryContext,
+            broughtInRecords: enrichment.broughtInRecords,
+            conversationMemory: summary?.text,
+            styleDescriptor: enrichment.styleDescriptor,
+            onPartial: onPartial
+        )
+        return await persistCompanionReply(
+            outcome,
+            state: state,
+            userInput: userInput,
+            dependencies: dependencies,
+            isCancelled: isCancelled
+        )
+    }
 }
 
 private func companionReplyEnrichment(
