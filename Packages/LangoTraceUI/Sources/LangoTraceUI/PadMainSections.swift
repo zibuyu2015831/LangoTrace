@@ -382,11 +382,7 @@ struct PadWorkspaceContentView: View {
                 MemoryReviewDashboard(workspace: contentStore.memoryWorkspace)
                 SectionCaption(titleKey: "phone.memory.deposited.title", subtitleKey: "phone.memory.deposited.subtitle")
                 DepositedMemoryList(workspace: contentStore.memoryWorkspace)
-                MemoryLayerSummaryView(memoryItems: memoryItems)
-                ForEach(memoryItems) { item in
-                    CompactPanel(title: item.text, text: item.note, systemImage: "bookmark")
-                }
-                UnavailableCapabilityView(content: .vectorIndex)
+                MemoryCandidateList(items: memoryItems, workspace: contentStore.memoryWorkspace)
             }
             .padding(26)
             .frame(maxWidth: 820, alignment: .leading)

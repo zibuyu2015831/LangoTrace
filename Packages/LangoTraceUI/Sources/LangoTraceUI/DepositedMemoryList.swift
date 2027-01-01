@@ -72,6 +72,7 @@ struct DepositedMemoryList: View {
         } label: {
             LocalizedText("memory.library.filter")
         }
+        .labelsHidden()
     }
 
     @ViewBuilder

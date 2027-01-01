@@ -139,15 +139,6 @@ struct PremiumUIBehaviorTests {
         #expect(LangoTraceStatusKind.loading.visualTone == .info)
     }
 
-    @Test("iPad and Mac memory pages use the shared three-layer memory summary")
-    func iPadAndMacMemoryPagesUseSharedThreeLayerMemorySummary() throws {
-        for file in ["PadMainSections.swift", "MacWorkspaceContentView.swift"] {
-            let source = try String(contentsOf: sourceFileURL(named: file), encoding: .utf8)
-
-            #expect(source.contains("MemoryLayerSummaryView("))
-        }
-    }
-
     @Test("Entry header status distinguishes missing, mock, and ready renderings")
     func entryHeaderStatusDistinguishesRenderingAvailability() {
         #expect(EntryRenderingStatus.status(for: nil) == .unavailable)

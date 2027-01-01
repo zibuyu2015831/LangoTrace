@@ -205,7 +205,7 @@ E7 落地 `memory_items` 作为用户主数据（§3.1.1），归属语言空间
 - 语伴批量沉淀只接收点击时展示的候选 ID。按有效语言空间在一次事务内读取来源并创建记忆快照。已有来源的记忆和复习进度保持不变。批量操作跳过已软删除的记忆。任一来源缺失、空间不符或插入失败均不可提交部分结果。消息来源被删后，合法的独立候选仍可加入。
 - 主数据 vs 派生：沉淀项是**快照**（text/note/example 从候选拷贝），与 `memory_candidates`（派生、reanalysis 时 CASCADE 删除）解耦——候选重生成不影响已沉淀记忆。候选 5 kind→沉淀 2 kind 映射：word/phrase→wordPhrase、sentencePattern/grammarPoint/errorPattern→sentence。
 - `MemoryItemRepository`（Core 协议）+ `GRDBMemoryItemRepository`：幂等 `depositCandidate`（同候选二次沉淀返回既有项）、`listMemoryItems`、`depositedCandidateIDs`/`depositedEntryIDs`、`softDelete`。
-- UI：iPhone/iPad/macOS 记忆面展示只读沉淀列表；iPhone 候选行提供显式「加入记忆/已加入」动作；`EntryTimelineFilter.settled` 由 `depositedEntryIDs` 真实判定（Phone/Pad 时间线与侧栏计数已接线）。
+- UI：iPhone、iPad、macOS 记忆页展示已沉淀列表，共享生活记录候选行的「加入记忆」操作和「已加入」状态。只在有候选时读取当前空间的标记，保存失败在对应行内重试；`EntryTimelineFilter.settled` 由 `depositedEntryIDs` 真实判定（Phone/Pad 时间线与侧栏计数已接线）。
 - 2027-01-01 更新。当前空间的 `MemoryWorkspace` 在本地导入和写入成功后刷新已沉淀筛选、列表、候选 ID 和统计，结束复习只刷新列表与统计。读取失败保留同空间上次成功结果并提供重试，首次读取失败不显示空列表结论，取消或晚到结果不回填。写入未提交时保留候选，单独展示保存失败。
 - 同步/导出：沉淀记忆是主数据，同步（E11）/导出（E10）留对应方案；本切片不含同步/导出。E8 复习队列复用本表 review 列、不新增 migration。E9 已消费本表进入本地搜索重建，索引维护由 v36 的来源 revision freshness gate 负责，显式 rebuild 仍作为 repair 入口，增量写路径列为后续优化。
 
