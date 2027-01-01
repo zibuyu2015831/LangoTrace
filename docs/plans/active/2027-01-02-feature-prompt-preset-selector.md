@@ -54,3 +54,20 @@
 ## 剩余风险
 
 当前选择器只覆盖两个内置 generation preset。自定义 preset 的正文存储、版本迁移、导入导出、同步和专家编辑器需要独立任务。
+
+## 实现记录（2027-01-02）
+
+- AI Registry 新增 `builtin.learning_material.generate_simple.v1`，复用 `learning_material.v1` schema，并通过 runtime catalog 校验后渲染简单入门 system prompt。
+- App Shell 装配 `GRDBPromptPresetPreferenceRepository`，通过 UI environment 注入两个内置选项和 per-language-space preference repository。
+- `LearningContentStore` 增加偏好加载、保存、清除和失败状态，并将所选 opaque preset ID 传入下一次显式生成请求。
+- 三端共享记录详情加入生成模式 Menu，选择器只展示 App 注入的内置选项，保存失败保留可见错误状态。
+- 新增英文 canonical Prompt 与中文审阅文档，并补充 AI 与 UI focused tests。
+
+聚焦验证：
+
+- `swift test --package-path Packages/LangoTraceAI --jobs 2 --no-parallel --filter 'LearningMaterialGenerationServiceTests|PromptPresetCatalogTests|PromptPresetRuntimeTests'`，30 tests passed。
+- `swift test --package-path Packages/LangoTraceUI --jobs 2 --no-parallel --filter LearningContentStoreTests`，24 tests passed。
+- `swift test --package-path Packages/LangoTraceUI --jobs 2 --no-parallel --filter PromptPresetSelectionTests`，2 tests passed。
+- `scripts/check-docs.sh` passed，`git diff --check` passed，targeted SwiftLint only reported existing file length and style warnings。
+
+待 PR 验证：App Shell 的 macOS / iOS 编译由 CI Build & Test 执行，避免在本机重复消耗完整构建时间。
