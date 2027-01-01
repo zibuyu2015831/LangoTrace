@@ -10,7 +10,7 @@
 | --- | --- |
 | 文件读写、目标空间、回滚和本地检索 | `swift test --package-path Packages/LangoTraceData --jobs 3 --filter 'LocalExportServiceTests|LocalSearchTests'` |
 | 预览和确认耗时 | 设置 `LANGOTRACE_PREPARED_BENCHMARK=1` 后运行 `swift test --package-path Packages/LangoTraceData --jobs 2 --filter benchmarkPreparedImport`，比较同一合成换机文件在两条路径中的分段和总耗时。 |
-| 本地搜索窗口 | `swift test --package-path Packages/LangoTraceData --jobs 2 --filter LocalSearch`。加 `LANGOTRACE_SEARCH_BENCHMARK=1` 可复测 6000 行合成索引中短词命中三组、仅一组、无命中及长词排名。 |
+| 本地搜索窗口 | `swift test --package-path Packages/LangoTraceData --jobs 2 --filter LocalSearch`。加 `LANGOTRACE_SEARCH_BENCHMARK=1` 可复测 6000 行合成索引中短词命中三组、仅一组、无命中及长词排名，另有 2 万行单组中文常见词及无命中对照。 |
 | 重新分析和练习记录 | `swift test --package-path Packages/LangoTraceData --jobs 3 --filter 'GRDBPracticeRepositoryTests|PracticeTextAttemptRepositoryTests|GRDBPracticeReadinessTests'`；UI 进度读取与重试使用 `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter 'PracticeListRefreshTests|LearningContentStoreTests'` |
 | 文件选择、确认和多语言提示 | `swift test --package-path Packages/LangoTraceUI --jobs 3 --filter 'PreparedTransferTests|ReviewTransferControlsTests|PortableTransferTests|ThreePlatformPresentationCopyTests'` |
 | 请求预览 | `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter 'RequestPreviewCardTests|RequestPreviewStoreTests|CompanionConsentPreviewTests'` |
@@ -57,7 +57,7 @@
 | 记忆与重试 | 三端均从生活记录的候选行连续点击加入记忆，核对仅提交一次、状态更新为已加入。读取失败时保留旧快照并可重试。普通保存失败在对应行原地重试。另一窗口重新分析后在旧行尝试保存，应提供刷新候选操作。读取失败可重试，成功后重新核对标记，不能重放旧保存。切换界面语言后复核操作名称、长句换行和 VoiceOver 读出的目标表达。复习结束更新列表和统计。 |
 | 搜索 | iPhone 点时间线筛选条旁的放大镜，iPad 点工具栏，Mac 依次从工具栏、菜单和今日页打开。试短词、长词和中文，确保 A 查不到 B 的结果。更改查询后立即回车，不能打开上一轮命中。索引准备中关闭浮层，新增记录后重新打开，确认可搜到新记录。保持窗口切换语言空间，旧输入、选择和错误均不可见。 |
 | 场景标签 | 在记录详情添加标签、复用和清空，在三端时间线筛选并切换空间。验证状态筛选可叠加，练习和全文搜索不受影响。另一窗口改正文后保存标签应保留新正文，改标签后旧窗口保存应报告冲突。 |
-| 搜索索引升级 | 从已有索引的 v37 库升级，在每个空间首次查询并检查结果。编辑单条内容、删除与恢复记忆、切换文档版本后重新查询，旧词应消失，新词应出现。显式重建后核对命中集合。 |
+| 搜索索引升级 | 从 v38 升级应保留有效映射，无需重建。另从已有索引的 v37 库升级，在每个空间首次查询并检查结果。编辑单条内容、删除与恢复记忆、切换文档版本后重新查询，旧词应消失，新词应出现。显式重建后核对命中集合。 |
 | 搜索跨窗口更新 | 保持搜索窗口打开，在另一个窗口新增、改写、删除记录。重新输入关键词应只能命中当前版本。软删空间后，旧窗口的新查询不得返回已删空间的内容。模拟索引重建失败，重试前不可回退展示旧结果。 |
 | 窗口语言与重试 | 保持搜索面板打开，从 Mac 设置切换界面语言。范围提示、操作、分组与辅助标签应随窗口更新，输入及命中原文不变。模拟索引准备失败后重试，成功时应可直接继续输入。 |
 | 跳转 | 记录命中进入详情，阅读命中打开对应文档，记忆命中临时置顶。退出记忆列表恢复原顺序。先记住后半篇的位置，再搜索前半篇的独有正文，跳到首个命中段附近。重复搜索同一文档的不同片段，确保位置更新。未手动滚动就返回后，普通打开应仍可续读。只有标题匹配或正文已不匹配时按普通续读处理。 |
