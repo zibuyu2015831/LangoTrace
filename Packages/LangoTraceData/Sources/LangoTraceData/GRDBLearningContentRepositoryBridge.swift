@@ -106,10 +106,15 @@ public final class GRDBLearningContentRepositoryBridge: LearningContentRepositor
     }
 
     public func rendering(for entryID: String) -> LearningRendering? {
-        guard let material = try? repository.currentMaterial(for: entryID) else {
+        do {
+            guard let material = try repository.currentMaterial(for: entryID) else {
+                return nil
+            }
+            return Self.rendering(from: material)
+        } catch {
+            emitReadFailed(operation: "rendering", error: error)
             return nil
         }
-        return Self.rendering(from: material)
     }
 
     public func saveRendering(_ rendering: LearningRendering) {
