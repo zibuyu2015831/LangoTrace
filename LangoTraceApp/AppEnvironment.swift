@@ -446,7 +446,7 @@ struct AppEnvironment {
                     }
                 },
                 playSpeechPreview: { resource in
-                    try? await ttsPreviewPlaybackService.playPreview(resource)
+                    try await ttsPreviewPlaybackService.playPreview(resource)
                 },
                 recordDiagnosticEvent: { event in
                     await diagnosticLogger.record(event)

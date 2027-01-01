@@ -15,7 +15,8 @@ public struct AIProviderSettingsActions: Sendable {
         AIProviderProbeLanguageContext?,
         DiagnosticOperationID
     ) async throws -> AIProviderConfigurationProbeResult
-    public var playSpeechPreview: @Sendable (TTSAudioPreviewResource) async -> Void
+    public typealias PlaySpeechPreview = @Sendable (TTSAudioPreviewResource) async throws -> Void
+    public var playSpeechPreview: PlaySpeechPreview
     public var recordDiagnosticEvent: @Sendable (DiagnosticEvent) async -> Void
     public var operationIDGenerator: @Sendable () -> DiagnosticOperationID
 
@@ -61,7 +62,9 @@ public struct AIProviderSettingsActions: Sendable {
                 persistedValidationEventID: nil
             )
         },
-        playSpeechPreview: @escaping @Sendable (TTSAudioPreviewResource) async -> Void = { _ in },
+        playSpeechPreview: @escaping PlaySpeechPreview = { _ in
+            throw TTSAudioPreviewPlaybackError.unsupportedPreviewResource
+        },
         recordDiagnosticEvent: @escaping @Sendable (DiagnosticEvent) async -> Void = { _ in },
         operationIDGenerator: @escaping @Sendable () -> DiagnosticOperationID = {
             DiagnosticOperationID(rawValue: UUID().uuidString)
