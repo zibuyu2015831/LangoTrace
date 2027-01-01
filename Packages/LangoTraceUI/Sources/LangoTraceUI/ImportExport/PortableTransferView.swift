@@ -32,7 +32,7 @@
             ))
         }
 
-        private var migrating: Bool { store.mode == .deviceMigration }
+        private var migrating: Bool { store.mode.isMigration }
 
         private var destination: some View {
             VStack(alignment: .leading, spacing: 4) {
@@ -42,7 +42,7 @@
                         ?? space.nativeLanguage
                     let target = LearningLanguage.find(code: space.targetLanguageCode)?.nativeName
                         ?? space.targetLanguage
-                    Text(verbatim: "\(native) → \(target)").foregroundStyle(.secondary)
+                    Text(verbatim: "\(native) → \(target)").foregroundStyle(LangoTraceDesign.ColorToken.mutedInk)
                 }
             }
             .accessibilityElement(children: .combine)
@@ -65,7 +65,7 @@
                 isPresented: $savingFile,
                 item: store.exportFile,
                 contentTypes: [.json],
-                defaultFilename: migrating ? "LangoTrace-Migration.json" : "LangoTrace.json",
+                defaultFilename: store.mode.exportName,
                 onCompletion: { result in
                     switch result {
                     case .success: store.finishExport(success: true)
@@ -74,15 +74,21 @@
                 },
                 onCancellation: { store.reset() }
             )
-            .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.json]) { result in
-                guard let actions, selectionActive else { return }
-                selectionActive = false
-                operation = Task {
-                    await store.preview(using: actions) {
-                        try await PortableTransferFile.read(result.get())
+            .fileImporter(
+                isPresented: $choosingFile,
+                allowedContentTypes: [.json],
+                allowsMultipleSelection: false,
+                onCompletion: { result in
+                    guard let actions, selectionActive else { return }
+                    selectionActive = false
+                    operation = Task {
+                        await store.preview(using: actions) {
+                            try await PortableTransferFile.readSelection(result.get())
+                        }
                     }
-                }
-            }
+                },
+                onCancellation: cancelFileSelection
+            )
             .onDisappear {
                 selectionActive = false
                 operation?.cancel()
@@ -90,22 +96,17 @@
             }
         }
 
+        private func cancelFileSelection() {
+            guard selectionActive else { return }
+            selectionActive = false
+            store.reset()
+        }
+
         private func transferOptions(_ actions: PortableTransferActions) -> some View {
             VStack(alignment: .leading, spacing: 20) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Toggle(isOn: Binding(
-                        get: { migrating },
-                        set: { store.selectMode($0 ? .deviceMigration : .sameSpace) }
-                    )) { LocalizedText("transfer.migration") }
-                        .toggleStyle(.switch)
-                    if migrating {
-                        LocalizedText("transfer.migrationHelp")
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+                TransferModeOptions(store: store)
                 Divider()
-                option("transfer.export", detail: "transfer.exportDetail", icon: "square.and.arrow.up") {
+                option("transfer.export", detail: store.mode.exportDetailKey, icon: "square.and.arrow.up") {
                     Button {
                         operation = Task {
                             await store.prepareExport(using: actions)
@@ -138,7 +139,7 @@
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
                 LocalizedText(detail)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(LangoTraceDesign.ColorToken.mutedInk)
                     .fixedSize(horizontal: false, vertical: true)
                 #if os(iOS)
                     button().buttonStyle(.bordered).controlSize(.large)
@@ -161,8 +162,11 @@
                 preview(estimate, actions: actions)
             case let .imported(added, skipped):
                 Label { counts("transfer.result", added, skipped) } icon: { Image(systemName: "checkmark.circle") }
-            case .exported:
-                message("transfer.exported", icon: "checkmark.circle")
+            case let .exported(savedMode):
+                message(
+                    savedMode.includesReviewProgress ? "transfer.reviewSaved" : "transfer.exported",
+                    icon: "checkmark.circle"
+                )
             case let .failed(reason):
                 message(reason.messageKey, icon: "exclamationmark.triangle")
             }
@@ -179,7 +183,8 @@
                 )
                 counts("transfer.estimate", estimate.added, estimate.skipped).fontWeight(.medium)
                 if estimate.hasAdditions {
-                    LocalizedText("transfer.mergeDetail").foregroundStyle(.secondary)
+                    LocalizedText(store.mode.confirmationDetailKey)
+                        .foregroundStyle(LangoTraceDesign.ColorToken.mutedInk)
                     ViewThatFits(in: .horizontal) {
                         HStack { confirmationButtons(actions) }.fixedSize(horizontal: true, vertical: false)
                         VStack(alignment: .leading) { confirmationButtons(actions) }
@@ -214,6 +219,35 @@
         private func message(_ key: String, icon: String) -> some View {
             Label { LocalizedText(key) } icon: { Image(systemName: icon) }
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    struct TransferModeOptions: View {
+        @ObservedObject var store: PortableTransferStore
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 10) {
+                Toggle(isOn: Binding(
+                    get: { store.mode.isMigration },
+                    set: { store.setMigration($0) }
+                )) {
+                    LocalizedText("transfer.migration").frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if store.mode.isMigration {
+                    Toggle(isOn: Binding(
+                        get: { store.mode.includesReviewProgress },
+                        set: { store.setReviewProgress($0) }
+                    )) {
+                        LocalizedText("transfer.reviewToggle").frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    LocalizedText("transfer.migrationHelp")
+                        .foregroundStyle(LangoTraceDesign.ColorToken.mutedInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .toggleStyle(.switch)
+            .tint(LangoTraceDesign.ColorToken.accent)
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 

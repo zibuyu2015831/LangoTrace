@@ -28,6 +28,11 @@
             DataRepresentation(exportedContentType: .json) { $0.data }
         }
 
+        static func readSelection(_ urls: [URL]) async throws -> Data {
+            guard urls.count == 1, let url = urls.first else { throw PortableTransferFailure.read }
+            return try await read(url)
+        }
+
         static func read(_ url: URL, limit: Int = byteLimit) async throws -> Data {
             try Task.checkCancellation()
             let scoped = url.startAccessingSecurityScopedResource()
@@ -53,10 +58,29 @@
         var hasAdditions: Bool { added > 0 }
     }
 
+    extension PortableTransferMode {
+        var exportName: String {
+            switch self {
+            case .sameSpace: "LangoTrace.json"
+            case .deviceMigration: "LangoTrace-Migration.json"
+            case .migrationWithReviews: "LangoTrace-Migration-Reviews.json"
+            }
+        }
+
+        var exportDetailKey: String {
+            includesReviewProgress ? "transfer.reviewExport" : "transfer.exportDetail"
+        }
+
+        var confirmationDetailKey: String {
+            includesReviewProgress ? "transfer.reviewMerge" : "transfer.mergeDetail"
+        }
+    }
+
     @MainActor
     final class PortableTransferStore: ObservableObject {
         enum Phase: Equatable {
-            case idle, preparing, saving, reading, importing, exported
+            case idle, preparing, saving, reading, importing
+            case exported(PortableTransferMode)
             case preview(ImportResult)
             case imported(added: Int, skipped: Int)
             case failed(PortableTransferFailure)
@@ -82,6 +106,16 @@
         init(spaceID: String, languages: TransferLanguages? = nil) {
             self.spaceID = spaceID
             self.languages = languages
+        }
+
+        func setMigration(_ enabled: Bool) {
+            guard mode.isMigration != enabled else { return }
+            selectMode(enabled ? .deviceMigration : .sameSpace)
+        }
+
+        func setReviewProgress(_ enabled: Bool) {
+            guard mode.isMigration else { return }
+            selectMode(enabled ? .migrationWithReviews : .deviceMigration)
         }
 
         func selectMode(_ mode: PortableTransferMode) {
@@ -123,7 +157,9 @@
         func finishExport(success: Bool) {
             guard phase == .saving else { return }
             exportFile = nil
-            phase = success ? .exported : .failed(.save)
+            let savedMode = mode
+            if success, mode.includesReviewProgress { mode = .deviceMigration }
+            phase = success ? .exported(savedMode) : .failed(.save)
         }
 
         func preview(using actions: PortableTransferActions, read: @Sendable () async throws -> Data) async {
@@ -175,6 +211,7 @@
                 try Task.checkCancellation()
                 let result = try await actions.merge(data, target, estimate)
                 guard token == generation else { return true }
+                if mode.includesReviewProgress { mode = .deviceMigration }
                 phase = .imported(
                     added: result.added,
                     skipped: result.skipped

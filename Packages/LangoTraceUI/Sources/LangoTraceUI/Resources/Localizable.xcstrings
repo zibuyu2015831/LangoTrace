@@ -9033,49 +9033,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A JSON file contains private text, including notes and examples. Photos, audio, generated materials, review progress and credentials stay on this device. Keep the file somewhere private."
+            "value": "The JSON contains private text, notes and examples. Only an explicit transfer can include review progress. Photos, audio, generated materials and credentials are excluded. Keep the file safe."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "JSON 文件含私人正文、笔记和例句。照片、音频、生成的学习材料、复习进度和凭证不会写入文件。请妥善保管。"
+            "value": "JSON 文件含私人正文、笔记和例句。仅在换机时单独开启后才包含复习进度。不含照片、音频、生成的学习材料和凭证，请妥善保管。"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El JSON contiene texto privado, incluidas notas y ejemplos. Las fotos, el audio, los materiales generados, el progreso de repaso y las credenciales se quedan en el dispositivo. Guarda el archivo en un lugar seguro."
+            "value": "El JSON contiene texto privado, notas y ejemplos. El progreso de repaso solo se incluye si lo activas al cambiar de dispositivo. No se incluyen fotos, audio, material generado ni credenciales. Guarda el archivo en un lugar seguro."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "JSON にはメモや例文など個人的な文章が含まれます。写真、音声、生成した教材、復習の進捗、認証情報は端末に残ります。ファイルは安全に保管してください。"
+            "value": "JSON には個人的な記録、メモ、例文が含まれます。復習の進捗は機種変更時に有効にした場合のみ含まれます。写真、音声、生成された教材、認証情報は含まれません。安全に保管してください。"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le fichier JSON contient du texte privé, dont vos notes et exemples. Les photos, les sons, les supports générés, la progression des révisions et les identifiants restent sur cet appareil. Conservez le fichier en lieu sûr."
+            "value": "Le JSON contient des textes privés, des notes et des exemples. La progression des révisions est facultative lors du transfert. Les photos, l’audio, les supports générés et les identifiants sont exclus. Gardez ce fichier en lieu sûr."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die JSON-Datei enthält private Texte wie Notizen und Beispiele. Fotos, Audio, generierte Lernmaterialien, Lernfortschritt und Zugangsdaten bleiben auf diesem Gerät. Bewahren Sie die Datei sicher auf."
+            "value": "Die JSON-Datei enthält private Texte, Notizen und Beispiele. Der Lernfortschritt ist beim Gerätewechsel optional. Fotos, Audio, erzeugte Lerninhalte und Zugangsdaten fehlen. Bewahre die Datei sicher auf."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "JSON 파일에는 메모와 예문 등 개인적인 글이 포함됩니다. 사진, 오디오, 생성한 학습 자료, 복습 진행 상황, 인증 정보는 기기에 남습니다. 파일을 안전하게 보관하세요."
+            "value": "JSON 파일에는 개인 글, 메모, 예문이 포함됩니다. 기기 변경 시 직접 켜야 복습 진도가 포함됩니다. 사진, 오디오, 생성된 학습 자료와 인증 정보는 제외됩니다. 안전하게 보관하세요."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Файл JSON содержит личные тексты, включая заметки и примеры. Фото, аудио, созданные материалы, ход повторения и учётные данные остаются на устройстве. Храните файл в защищённом месте."
+            "value": "JSON содержит личные тексты, заметки и примеры. Прогресс повторения включается по выбору при смене устройства. Фото, аудио, созданные учебные материалы и учётные данные исключены. Храните файл в безопасном месте."
           }
         }
       }
@@ -10813,49 +10813,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enable this option on both devices. The file also includes your native and target languages."
+            "value": "Choose the same options on both devices. The file includes your native and target languages."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请在新旧设备上都开启此选项。文件会额外包含母语和目标语。"
+            "value": "请在两台设备上选择相同的选项。文件会包含母语和目标语。"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Activa esta opción en ambos dispositivos. El archivo también incluye tu lengua materna y el idioma que estudias."
+            "value": "Elige las mismas opciones en ambos dispositivos. El archivo incluye tu lengua materna y el idioma que estudias."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "両方の端末でオンにしてください。ファイルには母語と学習言語も含まれます。"
+            "value": "両方の端末で同じ項目を選んでください。ファイルに母語と学習言語が含まれます。"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Activez cette option sur les deux appareils. Le fichier inclut aussi votre langue maternelle et la langue étudiée."
+            "value": "Sélectionnez les mêmes options sur les deux appareils. Le fichier inclut votre langue maternelle et la langue étudiée."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aktiviere die Option auf beiden Geräten. Die Datei enthält auch deine Mutter- und Lernsprache."
+            "value": "Wähle auf beiden Geräten dieselben Optionen. Die Datei enthält deine Mutter- und Zielsprache."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "두 기기에서 모두 켜세요. 파일에는 모국어와 학습 언어도 포함됩니다."
+            "value": "두 기기에서 같은 옵션을 선택하세요. 파일에 모국어와 학습 언어가 포함됩니다."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Включите эту опцию на обоих устройствах. Файл также содержит сведения о родном и изучаемом языках."
+            "value": "Выберите одинаковые параметры на обоих устройствах. В файл войдут родной и изучаемый языки."
           }
         }
       }
@@ -11231,6 +11231,54 @@
         }
       }
     },
+    "transfer.reviewToggle": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Include review progress"}},
+        "zh-Hans": {"stringUnit": {"state": "translated", "value": "携带复习进度"}},
+        "es": {"stringUnit": {"state": "translated", "value": "Incluir el progreso de repaso"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "復習の進捗を含める"}},
+        "fr": {"stringUnit": {"state": "translated", "value": "Inclure la progression des révisions"}},
+        "de": {"stringUnit": {"state": "translated", "value": "Lernfortschritt mitnehmen"}},
+        "ko": {"stringUnit": {"state": "translated", "value": "복습 진도 포함"}},
+        "ru": {"stringUnit": {"state": "translated", "value": "Перенести прогресс повторения"}}
+      }
+    },
+    "transfer.reviewExport": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "This unencrypted file includes entries, saved cards, review counts, dates and mastery status. Photos and audio are excluded. It is a partial export."}},
+        "zh-Hans": {"stringUnit": {"state": "translated", "value": "明文文件含记录、记忆卡、复习次数、时间和掌握状态。不含照片和音频，无法完整恢复。"}},
+        "es": {"stringUnit": {"state": "translated", "value": "El archivo sin cifrar incluye entradas, tarjetas, fechas y número de repasos y estado de dominio. No incluye fotos ni audio. La exportación es parcial."}},
+        "ja": {"stringUnit": {"state": "translated", "value": "記録、カード、復習の回数と日時、習得状況を暗号化せずに保存します。写真と音声は含まれず、完全な復元はできません。"}},
+        "fr": {"stringUnit": {"state": "translated", "value": "Le fichier non chiffré contient les notes, les cartes, les dates et le nombre de révisions ainsi que le niveau de maîtrise. Cet export partiel exclut les photos et l’audio."}},
+        "de": {"stringUnit": {"state": "translated", "value": "Die unverschlüsselte Datei enthält Einträge, Karten, Anzahl und Termine der Wiederholungen sowie den Lernstand. Fotos und Audio fehlen. Eine vollständige Wiederherstellung ist nicht möglich."}},
+        "ko": {"stringUnit": {"state": "translated", "value": "기록, 카드, 복습 횟수와 날짜, 습득 상태가 암호화 없이 저장됩니다. 사진과 오디오는 포함되지 않아 전체 복원은 불가능합니다."}},
+        "ru": {"stringUnit": {"state": "translated", "value": "В незашифрованном файле сохраняются записи, карточки, число и даты повторений, а также отметки об освоении. Фото и аудио не входят. Полное восстановление невозможно."}}
+      }
+    },
+    "transfer.reviewMerge": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "New cards keep their review progress and due dates. Existing entries and cards are skipped."}},
+        "zh-Hans": {"stringUnit": {"state": "translated", "value": "新增卡片会保留复习进度和下次复习时间。已有记录和卡片会跳过。"}},
+        "es": {"stringUnit": {"state": "translated", "value": "Las tarjetas nuevas conservan el progreso y las fechas de repaso. Se omiten las entradas y tarjetas existentes."}},
+        "ja": {"stringUnit": {"state": "translated", "value": "新しく追加するカードの復習状況と次回の復習日時を引き継ぎます。既存の記録とカードはスキップします。"}},
+        "fr": {"stringUnit": {"state": "translated", "value": "Les nouvelles cartes conservent leur progression et leurs dates de révision. Les notes et cartes existantes sont ignorées."}},
+        "de": {"stringUnit": {"state": "translated", "value": "Neue Karten behalten ihren Lernstand und die nächsten Wiederholungstermine. Vorhandene Einträge und Karten werden übersprungen."}},
+        "ko": {"stringUnit": {"state": "translated", "value": "새로 추가하는 카드는 복습 진도와 다음 복습 날짜를 유지합니다. 기존 기록과 카드는 건너뜁니다."}},
+        "ru": {"stringUnit": {"state": "translated", "value": "Добавленные карточки сохранят прогресс и дату следующего повторения. Существующие записи и карточки будут пропущены."}}
+      }
+    },
+    "transfer.reviewSaved": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Saved an unencrypted file with review progress. Enable both options on the new device."}},
+        "zh-Hans": {"stringUnit": {"state": "translated", "value": "已保存含复习进度的明文文件。请在新设备上开启这两个选项。"}},
+        "es": {"stringUnit": {"state": "translated", "value": "Se guardó un archivo sin cifrar con el progreso de repaso. Activa ambas opciones en el dispositivo nuevo."}},
+        "ja": {"stringUnit": {"state": "translated", "value": "復習の進捗を含むファイルを暗号化せずに保存しました。新しい端末で両方の項目を有効にしてください。"}},
+        "fr": {"stringUnit": {"state": "translated", "value": "Fichier non chiffré enregistré avec la progression des révisions. Activez les deux options sur le nouvel appareil."}},
+        "de": {"stringUnit": {"state": "translated", "value": "Die Datei mit Lernfortschritt wurde unverschlüsselt gespeichert. Aktiviere beide Optionen auf dem neuen Gerät."}},
+        "ko": {"stringUnit": {"state": "translated", "value": "복습 진도가 포함된 파일을 암호화 없이 저장했습니다. 새 기기에서 두 옵션을 모두 켜세요."}},
+        "ru": {"stringUnit": {"state": "translated", "value": "Незашифрованный файл с прогрессом повторения сохранён. Включите обе опции на новом устройстве."}}
+      }
+    },
     "transfer.save": {
       "comment": "Local JSON file transfer.",
       "localizations": {
@@ -11502,49 +11550,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This file uses the other mode. Switch the device transfer setting and choose it again."
+            "value": "Match the device transfer and review progress options used for export, then select the file again."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "文件类型与当前模式不符。请切换“换机迁移”选项后重新选择文件。"
+            "value": "请按导出时的设置选择“换机迁移”和“携带复习进度”，再重新选择文件。"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El archivo usa el otro modo. Cambia la opción de traslado y vuelve a elegir el archivo."
+            "value": "Usa las mismas opciones de traslado y progreso de repaso que al exportar y vuelve a elegir el archivo."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ファイルの種類が異なります。「機種変更」を切り替え、もう一度ファイルを選んでください。"
+            "value": "機種変更と復習の進捗の設定をエクスポート時と同じにして、ファイルを選び直してください。"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce fichier utilise l’autre mode. Modifiez l’option de transfert et choisissez à nouveau le fichier."
+            "value": "Reprenez les options de transfert et de progression des révisions choisies à l’export, puis sélectionnez de nouveau le fichier."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Datei gehört zum anderen Modus. Schalte „Gerätewechsel“ um und wähle die Datei erneut aus."
+            "value": "Wähle für Gerätewechsel und Lernfortschritt dieselben Einstellungen wie beim Export und öffne die Datei erneut."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "파일 형식이 다릅니다. ‘기기 변경’ 설정을 전환한 후 파일을 다시 선택하세요."
+            "value": "기기 변경과 복습 진도 옵션을 내보낼 때와 동일하게 설정한 후 파일을 다시 선택하세요."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Файл создан в другом режиме. Измените настройку переноса и выберите файл снова."
+            "value": "Установите те же параметры переноса и прогресса повторения, что и при экспорте, и снова выберите файл."
           }
         }
       }
@@ -15696,49 +15744,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Files contain private text. Photos, audio, credentials and review progress are excluded. Nothing is sent to an AI service."
+            "value": "The file contains private text. Review progress is optional when moving devices. Photos, audio and credentials are excluded. Nothing is sent to AI services."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "文件包含私人正文，不含照片、音频、凭证或复习进度。不会发送给 AI 服务。"
+            "value": "文件含私人正文。复习进度仅在换机时单独开启后才会写入。文件不含照片、音频和凭证，不会发送给 AI 服务。"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los archivos contienen texto privado. No incluyen fotos, audio, credenciales ni progreso de repaso. No se envía nada a servicios de IA."
+            "value": "El archivo contiene texto privado. Al cambiar de dispositivo puedes incluir el progreso de repaso. No incluye fotos, audio ni credenciales. No se envía nada a servicios de IA."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ファイルには個人的な文章が含まれます。写真、音声、認証情報、復習の進捗は含まれません。AI サービスには何も送信されません。"
+            "value": "ファイルに個人の文章が含まれます。機種変更時に復習の進捗を含めることもできます。写真、音声、認証情報は含まれず、AI サービスには送信されません。"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les fichiers contiennent du texte privé. Les photos, les sons, les identifiants et la progression des révisions sont exclus. Aucun envoi à un service d’IA."
+            "value": "Le fichier contient des textes privés. La progression des révisions est facultative lors du transfert. Les photos, l’audio et les identifiants sont exclus. Rien n’est envoyé aux services d’IA."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Dateien enthalten private Texte. Fotos, Audio, Zugangsdaten und Lernfortschritt sind ausgeschlossen. Es wird nichts an KI-Dienste gesendet."
+            "value": "Die Datei enthält private Texte. Beim Gerätewechsel kannst du den Lernfortschritt mitnehmen. Fotos, Audio und Zugangsdaten sind ausgeschlossen. Es wird nichts an KI-Dienste gesendet."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "파일에 개인적인 글이 포함됩니다. 사진, 오디오, 인증 정보, 복습 진행 상황은 제외됩니다. AI 서비스로 전송되는 내용은 없습니다."
+            "value": "파일에는 개인 글이 포함되며 기기 변경 시 복습 진도를 선택해 넣을 수 있습니다. 사진, 오디오, 인증 정보는 제외되며 AI 서비스로 전송되지 않습니다."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Файлы содержат личные тексты. Фото, аудио, учётные данные и ход повторения не включены. Сервисам ИИ ничего не отправляется."
+            "value": "В файле есть личные тексты. При переносе можно добавить прогресс повторения. Фото, аудио и учётные данные исключены. Ничего не отправляется сервисам ИИ."
           }
         }
       }
