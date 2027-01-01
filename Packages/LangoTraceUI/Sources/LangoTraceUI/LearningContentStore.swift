@@ -312,7 +312,7 @@ final class LearningContentStore: ObservableObject {
         await projectionLoadTask?.value
         guard !Task.isCancelled, generation == progressGeneration, snapshot == projectionGeneration else { return }
         do {
-            let progress = try await if let refreshPracticeProgressAction {
+            let progress: [String: PracticeProgress] = if let refreshPracticeProgressAction {
                 try await refreshPracticeProgressAction(spaceID)
             } else {
                 try await repository.refreshedPracticeProgress(for: spaceID)
