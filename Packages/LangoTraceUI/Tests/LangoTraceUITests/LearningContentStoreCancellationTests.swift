@@ -9,7 +9,7 @@ import Testing
 struct LearningContentStoreCancellationTests {
     @Test("Store cancellation propagates to running generation task")
     func storeCancellationPropagatesToRunningGenerationTask() async throws {
-        let gate = LearningMaterialGenerationCancellationGate()
+        let gate = ProviderCancellationGate()
         let repository = InMemoryLearningContentRepository(seedEntries: [])
         let actions = LearningMaterialGenerationActions(
             generateMaterial: { input, operationID, _ in
@@ -29,10 +29,12 @@ struct LearningContentStoreCancellationTests {
 
         let task = Task {
             await store.generateLearningMaterial(for: entry, languageSpace: sampleLanguageSpace())
+            await gate.operationEnded()
         }
         await gate.waitUntilStarted()
 
         await store.cancelLearningMaterialGeneration(for: entry)
+        await gate.release()
         await task.value
 
         let observedCancellation = await gate.observedCancellation
@@ -43,7 +45,7 @@ struct LearningContentStoreCancellationTests {
 
     @Test("Store cancellation propagates to running analysis task")
     func storeCancellationPropagatesToRunningAnalysisTask() async throws {
-        let gate = LearningMaterialGenerationCancellationGate()
+        let gate = ProviderCancellationGate()
         let operationIDs = OperationIDSequence([
             DiagnosticOperationID(rawValue: "operation-generate-before-analysis"),
             DiagnosticOperationID(rawValue: "operation-cancel-analysis"),
@@ -68,10 +70,12 @@ struct LearningContentStoreCancellationTests {
 
         let task = Task {
             await store.analyzeCurrentLearningText(for: entry, languageSpace: sampleLanguageSpace())
+            await gate.operationEnded()
         }
         await gate.waitUntilStarted()
 
         await store.cancelLearningMaterialGeneration(for: entry)
+        await gate.release()
         await task.value
 
         let observedCancellation = await gate.observedCancellation
@@ -79,6 +83,16 @@ struct LearningContentStoreCancellationTests {
         #expect(await gate.cancelledOperations == [DiagnosticOperationID(rawValue: "operation-cancel-analysis")])
         #expect(store.generationState(for: entry)
             == LearningMaterialGenerationState.cancelled(materialID: "material-operation-generate-before-analysis"))
+    }
+
+    @Test("Releasing the test provider without task cancellation is not a cancellation")
+    func releaseAloneIsNotCancellation() async {
+        let gate = ProviderCancellationGate()
+        let task = Task { await gate.waitUntilCancelledOrReleased() }
+        await gate.waitUntilStarted()
+        await gate.release()
+        #expect(await task.value == .released)
+        #expect(await !gate.observedCancellation)
     }
 
     private func sampleLanguageSpace() -> LanguageSpacePreview {
@@ -93,15 +107,15 @@ struct LearningContentStoreCancellationTests {
     }
 }
 
-private enum LearningMaterialGenerationCancellationOutcome {
+private enum ProviderCancellationOutcome {
     case cancelled
     case released
 }
 
-private actor LearningMaterialGenerationCancellationGate {
-    private var started = false
+private actor ProviderCancellationGate {
+    private let started = AsyncStream<Void>.makeStream()
+    private let held = AsyncStream<Void>.makeStream()
     private var didObserveCancellation = false
-    private var startContinuations: [CheckedContinuation<Void, Never>] = []
     private var cancellations: [DiagnosticOperationID] = []
 
     var cancelledOperations: [DiagnosticOperationID] {
@@ -112,28 +126,26 @@ private actor LearningMaterialGenerationCancellationGate {
         didObserveCancellation
     }
 
-    func waitUntilStarted() async {
-        if started {
-            return
-        }
-        await withCheckedContinuation { continuation in
-            startContinuations.append(continuation)
-        }
+    /// An early return before reaching the provider must also wake the test.
+    func operationEnded() {
+        started.continuation.finish()
     }
 
-    func waitUntilCancelledOrReleased() async -> LearningMaterialGenerationCancellationOutcome {
-        started = true
-        startContinuations.forEach { $0.resume() }
-        startContinuations.removeAll()
-        let deadline = ContinuousClock.now + .milliseconds(500)
-        while ContinuousClock.now < deadline {
-            if Task.isCancelled {
-                didObserveCancellation = true
-                return .cancelled
-            }
-            await Task.yield()
-        }
-        return .released
+    func waitUntilStarted() async {
+        for await _ in started.stream {}
+    }
+
+    func waitUntilCancelledOrReleased() async -> ProviderCancellationOutcome {
+        started.continuation.finish()
+        for await _ in held.stream {}
+        didObserveCancellation = Task.isCancelled
+        return didObserveCancellation ? .cancelled : .released
+    }
+
+    /// Called after the store returns, so a missing task.cancel() fails the
+    /// assertion without leaving the test provider suspended indefinitely.
+    func release() {
+        held.continuation.finish()
     }
 
     func recordCancelled(_ operationID: DiagnosticOperationID) {
