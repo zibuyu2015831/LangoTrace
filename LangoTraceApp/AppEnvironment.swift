@@ -297,12 +297,12 @@ struct AppEnvironment {
                     throw MemoryDepositFailure.other
                 }
             },
-            listDeposited: { spaceID in
+            listDeposited: { request in
                 guard let memoryItemRepository else {
                     throw MemoryDepositFailure.unavailable
                 }
                 do {
-                    return try await memoryItemRepository.listMemoryItems(spaceID: spaceID)
+                    return try await memoryItemRepository.memoryPage(request)
                 } catch {
                     throw MemoryDepositFailure.other
                 }

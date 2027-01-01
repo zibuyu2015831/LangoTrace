@@ -8,7 +8,7 @@ struct MemoryDepositActionsTests {
     func depositFailurePropagates() async {
         let actions = MemoryDepositActions(
             depositCandidate: { _, _ in throw MemoryDepositFailure.other },
-            listDeposited: { _ in [] },
+            listDeposited: { _ in .empty },
             depositedCandidateIDs: { _ in [] }
         )
 
@@ -26,7 +26,7 @@ struct MemoryDepositActionsTests {
         )
 
         await #expect(throws: MemoryDepositFailure.other) {
-            _ = try await actions.listDeposited("space")
+            _ = try await actions.listDeposited(.init(spaceID: "space"))
         }
     }
 
@@ -34,7 +34,7 @@ struct MemoryDepositActionsTests {
     func depositedCandidateIDsFailurePropagates() async {
         let actions = MemoryDepositActions(
             depositCandidate: { _, _ in true },
-            listDeposited: { _ in [] },
+            listDeposited: { _ in .empty },
             depositedCandidateIDs: { _ in throw MemoryDepositFailure.other }
         )
 
@@ -47,7 +47,7 @@ struct MemoryDepositActionsTests {
     func depositedEntryIDsFailurePropagates() async {
         let actions = MemoryDepositActions(
             depositCandidate: { _, _ in true },
-            listDeposited: { _ in [] },
+            listDeposited: { _ in .empty },
             depositedCandidateIDs: { _ in [] },
             depositedEntryIDs: { _ in throw MemoryDepositFailure.other }
         )
