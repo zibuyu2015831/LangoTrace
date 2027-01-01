@@ -79,22 +79,17 @@ public struct GRDBMemoryItemRepository: MemoryItemRepository, @unchecked Sendabl
         let id = makeID()
         let now = clock()
         return try await databaseQueue.write { db in
-            if let existing = try Self.fetchByCandidate(db, spaceID: spaceID, candidateID: candidateID) {
-                return existing
-            }
             guard let candidate = try Row.fetchOne(
-                      db,
-                      sql: """
-                      SELECT entry_id, kind, text, explanation_native, example_target, example_native, difficulty
-                      FROM memory_candidates
-                      WHERE id = ? AND space_id = ?
-                      """,
-                      arguments: [candidateID, spaceID]
+                      db, sql: ActiveMemoryCandidateQuery.forDeposit, arguments: [spaceID, candidateID]
                   ),
                   let candidateKind = LearningMemoryCandidate.Kind(rawValue: candidate["kind"] as String),
                   let difficulty = LearningMemoryCandidate.Difficulty(rawValue: candidate["difficulty"] as String)
             else {
                 return nil
+            }
+            let savedID: String? = candidate["saved_id"]
+            if savedID != nil {
+                return try Self.fetchByCandidate(db, spaceID: spaceID, candidateID: candidateID)
             }
             let item = DepositedMemoryItem(
                 id: id,
@@ -195,7 +190,8 @@ public struct GRDBMemoryItemRepository: MemoryItemRepository, @unchecked Sendabl
             let statement = try db.cachedStatement(sql: """
             SELECT
                 (SELECT count(*) FROM memory_items
-                 WHERE space_id = :space AND soft_deleted_at IS NULL AND created_at >= :week) AS deposited,
+                 WHERE space_id = :space AND soft_deleted_at IS NULL
+                   AND created_at BETWEEN :week AND :now) AS deposited,
                 (SELECT count(*) FROM memory_items
                  WHERE space_id = :space AND soft_deleted_at IS NULL
                    AND review_state IN ('new', 'scheduled') AND review_due_at IS NULL)

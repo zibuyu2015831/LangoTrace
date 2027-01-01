@@ -289,6 +289,32 @@ func repositoryLoadsMaterialByID() throws {
     #expect(loaded?.entryID == entry.id)
 }
 
+@Test("Reanalysis cannot reuse a saved candidate identity or redirect an old save to a new example")
+func candidateIdentityAcrossReanalysis() async throws {
+    let database = try AppDatabase.inMemory()
+    try await database.databaseQueue.write { db in
+        try insertLanguageSpace(id: "space-1", db: db)
+    }
+    let repository = GRDBLearningContentRepository(database: database)
+    let cards = GRDBMemoryItemRepository(database: database)
+    let entry = try repository.createEntry(sampleDraft(), in: "space-1")
+    let material = try repository.saveGeneratedMaterial(
+        sampleGenerationResult(entryID: entry.id, spaceID: entry.spaceID), for: entry.id
+    )
+    let previous = try #require(material.analysis.memoryCandidates.first)
+    let first = try #require(try await cards.depositCandidate(candidateID: previous.id, spaceID: entry.spaceID))
+    let updated = try repository.replaceAnalysis(sampleAnalysisResult(materialID: material.id), materialID: material.id)
+    let current = try #require(updated.analysis.memoryCandidates.first)
+    #expect(previous.exampleTarget != current.exampleTarget)
+    #expect(previous.id != current.id)
+    #expect(try await cards.depositCandidate(candidateID: previous.id, spaceID: entry.spaceID) == nil)
+    #expect(try await cards.depositedCandidateIDs(spaceID: entry.spaceID) == [previous.id])
+    let second = try #require(try await cards.depositCandidate(candidateID: current.id, spaceID: entry.spaceID))
+    #expect(second.id != first.id)
+    #expect(second.exampleTarget == current.exampleTarget)
+    #expect(try await cards.listMemoryItems(spaceID: entry.spaceID).count == 2)
+}
+
 @Test("Replacing analysis keeps edited learning text and refreshes candidates")
 func replacingAnalysisKeepsEditedLearningText() throws {
     let repository = try makeRepository()

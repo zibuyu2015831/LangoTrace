@@ -330,21 +330,8 @@ public struct GRDBLearningContentRepository: @unchecked Sendable {
 
     public func memoryItems(for spaceID: String) throws -> [MemoryItem] {
         try databaseQueue.read { db in
-            try Row.fetchAll(
-                db,
-                sql: """
-                SELECT memory_candidates.*
-                FROM memory_candidates
-                JOIN entries ON entries.id = memory_candidates.entry_id
-                JOIN learning_materials ON learning_materials.id = memory_candidates.material_id
-                WHERE memory_candidates.space_id = ?
-                  AND entries.deleted_at IS NULL
-                  AND learning_materials.deleted_at IS NULL
-                  AND learning_materials.is_current = 1
-                ORDER BY memory_candidates.created_at DESC
-                """,
-                arguments: [spaceID]
-            ).map(memoryItem(from:))
+            try Row.fetchAll(db, sql: ActiveMemoryCandidateQuery.list, arguments: [spaceID])
+                .map(ActiveMemoryCandidateQuery.item(from:))
         }
     }
 
@@ -624,8 +611,11 @@ private extension GRDBLearningContentRepository {
                 ]
             )
         }
+        // Provider IDs are positions within one analysis. Reanalysis keeps the
+        // material ID, while saved cards retain their original candidate IDs.
+        let memoryBatchID = idGenerator()
         for candidate in analysis.memoryCandidates {
-            let persistedCandidateID = "\(materialID)-\(candidate.id)"
+            let persistedCandidateID = "\(memoryBatchID)-\(candidate.id)"
             let persistedSentenceRef = candidate.sentenceID.map { "\(materialID)-\($0)" }
             try db.execute(
                 sql: """
@@ -858,16 +848,6 @@ private extension GRDBLearningContentRepository {
             title: row["title"],
             promptText: row["prompt_text"],
             answerText: row["answer_text"]
-        )
-    }
-
-    func memoryItem(from row: Row) -> MemoryItem {
-        MemoryItem(
-            id: row["id"],
-            spaceID: row["space_id"],
-            entryID: row["entry_id"],
-            text: row["text"],
-            note: row["explanation_native"]
         )
     }
 

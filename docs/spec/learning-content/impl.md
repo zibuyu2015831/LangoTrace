@@ -2,7 +2,7 @@
 
 状态：Current Implementation Map
 
-最后更新：2026-06-17
+最后更新：2027-01-01
 
 ## 1. 对应规范
 
@@ -49,9 +49,11 @@
 - 长文本在 UI / Store 层按 `LearningMaterialLengthEstimator` 阻断，避免直接发送给 Provider。
 - iPad `workspaceOverview` / route detail 和 macOS Today / Entries detail 均复用共享 `EntryDetailView` helper，注入与 iPhone 一致的生成、取消、learning text 保存、重新分析、原文更新和练习入口。iPad / macOS 仍需后续人工验收大屏布局、AI Provider 披露和创建入口保存失败恢复。
 
-## 3. 已知偏差
+- `LearningContentProjectionReader` 和同步桥从 `ActiveMemoryCandidateQuery` 读取有效候选。显式加入时，`GRDBMemoryItemRepository` 在写事务复查同一条件。重复分析使用新的批次标识，旧卡片的复习历史独立保留。
 
-- `LanguageSpaceRepository` 仍是空协议。
+## 3. 实现边界与已知偏差
+
+- `LanguageSpaceRepository` 的当前空间、增删改查和切换契约见 `LangoTraceData/DataBoundary.swift`。
 - Settings capability 仍通过 learning content repository 过渡提供；长期应拆为独立 provider，避免内容 repository 承担设置能力来源职责。
 - `GRDBLearningContentRepositoryBridge` 是旧同步 UI 协议到真实 GRDB repository 的过渡层；它已经不再返回 `unsaved-*` 内存 Entry，持久化失败会向上抛出。Bridge 读路径现在通过诊断事件报告失败而非静默吞错。后续 iPad / macOS 接入和更完整错误恢复时，应继续演进为 async facade。
 - `LearningContentRepository` 协议已标注文档注释说明主线程使用意图，完整 `@MainActor` 隔离推迟到 E0b。
@@ -61,21 +63,16 @@
 - Store 层 `contentEmpty` / `contentTooLong` / `operationInProgress` preflight 阻断会通过 App Shell action 写入本地 failed operation summary，不发送 Provider。
 - App Shell 创建 GRDB bridge 失败时使用显式 unavailable repository，不再 fallback 到 `InMemoryLearningContentRepository(seedEntries: [])`。
 - 当前真实学习材料请求支持 OpenAI Responses / OpenAI-compatible Chat；Anthropic / Gemini 学习材料请求体尚未接入，会按 unsupported provider / model 边界处理。
-- `GRDBLearningContentRepository` 已实现 `learningPracticeReadiness(for:) -> [String: Bool]` 聚合查询：通过 LEFT JOIN `practice_sessions` / `practice_recordings` / `media_artifacts` 链，推导每个 Entry 是否有对应学习材料（absent = noMaterial），有材料但无 completed recording（false = needsPractice），有材料且有 completed recording（true = practiceReady）；结果投影到 `LearningContentStore.practiceReadiness`，供 iPhone / iPad / macOS 筛选和状态 pill 使用。
-- `EntryTimeline.swift`（LangoTraceUI package）定义共享时间线类型：`EntryTimelineFilter`（all / photo / needsPractice / settled，settled 至 E7 前被 UI guard 屏蔽）、`EntryDayGroup`、`groupEntriesByDay()`、`EntryTimelineCounts`、`timelineCounts(entries:practiceReadiness:today:)`、`EntryMaterialStatus`（noMaterial / stale / fresh）、`materialStatus(entry:rendering:)` 和 `EntryMaterialStatusPill`；iPhone / iPad / macOS 三端共享这些类型，不重复维护平台专属筛选 enum。
-- 练习候选仍是候选入口；TTS、录音、真实练习评分、OCR 和同步尚未接入。
-- 导出、可恢复备份、FTS、向量索引和对象级同步尚未实现。
-- TTS、录音、Speech、OCR 和同步尚未接入。
-- 照片写作入口已落地：iPhone 记录 Hero「用照片开始」进入 `PhotoWritingView`，保存时通过 `PhotoWritingSaveCoordinator` 串联创建 `source = .photoWriting` 的 Entry 与 `PhotoWritingActions.importPhoto`；导入闭环调用 `PhotoImportPipeline`（EXIF GPS strip → hash → 缩略图 → staging → 原子 move → `GRDBEntryPhotoAttachmentRepository` 元数据事务）。照片导入失败是保存失败，会保留照片写作页、显示错误并回滚已创建 Entry，避免产生可见无附件 `photoWriting` 记录；只有 Entry 与照片附件都成功后才导航到记录详情。`EntryCard` 对 `photoWriting` 类型在右侧展示 44×44 缩略图；`EntryDetailView` 在原文卡片上方展示带背景、圆角、描边和高度上限的照片卡片，成功态使用缩放适配而不是裁切填充。两处展示通过 `PhotoDisplayActions` 环境值异步加载，不直接持有文件路径；详情页对加载中、附件缺失和解码失败显示同一外层 chrome 的可见降级态，不再静默隐藏照片区域。照片字节不发送 AI Provider。
+- `PracticeProgressQuery.readiness` 按当前材料、当前句和已完成跟读会话计算待练习状态。播放失败不会撤销已完成记录。`EntryTimelineFilter.settled` 使用已沉淀卡片对应的记录 ID。
+- 照片写作通过 `PhotoWritingSaveCoordinator` 协调记录和附件保存。导入处理与缩略图生成在本机执行。仅在用户另行触发看图写作且 Provider 支持并已启用图片输入时才可发图，见[请求规范](../005-ai-provider-prompt-and-privacy.md)。
+- 已有逐句 TTS、跟读录音和回放、听写与回译、FTS 本地搜索、记录与记忆的有限 JSON 导入导出。语音评分、OCR、可恢复备份、向量索引和跨设备同步仍待实现。各入口见[系统地图](../../architecture/002-system-map.md)。
 
 ## 4. 复查方法
 
+按变更涉及的包选择对应测试。候选读写可在本机运行以下命令。
+
 ```bash
-swift test --package-path Packages/LangoTraceData
-swift test --package-path Packages/LangoTraceAI
-swift test --package-path Packages/LangoTraceUI
-rg "GRDBLearningContentRepository|LearningMaterialGenerationActions|LearningMaterialGenerationService|EntryDetailView|PracticeSession" Packages/LangoTraceData Packages/LangoTraceAI Packages/LangoTraceUI LangoTraceApp
-scripts/verify.sh
+swift test --package-path Packages/LangoTraceData --jobs 2 --filter 'MemoryItemRepository|GRDBLearningContentRepository|LearningContentProjectionReader'
 ```
 
-如果 Data package 在某个阶段没有测试目标或没有测试用例，应在任务方案中记录实际 package 状态，并至少运行相关 UI / Core 测试和文档检查。
+跨包与三端构建走 [CI 工作流](../../development/002-ci-and-branch-workflow.md)。
