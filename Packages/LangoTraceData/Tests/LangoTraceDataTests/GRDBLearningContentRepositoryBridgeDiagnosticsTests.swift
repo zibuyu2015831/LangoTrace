@@ -42,6 +42,8 @@ struct GRDBLearningContentRepositoryBridgeDiagnosticsTests {
         #expect(event.createdAt == Date(timeIntervalSince1970: 100))
         let opAttr = event.attributes.first { $0.key == "repository_read_operation" }
         #expect(opAttr?.valueDescription == "entries")
+        let errorAttr = event.attributes.first { $0.key == "error_category" }
+        #expect(errorAttr?.valueDescription == "LearningContentRepositoryError")
     }
 
     @Test("practiceItems read failure emits diagnostic event")

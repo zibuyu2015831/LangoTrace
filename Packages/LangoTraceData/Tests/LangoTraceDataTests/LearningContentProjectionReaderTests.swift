@@ -277,6 +277,9 @@ struct LearningContentProjectionReaderTests {
         #expect(event.createdAt == Date(timeIntervalSince1970: 100))
         let operation = event.attributes.first { $0.key == "repository_read_operation" }
         #expect(operation?.valueDescription == "learningContentProjection")
+        let errorCategory = event.attributes.first { $0.key == "error_category" }
+        #expect(errorCategory?.valueDescription != "{broken")
+        #expect(errorCategory?.valueDescription != "")
     }
 }
 
