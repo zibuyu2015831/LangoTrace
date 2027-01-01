@@ -25,12 +25,9 @@ public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
         snapshot: PracticeSentenceSnapshot
     ) async throws -> PracticeSession {
         try await databaseQueue.write { db in
-            if let existing = try session(
-                materialID: snapshot.learningMaterialID,
-                sentenceID: snapshot.sentenceID,
-                sentenceIndex: snapshot.sentenceIndex,
-                exerciseType: snapshot.exerciseType,
-                db: db
+            let sentenceID = try currentSentenceID(for: snapshot, spaceID: languageSpaceID, db: db)
+            if let existing = try restoreSession(
+                for: snapshot, spaceID: languageSpaceID, sentenceID: sentenceID, db: db
             ) {
                 return try practiceSession(from: existing, db: db)
             }
@@ -52,7 +49,7 @@ public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
                     languageSpaceID,
                     snapshot.entryID,
                     snapshot.learningMaterialID,
-                    snapshot.sentenceID,
+                    sentenceID,
                     snapshot.sentenceIndex,
                     snapshot.targetTextSnapshot,
                     snapshot.translationSnapshot,
@@ -147,35 +144,7 @@ public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
         exerciseType: PracticeExerciseType
     ) async throws -> Set<String> {
         try await databaseQueue.read { db in
-            let rows = try Row.fetchAll(
-                db,
-                sql: """
-                SELECT DISTINCT practice_sessions.sentence_id
-                FROM practice_sessions
-                WHERE practice_sessions.learning_material_id = ?
-                  AND practice_sessions.exercise_type = ?
-                  AND practice_sessions.sentence_id IS NOT NULL
-                  AND practice_sessions.soft_deleted_at IS NULL
-                  AND (
-                    practice_sessions.status = 'completed'
-                    OR EXISTS (
-                        SELECT 1
-                        FROM practice_recordings
-                        WHERE practice_recordings.session_id = practice_sessions.id
-                          AND practice_recordings.status = 'ready'
-                          AND practice_recordings.invalidated_at IS NULL
-                    )
-                    OR EXISTS (
-                        SELECT 1
-                        FROM practice_text_attempts
-                        WHERE practice_text_attempts.session_id = practice_sessions.id
-                          AND practice_text_attempts.soft_deleted_at IS NULL
-                    )
-                  )
-                """,
-                arguments: [materialID, exerciseType.rawValue]
-            )
-            return Set(rows.compactMap { row in row["sentence_id"] as String? })
+            try PracticeProgressQuery.completedSentenceIDs(db: db, materialID: materialID, exerciseType: exerciseType)
         }
     }
 
@@ -183,8 +152,12 @@ public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
         try await databaseQueue.write { db in
             guard try Int.fetchOne(
                 db,
-                sql: "SELECT COUNT(*) FROM practice_sessions WHERE id = ? AND soft_deleted_at IS NULL",
-                arguments: [draft.sessionID]
+                sql: """
+                SELECT 1 FROM practice_sessions
+                WHERE id = ? AND language_space_id = ? AND exercise_type = ?
+                  AND exercise_type IN ('dictation', 'backtranslation') AND soft_deleted_at IS NULL
+                """,
+                arguments: [draft.sessionID, draft.languageSpaceID, draft.exerciseType.rawValue]
             ) == 1 else {
                 throw PracticeRepositoryError.sessionNotFound
             }
@@ -269,40 +242,56 @@ private extension GRDBPracticeRepository {
         )
     }
 
-    func session(
-        materialID: String,
-        sentenceID: String?,
-        sentenceIndex: Int,
-        exerciseType: PracticeExerciseType,
-        db: Database
-    ) throws -> Row? {
-        if let sentenceID {
-            return try Row.fetchOne(
-                db,
-                sql: """
-                SELECT * FROM practice_sessions
-                WHERE learning_material_id = ?
-                  AND sentence_id = ?
-                  AND exercise_type = ?
-                  AND soft_deleted_at IS NULL
-                LIMIT 1
-                """,
-                arguments: [materialID, sentenceID, exerciseType.rawValue]
-            )
+    func currentSentenceID(for snapshot: PracticeSentenceSnapshot, spaceID: String, db: Database) throws -> String {
+        guard let id = try String.fetchOne(
+            db,
+            sql: """
+            SELECT sentence.id
+            FROM learning_material_sentences sentence
+            JOIN learning_materials lm ON lm.id = sentence.material_id
+            JOIN entries e ON e.id = lm.entry_id AND e.space_id = lm.space_id
+            JOIN language_spaces space ON space.id = e.space_id
+            WHERE space.id = ? AND e.id = ? AND lm.id = ?
+              AND space.deleted_at IS NULL AND e.deleted_at IS NULL
+              AND lm.deleted_at IS NULL AND lm.is_current = 1
+              AND sentence.position = ? AND sentence.target_sentence = ?
+            """,
+            arguments: [
+                spaceID, snapshot.entryID, snapshot.learningMaterialID,
+                snapshot.sentenceIndex, snapshot.targetTextSnapshot,
+            ]
+        ), snapshot.sentenceID == nil || snapshot.sentenceID == id else {
+            throw PracticeRepositoryError.sessionNotFound
         }
-        return try Row.fetchOne(
+        return id
+    }
+
+    func restoreSession(
+        for snapshot: PracticeSentenceSnapshot, spaceID: String, sentenceID: String, db: Database
+    ) throws -> Row? {
+        // Reanalysis sets the sentence FK to NULL. Only reconnect a matching
+        // snapshot, preserving attempts, recording ownership and capture time.
+        guard let row = try Row.fetchOne(
             db,
             sql: """
             SELECT * FROM practice_sessions
-            WHERE learning_material_id = ?
-              AND sentence_id IS NULL
-              AND sentence_index = ?
-              AND exercise_type = ?
-              AND soft_deleted_at IS NULL
+            WHERE language_space_id = ? AND entry_id = ? AND learning_material_id = ?
+              AND sentence_index = ? AND exercise_type = ? AND soft_deleted_at IS NULL
+              AND (sentence_id = ? OR (sentence_id IS NULL AND target_text_snapshot = ?))
+            ORDER BY sentence_id IS NOT NULL DESC, updated_at DESC, id DESC
             LIMIT 1
             """,
-            arguments: [materialID, sentenceIndex, exerciseType.rawValue]
-        )
+            arguments: [
+                spaceID, snapshot.entryID, snapshot.learningMaterialID, snapshot.sentenceIndex,
+                snapshot.exerciseType.rawValue, sentenceID, snapshot.targetTextSnapshot,
+            ]
+        ) else { return nil }
+        if (row["sentence_id"] as String?) == nil {
+            let id: String = row["id"]
+            try db.execute(sql: "UPDATE practice_sessions SET sentence_id = ? WHERE id = ?", arguments: [sentenceID, id])
+            return try session(id: id, db: db)
+        }
+        return row
     }
 
     func textAttempt(id: String, db: Database) throws -> Row? {

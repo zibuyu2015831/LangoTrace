@@ -11,6 +11,50 @@ enum PracticeProgressQuery {
           OR (ps.sentence_id IS NULL AND sentence.target_sentence = ps.target_text_snapshot))
     """
 
+    private static let hasPracticeEvidence = """
+    ps.status = 'completed'
+      OR EXISTS (
+          SELECT 1 FROM practice_recordings pr
+          WHERE pr.session_id = ps.id AND pr.language_space_id = ps.language_space_id
+            AND pr.status = 'ready'
+            AND pr.invalidated_at IS NULL
+      )
+      OR EXISTS (
+          SELECT 1 FROM practice_text_attempts pta
+          WHERE pta.session_id = ps.id AND pta.language_space_id = ps.language_space_id
+            AND pta.soft_deleted_at IS NULL
+      )
+    """
+
+    static func completedSentenceIDs(
+        db: Database, materialID: String, exerciseType: PracticeExerciseType
+    ) throws -> Set<String> {
+        let cursor = try String.fetchCursor(
+            db,
+            sql: """
+            SELECT DISTINCT sentence.id
+            FROM practice_sessions ps
+            JOIN learning_materials lm ON lm.id = ps.learning_material_id
+              AND lm.entry_id = ps.entry_id AND lm.space_id = ps.language_space_id
+            JOIN entries e ON e.id = lm.entry_id AND e.space_id = lm.space_id
+            JOIN language_spaces space ON space.id = e.space_id
+            \(currentSentenceJoin)
+            WHERE ps.learning_material_id = ? AND ps.exercise_type = ?
+              AND ps.soft_deleted_at IS NULL
+              AND lm.is_current = 1 AND lm.deleted_at IS NULL
+              AND e.deleted_at IS NULL AND space.deleted_at IS NULL
+              AND (\(hasPracticeEvidence))
+            """,
+            arguments: [materialID, exerciseType.rawValue]
+        )
+        var ids = Set<String>()
+        while let id = try cursor.next() {
+            try Task.checkCancellation()
+            ids.insert(id)
+        }
+        return ids
+    }
+
     /// The timeline tracks a completed shadowing session even if playback later fails.
     static func readiness(db: Database, spaceID: String) throws -> [String: Bool] {
         let cursor = try Row.fetchCursor(
@@ -53,18 +97,7 @@ enum PracticeProgressQuery {
             sql: """
             SELECT ps.entry_id,
                    COUNT(DISTINCT CASE
-                       WHEN ps.status = 'completed'
-                         OR EXISTS (
-                             SELECT 1 FROM practice_recordings pr
-                             WHERE pr.session_id = ps.id AND pr.language_space_id = ps.language_space_id
-                               AND pr.status = 'ready'
-                               AND pr.invalidated_at IS NULL
-                         )
-                         OR EXISTS (
-                             SELECT 1 FROM practice_text_attempts pta
-                             WHERE pta.session_id = ps.id AND pta.language_space_id = ps.language_space_id
-                               AND pta.soft_deleted_at IS NULL
-                         )
+                       WHEN \(hasPracticeEvidence)
                        THEN ps.sentence_index
                    END) AS completed_count,
                    COUNT(DISTINCT CASE
