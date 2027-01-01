@@ -104,45 +104,40 @@ private extension GRDBLocalSearchRepository {
         let arguments: StatementArguments
         if useTrigram {
             sql = """
-            SELECT object_kind, object_id, space_id, reading_block_index, title, body
-            FROM (
-              SELECT object_kind, object_id, space_id, reading_block_index, title, body,
-                     rank AS match_rank,
-                     ROW_NUMBER() OVER (
-                       PARTITION BY object_kind ORDER BY rank, rowid
-                     ) AS group_rank
+            WITH ranked AS (
+              SELECT rowid AS hit_row, ROW_NUMBER() OVER (
+                PARTITION BY object_kind ORDER BY rank, rowid
+              ) AS group_rank
               FROM search_index
               WHERE space_id = ? AND search_index MATCH ?
             )
-            WHERE group_rank <= ?
-            ORDER BY match_rank, object_kind
+            SELECT s.object_kind, s.object_id, s.space_id, s.reading_block_index, s.title, s.body
+            FROM ranked CROSS JOIN search_index AS s ON s.rowid = ranked.hit_row
+            WHERE ranked.group_rank <= ?
+            ORDER BY s.object_kind, ranked.group_rank
             """
             arguments = [spaceID, trigramMatch(query), perGroupLimit]
         } else {
             let like = "%\(escapeLike(query))%"
             sql = """
             SELECT object_kind, object_id, space_id, reading_block_index, title, body
-            FROM (
-              SELECT object_kind, object_id, space_id, reading_block_index, title, body,
-                     ROW_NUMBER() OVER (
-                       PARTITION BY object_kind ORDER BY rowid
-                     ) AS group_rank
-              FROM search_index
-              WHERE space_id = ? AND (title LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')
-            )
-            WHERE group_rank <= ?
-            ORDER BY object_kind, group_rank
+            FROM search_index
+            WHERE space_id = ? AND (title LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')
+            ORDER BY rowid
             """
-            arguments = [spaceID, like, like, perGroupLimit]
+            arguments = [spaceID, like, like]
         }
         var perGroupCount: [SearchObjectKind: Int] = [:]
         var hits: [SearchHit] = []
-        let rows = try Row.fetchAll(db, sql: sql, arguments: arguments)
-        for row in rows {
+        var remainingGroups = SearchObjectKind.allCases.count
+        let rows = try Row.fetchCursor(db, sql: sql, arguments: arguments)
+        while remainingGroups > 0, let row = try rows.next() {
+            try Task.checkCancellation()
             guard let kind = SearchObjectKind(rawValue: row["object_kind"] as String) else { continue }
             let count = perGroupCount[kind] ?? 0
             guard count < perGroupLimit else { continue }
             perGroupCount[kind] = count + 1
+            if count + 1 == perGroupLimit { remainingGroups -= 1 }
             let title = row["title"] as String
             let body = row["body"] as String
             let snippet = Self.snippet(from: body, query: query)
