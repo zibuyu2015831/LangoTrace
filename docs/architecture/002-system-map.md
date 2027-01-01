@@ -141,6 +141,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 4. 用户显式触发 probe 时，服务发送固定低敏请求，例如文本回复、JSON 输出、语言支持、图片理解和 TTS probe。
 5. probe 结果写入 validation event 和 UI 结果状态。
 6. 配置和请求日志的数据库读取错误由设置页显式展示。请求历史支持重试，旧请求不能覆盖更新的结果。日志保留不含正文的请求元数据，见[隐私规范](../spec/005-ai-provider-prompt-and-privacy.md)。
+7. App 启动与默认配置保存共用 `AIRequestPreviewStore`。iPad、Mac 从中读取无正文的材料预览。保存时先移除旧接收方，待并发保存全部结束后重读数据库的启用文本端点，忽略过期读取。失败时不从草稿推断接收方。实际生成仍单独读取当前配置。
 
 关键文件：
 
