@@ -63,6 +63,7 @@ private struct CompanionConversation: View {
                 )) {
                     localizedText(CompanionChatCopy.memoryToggleKey)
                 }
+                .disabled(!store.canChangePreferences)
             }
             ToolbarItem(placement: .secondaryAction) {
                 Toggle(isOn: Binding(
@@ -71,6 +72,7 @@ private struct CompanionConversation: View {
                 )) {
                     localizedText(CompanionChatCopy.gentleRecastToggleKey)
                 }
+                .disabled(!store.canChangePreferences)
             }
             ToolbarItem(placement: .primaryAction) {
                 Button(role: .destructive) {
@@ -145,6 +147,12 @@ private struct CompanionConversation: View {
         }
         .frame(minWidth: 280, minHeight: 260)
     }
+}
+
+extension CompanionConversation {
+    private var showsStreamingReply: Bool {
+        store.isSending && !store.inFlightReply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     private var transcript: some View {
         ScrollView {
@@ -169,9 +177,7 @@ private struct CompanionConversation: View {
                 // Transient streaming bubble (LM03-S3a): grows as deltas arrive, then
                 // is replaced by the persisted assistant message on completion. Skip
                 // whitespace-only partials so an empty bubble never flashes.
-                if store.isSending,
-                   !store.inFlightReply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                {
+                if showsStreamingReply {
                     bubble(text: store.inFlightReply, isUser: false)
                 }
                 if let failure = store.loadFailure {

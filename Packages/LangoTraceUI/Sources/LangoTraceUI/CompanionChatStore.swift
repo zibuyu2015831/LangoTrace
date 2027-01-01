@@ -183,18 +183,42 @@ final class CompanionChatStore: ObservableObject {
         }
     }
 
-    /// Flips the per-conversation toggle and persists it.
+    var canChangePreferences: Bool {
+        phase == .ready && threadID != nil && !isMutating
+    }
+
     func setUsesLearnerProfile(_ enabled: Bool) async {
         guard let threadID else { return }
-        mutationFailure = nil
-        do {
+        await savePreference {
             try await actions.setUsesLearnerProfile(threadID, enabled)
+        } commit: {
             usesLearnerProfile = enabled
-        } catch let failure as CompanionMutationFailure {
-            mutationFailure = failure
-        } catch {
-            mutationFailure = .other
         }
+    }
+
+    func setGentleRecast(_ enabled: Bool) async {
+        await savePreference {
+            try await actions.setGentleRecast(spaceID, enabled)
+        } commit: {
+            gentleRecastEnabled = enabled
+        }
+    }
+
+    /// Do not start a new turn with the previous preference while a save is pending.
+    private func savePreference(_ write: () async throws -> Void, commit: () -> Void) async {
+        guard canChangePreferences else { return }
+        let generation = loadGeneration
+        mutationFailure = nil
+        isMutating = true
+        do {
+            try await write()
+            guard generation == loadGeneration else { return }
+            commit()
+        } catch {
+            guard generation == loadGeneration else { return }
+            mutationFailure = error as? CompanionMutationFailure ?? .other
+        }
+        isMutating = false
     }
 
     /// Swaps in the environment-injected actions (created `.disabled` before the
@@ -317,7 +341,11 @@ final class CompanionChatStore: ObservableObject {
         guard canRetryEarlierMessages else { return }
         await loadEarlierMessages()
     }
+}
 
+// MARK: - Conversation operations
+
+extension CompanionChatStore {
     func send() async {
         let text = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canSend, let threadID else { return }
@@ -369,20 +397,6 @@ final class CompanionChatStore: ObservableObject {
         inFlightReply = ""
         isSending = false
         activeCancellation = nil
-    }
-
-    /// Flips the space persona's gentle-recast posture and persists it (LM03-S3a).
-    /// The App does a read-modify-write so tone / formality are preserved.
-    func setGentleRecast(_ enabled: Bool) async {
-        mutationFailure = nil
-        do {
-            try await actions.setGentleRecast(spaceID, enabled)
-            gentleRecastEnabled = enabled
-        } catch let failure as CompanionMutationFailure {
-            mutationFailure = failure
-        } catch {
-            mutationFailure = .other
-        }
     }
 
     /// True when extraction can run: the thread has at least one message and no
