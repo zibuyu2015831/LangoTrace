@@ -36,9 +36,13 @@
 - 聊天反哺候选：`companion_memory_candidates`（v31，独立表，`thread_id` / `message_id` 弱引用，无 entry / material）。
 - 两表**同 `kind` 枚举、同 `status='candidate'` 生命周期、同派生数据分类**，但物理分离（plan §D1：`memory_candidates` 的 NOT NULL FK 物理排斥聊天行；改可空需 12 步整表重建，触碰学习内容主路径，S2a 不做）。
 
-### 后续（plan 10/11 deposit 管线落地时）
+### 2027-01-01 实现核对
 
-- 候选 deposit（升级为记忆条目 `learner_memory_facts` 主数据）落地时，需要**统一评审面**：要么读两表 union，要么届时再评估是否物理合并。
+语伴候选和学习材料候选均显式加入当前空间的 `memory_items`，不进入系统级生活事实 `learner_memory_facts`。早期设想中混淆两类记忆会扩大可见范围，应以[存储规范](../../spec/007-data-storage-migration-export-and-attachments.md)和系统地图 §4.12 为准。无来源消息的候选可继续加入复习，语伴难度默认 medium。
+
+### 后续统一评审面
+
+- 若提供统一的候选评审面，可读取两张候选表的并集，届时再评估是否物理合并。
 - 合并决策点应一并解决：difficulty 列（`memory_candidates` 有、`companion_memory_candidates` 无）、来源标注（entry / material vs thread / message）、source-deleted 候选的展示与可 deposit 性。
 - 在评审面统一前，两表分离是可接受的早期状态；本备忘录记为未来切片，不在 S2a。
 

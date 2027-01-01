@@ -64,7 +64,7 @@ struct DeriveBandSourceTests {
     }
 
     @Test("band feeds only derive: AI request keeps the static proficiency, mode follows band")
-    func bandOnlyFeedsDeriveNotAIRequests() async {
+    func bandOnlyFeedsDeriveNotAIRequests() async throws {
         let recorder = RequestRecorder()
         let store = makeStore(
             bandLevel: .a2,
@@ -81,14 +81,14 @@ struct DeriveBandSourceTests {
 
         store.selectText("word", sentenceID: "s1")
         store.explainSelection()
-        // Allow the explanation task to run.
-        try? await Task.sleep(for: .milliseconds(50))
-
-        let request = await recorder.last()
+        let explanation = try #require(store.explanationTask)
+        await explanation.value
+        let recorded = await recorder.last()
+        let request = try #require(recorded)
         // :96 explanationLanguageMode follows the band...
-        #expect(request?.explanationLanguageMode == .sourceLanguage)
+        #expect(request.explanationLanguageMode == .sourceLanguage)
         // ...but :95 proficiencyLevelCode is still the static seed (band never flows here).
-        #expect(request?.proficiencyLevelCode == "B1")
+        #expect(request.proficiencyLevelCode == "B1")
     }
 
     @Test("stale band result is discarded after document replacement")

@@ -381,7 +381,7 @@ struct ReadingDocumentStoreAITests {
     }
 
     @Test("updating the language context refreshes the next explanation request")
-    func updatingLanguageContextRefreshesNextExplanationRequest() async {
+    func updatingLanguageContextRefreshesNextExplanationRequest() async throws {
         let recorder = RequestRecorder()
         let store = ReadingDocumentStore(
             documentID: "doc-1",
@@ -407,12 +407,13 @@ struct ReadingDocumentStoreAITests {
 
         store.selectText("bonjour", sentenceID: "sentence-1")
         store.explainSelection()
-        try? await Task.sleep(for: .milliseconds(30))
-
-        let request = await recorder.last()
-        #expect(request?.nativeLanguageCode == "ja")
-        #expect(request?.targetLanguageCode == "fr")
-        #expect(request?.proficiencyLevelCode == "B2")
+        let explanation = try #require(store.explanationTask)
+        await explanation.value
+        let recorded = await recorder.last()
+        let request = try #require(recorded)
+        #expect(request.nativeLanguageCode == "ja")
+        #expect(request.targetLanguageCode == "fr")
+        #expect(request.proficiencyLevelCode == "B2")
     }
 }
 

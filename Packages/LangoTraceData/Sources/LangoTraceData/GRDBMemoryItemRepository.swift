@@ -27,22 +27,7 @@ public struct GRDBMemoryItemRepository: MemoryItemRepository, @unchecked Sendabl
             if let existing = try Self.fetchByCandidate(db, spaceID: input.spaceID, candidateID: input.sourceCandidateID) {
                 return existing
             }
-            let item = DepositedMemoryItem(
-                id: id,
-                spaceID: input.spaceID,
-                entryID: input.entryID,
-                sourceKind: .candidate,
-                sourceCandidateID: input.sourceCandidateID,
-                kind: input.kind,
-                text: input.text,
-                note: input.note,
-                exampleTarget: input.exampleTarget,
-                exampleNative: input.exampleNative,
-                difficulty: input.difficulty,
-                createdAt: now
-            )
-            try Self.insert(item, in: db)
-            return item
+            return try Self.insert(input, id: id, now: now, using: Self.makeInsertStatement(db))
         }
     }
 
@@ -123,7 +108,7 @@ public struct GRDBMemoryItemRepository: MemoryItemRepository, @unchecked Sendabl
                 difficulty: difficulty,
                 createdAt: now
             )
-            try Self.insert(item, in: db)
+            try Self.insert(item, using: Self.makeInsertStatement(db))
             return item
         }
     }
@@ -233,16 +218,45 @@ public struct GRDBMemoryItemRepository: MemoryItemRepository, @unchecked Sendabl
     }
 }
 
-private extension GRDBMemoryItemRepository {
-    static func insert(_ item: DepositedMemoryItem, in db: Database) throws {
-        try db.execute(
+extension GRDBMemoryItemRepository {
+    @discardableResult
+    static func insert(
+        _ input: MemoryDepositInput, id: String, now: Date, using statement: Statement
+    ) throws -> DepositedMemoryItem {
+        let item = DepositedMemoryItem(
+            id: id,
+            spaceID: input.spaceID,
+            entryID: input.entryID,
+            sourceKind: .candidate,
+            sourceCandidateID: input.sourceCandidateID,
+            kind: input.kind,
+            text: input.text,
+            note: input.note,
+            exampleTarget: input.exampleTarget,
+            exampleNative: input.exampleNative,
+            difficulty: input.difficulty,
+            createdAt: now
+        )
+        try insert(item, using: statement)
+        return item
+    }
+
+    static func makeInsertStatement(_ db: Database) throws -> Statement {
+        try db.makeStatement(
             sql: """
             INSERT INTO memory_items (
                 id, space_id, entry_id, source_kind, source_candidate_id, kind, text, note,
                 example_target, example_native, difficulty, review_state, review_rung,
                 review_due_at, last_reviewed_at, review_count, mastered_at, created_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', 0, NULL, NULL, 0, NULL, ?)
-            """,
+            """
+        )
+    }
+}
+
+private extension GRDBMemoryItemRepository {
+    static func insert(_ item: DepositedMemoryItem, using statement: Statement) throws {
+        try statement.execute(
             arguments: [
                 item.id, item.spaceID, item.entryID, item.sourceKind.rawValue, item.sourceCandidateID,
                 item.kind.rawValue, item.text, item.note, item.exampleTarget, item.exampleNative,
