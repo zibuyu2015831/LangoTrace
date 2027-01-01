@@ -279,11 +279,13 @@ public struct GRDBCompanionRepository: Sendable {
     public func appendCompanionCandidates(
         threadID: String,
         messageID: String?,
-        candidates: [CompanionMemoryCandidate]
+        candidates: [CompanionMemoryCandidate],
+        expecting revision: CompanionHistoryRevision? = nil
     ) throws {
-        guard !candidates.isEmpty else { return }
+        guard !candidates.isEmpty || revision != nil else { return }
         try writer.write { db in
-            guard let spaceID = try String.fetchOne(
+            try Self.requireCurrent(revision, threadID: threadID, in: db)
+            guard !candidates.isEmpty, let spaceID = try String.fetchOne(
                 db,
                 sql: "SELECT space_id FROM companion_threads WHERE id = ?",
                 arguments: [threadID]

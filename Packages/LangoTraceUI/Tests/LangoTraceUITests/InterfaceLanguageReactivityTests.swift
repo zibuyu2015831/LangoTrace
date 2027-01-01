@@ -40,6 +40,7 @@ struct InterfaceLanguageReactivityTests {
         #expect(view.contains("localizedString(\"common.close\", locale: locale)"))
         #expect(!view.contains("localizedText("))
         #expect(!view.contains(".id(locale"))
+        #expect(view.contains(".id(spaceID)"))
         #expect(view.contains("Text(hit.title)"))
         #expect(view.contains("Text(hit.snippet)"))
         let chinese = Locale(identifier: "zh-Hans")

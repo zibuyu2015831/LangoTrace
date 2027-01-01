@@ -4,7 +4,7 @@
 
 ## 最新状态摘要
 
-- 最近审查轮次：`2027-01-01-companion-history-and-entry-scope`。
+- 最近审查轮次：`2027-01-01-companion-consent-and-operations`。
 - 最近完成时间：2027-01-01。
 - 待用户澄清的问题数：0。
 - 延后项：3。
@@ -13,6 +13,7 @@
 
 | 轮次 ID | 类型 | 启动时间 | 完成时间 | 状态 | 当前事实源 | 后续覆盖记录 | 可作为依据 | 链接 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `2027-01-01-companion-consent-and-operations` | 专项审查 | 2027-01-01 | 2027-01-01 | Verified | `docs/README.md`、`docs/architecture/002-system-map.md`、规范 008、本地回归 | none | Yes | [README](rounds/2027-01-01-companion-consent-and-operations/README.md) |
 | `2027-01-01-companion-history-and-entry-scope` | 专项审查 | 2027-01-01 | 2027-01-01 | Verified | `docs/architecture/002-system-map.md`、规范 008、本地回归 | none | Yes | [README](rounds/2027-01-01-companion-history-and-entry-scope/README.md) |
 | `2027-01-01-reading-resume-and-context` | 专项审查 | 2027-01-01 | 2027-01-01 | Verified | `docs/README.md`、`docs/architecture/002-system-map.md`、规范 002、012 | none | Yes | [README](rounds/2027-01-01-reading-resume-and-context/README.md) |
 | `2027-01-01-practice-transfer-search` | 专项审查 | 2027-01-01 | 2027-01-01 | Verified | `docs/README.md`、`docs/architecture/002-system-map.md`、规范 002、007、009、013 | none | Yes | [README](rounds/2027-01-01-practice-transfer-search/README.md) |

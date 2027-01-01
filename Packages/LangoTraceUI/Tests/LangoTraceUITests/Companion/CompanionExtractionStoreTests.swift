@@ -24,7 +24,7 @@ struct CompanionExtractionStoreTests {
     }
 
     private func makeStore(
-        extract: @escaping @Sendable (String) async -> CompanionExtractionOutcome
+        extract: @escaping @Sendable (CompanionExtractionContext) async -> CompanionExtractionOutcome
     ) -> CompanionChatStore {
         let actions = CompanionChatActions(
             loadThread: { _, _ in CompanionLoadedThread(threadID: "t1", messages: [message("u1")]) },
@@ -102,7 +102,44 @@ struct CompanionExtractionStoreTests {
         #expect(store.lastExtractionCount == 1)
     }
 
+    @Test("The toolbar selects the recent 50 and a message action can select an earlier window")
+    func extractionSelection() async {
+        var actions = CompanionChatActions.disabled
+        let loaded = (0 ..< 75).map { message("m\($0)") }
+        let previous = candidate("old")
+        let requests = SelectionProbe()
+        actions.loadThread = { _, _ in CompanionLoadedThread(threadID: "t1", messages: loaded) }
+        actions.extract = { context in
+            #expect(context.threadID == "t1")
+            #expect(context.spaceID == "s1")
+            #expect(!context.isCancelled())
+            await requests.record(context.messageIDs)
+            switch context.messageIDs.last {
+            case "m74": #expect(context.messageIDs == loaded.suffix(50).map(\.id))
+            case "m4": #expect(context.messageIDs == loaded.prefix(5).map(\.id))
+            default: Issue.record("Unexpected window")
+            }
+            return .extracted([previous], addedCount: 0)
+        }
+        let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
+        await store.load()
+        await store.extractCandidates()
+        #expect(store.lastExtractionCount == 0)
+        #expect(store.candidates.map(\.id) == ["old"])
+        await store.extractCandidates(through: "m4")
+        await store.extractCandidates(through: "missing")
+        #expect(await requests.counts == [50, 5])
+    }
+
     private final class FlipBox: @unchecked Sendable {
         var firstCall = true
+    }
+}
+
+private actor SelectionProbe {
+    private(set) var counts: [Int] = []
+
+    func record(_ selection: [String]) {
+        counts.append(selection.count)
     }
 }

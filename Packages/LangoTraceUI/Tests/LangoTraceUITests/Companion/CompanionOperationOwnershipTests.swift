@@ -77,7 +77,7 @@ struct CompanionOperationOwnershipTests {
         let old = OperationGate()
         let latest = OperationGate()
         var actions = actions
-        actions.extractWithCancellation = { _, _ in
+        actions.extract = { _ in
             await old.pause()
             return .extracted([])
         }
@@ -85,7 +85,7 @@ struct CompanionOperationOwnershipTests {
         await store.load()
         let first = Task { await store.extractCandidates() }
         await old.started()
-        actions.extractWithCancellation = { _, _ in
+        actions.extract = { _ in
             await latest.pause()
             return .extracted([])
         }
@@ -106,7 +106,7 @@ struct CompanionOperationOwnershipTests {
     func noEmptyExtraction() async {
         var actions = actions
         actions.loadThread = { _, _ in CompanionLoadedThread(threadID: "t", messages: []) }
-        actions.extractWithCancellation = { _, _ in
+        actions.extract = { _ in
             Issue.record("Empty conversation should never reach the action")
             return .extracted([])
         }

@@ -43,6 +43,48 @@ struct CompanionRefluxMigrationAndRepositoryTests {
         )
     }
 
+    @Test("Only the exact contiguous, space-scoped selection may be extracted")
+    func extractionWindow() throws {
+        let database = try makeDatabase()
+        try database.writer.write { try seedSpace($0, id: "s1") }
+        let repository = GRDBCompanionRepository(writer: database.writer)
+        let thread = try repository.loadOrCreateThread(spaceID: "s1")
+        var ids: [String] = []
+        for _ in 0 ..< 26 {
+            let pair = try repository.appendTurn(
+                threadID: thread.id, userInput: "one", assistantText: "two", targetLanguageCode: "en"
+            )
+            ids.append(contentsOf: [pair.user.id, pair.assistant.id])
+        }
+        let requested = Array(ids.prefix(50))
+        let window = try repository.extractionWindow(threadID: thread.id, spaceID: "s1", messageIDs: requested)
+        #expect(window.messages.map(\.id) == requested)
+        for invalid in [[], ids, [ids[1], ids[0]], [ids[0], ids[2]], [ids[0], ids[0]], ["missing"]] {
+            #expect(throws: CompanionLoadFailure.unavailable) {
+                try repository.extractionWindow(threadID: thread.id, spaceID: "s1", messageIDs: invalid)
+            }
+        }
+        #expect(throws: CompanionLoadFailure.unavailable) {
+            try repository.extractionWindow(threadID: thread.id, spaceID: "s2", messageIDs: requested)
+        }
+        try repository.clearThread(threadID: thread.id)
+        #expect(throws: CompanionMutationFailure.unavailable) {
+            try repository.appendCompanionCandidates(
+                threadID: thread.id, messageID: nil, candidates: [makeCandidate(id: "late", createdAt: Date())],
+                expecting: window.revision
+            )
+        }
+        #expect(throws: CompanionMutationFailure.unavailable) {
+            try repository.appendCompanionCandidates(
+                threadID: thread.id, messageID: nil, candidates: [], expecting: window.revision
+            )
+        }
+        #expect(try repository.companionCandidates(spaceID: "s1").isEmpty)
+        #expect(throws: CompanionLoadFailure.unavailable) {
+            try repository.extractionWindow(threadID: thread.id, spaceID: "s1", messageIDs: requested)
+        }
+    }
+
     // MARK: - Migration
 
     @Test("companionCandidatesTableExistsAfterV31")
