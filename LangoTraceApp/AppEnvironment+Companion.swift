@@ -747,12 +747,11 @@ private func companionStyleDescriptor(
         blindSpotProvider: GRDBLearnerBlindSpotProvider(reader: database.reader)
     )
     let seedLevel = LanguageLevel(rawValue: space.level) ?? .a1
-    let imprint = try styleProvider.styleImprint()
-    let band = try bandProvider.band(languageCode: space.targetLanguageCode, seedLevel: seedLevel)
-    return CompanionStyleProjection.project(
+    let imprint = try styleProvider.styleImprint(nativeLanguageCode: space.nativeLanguageCode)
+    return try CompanionStyleProjection.project(
         imprint: imprint,
         nativeLanguageCode: space.nativeLanguageCode,
-        band: band
+        band: bandProvider.band(languageCode: space.targetLanguageCode, seedLevel: seedLevel)
     )
 }
 

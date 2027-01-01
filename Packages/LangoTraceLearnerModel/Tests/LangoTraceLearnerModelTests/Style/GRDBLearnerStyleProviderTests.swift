@@ -162,4 +162,52 @@ struct GRDBLearnerStyleProviderTests {
         #expect(result?.language.hasPrefix("en") == true)
         #expect((result?.confidence ?? 0) > 0)
     }
+
+    @Test("A scoped style read detects only matching primary languages and preserves regional groups")
+    func scopedReads() throws {
+        let detector = StubDetector { text in
+            #expect(!text.hasPrefix("excluded"))
+            return ("zh", 0.98)
+        }
+        let (provider, queue) = try makeProvider(detector: detector)
+        try queue.write { db in
+            for (index, code) in ["zh-Hant", "ZH-Hans", "ja", "zho"].enumerated() {
+                try seedSpace(db, id: "space\(index)", native: code, target: "en")
+                let body = index < 2 ? "这是一个测试句子。" : "excluded unrelated writing"
+                try seedEntry(db, id: "e\(index)", spaceID: "space\(index)", body: body)
+            }
+        }
+        let groups = try provider.styleImprint(nativeLanguageCode: "zh-CN").groups
+        #expect(groups.map(\.nativeLanguageCode) == ["zh-Hant", "ZH-Hans"])
+        #expect(groups.flatMap(\.evidence).map(\.sourceID) == ["e0", "e1"])
+        #expect(try provider.styleImprint(nativeLanguageCode: "en").groups.isEmpty)
+    }
+
+    @Test("Vocabulary counts and evidence remain stable over many entries")
+    func accumulatedVocabulary() throws {
+        let (provider, queue) = try makeProvider(detector: StubDetector { _ in ("en", 0.99) })
+        let sample = ProcessInfo.processInfo.environment["LANGOTRACE_STYLE_BENCHMARK"] == "1"
+        let count = sample ? 4000 : 100
+        try queue.write { db in
+            try seedSpace(db, id: "en", native: "en", target: "fr")
+            try seedSpace(db, id: "ja", native: "ja", target: "en")
+            for index in 0 ..< count {
+                try seedEntry(db, id: "e\(index)", spaceID: "en", body: "Hello word\(index).")
+            }
+            try seedEntry(db, id: "jp", spaceID: "ja", body: "今日は本当に良い天気です。")
+        }
+        let clock = ContinuousClock()
+        var durations: [Duration] = []
+        for _ in 0 ..< (sample ? 5 : 1) {
+            let start = clock.now
+            let imprint = try provider.styleImprint(nativeLanguageCode: "en-US")
+            durations.append(start.duration(to: clock.now))
+            let group = try #require(imprint.groups.first)
+            #expect(group.evidence.count == 20)
+            #expect(group.sampleCount == count)
+            #expect(group.metrics.averageSentenceLength == 2)
+            #expect(group.metrics.vocabularyRichness == Double(count + 1) / Double(2 * count))
+        }
+        if sample { print("benchmark: style median \(durations.sorted()[2])") }
+    }
 }
