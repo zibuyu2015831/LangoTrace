@@ -35,6 +35,8 @@ Reading import is adapter-based. The active vertical slice enables only:
 
 Future descriptors may exist for EPUB, PDF and HTML clip, but disabled descriptors must not create ready documents. File import must evaluate file type and byte metadata before reading the full body. The app must not persist external absolute paths, security-scoped URLs or user directory structure.
 
+For new imports, take the format, ID and version from the enabled registry descriptor. Preserve historical provenance. A filename must have an actual supported extension. Bind preparation to the originating space session, even if the same space is selected again later. Reject duplicate submissions while an import is pending. A failed paste stays editable in the current session. Changing spaces closes the importer and clears its transient drafts.
+
 ## 4. Markdown Rendering
 
 Markdown import produces LangoTrace-owned structure: blocks, inline runs, source ranges and plain text. The initial renderer contract covers headings, paragraphs, block quotes, ordered and unordered lists, code blocks, horizontal rules, links, emphasis, strong and inline code.
@@ -76,19 +78,15 @@ Reading AI explanation is a user-explicit action. The request may contain:
 - `context_mode`
 - `context_text`
 - native language, target language, proficiency level code, prompt id/version and provider/model metadata
-- `explanation_language_mode` — derived from `proficiency_level_code` at store construction: A1/A2 → `sourceLanguage`; B1/B2 → `bilingualBridge`; C1/C2 → `targetImmersion`; empty/unknown → `bilingualBridge`. The store holds this as `currentExplanationMode` which may be overridden (future escape hatch) without affecting `LanguageSpace.level`. The mode is not a privacy-sensitive field.
+- `explanation_language_mode` — derived from `proficiency_level_code` at store construction: A1/A2 → `sourceLanguage`; B1/B2 → `bilingualBridge`; C1/C2 → `targetImmersion`; empty/unknown → `bilingualBridge`. The store holds this as `currentExplanationMode` which the user can override for the current document without affecting `LanguageSpace.level`. The mode is not a privacy-sensitive field.
 
 The current Prompt is v4 (`builtin.reading.selection_explanation.v4`, schema `reading_selection_explanation.v3`). It carries field-level language directives and the result includes `exampleSentenceTranslation` (nullable) and `explanationLanguageMode` (the mode echoed by the model, or falling back to the requested mode). Language non-compliance (model language drift) is not a parse error and does not block the user.
 
 It must not automatically send a full document on import, open, scroll or TTS playback. Selection alone is not enough reason to send a request.
 
-Note: `proficiencyLevelCode` is snapshotted at `ReadingDocumentStore` construction time; changing the language space level while a document is already open takes effect on the next document open, not in-session.
+Changes to the language space, native language, target language or proficiency refresh the open reader’s context and clear derived selection state. An internal band suggestion may adjust the mode for future explanations without changing the request’s static proficiency. A manual mode choice takes priority for this document. When a selection is active, explicitly changing the mode requests that mode or reuses its cache. A response for a superseded mode must not replace the current result.
 
-Dynamic context strategy:
-
-- short reading text may use `context_mode = full_document`
-- longer reading text may use `context_mode = adjacent_paragraphs`
-- if the surrounding window grows too large, fall back to `context_mode = current_paragraph` while still carrying sentence-level context fields
+The prepared context for a sentence uses the document window in §11. Native fragment selection currently supplies the rendered block as its input text. Its `full_document` mode can therefore describe only that block. Do not assume every manual selection includes neighbouring blocks or the entire source file.
 
 On iPhone / compact, explanation result is no longer carried by a blocking modal sheet. The current implementation uses a non-modal bottom learning panel with explicit `Explain / Listen / More` actions; the compact panel must distinguish `hidden / collapsed / loading / content / failed` so a fresh sentence selection does not immediately expand stale result content. iPad and macOS keep a persistent side inspector while reusing the same selection and request contract.
 
@@ -96,7 +94,9 @@ The UI may show the sending scope near the action or progress state. It must not
 
 ## 7. TTS Source
 
-Reading sentence TTS uses `TTSSentenceSource.readingDocumentSentence(documentID:sentenceID:)`. Its canonical key must not collide with entry, learning material or temporary sentence sources. Opening a reading document must not trigger TTS; only an explicit sentence play action may call the playback coordinator.
+Reading sentence TTS uses `TTSSentenceSource.readingDocumentSentence(documentID:sentenceID:)`. Its canonical key must not collide with entry, learning material or temporary sentence sources. Opening a reading document must not trigger TTS; only an explicit play action for a sentence or selected fragment may call the playback coordinator.
+
+For a manual fragment, play the selected text and include its offset in the pronunciation identifier. For a sentence, play the containing sentence. Explanation and playback can proceed concurrently. Clearing or replacing the selection invalidates both. A task cancelled before it starts must skip its provider call.
 
 ## 8. Dictionary Extension Boundary
 
@@ -107,6 +107,10 @@ This slice may include an in-memory exact lookup index for synthetic fixtures. F
 Reading library and document stores must guard asynchronous import, load, update, AI and TTS operations with request tokens or an equivalent generation counter. Space switch, document switch, selection change, detail close, content revision change after edit save, soft delete of the current document or repeated action must cancel or invalidate in-flight work. Stale completions must not write into current library, document, selection, explanation or audio state.
 
 For active library lists, `ReadingLibraryPageRequest` uses a bounded keyset cursor ordered by `last_opened_at DESC, updated_at DESC, title ASC, id ASC`. Favorite, search, collection and tag predicates belong in the repository query. Collection and tag facets are read independently on the first page and retained by the Store for subsequent pages. The Store must deduplicate appended summaries and discard a page that belongs to an old space, filter, search or generation. The deleted library is a separate bounded scope with its own `ReadingDeletedLibraryPageRequest` and `ReadingDeletedLibraryPageCursor`. It loads `softDeleted` documents only, ordered by `deleted_at DESC, updated_at DESC, title ASC, id ASC`, with NULL-safe keyset pagination. The Store owns the deleted cursor, load-more cancellation, generation checks, and deduplication. Restore or space changes reset this cursor. The legacy full-list action remains only as a compatibility fallback and is not the production AppEnvironment path.
+
+Library refresh failure keeps the last successful rows. Offer an explicit read retry. Never replay a failed mutation automatically. Track failure to open a document separately by the current document ID and clear it on a new attempt, deletion or space change. Ignore obsolete completions, including a superseded request for the same ID.
+
+For immediate filtering while a page is pending, compare normalized collection and tag names as in the repository. Invalidate the local filtered snapshot on any row or filter change. When removing the last visible favorite leaves a cursor, fetch the next page because there is no visible row to trigger pagination.
 
 ## 10. Local reading position
 
@@ -125,6 +129,8 @@ When opening a local search result, resolve the first case-insensitive match in 
 Prepare one immutable `ReadingDocumentContext` per render, scoped to that document. For normalized documents of at most 1,200 Swift Characters, reuse the normalized text. For longer documents keep block numbering, including empty blocks. Look up the two immediate neighbours by index and fall back to the current paragraph when either neighbour is unavailable. Use the precomputed sentence index only when the ID matches. Do not persist or share this transient context across documents. Preparing a context never initiates a request.
 
 ## Change Log
+
+- 2027-01-01: Documented import provenance, session isolation, retry, filtering, mode changes and concurrent playback. Corrected the earlier description of when language settings refresh.
 
 - 2027-01-01: Corrected fragment matching and native highlights for Unicode content. The June 17 entry described sentence offsets as Swift Characters. Stored sentence ranges use UTF-16.
 

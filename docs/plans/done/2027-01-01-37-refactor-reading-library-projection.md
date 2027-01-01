@@ -1,6 +1,6 @@
 # 阅读库列表筛选与分页末行开销
 
-状态：User Approved
+状态：Verified
 类型：refactor
 自审核状态：Reviewed
 创建日期：2027-01-01
@@ -32,3 +32,7 @@ Debug 构建，固定内存摘要，表中为 100 次热态末行访问的中位
 | 2000 | 标签 | 193.752 | 0.026 | 0.024 |
 
 首次筛选、数据变化后的筛选仍与文档数相关。不能将热态访问比值外推到应用整体。
+
+## 合并与验证
+
+[PR #68](https://github.com/zibuyu2015831/LangoTrace/pull/68) 已合并至 main（`084dba1`），[Build & Test](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53092051895) 通过。

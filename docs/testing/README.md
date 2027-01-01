@@ -279,24 +279,22 @@ xcodebuild test -scheme LangoTrace-macOS -destination 'platform=macOS,arch=arm64
 
 ## 阅读 compact 学习面板验证清单
 
-适用于 iPhone / compact `阅读` 详情从 block selection + modal sheet 重构到 sentence-first + non-modal learning panel 的阶段验证。
+按[阅读规范](../spec/012-reading-learning-domain.md)验证原生选区、底部学习面板与工作台检查器。使用合成文本和可控服务响应。按改动选择一条命令，确保输出实际包含目标用例。
 
-自动化最低要求：
+- 分句与位置转换用 `swift test --package-path Packages/LangoTraceCore --jobs 2 --filter 'ReadingSelectionContextTests|ReadingTextSegmentationTests'`。
+- 原生选区与展示用 `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter 'ReadingPresentationTests|ReadingDocumentStoreSelectionTests|ReadingSelectionFilterTests|CharacterRangeConversionTests'`。
+- 解释、朗读与切换用 `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter 'ReadingDocumentStoreAITests|ReadingDocumentStoreTTSTests|ReadingDocumentStoreExplanationCacheTests|ReadingExplanationModeSwitchTests'`。
+- 解释服务用 `swift test --package-path Packages/LangoTraceAI --jobs 2 --filter 'ReadingSelectionExplanationServiceTests|ReadingSelectionExplanationFailureMappingTests'`。
 
-- `swift test --package-path Packages/LangoTraceCore --filter Reading`
-- `swift test --package-path Packages/LangoTraceUI --filter ReadingPresentationTests`
-- `swift test --package-path Packages/LangoTraceUI --filter ReadingDocumentStoreAIAndTTSTests`
-- `swift test --package-path Packages/LangoTraceAI --filter ReadingSelectionExplanationServiceTests`
+手动验收按以下顺序进行。
 
-手动验证至少覆盖：
+1. 在 iPhone 详情中用原生手势选中两个以上非空白字符，核对底部面板与所选文字。仅移动光标、选中空白或单个字符不应触发面板。核对 iPad 和 Mac 工作台选区。
+2. 使用 `Second 👩🏽‍💻. Second word. Last.`，选中第二个 `Second`。高亮应落在第二句。再用旗帜和分解重音替换表情，核对首尾位置。切换选区不显示上一处的解释。
+3. 点击「听」时，手选片段只播放选中文字。整句上下文使用完整句子。未主动操作前没有解释或朗读请求。
+4. 先解释再听，反向重复，确认两者都能结束。解释中切换语言模式，再切回已缓存模式，晚到结果不得覆盖当前解释。清除选择后关闭面板。
+5. 在较大字号下选中长文末段，确保面板和侧栏不会遮住关键操作。用 VoiceOver 检查解释、朗读、关闭和重试，焦点可返回正文。切换窗口语言不改变原文。
 
-- iPhone Simulator：打开阅读详情，点击句子后只形成 sentence selection，不再弹阻断式 sheet；底部 learning panel 先进入 `collapsed`，不会直接显示上一句的 explanation 内容。
-- iPhone Simulator：在同一句上点击 `解释`，面板从 `collapsed` 进入 `loading` 再进入 `content`；失败时进入 `failed`；关闭选中后回到 `hidden`。
-- iPhone Simulator：切换到另一句时，旧 explanation 结果立即失效；若上一句已有 explanation，新句子不应错误复用旧结果。
-- iPhone Simulator：`听` 只播放完整句子，不因 selection scope 为 fragment contract 而播放局部片段。
-- Dynamic Type：至少检查一档较大字号，确认底部 learning panel 的 `Explain / Listen / More` 不遮挡正文，也不会把主要操作挤出安全点击范围。
-- VoiceOver：聚焦到句子、`Explain / Listen / More` 和关闭按钮时，读出的是用户可理解文案，不暴露内部 key；learning panel 出现后焦点仍能返回正文，不被阻断式 modal 抢走。
-- 长文滚动：在较长文档中选择接近底部的句子，确认 `safeAreaInset` 面板不会永久遮住当前句子；用户仍能继续滚动和切换别的句子。
+续读、搜索、导入、分页与失败恢复见[三端验收](local-workflow-regression.md#三端验收)。
 
 ## String Catalog 与界面语言设置验证清单
 

@@ -1,6 +1,6 @@
 # 阅读片段选句与 Unicode 高亮一致性
 
-状态：User Approved
+状态：Verified
 类型：bug
 自审核状态：Reviewed
 创建日期：2027-01-01
@@ -19,3 +19,7 @@
 ## 实施及独立反例复核
 
 Core 初测 4 组 Unicode 前缀共 16 个断言失败，UI 初测缺少原生高亮转换。修复后 Core 26 项通过。二次检查在首句与第二句放入同一个单词，验证选择第二次出现的位置，改动同长度文本、拆开代理对、负数和 Int.max 都不能高亮。补测句间空白拖选。UI 定向运行加入 CharacterRangeConversionTests，17 项执行通过，按约定跳过 1 项性能基准。格式、差异和文档检查通过，保留已有长文件等 lint 警告。规范 012 §5 记录单位并勘误 6 月历史描述，未修改历史记录。
+
+## 合并与验证
+
+[PR #64](https://github.com/zibuyu2015831/LangoTrace/pull/64) 已合并至 main（`343add6`），[Build & Test](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53089836898) 通过。

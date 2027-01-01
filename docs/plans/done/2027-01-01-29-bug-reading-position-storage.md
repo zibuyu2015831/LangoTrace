@@ -1,6 +1,6 @@
 # 阅读位置持久化、恢复投影和版本隔离
 
-状态：User Approved
+状态：Verified
 类型：bug
 自审核状态：Reviewed
 创建日期：2027-01-01
@@ -19,3 +19,7 @@
 ## 验证记录
 
 旧行为产生 15 次断言失败，包含丢失完成时间、编辑前迟到写、软删和分页排序变化。详情位置字段缺失另有编译红灯。独立反查时模拟只有百分比和版本而无段落位置的旧数据，首次实现错误补出首段。改用可选 Anchor 整体解码，任何必要字段缺失都只返回百分比。3 套 38 项通过。SwiftFormat、文档和差异检查通过，SwiftLint 仍有原仓储长度及复杂度提示，无错误。工作流由 Core 依赖关系选择远端范围。此分支未接入滚动，入口已修正原进度表述。
+
+## 合并与验证
+
+[PR #60](https://github.com/zibuyu2015831/LangoTrace/pull/60) 已合并至 main（`f9aeff3`），[Build & Test](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53085922175) 通过。

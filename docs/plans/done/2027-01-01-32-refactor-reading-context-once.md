@@ -1,6 +1,6 @@
 # 消除阅读长文的逐句全文扫描
 
-状态：User Approved
+状态：Verified
 类型：refactor
 自审核状态：Reviewed
 创建日期：2027-01-01
@@ -29,3 +29,7 @@
 | 768 | 397.344 | 111.577 | 111.016 |
 
 768 段首测比值约 3.56 倍，短文有波动。无应用整体提速推论。独立审查还发现原生选区与分句的字符单位可能不一致，另行验证，不在这组性能对照中调整。
+
+## 合并与验证
+
+[PR #63](https://github.com/zibuyu2015831/LangoTrace/pull/63) 已合并至 main（`447db93`），[Build & Test](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53089478100) 通过。

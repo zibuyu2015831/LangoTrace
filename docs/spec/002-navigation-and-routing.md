@@ -186,6 +186,8 @@ iPad 和 macOS 的左右辅助面板属于主工作区的可召回上下文，�
 
 记录命中打开目标详情。阅读命中在最新渲染的正文中按段查找首次匹配，优先于续读位置，仅标题命中或正文已不匹配时正常续读。仅使用内存中的查询，手机阅读路径只保存文档 ID。同一文档重复搜索按新一次打开处理。记忆命中在列表顶部显示目标，离开列表后清除临时顺序。iPhone 保持四个 Tab，进入对应 Tab，其他 Tab 路径保留。关闭搜索取消未结束的查询。
 
+阅读正文打开失败时，手机仅在请求仍有效、用户还在发起搜索的标签时转到阅读库显示重试。iPad 和 Mac 在阅读库显示提示。重试按文档 ID 普通打开，不保留或重放搜索词。过期结果不能改变当前导航。
+
 ## 5. 可演进部分
 
 - iPad 是否使用两栏或三栏，可根据可用屏幕宽度调整。
@@ -232,6 +234,8 @@ iPad 和 macOS 的左右辅助面板属于主工作区的可召回上下文，�
 - [SwiftUI · NavigationStack](https://developer.apple.com/documentation/swiftui/navigationstack)与[SwiftUI · NavigationSplitView](https://developer.apple.com/documentation/swiftui/navigationsplitview)：当前路由实现的框架 API 入口。
 
 ## 9. 变更记录
+
+- 2027-01-01：补充搜索打开阅读失败后的三端恢复行为。
 
 - 2026-05-17：创建第一版导航与路由规范。
 - 2026-05-17：补充路由类型、外部入口和 Sheet/Modal/Inspector 使用边界。原因：避免后续 AI 在页面承载方式上发散。影响范围：导航、路由、平台交互。是否需要 ADR：否。
