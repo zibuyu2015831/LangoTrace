@@ -5,6 +5,8 @@ import SwiftUI
 struct PhoneRecordWorkspaceView: View {
     let languageSpace: LanguageSpacePreview
     let entries: [LearningEntry]
+    let sceneLabels: [String]
+    @Binding var sceneFilter: EntrySceneFilter
     let deposits: MemoryReadState<Set<String>>
     let practiceReadiness: [String: Bool]
     let renderingForEntry: (LearningEntry) -> LearningRendering?
@@ -38,11 +40,12 @@ struct PhoneRecordWorkspaceView: View {
                 .accessibilityLabel(localizedText("common.search"))
                 FilterChipRow(selectedFilter: $selectedFilter)
             }
+            EntrySceneMenu(labels: sceneLabels, selection: $sceneFilter)
             MemoryReadError(state: deposits)
             let dayGroups = groupEntriesByDay(selectedFilter.filtered(
                 entries, practiceReadiness: practiceReadiness, depositedEntryIDs: deposits.ids
             ))
-            if entries.isEmpty {
+            if entries.isEmpty, sceneFilter == .all {
                 LocalizedCompactPanel(
                     titleKey: "timeline.empty.title",
                     textKey: "timeline.empty.body",

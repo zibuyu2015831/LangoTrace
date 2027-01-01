@@ -117,6 +117,8 @@ struct EntryDetailView: View {
     var sourceEntryIsStale: Bool = false
     var onGenerateLearningMaterial: (() -> Void)?
     var onCancelLearningMaterialGeneration: (() -> Void)?
+    var sceneLabels: [String] = []
+    var onUpdateScene: ((LearningEntry, String) throws -> Void)?
     var onUpdateEntryBody: ((String) throws -> Void)?
     var onUpdateLearningText: ((String, String) -> Void)?
     var onAnalyzeCurrentLearningText: (() -> Void)?
@@ -137,6 +139,10 @@ struct EntryDetailView: View {
             VStack(alignment: .leading, spacing: 18) {
                 if titlePresentation.showsInlineHeader {
                     EntryDetailHeader(entry: entry)
+                }
+                if let onUpdateScene {
+                    EntrySceneControl(entry: entry, labels: sceneLabels, save: onUpdateScene)
+                        .id(entry.id)
                 }
                 let currentPhotoPresentation = displayedPhotoPresentation
                 if currentPhotoPresentation.shouldRenderRegion {
@@ -431,6 +437,10 @@ struct EntryDetailStoreView: View {
                     Task {
                         await contentStore.cancelLearningMaterialGeneration(for: entry)
                     }
+                },
+                sceneLabels: contentStore.sceneLabels,
+                onUpdateScene: { original, scene in
+                    try contentStore.updateEntryScene(original, to: scene)
                 },
                 onUpdateEntryBody: { body in
                     try contentStore.updateEntryBody(entryID: entry.id, body: body)

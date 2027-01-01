@@ -144,8 +144,9 @@ struct MacWorkspaceContentView: View {
     private var entriesContent: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader(titleKey: "mac.entries.library.title", subtitleKey: "mac.entries.library.subtitle")
+            EntrySceneMenu(labels: contentStore.sceneLabels, selection: $contentStore.sceneFilter)
             LazyVStack(alignment: .leading, spacing: 12) {
-                ForEach(entries) { entry in
+                ForEach(contentStore.timelineEntries) { entry in
                     EntryTimelineRow(
                         entry: entry,
                         rendering: contentStore.rendering(for: entry),
