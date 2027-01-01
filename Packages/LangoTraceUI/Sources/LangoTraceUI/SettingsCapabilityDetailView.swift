@@ -271,13 +271,11 @@ struct SettingsCapabilityDetailView: View {
         VStack(alignment: .leading, spacing: 18) {
             CompanionSettingsToggleRow()
                 .langoPanel(padding: 16)
+            CompanionConsentPanel(settings: .standard)
+                .langoPanel(padding: 16)
             LocalizedTextPanel(
                 titleKey: settingsCurrentBoundaryTitleKey,
                 textKey: "settings.companion.detail"
-            )
-            LocalizedTextPanel(
-                titleKey: settingsNextRequirementTitleKey,
-                textKey: "settings.companion.nextRequirement"
             )
         }
     }
