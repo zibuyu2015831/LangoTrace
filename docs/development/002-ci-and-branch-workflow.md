@@ -94,6 +94,8 @@ PR CI 从合并基点计算变更范围，移动文件同时计入原路径和�
 
 混合改动取各路径所需验证范围的并集。测试文件改名或移动时同时检查原路径与目标路径。仅 AppTests 时即使包列表为空仍要启动 macOS 作业，跳过 Swift Package 构建缓存。可运行 `python3 scripts/changed_validation_scope.py --base origin/main --head HEAD` 检查实际分类。
 
+运行 Swift Package 测试时，先尝试还原共享构建缓存。PR 只读缓存，因为 [GitHub 将 PR 创建的缓存限制在该合并引用](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)。只有在 `main` 或 `dev` 上成功完成非 PR 验证、还原步骤生成有效键且没有精确命中时，才执行 `Save shared Swift package builds`。同一 PR 重跑时可能重新编译。缓存缺失不影响测试范围。核查耗时时，分别查看排队、包测试、构建和保存步骤，PR 的保存步骤应被跳过。
+
 等待检查时可以从最新集成分支继续独立任务。先提交当前分支并保存 PR 号与提交 SHA，再切分支，避免本机并发构建争用同一 SwiftPM 缓存。使用 `gh pr checks <PR号> --watch --fail-fast` 在后台跟踪。检查失败时读取对应 run 的失败步骤，在原分支用最小测试复现，修复并推送后重新核对最新提交。排队与测试失败分开处理。
 
 有依赖关系的功能点可拆成堆叠 PR。
