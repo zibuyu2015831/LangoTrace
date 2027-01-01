@@ -2,6 +2,7 @@ import Foundation
 import GRDB
 import LangoTraceCore
 @testable import LangoTraceData
+import Synchronization
 import Testing
 
 @Suite("Local search windows")
@@ -276,20 +277,177 @@ extension LocalSearchWindowTests {
         try await database.writer.read { db throws in
             let queries: [(String, StatementArguments)] = [
                 (GRDBLocalSearchRepository.shortWindowSQL, ["s", "entry", 1, 0]),
-                (GRDBLocalSearchRepository.sparseSearchSQL, [1, 500, "猫", "s", "entry", 5]),
-                (GRDBLocalSearchRepository.contiguousSearchSQL, [1, 500, "猫", "s", "entry", 5]),
+                (ShortSearchSQL.folded.sparse, [1, 500, "%a%", "s", "entry", 5]),
+                (ShortSearchSQL.folded.contiguous, [1, 500, "%a%", "s", "entry", 5]),
+                (ShortSearchSQL.literal.sparse, [1, 500, "猫", "s", "entry", 5]),
+                (ShortSearchSQL.literal.contiguous, [1, 500, "猫", "s", "entry", 5]),
             ]
             for (query, arguments) in queries {
                 let plan = try Row.fetchAll(db, sql: "EXPLAIN QUERY PLAN " + query, arguments: arguments)
                 let steps = plan.map { $0["detail"] as String }
                 // The contiguous path checks identity by the exact primary key.
                 // Some SQLite releases prefer the equivalent covering index.
-                let byID = query == GRDBLocalSearchRepository.contiguousSearchSQL
+                let byID = [ShortSearchSQL.literal.contiguous, ShortSearchSQL.folded.contiguous].contains(query)
                 #expect(steps.contains {
                     $0.contains("idx_short_search_order") || (byID && $0.contains("USING PRIMARY KEY"))
                 })
                 #expect(!steps.contains { $0.contains("TEMP B-TREE") })
             }
         }
+    }
+}
+
+extension LocalSearchWindowTests {
+    @Test("Literal punctuation, CJK and emoji do not use the wildcard matcher in dense or sparse windows")
+    func literalShortTerms() async throws {
+        var configuration = Configuration()
+        configuration.prepareDatabase { db in
+            db.add(function: DatabaseFunction("like", argumentCount: 3) { _ in throw ExcessScan() })
+        }
+        let database = try AppDatabase(databaseQueue: DatabaseQueue(configuration: configuration))
+        try await prepare(database, spaceID: "s")
+        try await database.writer.write { db in
+            try db.execute(sql: """
+            WITH RECURSIVE series(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM series WHERE n < 1026)
+            INSERT INTO search_index (rowid, object_kind, object_id, space_id, title, body)
+            SELECT n, 'entry', 'e' || n, 's',
+                   CASE WHEN n=1024 THEN '猫%_\\👩‍💻' ELSE '猫' END,
+                   CASE WHEN n=1026 THEN '猫%_\\👩‍💻' ELSE '👩' END
+            FROM series
+            """)
+            try mapRows(db)
+        }
+        let search = GRDBLocalSearchRepository(database: database)
+        for term in ["猫%", "%_", "\\", "👩‍💻", "\\👩‍💻", "空"] {
+            let found = try await search.search(query: term, spaceID: "s", perGroupLimit: 5)
+            #expect(found.groups.flatMap(\.hits).map(\.objectID) == (term == "空" ? [] : ["e1024", "e1026"]))
+        }
+    }
+
+    @Test("Mixed ASCII terms retain case folding and escaping, embedded NUL never broadens a search")
+    func shortTermBoundaries() async throws {
+        let database = try AppDatabase.inMemory()
+        try await prepare(database, spaceID: "s")
+        try await database.writer.write { db in
+            for (id, body) in ["match": "A%猫BÈ", "noise": "a猫È", "extra": "abab"] {
+                try SearchIndexWriter.insertForRebuild(SearchIndexRecord(
+                    kind: .entry, objectID: id, spaceID: "s", title: "C", body: body
+                ), in: db)
+            }
+            try mapRows(db)
+        }
+        let search = GRDBLocalSearchRepository(database: database)
+        for term in ["a%", "猫b"] {
+            let result = try await search.search(query: term, spaceID: "s", perGroupLimit: 4)
+            #expect(result.groups.first?.hits.map(\.objectID) == ["match"])
+        }
+        for term in ["è", "\0", "a\0", "aba\0b", "cA"] {
+            #expect(try await search.search(query: term, spaceID: "s", perGroupLimit: 4).isEmpty)
+        }
+    }
+
+    @Test("UTF-16 databases never match bytes spanning two code units")
+    func shortTermTextEncoding() async throws {
+        let queue = try DatabaseQueue()
+        try await queue.writeWithoutTransaction { db in
+            try db.execute(sql: "PRAGMA encoding = 'UTF-16le'")
+        }
+        let database = try AppDatabase(databaseQueue: queue)
+        try await prepare(database, spaceID: "s")
+        try await database.writer.write { db in
+            #expect(try String.fetchOne(db, sql: "PRAGMA encoding") == "UTF-16le")
+            // 41 00 01 01 contains the bytes 00 01 of Ā, but no such character.
+            for (id, body) in ["noise": "Aā", "target": "Ā"] {
+                try SearchIndexWriter.insertForRebuild(SearchIndexRecord(
+                    kind: .entry, objectID: id, spaceID: "s", title: "", body: body
+                ), in: db)
+            }
+            try mapRows(db)
+        }
+        let search = GRDBLocalSearchRepository(database: database)
+        let result = try await search.search(query: "Ā", spaceID: "s", perGroupLimit: 5)
+        #expect(result.groups.first?.hits.map(\.objectID) == ["target"])
+    }
+
+    @Test("A late match in a dense run does not issue a query per thousand records")
+    func denseWindowCount() async throws {
+        let database = try AppDatabase.inMemory()
+        try await prepare(database, spaceID: "s")
+        let scans = Mutex(0)
+        try await database.writer.write { db in
+            try db.execute(sql: """
+            WITH RECURSIVE series(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM series WHERE n < 32768)
+            INSERT INTO search_index(rowid, object_kind, object_id, space_id, title, body)
+            SELECT n, 'entry', 'e' || n, 's', '', CASE WHEN n = 32768 THEN 'ZZ' ELSE '' END FROM series
+            """)
+            try mapRows(db)
+            db.trace { event in
+                if case let .statement(statement) = event, statement.sql.contains("FROM search_index AS s") {
+                    scans.withLock { $0 += 1 }
+                }
+            }
+        }
+        let search = GRDBLocalSearchRepository(database: database)
+        let result = try await search.search(query: "zz", spaceID: "s", perGroupLimit: 1)
+        try await database.writer.writeWithoutTransaction { db in db.trace(options: []) }
+        #expect(result.groups.first?.hits.map(\.objectID) == ["e32768"])
+        let count = scans.withLock { $0 }
+        #expect((1 ... 10).contains(count))
+    }
+
+    @Test("A gap after the first dense window never skips a match or advances past the last SQLite rowid")
+    func denseGapAtMaximumRowID() async throws {
+        let database = try AppDatabase.inMemory()
+        try await prepare(database, spaceID: "s")
+        try await prepare(database, spaceID: "other")
+        try await database.writer.write { db in
+            try db.execute(sql: """
+            WITH RECURSIVE series(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM series WHERE n < 4097)
+            INSERT INTO search_index(rowid, object_kind, object_id, space_id, title, body)
+            SELECT 9223372036854775807 - 4097 + n, 'entry', 'e' || n,
+                   CASE WHEN n = 1700 THEN 'other' ELSE 's' END, '',
+                   CASE WHEN n IN (1024, 1699, 1700, 1701, 3073, 4097) THEN '末' ELSE '' END FROM series
+            """)
+            try mapRows(db)
+        }
+        let search = GRDBLocalSearchRepository(database: database)
+        let result = try await search.search(query: "末", spaceID: "s", perGroupLimit: 8)
+        #expect(result.groups.first?.hits.map(\.objectID) == ["e1024", "e1699", "e1701", "e3073", "e4097"])
+    }
+
+    @Test("Cancelling an expanding scan discards partial matches and leaves the database usable")
+    func cancelDenseScan() async throws {
+        let database = try AppDatabase.inMemory()
+        try await prepare(database, spaceID: "s")
+        let pending = Mutex<Task<SearchResults, Error>?>(nil)
+        try await database.writer.write { db in
+            try db.execute(sql: """
+            WITH RECURSIVE series(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM series WHERE n < 3072)
+            INSERT INTO search_index(rowid, object_kind, object_id, space_id, title, body)
+            SELECT n, 'entry', 'e' || n, 's', '', CASE n WHEN 1 THEN 'hit' WHEN 1025 THEN 'cancel' ELSE '' END
+            FROM series
+            """)
+            try mapRows(db)
+            db.add(function: DatabaseFunction("like", argumentCount: 3) { values in
+                let text = String.fromDatabaseValue(values[1])
+                if text == "cancel" {
+                    let task = pending.withLock { $0 }
+                    task?.cancel()
+                }
+                return text == "hit"
+            })
+        }
+        let search = GRDBLocalSearchRepository(database: database)
+        let start = AsyncStream<Void>.makeStream()
+        let task = Task {
+            for await _ in start.stream {}
+            return try await search.search(query: "hi", spaceID: "s", perGroupLimit: 5)
+        }
+        pending.withLock { $0 = task }
+        start.continuation.finish()
+        await #expect(throws: CancellationError.self) { try await task.value }
+        pending.withLock { $0 = nil }
+        let result = try await search.search(query: "hi", spaceID: "s", perGroupLimit: 5)
+        #expect(result.groups.first?.hits.map(\.objectID) == ["e1"])
     }
 }

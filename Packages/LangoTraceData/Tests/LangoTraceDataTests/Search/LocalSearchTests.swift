@@ -22,7 +22,8 @@ struct LocalSearchTests {
         try db.execute(
             sql: """
             INSERT INTO language_spaces
-            (id, native_language_code, target_language_code, level, display_name, display_name_normalized, created_at, updated_at)
+            (id, native_language_code, target_language_code, level,
+             display_name, display_name_normalized, created_at, updated_at)
             VALUES (?, 'zh-Hans', 'en', 'b1', ?, ?, 0, 0)
             """,
             arguments: [id, id, id]
@@ -51,7 +52,9 @@ struct LocalSearchTests {
         #expect(exists)
         // A trigram MATCH query must execute without error (tokenizer available).
         try await database.databaseQueue.read { db in
-            _ = try Row.fetchAll(db, sql: "SELECT * FROM search_index WHERE search_index MATCH ?", arguments: ["\"abc\""])
+            _ = try Row.fetchAll(
+                db, sql: "SELECT * FROM search_index WHERE search_index MATCH ?", arguments: ["\"abc\""]
+            )
         }
     }
 
@@ -118,7 +121,9 @@ struct LocalSearchTests {
         let database = try makeDatabase()
         try await database.databaseQueue.write { db in
             try SearchIndexWriter.upsert(
-                SearchIndexRecord(kind: .entry, objectID: "e1", spaceID: "space-en", title: "Coffee", body: "morning coffee"),
+                SearchIndexRecord(
+                    kind: .entry, objectID: "e1", spaceID: "space-en", title: "Coffee", body: "morning coffee"
+                ),
                 in: db
             )
         }
@@ -134,12 +139,16 @@ struct LocalSearchTests {
         }
         #expect(countAfterRemove == 0)
     }
+}
 
+extension LocalSearchTests {
     @Test("an indexed entry is found by a body keyword")
     func indexedEntryIsFoundByBodyKeyword() async throws {
         let database = try makeDatabase()
         try await database.databaseQueue.write { db in
-            try insertEntry(db, id: "e1", spaceID: "space-en", title: "Morning", body: "I had a delicious croissant at the cafe")
+            try insertEntry(
+                db, id: "e1", spaceID: "space-en", title: "Morning", body: "I had a delicious croissant at the cafe"
+            )
         }
         let repository = GRDBLocalSearchRepository(database: database)
         try await repository.ensureSearchIndex(spaceID: "space-en")
@@ -205,8 +214,8 @@ struct LocalSearchTests {
         #expect(try await repository.search(query: "croissant", spaceID: "space-en", perGroupLimit: 5).isEmpty)
     }
 
-    @Test("a short (<3 char) query falls back to LIKE and still matches")
-    func shortQueryFallsBackToLike() async throws {
+    @Test("A two-character Chinese query matches a literal substring")
+    func shortChineseSubstring() async throws {
         let database = try makeDatabase()
         try await database.databaseQueue.write { db in
             try insertEntry(db, id: "e1", spaceID: "space-en", title: "咖啡", body: "我喜欢咖啡")
@@ -321,7 +330,9 @@ struct LocalSearchTests {
         #expect(try await repository.search(query: "stale", spaceID: "space-en", perGroupLimit: 5).isEmpty)
         #expect(try await repository.search(query: "fresh", spaceID: "space-en", perGroupLimit: 5).isEmpty == false)
         try await database.writer.write { db in
-            try db.execute(sql: "UPDATE reading_structure_blocks SET plain_text = 'changed' WHERE structure_version = 2")
+            try db.execute(
+                sql: "UPDATE reading_structure_blocks SET plain_text = 'changed' WHERE structure_version = 2"
+            )
         }
         let changed = try await repository.search(query: "changed", spaceID: "space-en", perGroupLimit: 1)
         #expect(changed.groups.first?.hits.first?.objectID == "doc-current")

@@ -7,8 +7,8 @@ import LangoTraceCore
 /// `ensureSearchIndex(spaceID:)` keeps the FTS index current from a per-space
 /// source revision. `rebuildSearchIndex(spaceID:)` remains the explicit repair
 /// path. Both operate only on local derived data.
-/// `search` uses FTS5 trigram for queries ≥ 3 characters and falls back to a
-/// `LIKE` scan for shorter queries (trigram needs ≥ 3 chars). Search is fully
+/// `search` uses FTS5 trigram for queries ≥ 3 characters and uses literal or
+/// ASCII case-insensitive scans for shorter queries (trigram needs ≥ 3 chars). Search is fully
 /// local — no Provider/network dependency.
 public struct GRDBLocalSearchRepository: LocalSearchRepository, @unchecked Sendable {
     private let databaseQueue: any DatabaseWriter
@@ -22,7 +22,8 @@ public struct GRDBLocalSearchRepository: LocalSearchRepository, @unchecked Senda
 
     public func search(query: String, spaceID: String, perGroupLimit: Int) async throws -> SearchResults {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, perGroupLimit > 0 else {
+        // Both SQLite LIKE and the quoted MATCH grammar stop at NUL.
+        guard !trimmed.isEmpty, perGroupLimit > 0, !trimmed.utf8.contains(0) else {
             return .empty(query: trimmed)
         }
         // Match against the same snapshot that proved the index was current.
@@ -111,9 +112,10 @@ private extension GRDBLocalSearchRepository {
 
     func fetchRows(_ db: Database, query: String, spaceID: String, perGroupLimit: Int) throws -> [SearchHit] {
         if query.count < minimumTrigramLength {
+            let term = try ShortSearchTerm(query, in: db)
             var hits: [SearchHit] = []
             for kind in SearchObjectKind.allCases {
-                hits += try shortHits(db, query: query, spaceID: spaceID, kind: kind, limit: perGroupLimit)
+                hits += try shortHits(db, term: term, spaceID: spaceID, kind: kind, limit: perGroupLimit)
             }
             return hits
         }
@@ -135,27 +137,34 @@ private extension GRDBLocalSearchRepository {
     }
 
     func shortHits(
-        _ db: Database, query: String, spaceID: String, kind: SearchObjectKind, limit: Int
+        _ db: Database, term: ShortSearchTerm, spaceID: String, kind: SearchObjectKind, limit: Int
     ) throws -> [SearchHit] {
-        let like = escapeLike(query)
         let window = try db.cachedStatement(sql: Self.shortWindowSQL)
         var lower = Int64.min
+        var width = Self.initialWindowSize
         var hits: [SearchHit] = []
         while hits.count < limit {
             try Task.checkCancellation()
             guard let first = try Int64.fetchOne(window, arguments: [spaceID, kind.rawValue, lower, 0]) else { break }
             // The upper probe visits at most one window of narrow index keys.
             // With no upper bound the remaining tail fits a single sparse pass.
-            let offset = Self.shortWindowSize - 1
+            let offset = width - 1
             let end = try Int64.fetchOne(window, arguments: [spaceID, kind.rawValue, lower, offset])
             let last = end ?? Int64.max
             let contiguous = end != nil && first <= Int64.max - offset && first + offset == last
-            let sql = contiguous ? Self.contiguousSearchSQL : Self.sparseSearchSQL
+            // Grow only for dense runs. A gap or partial tail must retry
+            // from the same lower bound before switching to sparse lookups.
+            if !contiguous, width > Self.initialWindowSize {
+                width = Self.initialWindowSize
+                continue
+            }
+            width = contiguous ? min(width * 2, Self.maximumWindowSize) : Self.initialWindowSize
+            let sql = contiguous ? term.sql.contiguous : term.sql.sparse
             let rows = try Row.fetchCursor(
                 db.cachedStatement(sql: sql),
-                arguments: [first, last, like, spaceID, kind.rawValue, limit - hits.count]
+                arguments: [first, last, term.pattern, spaceID, kind.rawValue, limit - hits.count]
             )
-            hits += try readHits(rows, query: query)
+            hits += try readHits(rows, query: term.query)
             guard let end, end < Int64.max else { break }
             lower = end + 1
         }
@@ -195,13 +204,6 @@ private extension GRDBLocalSearchRepository {
         "\"\(query.replacingOccurrences(of: "\"", with: "\"\""))\""
     }
 
-    func escapeLike(_ query: String) -> String {
-        query
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "%", with: "\\%")
-            .replacingOccurrences(of: "_", with: "\\_")
-    }
-
     static func snippet(from body: String, query: String, window: Int = 80) -> String {
         let trimmedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedBody.isEmpty else { return "" }
@@ -222,7 +224,8 @@ private extension GRDBLocalSearchRepository {
 }
 
 extension GRDBLocalSearchRepository {
-    static let shortWindowSize: Int64 = 1024
+    private static let initialWindowSize: Int64 = 1024
+    private static let maximumWindowSize: Int64 = 8192
 
     /// Read a bounded slice of the ordered map. After a rebuild, most
     /// objects of the same kind occupy adjacent rows in the FTS table.
@@ -231,26 +234,67 @@ extension GRDBLocalSearchRepository {
     WHERE space_id = ? AND object_kind = ? AND fts_rowid >= ?
     ORDER BY fts_rowid LIMIT 1 OFFSET ?
     """
+}
 
-    static let contiguousSearchSQL = """
-    SELECT s.object_kind, s.object_id, s.space_id, s.reading_block_index, s.title, s.body
-    FROM search_index AS s
-    WHERE s.rowid BETWEEN ?1 AND ?2
-      AND (s.title LIKE '%' || ?3 || '%' ESCAPE '\\' OR s.body LIKE '%' || ?3 || '%' ESCAPE '\\')
-      AND s.space_id = ?4 AND s.object_kind = ?5
-      AND EXISTS (
-        SELECT 1 FROM search_index_objects AS o
-        WHERE o.space_id = ?4 AND o.object_kind = ?5 AND o.object_id = s.object_id AND o.fts_rowid = s.rowid
-      )
-    ORDER BY s.rowid LIMIT ?6
-    """
+private struct ShortSearchTerm {
+    let query: String
+    let pattern: String
+    let sql: ShortSearchSQL
 
-    static let sparseSearchSQL = """
-    SELECT s.object_kind, s.object_id, s.space_id, s.reading_block_index, s.title, s.body
-    FROM search_index_objects AS o CROSS JOIN search_index AS s ON s.rowid = o.fts_rowid
-    WHERE o.fts_rowid BETWEEN ?1 AND ?2 AND o.space_id = ?4 AND o.object_kind = ?5
-      AND (s.title LIKE '%' || ?3 || '%' ESCAPE '\\' OR s.body LIKE '%' || ?3 || '%' ESCAPE '\\')
-      AND s.space_id = o.space_id AND s.object_kind = o.object_kind AND s.object_id = o.object_id
-    ORDER BY o.fts_rowid LIMIT ?6
-    """
+    init(_ query: String, in db: Database) throws {
+        self.query = query
+        // Default LIKE folds ASCII letters only. A UTF-8 leading byte can
+        // never match inside another scalar. UTF-16 lacks that guarantee.
+        let needsFolding = query.unicodeScalars.contains { scalar in
+            ("A" ... "Z").contains(scalar) || ("a" ... "z").contains(scalar)
+        }
+        if !needsFolding, try String.fetchOne(db, sql: "PRAGMA encoding") == "UTF-8" {
+            sql = .literal
+            pattern = query
+        } else {
+            sql = .folded
+            let escaped = query
+                .replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "%", with: "\\%")
+                .replacingOccurrences(of: "_", with: "\\_")
+            pattern = "%\(escaped)%"
+        }
+    }
+}
+
+/// Only these two fixed predicates are interpolated. User text is bound as ?3.
+struct ShortSearchSQL {
+    let contiguous: String
+    let sparse: String
+
+    static let literal = ShortSearchSQL(predicate: """
+    instr(CAST(s.title AS BLOB), CAST(?3 AS BLOB)) OR instr(CAST(s.body AS BLOB), CAST(?3 AS BLOB))
+    """)
+    static let folded = ShortSearchSQL(predicate: """
+    s.title LIKE ?3 ESCAPE '\\' OR s.body LIKE ?3 ESCAPE '\\'
+    """)
+
+    private init(predicate: String) {
+        contiguous = """
+        SELECT s.object_kind, s.object_id, s.space_id, s.reading_block_index, s.title, s.body
+        FROM search_index AS s
+        WHERE s.rowid BETWEEN ?1 AND ?2
+          AND (\(predicate))
+          AND s.space_id = ?4 AND s.object_kind = ?5
+          AND EXISTS (
+            SELECT 1 FROM search_index_objects AS o
+            WHERE o.space_id = ?4 AND o.object_kind = ?5 AND o.object_id = s.object_id AND o.fts_rowid = s.rowid
+          )
+        ORDER BY s.rowid LIMIT ?6
+        """
+
+        sparse = """
+        SELECT s.object_kind, s.object_id, s.space_id, s.reading_block_index, s.title, s.body
+        FROM search_index_objects AS o CROSS JOIN search_index AS s ON s.rowid = o.fts_rowid
+        WHERE o.fts_rowid BETWEEN ?1 AND ?2 AND o.space_id = ?4 AND o.object_kind = ?5
+          AND (\(predicate))
+          AND s.space_id = o.space_id AND s.object_kind = o.object_kind AND s.object_id = o.object_id
+        ORDER BY o.fts_rowid LIMIT ?6
+        """
+    }
 }
