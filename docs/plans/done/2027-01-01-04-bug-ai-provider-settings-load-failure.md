@@ -1,6 +1,6 @@
 # AI Provider 设置加载失败状态修复
 
-状态：In Progress
+状态：Verified
 自审核状态：Reviewed
 类型：bug
 创建日期：2027-01-01
@@ -81,6 +81,12 @@
 - 失败测试先红后绿。
 - 主配置读取失败显示本地化提示，页面仍可编辑和保存。
 - CI Build & Test 通过后合并并归档本方案。
+
+## 实施记录
+
+- `53b1a8d` 增加主配置加载失败状态和本地化非阻塞提示，保留手动编辑与保存路径。
+- `AIProviderSettingsTests` 35/35 通过，新增加载失败 source-boundary 与本地化检查。
+- PR #34 已合并，合并提交 `db241f16cb93971726354d0980c5201481df3574`，Build & Test、Docs & Sanity 均通过。
 
 ## 剩余风险
 
