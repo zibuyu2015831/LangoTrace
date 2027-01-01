@@ -163,6 +163,62 @@ struct CompanionRefluxMigrationAndRepositoryTests {
         #expect(try repository.companionCandidates(spaceID: "s2").map(\.id) == ["c2"])
     }
 
+    @Test("A deleted space cannot expose candidates or badges, and a live empty space is readable")
+    func inactiveCandidateSpace() async throws {
+        let database = try makeDatabase()
+        try await database.writer.write { try seedSpace($0, id: "s1") }
+        let repository = GRDBCompanionRepository(writer: database.writer)
+        #expect(try repository.companionCandidateSnapshot(spaceID: "s1").candidates.isEmpty)
+        let thread = try repository.loadOrCreateThread(spaceID: "s1")
+        try repository.appendCompanionCandidates(
+            threadID: thread.id, messageID: nil, candidates: [makeCandidate(id: "private", createdAt: Date())]
+        )
+        try await database.writer.write { try $0.execute(sql: "UPDATE language_spaces SET deleted_at = 1") }
+        for id in ["s1", "unknown"] {
+            #expect(throws: CompanionLoadFailure.unavailable) {
+                try repository.companionCandidates(spaceID: id)
+            }
+            #expect(throws: CompanionLoadFailure.unavailable) {
+                try repository.companionCandidateSnapshot(spaceID: id)
+            }
+            await #expect(throws: CompanionLoadFailure.unavailable) {
+                try await repository.depositedCompanionCandidateIDs(spaceID: id)
+            }
+        }
+    }
+
+    @Test("Only live deposits matching both the space and a companion candidate count as badges")
+    func localCandidateBadges() async throws {
+        let database = try makeDatabase()
+        try await database.writer.write {
+            try seedSpace($0, id: "s1")
+            try seedSpace($0, id: "s2")
+        }
+        let repository = GRDBCompanionRepository(writer: database.writer)
+        let thread = try repository.loadOrCreateThread(spaceID: "s1")
+        let date = Date()
+        try repository.appendCompanionCandidates(
+            threadID: thread.id, messageID: nil,
+            candidates: ["a", "b", "c"].map { makeCandidate(id: $0, createdAt: date) }
+        )
+        _ = try await repository.depositCandidates(spaceID: "s1", candidateIDs: ["a", "b"])
+        try await database.writer.write { db in
+            try db.execute(sql: "UPDATE memory_items SET soft_deleted_at = 1 WHERE source_candidate_id = 'b'")
+            try db.execute(sql: """
+            INSERT INTO memory_items
+            (id, space_id, source_kind, source_candidate_id, kind, text, note, example_target,
+             example_native, difficulty, created_at)
+            VALUES ('other','s2','candidate','c','sentence','t','','','','easy',1),
+                   ('entry','s1','candidate','non-chat','sentence','t','','','','easy',1)
+            """)
+        }
+        let snapshot = try repository.companionCandidateSnapshot(spaceID: "s1")
+        #expect(snapshot.candidates.map(\.id) == ["c", "b", "a"])
+        #expect(snapshot.depositedIDs == ["a"])
+        #expect(try await repository.depositedCompanionCandidateIDs(spaceID: "s1") == ["a"])
+        #expect(try await repository.depositedCompanionCandidateIDs(spaceID: "s2").isEmpty)
+    }
+
     // MARK: - Cascade / weak link
 
     @Test("deletingThreadCascadeDeletesCandidates")
