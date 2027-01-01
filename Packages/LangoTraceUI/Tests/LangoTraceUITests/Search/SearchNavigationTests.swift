@@ -72,6 +72,8 @@ struct SearchNavigationTests {
         #expect(palette.contains("scrollTo("))
         #expect(palette.contains(".isSelected"))
         #expect(palette.contains("store.close()"))
+        #expect(palette.contains(".disabled(!store.isReady)"))
+        #expect(palette.contains(".onChange(of: store.isReady"))
         let desktop = try source("MacWorkspaceContentView")
         #expect(desktop.contains("action: onShowSearch"))
         #expect(!desktop.contains(".unavailable(\"search\")"))

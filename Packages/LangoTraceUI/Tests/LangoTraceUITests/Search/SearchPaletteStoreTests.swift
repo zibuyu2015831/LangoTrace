@@ -151,7 +151,10 @@ struct SearchPaletteStoreTests {
     @Test("prepare rebuilds the index on open")
     func prepareRebuilds() async {
         let counter = RebuildCounter()
-        let store = makeStore(onSearch: { query, _, _ in .empty(query: query) }, onRebuild: { _ in await counter.increment() })
+        let store = makeStore(
+            onSearch: { query, _, _ in .empty(query: query) },
+            onRebuild: { _ in await counter.increment() }
+        )
         await store.prepare()
         #expect(await counter.value == 1)
         #expect(!store.isIndexing)
@@ -183,10 +186,34 @@ struct SearchPaletteStoreTests {
                 if attempt == 1 { throw PreparationFailure.test }
             }
         )
+        #expect(!store.isReady)
         await store.prepare()
+        #expect(!store.isReady)
         await store.retryPreparation()
+        #expect(store.isReady)
         #expect(await counter.value == 2)
         #expect(!store.preparationFailed)
+    }
+
+    @Test("An interrupted index offers retry unless the presentation itself was cancelled")
+    func interruptedPreparation() async {
+        let store = makeStore(
+            onSearch: { query, _, _ in .empty(query: query) },
+            onRebuild: { _ in throw CancellationError() }
+        )
+        await store.prepare()
+        #expect(store.preparationFailed)
+        #expect(!store.isIndexing)
+
+        let dismissed = makeStore(
+            onSearch: { query, _, _ in .empty(query: query) },
+            onRebuild: { _ in throw PreparationFailure.test }
+        )
+        let work = Task { @MainActor in await dismissed.prepare() }
+        work.cancel()
+        await work.value
+        #expect(!dismissed.preparationFailed)
+        #expect(!dismissed.isIndexing)
     }
 
     @Test("duplicate prepare calls share one preparation")

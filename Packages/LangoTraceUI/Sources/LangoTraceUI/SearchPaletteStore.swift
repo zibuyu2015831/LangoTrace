@@ -6,7 +6,9 @@ import SwiftUI
 /// `GRDBLocalSearchRepository`. `rebuildIndex` ensures the FTS index is current
 /// and can throw when the local database is unavailable.
 public struct LocalSearchActions: Sendable {
-    public var search: @Sendable (_ query: String, _ spaceID: String, _ perGroupLimit: Int) async throws -> SearchResults
+    public var search: @Sendable (
+        _ query: String, _ spaceID: String, _ perGroupLimit: Int
+    ) async throws -> SearchResults
     /// Compatibility name retained for existing injections. App Shell wires it
     /// to the freshness-aware ensure operation.
     public var rebuildIndex: @Sendable (_ spaceID: String) async throws -> Void
@@ -52,17 +54,23 @@ final class SearchPaletteStore: ObservableObject {
     @Published private(set) var query = ""
     @Published private(set) var results: SearchResults = .empty(query: "")
     @Published private(set) var isSearching = false
-    @Published private(set) var isIndexing = false
-    @Published private(set) var preparationFailed = false
     @Published private(set) var searchFailed = false
     @Published private(set) var selectedHitID: String?
+
+    private enum Preparation {
+        case idle, indexing, ready, failed
+    }
+
+    @Published private var preparation = Preparation.idle
+    var isReady: Bool { preparation == .ready }
+    var isIndexing: Bool { preparation == .indexing }
+    var preparationFailed: Bool { preparation == .failed }
 
     private let spaceID: String
     private var actions: LocalSearchActions
     private let perGroupLimit: Int
     private let debounceMilliseconds: Int
     private var searchTask: Task<Void, Never>?
-    private var didPrepare = false
 
     init(
         spaceID: String,
@@ -102,26 +110,20 @@ final class SearchPaletteStore: ObservableObject {
     /// Ensures the index on open. A duplicate call while preparation is in
     /// flight returns without starting a second database write.
     func prepare() async {
-        guard !didPrepare, !isIndexing else { return }
-        isIndexing = true
-        preparationFailed = false
+        guard !Task.isCancelled, !isReady, !isIndexing else { return }
+        preparation = .indexing
         do {
             try await actions.rebuildIndex(spaceID)
             try Task.checkCancellation()
-            didPrepare = true
-        } catch is CancellationError {
-            didPrepare = false
+            preparation = .ready
         } catch {
-            didPrepare = false
-            preparationFailed = true
+            // An interrupted database operation still needs a retry affordance in a live palette.
+            preparation = Task.isCancelled ? .idle : .failed
         }
-        isIndexing = false
     }
 
     func retryPreparation() async {
-        guard !isIndexing else { return }
-        didPrepare = false
-        preparationFailed = false
+        guard preparationFailed else { return }
         await prepare()
     }
 

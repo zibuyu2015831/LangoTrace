@@ -10,6 +10,7 @@ struct SearchPaletteView: View {
     let onSelect: (SearchDestination) -> Void
     let onClose: () -> Void
 
+    @Environment(\.locale) private var locale
     @Environment(\.localSearchActions) private var localSearchActions
     @StateObject private var store: SearchPaletteStore
 
@@ -36,8 +37,9 @@ struct SearchPaletteView: View {
         .task {
             store.reconnect(localSearchActions)
             await store.prepare()
-            guard !Task.isCancelled else { return }
-            queryFieldFocused = true
+        }
+        .onChange(of: store.isReady, initial: true) { _, ready in
+            queryFieldFocused = ready
         }
         .onDisappear { store.close() }
         #if os(macOS)
@@ -61,10 +63,10 @@ struct SearchPaletteView: View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
-            TextField(localizedString("search.placeholder"), text: queryBinding)
+            TextField(localizedString("search.placeholder", locale: locale), text: queryBinding)
                 .textFieldStyle(.plain)
                 .focused($queryFieldFocused)
-                .disabled(store.isIndexing || store.preparationFailed)
+                .disabled(!store.isReady)
                 .onSubmit {
                     if let hit = store.selectedHit {
                         select(hit)
@@ -82,7 +84,7 @@ struct SearchPaletteView: View {
                     .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(localizedString("common.close"))
+            .accessibilityLabel(localizedString("common.close", locale: locale))
         }
         .padding(14)
     }
@@ -115,7 +117,7 @@ struct SearchPaletteView: View {
 
     private func groupView(_ group: SearchResultGroup) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            localizedText(groupTitleKey(group.kind))
+            LocalizedText(groupTitleKey(group.kind))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
             ForEach(group.hits) { hit in
@@ -157,7 +159,7 @@ struct SearchPaletteView: View {
     }
 
     private var emptyState: some View {
-        localizedText("search.zeroState")
+        LocalizedText("search.zeroState")
             .font(.callout)
             .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -166,13 +168,13 @@ struct SearchPaletteView: View {
 
     private var preparationFailure: some View {
         VStack(alignment: .leading, spacing: 10) {
-            localizedText("search.prepareFailed")
+            LocalizedText("search.prepareFailed")
                 .font(.callout)
                 .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
             Button {
                 Task { await store.retryPreparation() }
             } label: {
-                localizedText("search.prepareRetry")
+                LocalizedText("search.prepareRetry")
             }
             .buttonStyle(.borderedProminent)
         }
@@ -182,13 +184,13 @@ struct SearchPaletteView: View {
 
     private var searchFailure: some View {
         VStack(alignment: .leading, spacing: 10) {
-            localizedText("search.failed")
+            LocalizedText("search.failed")
                 .font(.callout)
                 .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
             Button {
                 Task { await store.retrySearch() }
             } label: {
-                localizedText("search.retry")
+                LocalizedText("search.retry")
             }
             .buttonStyle(.borderedProminent)
         }
@@ -197,7 +199,7 @@ struct SearchPaletteView: View {
     }
 
     private var footer: some View {
-        localizedText("search.scope.currentSpace")
+        LocalizedText("search.scope.currentSpace")
             .font(.caption)
             .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
             .padding(12)
