@@ -188,6 +188,21 @@ public struct CompanionChatActions: Sendable {
         self.depositedCandidateIDs = depositedCandidateIDs
     }
 
+    /// Invalidate this window's local projections after the write commits, even
+    /// if the user leaves the conversation while it is saving.
+    func refreshingMemory(in workspace: MemoryWorkspace) -> Self {
+        var bound = self
+        let write = depositAllCandidates
+        bound.depositAllCandidates = { request in
+            let inserted = try await write(request)
+            if inserted > 0 {
+                await workspace.didDepositCompanionItems(spaceID: request.spaceID)
+            }
+            return inserted
+        }
+        return bound
+    }
+
     public static let disabled = CompanionChatActions(
         loadThread: { _, _ in nil },
         send: { _, _, _ in .failed(.providerUnavailable) },
@@ -210,4 +225,21 @@ public extension EnvironmentValues {
     /// Persists the feature flag (default OFF). Injected by App Shell. Main-actor
     /// (EnvironmentValues is main-actor isolated), so it can update view state.
     @Entry var setCompanionFeatureEnabled: (Bool) -> Void = { _ in }
+}
+
+final class CompanionOperationCancellation: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+
+    var isCancelled: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
+
+    func cancel() {
+        lock.lock()
+        value = true
+        lock.unlock()
+    }
 }

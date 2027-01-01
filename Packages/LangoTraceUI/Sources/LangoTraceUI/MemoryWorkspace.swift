@@ -91,6 +91,13 @@ final class MemoryWorkspace {
         }
     }
 
+    func didDepositCompanionItems(spaceID: String) {
+        guard self.spaceID.utf8.elementsEqual(spaceID.utf8) else { return }
+        candidates.invalidate()
+        items.invalidate()
+        statistics.invalidate()
+    }
+
     func didReview() {
         items.invalidate()
         statistics.invalidate()

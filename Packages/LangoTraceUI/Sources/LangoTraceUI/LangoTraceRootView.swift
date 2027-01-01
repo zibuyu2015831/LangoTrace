@@ -321,6 +321,7 @@ private struct PlatformMainView: View {
     }
 
     var body: some View {
+        let workspace = contentStore.memoryWorkspace
         ZStack {
             Group {
                 #if os(iOS)
@@ -395,6 +396,9 @@ private struct PlatformMainView: View {
                     EmptyView()
                 }
             }
+        }
+        .transformEnvironment(\.companionChatActions) { actions in
+            actions = actions.refreshingMemory(in: workspace)
         }
         .onChange(of: languageSpace) { _, updatedLanguageSpace in
             readingLibraryStore.replaceLanguageSpace(updatedLanguageSpace)

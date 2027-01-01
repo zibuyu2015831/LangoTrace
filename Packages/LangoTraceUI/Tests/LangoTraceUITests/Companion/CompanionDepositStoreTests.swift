@@ -184,6 +184,30 @@ struct CompanionDepositStoreTests {
         #expect(await reads.count == (read ? 2 : 1))
     }
 
+    @Test("Only newly committed companion items invalidate this space's memory views")
+    func workspaceInvalidation() async throws {
+        let workspace = MemoryWorkspace(spaceID: "current")
+        var actions = CompanionChatActions.disabled
+        actions.depositAllCandidates = { request in
+            if request.candidateIDs == ["failed"] { throw CompanionMutationFailure.other }
+            return request.candidateIDs == ["existing"] ? 0 : 1
+        }
+        let bound = actions.refreshingMemory(in: workspace)
+        let failed = CompanionDepositRequest(spaceID: "current", candidateIDs: ["failed"])
+        await #expect(throws: CompanionMutationFailure.other) { try await bound.depositAllCandidates(failed) }
+        _ = try await bound.depositAllCandidates(.init(spaceID: "other", candidateIDs: ["new"]))
+        _ = try await bound.depositAllCandidates(.init(spaceID: "current", candidateIDs: ["existing"]))
+        #expect(workspace.items.revision == 0)
+        #expect(workspace.statistics.revision == 0)
+        #expect(workspace.candidates.revision == 0)
+        let count = try await bound.depositAllCandidates(.init(spaceID: "current", candidateIDs: ["new"]))
+        #expect(count == 1)
+        #expect(workspace.items.revision == 1)
+        #expect(workspace.statistics.revision == 1)
+        #expect(workspace.candidates.revision == 1)
+        #expect(workspace.entries.revision == 0)
+    }
+
     @Test("deposited read failure is visible during load")
     func depositedReadFailureIsVisible() async {
         let actions = CompanionChatActions(

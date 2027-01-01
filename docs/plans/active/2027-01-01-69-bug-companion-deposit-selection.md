@@ -13,3 +13,7 @@
 - UI-1 先写 CompanionDepositStoreTests，覆盖不可见候选不能写、请求 ID、写入和回读分别在重载后返回、旧操作覆盖新错误和重复提交。旧回调不改写新状态，不回滚用户已确认的数据库写入。
 - APP-1 先在 CompanionRequestBoundaryTests 验证两个窗口的候选变化和确认范围，再替换 App 循环。禁用空批，失败保留现有读回行为。新语义返回本次新建数，不把已有记忆或软删项算作新建。
 - 验证 swift test --package-path Packages/LangoTraceUI --jobs 2 --filter Companion、Swift 前端解析、SwiftFormat、SwiftLint、scripts/check-docs.sh，App 集成交 CI。专项审查事务与系统地图。风险为大清单会携带较多 ID，未来如分页需要按展示范围单独确认。
+
+## 补充自审核
+
+系统地图与 MemoryWorkspace 显示写入后的刷新需要显式推进 revision。旧语伴只更新自己的徽标，同一窗口既有记忆列表和统计可能延续旧快照。补充 UI-2 行为测试，限定同空间有新增时使候选、列表和统计失效，未涉及 Entry，不刷新记录筛选。由三端共用根容器注入本窗口刷新行为，不使用全局广播。不改启动路由或入口身份。现有语言空间和启动恢复源码断言涉及其他路径，不新增和扩展这些断言，后续按功能迁移。
