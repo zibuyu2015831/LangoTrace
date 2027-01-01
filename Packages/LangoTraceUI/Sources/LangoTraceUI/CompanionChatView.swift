@@ -10,6 +10,18 @@ struct CompanionChatView: View {
     let languageSpace: LanguageSpacePreview
     let seed: CompanionChatRouteSeed
 
+    var body: some View {
+        CompanionConversation(languageSpace: languageSpace, seed: seed)
+            .id(Identity(spaceID: languageSpace.id, seed: seed))
+    }
+
+    private struct Identity: Hashable {
+        let spaceID: String
+        let seed: CompanionChatRouteSeed
+    }
+}
+
+private struct CompanionConversation: View {
     @Environment(\.companionChatActions) private var actions
     @StateObject private var store: CompanionChatStore
     @State private var isPresentingClearConfirm = false
@@ -19,8 +31,6 @@ struct CompanionChatView: View {
     @State private var isPresentingTopicPreview = false
 
     init(languageSpace: LanguageSpacePreview, seed: CompanionChatRouteSeed) {
-        self.languageSpace = languageSpace
-        self.seed = seed
         _store = StateObject(wrappedValue: CompanionChatStore(
             spaceID: languageSpace.id,
             sourceEntryID: seed.sourceEntryID,

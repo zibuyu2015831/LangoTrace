@@ -231,30 +231,11 @@ func makeCompanionChatActions(
                 throw CompanionLoadFailure.other
             }
         },
-        send: { threadID, userInput, onPartial in
+        send: { context, userInput, onPartial in
             await companionSend(
-                threadID: threadID,
+                context: context,
                 userInput: userInput,
                 onPartial: onPartial,
-                isCancelled: { false },
-                dependencies: CompanionSendDependencies(
-                    mutationGate: mutationGate,
-                    databaseFactory: databaseFactory,
-                    credentialStore: credentialStore,
-                    detectLanguage: detectLanguage,
-                    consents: CompanionInjectionConsents(
-                        memory: consentStore.consent,
-                        topic: topicConsentStore.consent
-                    )
-                )
-            )
-        },
-        sendWithCancellation: { threadID, userInput, onPartial, isCancelled in
-            await companionSend(
-                threadID: threadID,
-                userInput: userInput,
-                onPartial: onPartial,
-                isCancelled: isCancelled,
                 dependencies: CompanionSendDependencies(
                     mutationGate: mutationGate,
                     databaseFactory: databaseFactory,
@@ -476,7 +457,7 @@ private func companionExtract(
     }
 }
 
-private struct CompanionSendState: Sendable {
+struct CompanionSendState: Sendable {
     let database: AppDatabase
     let repository: GRDBCompanionRepository
     let thread: CompanionThread
@@ -485,7 +466,17 @@ private struct CompanionSendState: Sendable {
     let history: [CompanionMessage]
     let existingSummary: CompanionRollingSummary?
     let needsSummaryFold: Bool
+    let sourceEntryID: String?
     let seedEntryBody: String?
+
+    /// Provider resolution and a summary fold can suspend after the initial lookup.
+    func sourceIsCurrent() -> Bool {
+        guard let sourceEntryID else { return true }
+        guard let seedEntryBody,
+              let current = try? repository.entryBody(entryID: sourceEntryID, spaceID: thread.languageSpaceID)
+        else { return false }
+        return current.utf8.elementsEqual(seedEntryBody.utf8)
+    }
 }
 
 private struct CompanionProviderBinding: Sendable {
@@ -493,14 +484,16 @@ private struct CompanionProviderBinding: Sendable {
     let plaintextSecret: String?
 }
 
-private func loadCompanionSendState(
-    threadID: String,
+func loadCompanionSendState(
+    context: CompanionSendContext,
     databaseFactory: SharedAppDatabaseFactory
 ) -> CompanionSendState? {
+    let threadID = context.threadID
     guard let database = try? databaseFactory.database() else { return nil }
     let repository = GRDBCompanionRepository(writer: database.writer)
     guard
         let thread = try? repository.thread(id: threadID),
+        thread.languageSpaceID.utf8.elementsEqual(context.spaceID.utf8),
         let space = try? repository.languageContext(spaceID: thread.languageSpaceID),
         let persona = try? repository.loadPersona(spaceID: thread.languageSpaceID),
         let messageCount = try? repository.messageCount(threadID: threadID)
@@ -530,8 +523,10 @@ private func loadCompanionSendState(
         return nil
     }
     let seedEntryBody: String?
-    if history.isEmpty, let sourceEntryID = thread.sourceEntryID {
-        guard let entryBody = try? repository.entryBody(entryID: sourceEntryID) else { return nil }
+    if let sourceEntryID = context.sourceEntryID {
+        guard let entryBody = try? repository.entryBody(entryID: sourceEntryID, spaceID: context.spaceID) else {
+            return nil
+        }
         seedEntryBody = entryBody
     } else {
         seedEntryBody = nil
@@ -545,6 +540,7 @@ private func loadCompanionSendState(
         history: history,
         existingSummary: existingSummary,
         needsSummaryFold: needsSummaryFold,
+        sourceEntryID: context.sourceEntryID,
         seedEntryBody: seedEntryBody
     )
 }
@@ -633,15 +629,16 @@ private func persistCompanionReply(
 /// One companion turn: resolve space + persona + endpoint, run the engine, and
 /// persist both turns on success.
 private func companionSend(
-    threadID: String,
+    context: CompanionSendContext,
     userInput: String,
     onPartial: @escaping @Sendable (String) -> Void,
-    isCancelled: @escaping @Sendable () -> Bool,
     dependencies: CompanionSendDependencies
 ) async -> CompanionSendOutcome {
+    let isCancelled = context.isCancelled
+    let threadID = context.threadID
     guard !isCancelled() else { return .failed(.cancelled) }
     guard let state = loadCompanionSendState(
-        threadID: threadID,
+        context: context,
         databaseFactory: dependencies.databaseFactory
     ) else {
         return .failed(.other)
@@ -695,6 +692,7 @@ private func companionSend(
     let replyHistory = summary.map { current in
         state.history.filter { $0.sequence > current.coversThroughSequence }
     } ?? state.history
+    guard state.sourceIsCurrent() else { return .failed(.other) }
     let outcome = await engine.reply(
         userInput: userInput,
         history: replyHistory,
