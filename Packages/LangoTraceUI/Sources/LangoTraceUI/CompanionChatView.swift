@@ -25,6 +25,7 @@ private struct CompanionConversation: View {
     @Environment(\.companionChatActions) private var actions
     @StateObject private var store: CompanionChatStore
     @State private var isPresentingClearConfirm = false
+    @State private var confirmingRetryID: UUID?
     @State private var preview: CompanionConsentPreview?
     @State private var loadAttempt = 0
 
@@ -69,6 +70,7 @@ private struct CompanionConversation: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Button(role: .destructive) {
+                    confirmingRetryID = nil
                     isPresentingClearConfirm = true
                 } label: {
                     localizedText(CompanionChatCopy.clearKey)
@@ -85,7 +87,11 @@ private struct CompanionConversation: View {
             titleVisibility: .visible
         ) {
             Button(localizedString(CompanionChatCopy.clearKey), role: .destructive) {
-                Task { await store.clear() }
+                if let id = confirmingRetryID {
+                    Task { await store.retryClear(id: id) }
+                } else {
+                    Task { await store.clear() }
+                }
             }
         }
         .task(id: loadAttempt) {
@@ -174,10 +180,12 @@ private struct CompanionConversation: View {
                         Text(localizedString(CompanionChatCopy.mutationFailureMessageKey(failure)))
                             .font(.footnote)
                             .foregroundStyle(.secondary)
-                        Button(localizedString(CompanionChatCopy.retryKey)) {
-                            Task { await store.retryMutation() }
+                        if let id = store.clearRetryID {
+                            Button(localizedString(CompanionChatCopy.clearKey), role: .destructive) {
+                                confirmingRetryID = id
+                                isPresentingClearConfirm = true
+                            }
                         }
-                        .disabled(!store.canRetryMutation)
                     }
                     .frame(maxWidth: .infinity)
                 }

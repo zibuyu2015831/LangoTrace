@@ -370,6 +370,82 @@ struct CompanionChatStoreTests {
     }
 }
 
+extension CompanionChatStoreTests {
+    @Test("An old confirmation cannot apply a newer clear")
+    func outdatedConfirmation() async throws {
+        let box = MutationBox()
+        var actions = CompanionChatActions.disabled
+        actions.loadThread = { _, _ in CompanionLoadedThread(threadID: "t1", messages: []) }
+        actions.clear = { _ in
+            box.deleteCount += 1
+            if box.deleteCount < 3 { throw CompanionMutationFailure.other }
+        }
+        let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
+        await store.load()
+        await store.clear()
+        let first = try #require(store.clearRetryID)
+        await store.retryClear(id: first)
+        let second = try #require(store.clearRetryID)
+        #expect(first != second)
+        await store.retryClear(id: first)
+        #expect(box.deleteCount == 2)
+        await store.retryClear(id: second)
+        #expect(box.deleteCount == 3)
+        #expect(store.mutationFailure == nil)
+    }
+
+    @Test("A newer intent blocks a stale clear", arguments: ["profile", "recast", "reload", "send", "deposit"])
+    func retryIsScoped(_ next: String) async {
+        let box = MutationBox()
+        var actions = CompanionChatActions.disabled
+        actions.loadThread = { _, _ in CompanionLoadedThread(threadID: "t1", messages: []) }
+        actions.clear = { _ in
+            box.deleteCount += 1
+            throw CompanionMutationFailure.other
+        }
+        actions.setUsesLearnerProfile = { _, _ in throw CompanionMutationFailure.unavailable }
+        actions.setGentleRecast = { _, _ in throw CompanionMutationFailure.unavailable }
+        actions.depositAllCandidates = { _ in throw CompanionMutationFailure.unavailable }
+        let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
+        await store.load()
+        await store.clear()
+        #expect(store.canRetryMutation)
+        switch next {
+        case "profile": await store.setUsesLearnerProfile(false)
+        case "recast": await store.setGentleRecast(true)
+        case "reload": await store.load()
+        case "deposit": await store.depositAllCandidates()
+        default:
+            store.draftText = "new"
+            await store.send()
+        }
+        #expect(!store.canRetryMutation)
+        await store.retryMutation()
+        #expect(box.deleteCount == 1)
+    }
+
+    @Test("A clear failure arriving after reload cannot restore destructive retry")
+    func staleClear() async {
+        var actions = CompanionChatActions.disabled
+        let gate = MutationGate()
+        actions.loadThread = { _, _ in CompanionLoadedThread(threadID: "t1", messages: []) }
+        actions.clear = { _ in
+            await gate.wait()
+            throw CompanionMutationFailure.other
+        }
+        let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
+        await store.load()
+        let clear = Task { await store.clear() }
+        await gate.waitForCall()
+        await store.load()
+        await gate.resume()
+        await clear.value
+        #expect(!store.isMutating)
+        #expect(store.mutationFailure == nil)
+        #expect(!store.canRetryMutation)
+    }
+}
+
 private enum MutationTestError: Error {
     case failed
 }
