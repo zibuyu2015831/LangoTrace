@@ -1,6 +1,6 @@
 # Photo writing rollback failure state
 
-状态：User Approved
+状态：Verified
 自审核状态：Reviewed
 类型：bug
 创建日期：2027-01-01
@@ -95,6 +95,12 @@ swift test --package-path Packages/LangoTraceUI --filter PhotoWritingSaveFlowTes
 - PR 的 Build & Test 通过并合并。
 - 方案归档到 `docs/plans/done/`。
 
-## 剩余风险
+## 完成后的剩余风险
 
 该错误仍由通用保存失败文案展示，用户不会看到 entry ID。entry ID 只用于错误对象和测试，后续如需诊断面板可另立方案。
+
+## 实施记录
+
+- `c7f9c2f` 在照片导入失败时区分回滚成功和回滚失败，并通过 `rollbackFailed(entryID:)` 保留已创建记录 ID。
+- `PhotoWritingSaveFlowTests` 12/12 通过，新增回滚失败回归测试。
+- PR #36 已合并，合并提交 `a56707b1c6519293db77e40c811bc2483bae6794`，Build & Test、Docs & Sanity 均通过。

@@ -1,6 +1,6 @@
 # Photo writing photo-load retry
 
-状态：User Approved
+状态：Verified
 自审核状态：Reviewed
 类型：bug
 创建日期：2027-01-01
@@ -83,6 +83,12 @@ swift test --package-path Packages/LangoTraceUI --filter PlatformViewHardeningTe
 - PR Build & Test 通过并合并。
 - 方案归档到 `docs/plans/done/`。
 
-## 剩余风险
+## 完成后的剩余风险
 
 真实 Photos 框架的失败注入仍需在模拟器手动验证。重试仍依赖当前 `PhotosPickerItem` 尚未失效，失效时用户可重新选择图片。
+
+## 实施记录
+
+- `4ece262` 为照片选择器加载失败增加重试 action、本地化文案和 `canRetry` 状态语义。
+- `PhotoWritingPhotoLoadStateTests` 2/2、`PlatformViewHardeningTests` 12/12 通过。
+- PR #37 已合并，合并提交 `caf7ac9fbe531d282c2eea2d42aee871be42c3f6`，Build & Test、Docs & Sanity 均通过。
