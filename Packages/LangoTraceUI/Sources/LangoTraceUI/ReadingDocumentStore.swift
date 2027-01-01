@@ -49,7 +49,9 @@ public final class ReadingDocumentStore: ObservableObject {
     private(set) var userDidOverrideMode = false
 
     var editorSession = 0
-    var generation: Int = 0
+    // An explanation and a pronunciation can be in progress for the same selection.
+    var generation = 0
+    var audioGeneration = 0
     var explanationTask: Task<Void, Never>?
     var ttsTask: Task<Void, Never>?
     var explanationCache: [String: ReadingExplanationCacheEntry] = [:]
@@ -108,6 +110,9 @@ public final class ReadingDocumentStore: ObservableObject {
             lookedUpTerm: selection.selectedText
         ))
 
+        // A cache hit also supersedes an outstanding explanation or sentence lookup.
+        let token = nextToken()
+        explanationTask?.cancel()
         let cacheKey = "\(selection.sourceAnchorID):\(currentExplanationMode.rawValue)"
         if let cached = explanationCache[cacheKey] {
             explanationResult = cached.result
@@ -118,7 +123,6 @@ public final class ReadingDocumentStore: ObservableObject {
 
         explanationState = .loading
         explanationSource = nil
-        let token = nextToken()
         let request = ReadingExplanationRequest(
             documentID: documentID,
             spaceID: spaceID,
@@ -138,8 +142,8 @@ public final class ReadingDocumentStore: ObservableObject {
             explanationLanguageMode: currentExplanationMode
         )
 
-        explanationTask?.cancel()
         explanationTask = Task {
+            guard !Task.isCancelled else { return }
             do {
                 let result = try await explanationAction(request)
                 completeExplanation(result, token: token, request: request, selection: selection)
@@ -158,6 +162,9 @@ public final class ReadingDocumentStore: ObservableObject {
         guard mode != currentExplanationMode else { return }
         currentExplanationMode = mode
         if selectedSelection != nil {
+            explanationResult = nil
+            explanationSource = nil
+            explanationState = .idle
             explainSelection()
         }
     }
@@ -292,6 +299,7 @@ public final class ReadingDocumentStore: ObservableObject {
     func invalidateInFlightWork() {
         explanationTask?.cancel()
         ttsTask?.cancel()
+        audioGeneration += 1
         generation += 1
     }
 
@@ -356,7 +364,7 @@ public final class ReadingDocumentStore: ObservableObject {
     }
 
     func completeTTS(token: Int, request: ReadingTTSRequest, outcome: ReadingTTSOutcome) {
-        guard isCurrent(token: token, documentID: request.documentID, spaceID: request.spaceID) else {
+        guard token == audioGeneration, documentID == request.documentID, spaceID == request.spaceID else {
             return
         }
         switch outcome {
