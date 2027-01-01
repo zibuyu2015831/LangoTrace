@@ -9,7 +9,7 @@ public struct AppDatabase: @unchecked Sendable {
     /// The migration head stamped into local export manifests and diagnostics.
     /// Keep this value alongside the newest migration registration below so
     /// compatibility metadata cannot silently lag behind the schema.
-    public static let currentSchemaVersion = "v39"
+    public static let currentSchemaVersion = "v40"
     static let localSearchIndexSchemaVersion = 1
 
     /// The backing writer is a queue for ephemeral in-memory databases and a
@@ -204,6 +204,9 @@ extension AppDatabase {
             CREATE INDEX idx_short_search_order
             ON search_index_objects(space_id, object_kind, fts_rowid) WHERE fts_rowid IS NOT NULL
             """)
+        }
+        migrator.registerMigration("v40_create_prompt_preset_preferences") { db in
+            try createPromptPresetPreferenceInfrastructure(db)
         }
         return migrator
     }
