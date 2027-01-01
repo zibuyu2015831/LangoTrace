@@ -110,7 +110,7 @@ public struct GRDBLocalExportService: @unchecked Sendable {
     /// Verifies then merges into the package's space with same-id skip.
     public func importPackage(packageData: Data, expectedSpaceID: String? = nil) async throws -> ImportResult {
         let package = try Self.decodeAndVerify(packageData)
-        if let expectedSpaceID, package.manifest.spaceID != expectedSpaceID {
+        if let expectedSpaceID, !package.manifest.spaceID.utf8.elementsEqual(expectedSpaceID.utf8) {
             throw ImportError(reason: .malformed)
         }
         return try await databaseQueue.write { db in
@@ -296,9 +296,13 @@ private extension GRDBLocalExportService {
         }
     }
 
+    static func validIdentifier(_ id: String) -> Bool {
+        !id.utf8.contains(0) && !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     static func validatedPackage(_ package: PortableExportPackage) throws -> PortableExportPackage {
         let manifest = package.manifest
-        guard !manifest.spaceID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+        guard validIdentifier(manifest.spaceID),
               manifest.entryCount == package.entries.count,
               manifest.memoryCount == package.memories.count
         else { throw ImportError(reason: .malformed) }
@@ -306,7 +310,7 @@ private extension GRDBLocalExportService {
         var entryIDs = Set<String>()
         for entry in package.entries {
             try Task.checkCancellation()
-            guard entry.spaceID == manifest.spaceID, !entry.id.isEmpty,
+            guard entry.spaceID.utf8.elementsEqual(manifest.spaceID.utf8), validIdentifier(entry.id),
                   entryIDs.insert(entry.id).inserted,
                   EntrySource(rawValue: entry.source) != nil,
                   !entry.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -316,13 +320,14 @@ private extension GRDBLocalExportService {
         var memoryIDs = Set<String>()
         for (index, memory) in package.memories.enumerated() {
             try Task.checkCancellation()
-            guard memory.spaceID == manifest.spaceID, !memory.id.isEmpty,
+            guard memory.spaceID.utf8.elementsEqual(manifest.spaceID.utf8), validIdentifier(memory.id),
                   memoryIDs.insert(memory.id).inserted,
                   MemoryItemKind(rawValue: memory.kind) != nil,
                   LearningMemoryCandidate.Difficulty(rawValue: memory.difficulty) != nil
             else { throw ImportError(reason: .malformed) }
             // Earlier v1 exports could retain an ID for a soft-deleted source.
-            if let entryID = memory.entryID, !entryIDs.contains(entryID) {
+            // Keep Swift uniqueness, but a reference must match SQLite BINARY identity.
+            if let entryID = memory.entryID, !entryIDs.containsExactIdentifier(entryID) {
                 result.memories[index].entryID = nil
             }
         }
@@ -362,6 +367,13 @@ private extension GRDBLocalExportService {
                 memory.createdAt.timeIntervalSince1970,
             ]
         )
+    }
+}
+
+private extension Set<String> {
+    func containsExactIdentifier(_ id: String) -> Bool {
+        guard let index = firstIndex(of: id) else { return false }
+        return self[index].utf8.elementsEqual(id.utf8)
     }
 }
 
