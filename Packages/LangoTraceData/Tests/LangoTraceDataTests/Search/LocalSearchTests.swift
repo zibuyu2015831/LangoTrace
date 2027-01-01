@@ -9,7 +9,7 @@ import Testing
 /// space-scoped / CJK / short-query-fallback search + rebuild behavior.
 @Suite("Local FTS search")
 struct LocalSearchTests {
-    private func makeDatabase() throws -> AppDatabase {
+    func makeDatabase() throws -> AppDatabase {
         let database = try AppDatabase.inMemory()
         try database.databaseQueue.write { db in
             try insertSpace(db, id: "space-en")
@@ -18,7 +18,7 @@ struct LocalSearchTests {
         return database
     }
 
-    private func insertSpace(_ db: Database, id: String) throws {
+    func insertSpace(_ db: Database, id: String) throws {
         try db.execute(
             sql: """
             INSERT INTO language_spaces
@@ -29,7 +29,7 @@ struct LocalSearchTests {
         )
     }
 
-    private func insertEntry(_ db: Database, id: String, spaceID: String, title: String, body: String) throws {
+    func insertEntry(_ db: Database, id: String, spaceID: String, title: String, body: String) throws {
         try db.execute(
             sql: """
             INSERT INTO entries (id, space_id, title, body, source, scene, created_at, updated_at)
@@ -320,6 +320,16 @@ struct LocalSearchTests {
 
         #expect(try await repository.search(query: "stale", spaceID: "space-en", perGroupLimit: 5).isEmpty)
         #expect(try await repository.search(query: "fresh", spaceID: "space-en", perGroupLimit: 5).isEmpty == false)
+        try await database.writer.write { db in
+            try db.execute(sql: "UPDATE reading_structure_blocks SET plain_text = 'changed' WHERE structure_version = 2")
+        }
+        let changed = try await repository.search(query: "changed", spaceID: "space-en", perGroupLimit: 1)
+        #expect(changed.groups.first?.hits.first?.objectID == "doc-current")
+        try await database.writer.write { db in
+            try db.execute(sql: "UPDATE reading_structure_blocks SET space_id = 'space-ja' WHERE structure_version = 2")
+        }
+        #expect(try await repository.search(query: "changed", spaceID: "space-en", perGroupLimit: 1).isEmpty)
+        #expect(try await repository.search(query: "changed", spaceID: "space-ja", perGroupLimit: 1).isEmpty)
     }
 }
 
