@@ -467,7 +467,8 @@ struct ReadingLibraryStoreTests {
 
     @Test("changing search cancels stale load more and resets the cursor")
     func changingSearchCancelsStaleLoadMore() async {
-        let actions = PagedReadingLibraryActions(delaysCursorPage: true)
+        let gate = ReadingMutationGate()
+        let actions = PagedReadingLibraryActions(cursorGate: gate)
         let store = ReadingLibraryStore(
             languageSpace: .preview(id: "space-a", targetLanguageCode: "en"),
             actions: actions.actions,
@@ -475,15 +476,22 @@ struct ReadingLibraryStoreTests {
         )
 
         await store.reload()
-        let staleLoad = Task { await store.loadMore() }
-        try? await Task.sleep(for: .milliseconds(20))
+        let staleLoad = Task {
+            defer { gate.entered.continuation.finish() }
+            await store.loadMore()
+        }
+        await gate.waitForEntry()
+        #expect(store.isLoadingMore)
         store.updateSearchText("fresh")
-        await staleLoad.value
 
         let didReload = await waitUntilLibraryCondition {
             store.documents.map(\.id) == ["doc-fresh"] && !store.canLoadMore
         }
+        gate.release.continuation.finish()
+        await staleLoad.value
         #expect(didReload)
+        #expect(store.documents.map(\.id) == ["doc-fresh"])
+        #expect(await actions.pageRequests.contains { $0.cursor != nil })
         #expect(await actions.pageRequests.contains {
             $0.search?.normalized == "fresh" && $0.cursor == nil
         })
@@ -534,11 +542,11 @@ private func failingMetadataActions() -> ReadingLibraryActions {
 }
 
 private actor PagedReadingLibraryActions {
-    private let delaysCursorPage: Bool
+    private let cursorGate: ReadingMutationGate?
     private(set) var pageRequests: [ReadingLibraryPageRequest] = []
 
-    init(delaysCursorPage: Bool = false) {
-        self.delaysCursorPage = delaysCursorPage
+    init(cursorGate: ReadingMutationGate? = nil) {
+        self.cursorGate = cursorGate
     }
 
     nonisolated var actions: ReadingLibraryActions {
@@ -560,8 +568,10 @@ private actor PagedReadingLibraryActions {
     private func page(spaceID: String, request: ReadingLibraryPageRequest) async -> ReadingLibraryPage {
         pageRequests.append(request)
         if request.cursor != nil {
-            if delaysCursorPage {
-                try? await Task.sleep(for: .milliseconds(300))
+            if let cursorGate {
+                // Deliver the old page only after the new one is visible,
+                // even if the store has already requested cancellation.
+                await Task { await cursorGate.suspend() }.value
             }
             return ReadingLibraryPage(
                 documents: [
