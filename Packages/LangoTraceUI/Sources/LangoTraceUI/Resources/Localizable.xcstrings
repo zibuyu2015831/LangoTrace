@@ -9205,35 +9205,105 @@
       }
     },
     "mac.memory.section.subtitle": {
-      "comment": "Mac memory section subtitle.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Collected from life-entry context for later review."
+            "value": "Review expressions from your life."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "来自生活记录上下文，便于之后复习。"
+            "value": "复习生活中用到的表达。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederhole Ausdrücke aus deinem Alltag."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repasa expresiones de tu día a día."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Révisez des expressions de votre quotidien."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暮らしの中の表現を復習しましょう。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일상 속 표현을 복습해 보세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторяйте выражения из повседневной жизни."
           }
         }
       }
     },
     "mac.memory.section.title": {
-      "comment": "Mac memory section title.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Phrase Memory"
+            "value": "Phrase memory"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "词句记忆"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merkliste"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memoria de expresiones"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mémoire des expressions"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表現の記憶"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "표현 기억"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мои выражения"
           }
         }
       }
@@ -11531,6 +11601,42 @@
             "state": "translated",
             "value": "加入记忆"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speichern"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mémoriser"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記憶に追加"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기억에 추가"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить"
+          }
         }
       }
     },
@@ -11555,13 +11661,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The local memory store could not save this item. Try again."
+            "value": "Couldn’t save this expression. Try again."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "本地记忆存储无法保存此项，请重试。"
+            "value": "未能保存这条表达，请重试。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speichern fehlgeschlagen. Versuche es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo guardar la expresión. Inténtalo de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d’enregistrer cette expression. Réessayez."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この表現を保存できませんでした。もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "표현을 저장하지 못했어요. 다시 시도해 주세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось сохранить выражение. Повторите попытку."
           }
         }
       }
@@ -11578,6 +11720,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "已加入"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeichert"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mémorisé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "追加済み"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추가됨"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранено"
           }
         }
       }
@@ -11899,13 +12077,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add words or sentences from the candidates below."
+            "value": "Save an expression to review it here."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "从下方的候选词句中加入。"
+            "value": "把想复习的表达加入记忆，就能在这里看到。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speichere einen Ausdruck, um ihn hier zu wiederholen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda una expresión para repasarla aquí."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrez une expression pour la réviser ici."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表現を記憶に追加すると、ここで復習できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "표현을 기억에 추가하면 여기서 복습할 수 있어요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохраните выражение, чтобы повторять его здесь."
           }
         }
       }
@@ -11915,47 +12129,153 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No saved memory yet"
+            "value": "No saved cards yet"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "还没有沉淀的记忆"
+            "value": "还没有已保存的卡片"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Karten gespeichert"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay tarjetas guardadas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune carte enregistrée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存したカードはまだありません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 저장한 카드가 없어요"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет сохранённых карточек"
           }
         }
       }
     },
     "memory.empty.body": {
-      "comment": "Empty memory panel body.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Create learning material from a life entry, and useful expressions will appear here."
+            "value": "Generate study material from an entry to find expressions here."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "从生活记录生成学习材料后，有用表达会出现在这里。"
+            "value": "为生活记录生成学习材料后，在这里挑选表达。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erstelle Lernmaterial aus einem Eintrag, um hier Ausdrücke zu sehen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Genera material de estudio a partir de una entrada para ver expresiones aquí."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Créez du matériel d’étude à partir d’une note pour voir des expressions ici."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記録から学習教材を作ると、ここに表現が表示されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록에서 학습 자료를 만들면 여기에 표현이 표시돼요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создайте учебный материал из записи, чтобы здесь появились выражения."
           }
         }
       }
     },
     "memory.empty.title": {
-      "comment": "Empty memory panel title.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No saved phrases yet"
+            "value": "No suggestions yet"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "还没有词句"
+            "value": "还没有候选词句"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Vorschläge"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay sugerencias"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune suggestion"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "候補はまだありません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 추천 표현이 없어요"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока нет предложений"
           }
         }
       }
@@ -15101,24 +15421,58 @@
       }
     },
     "pad.memory.section.subtitle": {
-      "comment": "iPad memory section subtitle.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Phrases, similar snippets, and long-term traces."
+            "value": "Review expressions from your life."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "词句、相似片段和长期轨迹。"
+            "value": "复习生活中用到的表达。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederhole Ausdrücke aus deinem Alltag."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repasa expresiones de tu día a día."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Révisez des expressions de votre quotidien."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暮らしの中の表現を復習しましょう。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일상 속 표현을 복습해 보세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторяйте выражения из повседневной жизни."
           }
         }
       }
     },
     "pad.memory.section.title": {
-      "comment": "iPad memory section title.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -15130,6 +15484,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "记忆"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merkliste"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memoria"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mémoire"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記憶"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기억"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Память"
           }
         }
       }
@@ -15428,13 +15818,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Words and sentences you've kept"
+            "value": "Words and sentences you’ve kept"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "你保留下来的词句"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Wörter und Sätze"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Palabras y frases que guardaste"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vos mots et phrases"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存した単語と文"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장한 단어와 문장"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваши слова и фразы"
           }
         }
       }
@@ -15444,7 +15870,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saved memory"
+            "value": "Saved cards"
           }
         },
         "zh-Hans": {
@@ -15452,39 +15878,145 @@
             "state": "translated",
             "value": "已沉淀记忆"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeicherte Karten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tarjetas guardadas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cartes enregistrées"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存したカード"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장한 카드"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранённые карточки"
+          }
         }
       }
     },
     "phone.memory.personal.subtitle": {
-      "comment": "Memory section subtitle.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Collected from life-entry context for later review."
+            "value": "Choose what to review from your entries."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "来自生活记录上下文，便于之后复习。"
+            "value": "从生活记录中挑选想复习的表达。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle Ausdrücke aus deinen Einträgen zum Wiederholen aus."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige qué repasar de tus entradas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez les expressions de vos notes à réviser."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記録から復習したい表現を選びましょう。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록에서 복습할 표현을 골라 보세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите выражения из своих записей для повторения."
           }
         }
       }
     },
     "phone.memory.personal.title": {
-      "comment": "Memory section title.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Personal Phrases"
+            "value": "Suggested expressions"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "个人词句"
+            "value": "候选词句"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschläge"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expresiones sugeridas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expressions suggérées"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表現の候補"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추천 표현"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подборка выражений"
           }
         }
       }
