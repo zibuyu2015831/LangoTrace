@@ -1,8 +1,8 @@
 # LangoTrace 系统地图
 
 状态：Accepted
-最后核对：2026-12-30
-代码快照：`dd55758c5019a27e588b014b3d0f021159188269`
+最后核对：2027-01-01
+代码快照：`926b35ac2e83fced659a17f7a4925ebf426a5540`
 
 本文档是当前工程结构的快速地图，吸收 VMark `dev-docs/architecture.md` 的短路径系统视图，但不替代 ADR、spec、任务方案或代码。本文档只描述当前代码和已明确标记的未来能力；如果代码继续演进，必须更新 `最后核对` 和 `代码快照`。
 
@@ -17,15 +17,12 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 - `Packages/LangoTraceData/`：SQLite / GRDB、Repository、migration、本地媒体派生资产和设置能力数据。
 - `Packages/LangoTraceAI/`：AI Provider 配置服务、Keychain credential store、Provider probe、学习材料生成和 TTS 生成适配。
 - `Packages/LangoTraceSpeech/`：TTS 音频校验、preview playback、系统播放边界和前台练习录音 service。
-- `Packages/LangoTraceSync/`：同步包边界和 disabled sync service；真实同步仍未实现。
+- `Packages/LangoTraceSync/` 提供同步引擎、适配器协议、冲突处理和停用服务。
+- `Packages/LangoTraceLearnerModel/` 负责学习画像、记忆事实、语言能力评估和盲点投影。
 - `Packages/LangoTraceUI/`：共享 SwiftUI 页面、三端布局、状态 store、设置页、AI Provider UI 和 TTS 播放 action seam。
 - `LangoTraceAppTests/`、`Packages/*/Tests/`、`Tests/Tooling/`：App 装配、package 单元测试和宿主机工具测试。
 
-当前真实能力边界：
-
-- 已实现：首次启动路由、语言空间 SQLite / GRDB 持久化、AI Provider 本地配置和 Keychain secret 分离、AI Provider 合成 probe、learning content GRDB 主路径、TTS 配置和逐句播放 coordinator、local media artifact / TTS audio cache、单句跟读 practice session / recording metadata 和前台麦克风录音保存。
-- 已实现但仍在扩展：本地 FTS5 搜索基础设施、非敏感记录和沉淀记忆导出 / 导入引擎。导出已提供 bounded byte sink 基础设施，文件面板、附件打包和可恢复备份仍在后续切片。
-- 未完成：完整生活记录时间线、照片 / 音频附件主数据、可恢复备份、真实同步、Photos / Camera / Speech Recognition / OCR 权限接入、StoreKit、发布材料、发音评分、听写、回译和完整 Prompt Preset 执行链路。
+各功能的实际可用范围见[当前实现状态](../README.md#2-当前实现状态)。以下按装配位置区分运行路径与测试实现。
 
 ## 2. App 和 Package 入口点
 
@@ -40,7 +37,8 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 | Data | `Packages/LangoTraceData/Sources/LangoTraceData/AppDatabase.swift` | 统一 SQLite / GRDB 打开、migration 注册和测试数据库初始化。持久化库使用 `DatabasePool`，内存 fixture 使用 `DatabaseQueue`。 |
 | AI | `Packages/LangoTraceAI/Sources/LangoTraceAI/AIProviderConfigurationService.swift` | 保存 Provider profile、endpoint、Keychain reference、probe 和 TTS 设置。 |
 | Speech | `Packages/LangoTraceSpeech/Sources/LangoTraceSpeech/` | TTS audio validation、preview playback 和系统音频播放实现边界。 |
-| Sync | `Packages/LangoTraceSync/Sources/LangoTraceSync/SyncBoundary.swift` | 当前只表达同步服务边界和 disabled 状态。 |
+| Sync | `Packages/LangoTraceSync/Sources/LangoTraceSync/SyncEngine.swift`、`SyncBoundary.swift` | 引擎通过协议读写，App 装配停用服务。 |
+| LearnerModel | `Packages/LangoTraceLearnerModel/Sources/LangoTraceLearnerModel/` | 组合本地画像、阅读和语伴上下文。 |
 | UI | `Packages/LangoTraceUI/Sources/LangoTraceUI/LangoTraceRootView.swift` | Welcome / Onboarding / Main 路由和三端主界面入口。 |
 | 验证 | `scripts/verify.sh` | 当前完整工程验证入口。 |
 
@@ -53,11 +51,11 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 - `GRDBLanguageSpaceRepository`、`GRDBLearningContentRepository`、`GRDBAIProviderConfigurationRepository`、`GRDBMediaArtifactRepository`、`GRDBTTSProviderSettingsRepository`：当前主要本地持久化 repository。
 - `AIProviderConfigurationService`：Provider 配置保存、credential reference、probe 和 TTS 设置服务。
 - `KeychainAIProviderCredentialStore`：API Key 等敏感配置存储边界；数据库只保存 Keychain reference 和非敏感元数据。
-- `LearningMaterialGenerationService`：用户显式触发的学习材料生成 / 重新分析服务；仍不是后台自动 AI 请求。
+- `LearningMaterialGenerationService`：用户显式触发的学习材料生成 / 重新分析服务。
 - `SentenceAudioPlaybackCoordinator`：逐句 TTS 生成、artifact cache、播放和取消的协调器。
 - `LearningContentStore`：UI 层学习内容状态和生成 / 重新分析 / 逐句音频 action 编排。
 - `LearningContentProjectionReader`：Data 层按语言空间在一个 SQLite read transaction 内批量读取 active entries、current material rendering、memory、practice 和 readiness，向 UI 提供可跨异步边界传递的 `LearningContentProjection`。
-- `GRDBPracticeRepository`：单句跟读 session、句子快照、录音 attempt、完成态和问题标记的本地 repository。
+- `GRDBPracticeRepository`：跟读、听写和回译的会话、句子快照、录音、文本作答、完成态和问题标记。
 - `PracticeRecordingService`：练习录音生命周期 actor，负责 start / stop、权限错误映射、录音时长和文件大小边界，不负责业务完成态。
 - `AppPracticeRecordingEngine`：App target 内的 AVFoundation 录音实现，处理 iOS / macOS 麦克风权限、audio session / capture authorization、staging 文件和录音结果。
 - `PracticeActions` / `PracticeSessionViewModel`：UI 与 App 组装层之间的练习 action seam；SwiftUI 不直接持有 recorder、GRDB queue、绝对文件路径或 AVFoundation concrete。
@@ -225,16 +223,18 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 - `LangoTraceAppTests/PracticeRecordingConfigurationTests.swift`
 - `LangoTraceAppTests/AppEnvironmentPracticeBootstrapTests.swift`
 
-### 4.7 未来同步、导出、权限和 StoreKit
+#### 听写、回译与练习状态
 
-这些能力目前是未完成或 disabled / unavailable 状态：
+- 句子列表按练习方式进入单句页。`GRDBPracticeRepository` 保存文本作答，听写记录本地差异，回译仅展示参考。用户另行请求回译点评时必须先确认语言空间、目标语和水平仍可用，失败时保留本地答案。
+- 记录卡片、时间线筛选、句子续练分别使用跨方式去重计数、跟读完成录音引用、当前方式的句子集合。三者的口径见[练习学习域规范 §7](../spec/013-practice-learning-domain.md)。
+- 配置和请求日志的数据库读取错误由设置页显式展示。请求历史支持重试，旧请求不能覆盖更新的结果。日志保留不含正文的请求元数据，见[隐私规范](../spec/005-ai-provider-prompt-and-privacy.md)。
 
-- Sync：`Packages/LangoTraceSync/` 只有包边界和 disabled service，尚无 Sync Engine、Adapter、冲突处理或对象存储配置。
-- 导出：设置入口可以表达边界，但完整导出、可恢复备份和附件导出尚未实现。
-- 权限：练习录音已经接入麦克风权限；Speech Recognition、OCR、Photos 和相机权限尚未接入真实授权流程。
-- StoreKit：买断制购买、恢复购买、App Store 发布材料和隐私标签尚未实现。
+### 4.7 同步、导出、权限和 StoreKit
 
-这些能力不得在当前文档、UI 或计划中写成已完成。
+- `SyncEngine` 通过 `SyncAdapter` 和本地存储协议处理修订与删除，由 `SyncConflictResolver` 处理冲突。`FakeSyncAdapter` 用于测试。App 和设置页均装配 `DisabledSyncService`，尚无真实远端同步。
+- `GRDBLocalExportService` 支持记录与沉淀记忆的明文 JSON 包、校验后导入和分块导出。即使排除凭证，正文仍属于私人数据。文件面板、附件包与可恢复备份尚未完成。
+- 跟读接入麦克风授权。照片通过系统选择器导入，不要求完整相册访问。相机、语音识别与 OCR 仍待接入。
+- StoreKit 购买和恢复、发布材料和隐私标签仍待完成。
 
 ### 4.8 照片写作 AI 看图辅助写作（首个照片 → AI 请求边界）
 
@@ -250,7 +250,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 
 ### 4.9 多轮对话 + 文本流式传输 seam（独立基础设施，LM03 消费）
 
-这是对话级 AI 请求的**传输能力**数据流，目前**只到 Provider seam，无 UI / 会话 store**（消费方语伴 LM03 后续接入）：
+语伴的 `CompanionChatStore` 经 App 装配调用下列传输路径。界面流式状态见 §4.15。
 
 1. 调用方构造 `AIChatStreamingServiceRequest`（endpoint + secret + 可选 system + 有序 `[ConversationMessage]`）。
 2. `AIChatStreamingService`（`LangoTraceAI`）经 adapter 的 `streamingChatBody`（chat/completions `messages` + `stream:true`；responses `input` + `stream`；**anthropic 顶层 `system` + 必填 `max_tokens` + `content_block_delta` 流式、无 `[DONE]` 由字节 EOF 终止，LM03-S4b 落地**；mimo 流式未验证暂 `unsupportedProvider`；gemini 仍 `unsupportedProvider`）构造请求。鉴权经可动态派发的协议要求 `providerRequestHeaders`（OpenAI Bearer / anthropic `x-api-key`+`anthropic-version` / mimo `api-key`，修复 mimo 旧 override 潜伏鉴权 bug）。
@@ -433,24 +433,23 @@ LearnerModel -> Core / Data
 | 练习录音提交失败 | recording stop 失败、文件缺失、文件过大、hash mismatch、metadata ready 标记失败 | 清理 staging 或保持 pending 待 recovery；不把失败 attempt 暴露为 ready；完成操作只接受 ready recording | 用户可重新录音，不显示完成成功 | duration / byte size bucket 和 failure category；无绝对路径 | Partial | `GRDBPracticeRepositoryTests.swift`、`MediaArtifactRepositoryTests.swift`、`PracticeRecordingServiceTests.swift` | `docs/spec/media-artifacts/impl.md` |
 | 完成态录音缺失或被清理误选 | completed recording 文件缺失、hash mismatch 或普通 cleanup 候选误包含 | session 保持 completed；playback source 标为 unavailable；completed recording 不进入普通 TTS / capacity cleanup | 用户看到完成记录存在但录音不可播放或需重新录制 | artifact state / failure category；不记录路径 | Partial | `MediaArtifactRepositoryTests.swift`、`GRDBPracticeRepositoryTests.swift`、`PracticeSessionViewModelTests.swift`；真实设备回放需人工验收 | `docs/spec/007-data-storage-migration-export-and-attachments.md` |
 | 学习画像总览 / Memory 治理（LM02-S1） | DB 不可用、空 Memory、删除/重置 | snapshot loader 返回 nil → 页面 `unavailable` 态；空 Memory 返回空列表 + 「继续记录以解锁画像」空态；单条删=软删可撤销，系统级重置=物理 DELETE 且不触 `memory_items`；写入经串行 `DatabaseQueue` | 用户看到画像不可用 / 空态 / 重置确认流；不展示水平降级 | 纯本地零外发；不记录事实正文 | Yes | `GRDBLearnerMemoryRepositoryTests`、`LearnerProfileSnapshotTests`、`LearnerProfileStoreTests`、`AppDatabaseLearnerMemoryMigrationTests` | `docs/decisions/006-system-level-three-layer-learner-model.md`；`docs/spec/007-...md` |
-| 多轮 / 流式聊天传输（enabler，无 UI） | 流中途网络失败、取消、超时、4xx 配额、非 2xx、响应超体积上限、不支持的 Provider kind | `AIChatStreamingService` 将错误映射到既有分类后令 `AsyncThrowingStream` 安全终止；已 yield 的 delta 已交付（流式本义，非泄漏）；超 `maximumResponseBytes` 以 `responseTooLarge` 终止 | 传输层语义正确；半截回复的 UI 表达属 LM03（当前无 UI） | 不记录消息正文 / persona / 密钥；对话级 log 写入归 LM03 | Yes | `AIChatStreamingServiceTests.swift`、`ServerSentEventParserTests.swift`；真实 URLSession 流式行为经 CI Build & Test | `docs/architecture/notes/2026-06-25-chat-streaming-provider-seam-notes.md`；`docs/spec/005-ai-provider-prompt-and-privacy.md` |
-| 未来 Sync | sync engine / adapter / conflict 未实现 | 保持 disabled / unavailable，不承诺同步 | 设置页显示未启用或不可用 | 无真实同步日志 | No | `SyncBoundaryTests.swift` 只覆盖 disabled boundary | `docs/technical-framework-roadmap.md` |
-| 未来权限 | Photos / Camera / Speech Recognition / OCR 未接入 | 保持未实现说明，真实权限任务另建 plan | 不弹出真实权限或误导为已授权 | 无真实权限日志 | No | 当前无完整权限测试 | `docs/spec/008-permissions-local-privacy-and-diagnostics.md` |
-| 未来导出 | 完整导出和可恢复备份未实现 | 保持 unavailable / future capability | 设置页不能写成已导出 | 无真实导出日志 | No | 当前无完整导出测试 | `docs/spec/007-data-storage-migration-export-and-attachments.md` |
+| 多轮 / 流式聊天传输 | 流中途网络失败、取消、超时、4xx 配额、非 2xx、响应超体积上限、不支持的 Provider kind | `AIChatStreamingService` 将错误映射到既有分类后令 `AsyncThrowingStream` 安全终止；已 yield 的 delta 已交付（流式本义，非泄漏）；超 `maximumResponseBytes` 以 `responseTooLarge` 终止 | 语伴会话处理流式回复与中断，见 §4.15 | 不记录消息正文 / persona / 密钥；对话级 log 写入归 LM03 | Yes | `AIChatStreamingServiceTests.swift`、`ServerSentEventParserTests.swift`；真实 URLSession 流式行为经 CI Build & Test | `docs/architecture/notes/2026-06-25-chat-streaming-provider-seam-notes.md`；`docs/spec/005-ai-provider-prompt-and-privacy.md` |
+| 同步 | 远端适配器未接入 | App 保持 disabled | 不承诺跨端同步 | 无真实同步日志 | Partial | `SyncBoundaryTests.swift`、`SyncEngineTests.swift` | `docs/technical-framework-roadmap.md` |
+| 未来权限 | 相机、语音识别、OCR 未接入 | 保持未实现说明 | 不误报已授权 | 无真实权限日志 | No | 真机验证待接入 | `docs/spec/008-permissions-local-privacy-and-diagnostics.md` |
+| 本地导出与导入 | 包损坏、版本不支持 | 写入前验证格式与校验和 | 不承诺完整恢复 | 不记录包正文 | Partial | `LocalExportServiceTests.swift` | `docs/spec/007-data-storage-migration-export-and-attachments.md` |
 | 未来 StoreKit | 买断制购买 / 恢复购买未实现 | 保持未实现，发布前另建 StoreKit plan | 不显示已购买或可恢复购买 | 无 StoreKit 日志 | No | 当前无 StoreKit 测试 | `docs/release/README.md` |
 
 ## 8. 验证入口
 
-文档和工程验证入口：
+本机按变更范围运行文档检查。工程验证按[CI 协作手册](../development/002-ci-and-branch-workflow.md)交给 PR。
 
 ```bash
 scripts/check-docs.sh
 rg "TO[D]O|TB[D]|待补[充]|稍后完[善]|以后再[写]|待[定]" docs --glob '!plans/examples/*' --glob '!spec/examples/*'
 git diff --check
-scripts/verify.sh
 ```
 
-聚焦 package 测试入口：
+针对单包选择测试，优先追加 `--filter` 指定受影响的测试套件。
 
 ```bash
 swift test --package-path Packages/LangoTraceCore
@@ -458,6 +457,7 @@ swift test --package-path Packages/LangoTraceData
 swift test --package-path Packages/LangoTraceAI
 swift test --package-path Packages/LangoTraceSpeech
 swift test --package-path Packages/LangoTraceSync
+swift test --package-path Packages/LangoTraceLearnerModel
 swift test --package-path Packages/LangoTraceUI
 python3 -m unittest Tests/Tooling/test_probe_openai_compatible_api.py
 ```

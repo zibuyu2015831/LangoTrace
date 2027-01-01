@@ -89,57 +89,30 @@ AI 在协助设计、评审、调试或验证时创建的一切产物——原�
 3. 不把仓库当临时草稿桶：无保留价值的中间产物（截图、playwright 缓存等）用完即删，不提交进 Git；需要保留的评审证据配一份 README 说明用途与对应 active plan。
 4. 若历史上已有产物落在仓库外，应在发现时迁回对应目录并删除原件，不留双份。
 
-当前仓库已经完成 SwiftUI Multiplatform 工程初始化，并从纯 App Shell 推进到产品体验骨架和首批真实学习内容基础设施阶段。现有实现可以展示 Welcome / Onboarding / Main 启动路由、真实语言空间 SQLite / GRDB 持久化、iPhone 语言空间管理页、iPhone / iPad / macOS 分平台主界面、文本记录写入 GRDB learning content repository、显式触发的学习材料生成 / 重新分析、逐句 TTS 播放、单句跟读录音完成闭环、隐私状态图标、iPad 侧栏折叠和边缘手势。
+## 2. 当前实现状态
 
-当前仍处于完整生活记录时间线、跟读评分、听写、回译、真实同步和 StoreKit 之前的早期阶段。已有真实数据 / AI / TTS / 练习录音路径均限定在用户显式触发、Provider 自带配置和本地优先边界内；现有页面和状态用于验证产品方向、平台结构和工程边界，不代表完整学习闭环、同步或发布能力已经可用。
+语迹已有从生活记录到学习、练习和复习的本地流程。iPhone、iPad、macOS 共用 Swift Package 和 SQLite / GRDB 数据层，页面布局与部分入口按平台区分。工程入口是 XcodeGen 的 `project.yml`。详细装配、数据流和失败恢复见[系统地图](architecture/002-system-map.md)。
 
-已完成：
+| 功能 | 已接入的路径 | 使用边界 |
+| --- | --- | --- |
+| 启动与语言空间 | 首次引导、创建和恢复空间、切换、重命名、删除后回退 | 无可用空间时回到引导。每个空间对应一门目标语言 |
+| 记录与检索 | 文本记录、时间线与筛选、本地 FTS5 搜索、系统照片选择、照片写作和缩略图 | 选图与发送图片分开。看图辅助写作由用户显式触发 |
+| 学习材料与朗读 | 生成、重新分析、取消、逐句分析、TTS 试听和播放、音频缓存 | 依赖对应 Provider 配置。仅展示详情不会自动生成语音 |
+| 练习 | 记录卡片、句子列表、跟读录音与回放、听写差异、回译对照及可选 AI 点评 | 录音默认仅本机保存。听写与回译可本地作答。回译 AI 点评需单独触发，语言空间或学习上下文无效时停止发送 |
+| 阅读与记忆 | 阅读库、阅读进度、选句解释与缓存、表达沉淀和复习、学习画像与盲点 | 阅读中的 AI 解释与本地浏览分开。学习画像支持本地管理 |
+| 语伴 | 基于记录的目标语对话、流式回复、会话摘要、提取表达并沉淀 | 默认关闭。记忆注入和主动选取记录另有授权边界，见 [ADR-008](decisions/008-language-companion-as-grounded-practice-modality.md) |
+| Provider 与隐私 | 配置、能力测试、请求预览和请求日志 | 非敏感配置保存在数据库，凭证进入 Keychain。请求日志保留元数据，不保存正文和密钥。各 Provider 的能力有差异，见[请求规范](spec/005-ai-provider-prompt-and-privacy.md) |
 
-- 产品主参考文档。
-- 技术框架与开发路线参考。
-- 开发环境记录。
-- 参考项目使用指南。
-- 多端静态 HTML 原型。
-- 文档体系、初始模块边界和关键 ADR。
-- 第一批开发一致性规范。
-- 统一任务方案目录和模板。
-- SwiftUI Multiplatform App Shell。
-- XcodeGen `project.yml` 和生成的 `LangoTrace.xcodeproj`。
-- Core / UI / Data / AI / Speech / Sync 初始本地 Swift Package 边界。
-- `LangoTraceApp` 中的 `AppEnvironment` 和 `AppSessionState`。
-- Welcome / Onboarding / Main 三段启动状态。
-- `LaunchRoute` 缺少语言空间时回到 onboarding 的路由保护。
-- `OnboardingDraft`、`LearningLanguage`、`LanguageLevel` 和 `LanguageSpacePreview` 的内存模型。
-- `LanguageSpace` Core 主模型、创建/更新输入、软删除状态和 preview 投影。
-- SQLite / GRDB 语言空间 schema、migration、Repository、Application Support 数据库位置和当前空间本地状态。
-- `AppSessionState` 语言空间启动恢复、新增、切换、重命名、删除 fallback 和三端共享会话状态。
-- iPhone 设置页语言空间管理入口，支持新增、切换、重命名和删除。
-- iPhone Tab、iPad 学习桌面、macOS 工作台的原生 SwiftUI 骨架。
-- 隐私状态模型和 AI / 同步 / 设置状态图标展示。
-- iPad 左右辅助面板折叠按钮和边缘手势判定 helper。
-- AI Provider 本地配置保存，非敏感配置进入 SQLite / GRDB，API Key 进入 Keychain。
-- AI Provider 配置合成测试，覆盖文本回复、JSON 输出、当前语言空间上下文下的语言支持、用户显式启用后的内置图片理解 probe，以及启用且配置完整时的 OpenAI / OpenRouter TTS 固定低敏 probe。
-- TTS Provider 配置基础设施，包含 endpoint 级 TTS settings、language code 级 voice profile、TTS 配置 fingerprint、TTS 结果持久化隔离、Core 音频校验 / preview playback 协议、Speech package 音频校验 test target 和设置页短生命周期样例试听 seam。
-- 本地媒体派生资产、TTS 音频缓存和练习录音 artifact 基础设施，包含 Core media artifact / TTS artifact / practice recording artifact key 契约、`media_artifacts` / `tts_audio_artifacts` / `practice_recording_artifacts` GRDB migration、metadata repository、App 管理的 `MediaArtifacts` 文件目录、staging 写入、原子移动、命中校验、失效、清理、默认 local-only / excluded-from-backup / excluded-from-export policy，以及 Speech 持久 TTS 文件校验 seam。
-- Entry、LearningMaterial、句子分析、修改说明、memory candidate、practice candidate 和 learning material operation 摘要的 GRDB learning content 主路径。
-- 三端记录详情共享真实 `生成学习材料` / `重新分析` action seam，取消会终止当前 store 启动的生成 / 分析任务并保持取消状态。
-- 逐句 `听` 按钮通过 `SentenceAudioPlaybackActions` 接入 TTS 生成、local artifact cache 和播放 coordinator；页面展示、滚动和进入详情不会自动触发 TTS。
-- 练习 Tab 已从任务类型 mock 改为记录卡片 -> 句子列表 -> 单句跟读录音完成闭环；三端共享 `PracticeSessionRouteSeed`、`PracticeActions`、GRDB practice session / recording metadata、麦克风权限配置和本地媒体资产写入。练习录音默认本机保存，不自动发送 AI Provider、不默认导出、不同步。
-- Core、Data、AI、Speech、Sync、LearnerModel 和 UI package 的单元测试；UI package 已开始按功能子目录组织 AI Provider 测试。
-- 统一验证脚本 `scripts/verify.sh`。
+### 2.1 已有底层实现，尚未交付完整用户流程
 
-尚未完成：
+- `GRDBLocalExportService` 支持记录和沉淀记忆的 JSON 导入、导出与分块输出。明文包可能包含私人内容。文件面板、附件打包与可恢复备份仍需实现。
+- `LangoTraceSync` 已有同步引擎、适配器协议、冲突处理和测试适配器。App 仍装配 `DisabledSyncService`，无法跨设备同步。
 
-- 完整生活记录时间线、跨端筛选和本地记录闭环。
-- 照片 / 音频附件主数据、可恢复备份，以及导出 / 导入引擎对更多主数据类型的扩展。
-- AI Provider 请求预览、请求日志、Prompt Preset 执行链路，以及 Anthropic / Gemini 学习内容请求和图片 probe。
-- 跟读评分、听写、回译完成态、Embedding / 向量化处理、对象存储等真实配置和敏感凭证安全存储。
-- Prompt Preset 的真实渲染和执行链路。
-- Speech Recognition、OCR、照片、相机和完整权限接入。
-- 同步引擎。
-- Sync Adapter、冲突处理和对象存储配置。
-- StoreKit 配置。
-- TestFlight / App Store 发布材料和隐私标签。
+### 2.2 尚待实现
+
+- 通用音频附件、直接拍摄、语音识别、发音评分和 OCR。
+- 完整 Prompt Preset 执行、自定义向量检索、远端同步适配器和对象存储配置。
+- StoreKit 买断与恢复购买、TestFlight 和 App Store 发布验证、隐私标签。
 
 ## 3. 项目北极星
 
@@ -482,13 +455,9 @@ docs/
 
 ## 9. 当前优先级
 
-后续开发优先级应保持克制：
-
-1. 做首次启动引导与语言空间的最小闭环。
-2. 做本地记录和英语示例学习闭环。
-3. 再接入真实 AI Provider、TTS、听写、回译、Entry SQLite 表、同步和 StoreKit。
-
-第一阶段不要同时实现完整数据库、完整 AI、完整同步、完整 StoreKit 和完整视觉系统。
+1. 优先验证记录、生成、练习、阅读和复习在三端的连续使用体验，覆盖取消、切换空间、权限拒绝和失败重试。
+2. 在扩展附件与远端同步前，验证大库性能、导入导出和可恢复备份，明确敏感内容与凭证的处理边界。
+3. 按独立方案推进同步适配器、StoreKit 与发布验收。已有引擎测试不能替代真实服务和设备验证。
 
 ## 10. 完成前检查
 
