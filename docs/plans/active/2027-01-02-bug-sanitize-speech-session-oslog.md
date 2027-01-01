@@ -1,6 +1,6 @@
 # TTS 音频会话日志去除原始错误描述
 
-状态：In Progress
+状态：Implemented
 自审核状态：Reviewed
 类型：bug
 创建日期：2027-01-02
@@ -33,3 +33,9 @@
 ## 风险
 
 日志中的既有历史原始描述不会回溯清理。平台系统日志本身仍可能包含系统生成的其他诊断信息，本切片只收紧本服务写入的字段。
+
+## 实施与验证记录
+
+- 生产日志改为固定 `sessionActivationFailed` 类别，保留音频会话类别，不再公开 `localizedDescription`。
+- TDD 先失败后通过。`swift test --package-path Packages/LangoTraceSpeech --jobs 2 --no-parallel --filter TTSAudioPlaybackPrivacyTests` 通过 1 项。
+- `scripts/check-docs.sh` 和 `git diff --check` 已通过。尚未 push 或创建 PR，待远端 macOS runner 恢复后再提交 CI。
