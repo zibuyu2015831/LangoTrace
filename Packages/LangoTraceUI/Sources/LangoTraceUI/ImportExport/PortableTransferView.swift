@@ -38,8 +38,10 @@
             VStack(alignment: .leading, spacing: 4) {
                 Label(space.name, systemImage: "globe").font(.headline)
                 if migrating {
-                    let native = LearningLanguage.find(code: space.nativeLanguageCode)?.nativeName ?? space.nativeLanguage
-                    let target = LearningLanguage.find(code: space.targetLanguageCode)?.nativeName ?? space.targetLanguage
+                    let native = LearningLanguage.find(code: space.nativeLanguageCode)?.nativeName
+                        ?? space.nativeLanguage
+                    let target = LearningLanguage.find(code: space.targetLanguageCode)?.nativeName
+                        ?? space.targetLanguage
                     Text(verbatim: "\(native) → \(target)").foregroundStyle(.secondary)
                 }
             }
@@ -50,8 +52,10 @@
             VStack(alignment: .leading, spacing: 18) {
                 destination
                 if let actions {
-                    transferOptions(actions)
                     feedback(actions)
+                    if store.phase.allowsNewOperation {
+                        transferOptions(actions)
+                    }
                 } else {
                     message("transfer.unavailable", icon: "exclamationmark.triangle")
                 }
@@ -120,7 +124,7 @@
                     } label: { LocalizedText("transfer.choose") }
                 }
             }
-            .disabled(choosingFile || !store.phase.allowsNewOperation)
+            .disabled(choosingFile)
             .langoPanel()
         }
 
@@ -175,7 +179,6 @@
                 )
                 counts("transfer.estimate", estimate.added, estimate.skipped).fontWeight(.medium)
                 if estimate.hasAdditions {
-                    if migrating { destination }
                     LocalizedText("transfer.mergeDetail").foregroundStyle(.secondary)
                     ViewThatFits(in: .horizontal) {
                         HStack { confirmationButtons(actions) }.fixedSize(horizontal: true, vertical: false)

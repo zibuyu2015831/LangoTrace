@@ -250,6 +250,7 @@
             await store.preview(using: actions) { Data([2]) }
             store.selectMode(.sameSpace)
             #expect(store.mode == .deviceMigration && store.phase == .preview(estimate))
+            #expect(!store.phase.allowsNewOperation)
             #expect(await store.confirm(using: actions))
             store.reset()
             #expect(store.mode == .sameSpace && store.phase == .idle)

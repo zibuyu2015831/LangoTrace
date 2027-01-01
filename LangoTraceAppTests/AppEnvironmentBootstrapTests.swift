@@ -51,24 +51,62 @@ final class AppEnvironmentBootstrapTests: XCTestCase {
             in: space.id
         )
         let buffer = Mutex(Data())
-        try await actions.export(space.id) { chunk in buffer.withLock { $0.append(chunk) } }
+        let target = PortableTransferTarget(spaceID: space.id, mode: .sameSpace)
+        try await actions.export(target) { chunk in buffer.withLock { $0.append(chunk) } }
         let data = buffer.withLock { $0 }
-        let preview = try await actions.preview(data, space.id)
+        let preview = try await actions.preview(data, target)
         let estimate = try XCTUnwrap(preview.estimate)
         XCTAssertEqual(estimate.skippedEntries, 1)
         XCTAssertEqual(estimate.importedEntries, 0)
         XCTAssertEqual(preview.spaceID, space.id)
         XCTAssertEqual(preview.entryCount, 1)
         do {
-            _ = try await actions.merge(data, "not-this-space", estimate)
+            let wrongTarget = PortableTransferTarget(spaceID: "not-this-space", mode: .sameSpace)
+            _ = try await actions.merge(data, wrongTarget, estimate)
             XCTFail("Mismatched space must fail")
-        } catch let failure as LangoTraceData.ImportError {
-            XCTAssertEqual(failure.reason, .malformed)
+        } catch let failure as PortableTransferFailure {
+            XCTAssertEqual(failure, .invalid)
         }
-        let result = try await actions.merge(data, space.id, estimate)
+        let result = try await actions.merge(data, target, estimate)
         XCTAssertEqual(result, estimate)
         XCTAssertEqual(result.skippedEntries, 1)
         XCTAssertEqual(result.importedEntries, 0)
+    }
+
+    func testPortableTransferMigratesOnlyAfterSelectingTheMatchingMode() async throws {
+        let source = try AppDatabase.inMemory()
+        let origin = AppEnvironment.bootstrap(preopenedDatabase: source)
+        let destination = try AppDatabase.inMemory()
+        let receiver = AppEnvironment.bootstrap(preopenedDatabase: destination)
+        let input = CreateLanguageSpaceInput(
+            nativeLanguageCode: "zh-Hans", targetLanguageCode: "en", level: .b1, displayName: "English"
+        )
+        let original = try origin.makeLanguageSpaceRepository().createLanguageSpace(input: input)
+        let current = try receiver.makeLanguageSpaceRepository().createLanguageSpace(input: input)
+        XCTAssertNotEqual(original.id, current.id)
+        _ = try GRDBLearningContentRepository(database: source).createEntry(
+            NewLearningEntryDraft(title: "A", body: "Journal", source: .typedText, scene: "Daily"),
+            in: original.id
+        )
+        let sender = try XCTUnwrap(origin.portableTransferActions)
+        let actions = try XCTUnwrap(receiver.portableTransferActions)
+        let buffer = Mutex(Data())
+        let export = PortableTransferTarget(spaceID: original.id, mode: .deviceMigration)
+        try await sender.export(export) { chunk in buffer.withLock { $0.append(chunk) } }
+        let data = buffer.withLock { $0 }
+        do {
+            _ = try await actions.preview(data, PortableTransferTarget(spaceID: current.id, mode: .sameSpace))
+            XCTFail("The default mode must not accept a migration file")
+        } catch let failure as PortableTransferFailure {
+            XCTAssertEqual(failure, .wrongMode)
+        }
+        let target = PortableTransferTarget(spaceID: current.id, mode: .deviceMigration)
+        let preview = try await actions.preview(data, target)
+        XCTAssertEqual(preview.spaceID, original.id)
+        let result = try await actions.merge(data, target, XCTUnwrap(preview.estimate))
+        XCTAssertEqual(result.importedEntries, 1)
+        let restored = try await GRDBLocalExportService(database: destination).exportPackage(spaceID: current.id)
+        XCTAssertEqual(restored.entries.first?.body, "Journal")
     }
 
     func testBootstrapKeepsUnimplementedExternalServicesDisabled() {
