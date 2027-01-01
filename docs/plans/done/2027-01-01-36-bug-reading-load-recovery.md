@@ -1,6 +1,6 @@
 # 阅读库与正文加载失败后的恢复
 
-状态：User Approved
+状态：Verified
 类型：bug
 自审核状态：Reviewed
 创建日期：2027-01-01
@@ -19,3 +19,7 @@
 ## 实施与独立复核
 
 初测缺少正文失败状态。实现后 47 项通过。重试只读当前目标，不携带原始搜索词。错误回调仅在当前请求失败时调用。手机端打开失败回到阅读库，保留其他标签的导航路径。复核同 ID 迟到失败、删除、换空间、重试恢复和 3 个键的八语言覆盖。发现原测试文件超过 SwiftLint 长度上限，拆分 ReadingRecoveryTests，新增列表恢复用例，四套合计 48 项通过。范围内的格式和文档检查通过，原有长文件等告警保留。无自动重试和额外网络请求。
+
+## 合并与验证
+
+[PR #67](https://github.com/zibuyu2015831/LangoTrace/pull/67) 已合并至 main（`99f2390`），[Build & Test](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53091502076) 通过。

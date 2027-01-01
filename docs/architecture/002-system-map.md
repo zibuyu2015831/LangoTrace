@@ -234,7 +234,15 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 
 - `groupEntriesByDay` 接收按时间倒序的记录，每组计算一次本地午夜，用 `ArraySlice` 保留原顺序。筛选需保持降序，不能按固定 24 小时推算本地日界线。
 - `LearningContentStore` 为当前空间持有 `MemoryWorkspace`。加入记忆成功或确认导入后使相关读取失效，复习后更新列表与统计。各读取独立保留上次成功快照并允许重试，丢弃已取消或已过期的回调。仅比较记录总数会错过只新增记忆的导入。
-- 三端共用 `SearchPaletteView` 和 `SearchPaletteStore`，本地索引准备成功后启用输入。查询变化立即清空旧选择。仅当前空间内类型匹配、具有目标 ID 的命中可导航。选择记录打开详情，阅读打开文档，记忆在列表中临时置顶。搜索词和命中都不发给 Provider。参见[导航规范](../spec/002-navigation-and-routing.md#本地搜索结果导航)。
+- 三端共用 `SearchPaletteView` 和 `SearchPaletteStore`，本地索引准备成功后启用输入。查询变化立即清空旧选择。仅当前空间内类型匹配、具有目标 ID 的命中可导航。记录命中打开详情，阅读命中优先定位到正文首次匹配的段落，记忆命中在列表中临时置顶。搜索词和命中都不发给 Provider。参见[导航规范](../spec/002-navigation-and-routing.md#本地搜索结果导航)。
+
+#### 阅读导入、续读与选区学习
+
+1. `ReadingLibraryStore` 在导入前固定空间和目标语言。`ReadingImportPreparation` 使用 Core 注册表检查适配器，在后台检查文件元数据、解码并释放临时文件访问权。只有仍属于当前空间会话的准备结果可进入写入动作。已送达存储层的写入保留原目标。
+2. `GRDBReadingLibraryRepository` 用游标读取摘要，打开时再加载正文与阅读位置。未筛选的列表复用摘要数组。有筛选时，文档或条件变化使当前筛选结果失效。取消最后一个可见收藏后如有游标则继续取页。
+3. `ReadingLibraryStore.openDocument` 在主线程之外解析正文并建立展示模型，分句共用本次渲染的 `ReadingDocumentContext`。只有最新请求能更新选中文档或显示打开失败。保存和删除也按文档与会话校验，编辑失败不能改写另一个草稿。
+4. `ReadingProgressScroll` 通过 `ReadingViewportLayout` 记录首个可见正文块，按块高度估算字符偏移。搜索落点只消耗一次，单纯搜索跳转不写入进度。普通续读优先使用内容和结构版本均匹配的位置，否则按百分比恢复。滚动写入约每秒合并一次，离开或切后台时提交余量。强制终止可能丢失末次位置。
+5. 原生控件按块选取文本。手选片段用 Swift Character，分句用 UTF-16。选择本身不会发送请求。`ReadingDocumentStore` 独立处理解释和朗读，切换选区会同时使两者失效。点击播放片段只朗读选中内容。详见[阅读规范](../spec/012-reading-learning-domain.md)和[验收清单](../testing/local-workflow-regression.md)。
 
 ### 4.7 同步、导出、权限和 StoreKit
 
@@ -435,6 +443,8 @@ LearnerModel -> Core / Data
 | Artifact cache miss / corrupt | 本地文件缺失、格式不符、metadata 与文件不一致 | 重新生成或标记 artifact unavailable；损坏文件不当作命中 | 单句播放重试生成或显示失败 | media artifact state；cleanup result | Yes | `LocalMediaArtifactStoreTests.swift`、`MediaArtifactPlaybackSourceResolverTests.swift`、`TTSAudioFileValidatorTests.swift` | `docs/spec/007-data-storage-migration-export-and-attachments.md` |
 | 播放取消和重试 | 用户取消、播放器失败、playback source 不可用 | coordinator 取消当前任务；后续点击可重新开始 | 单句状态回到取消 / 失败 / 可重试 | playback failure category | Yes | `SentenceAudioPlaybackCoordinatorTests.swift`、`TTSAudioPlaybackServiceTests.swift`、`LearningContentStoreSentenceAudioCoordinatorTests.swift` | `docs/spec/011-tts-provider-configuration-and-playback.md` |
 | 媒体派生资产 staging / atomic move / cleanup | staging 写入失败、move 失败、cleanup 部分失败 | 不提交 ready metadata；cleanup result 记录失败文件数 | 用户不看到伪成功 artifact | cleanup result；file state | Yes | `LocalMediaArtifactFileStoreTests.swift`、`LocalMediaArtifactStoreTests.swift`、`MediaArtifactRepositoryTests.swift` | `docs/spec/007-data-storage-migration-export-and-attachments.md` |
+| 阅读库与文档 | 读取失败、文档已不可用、旧操作晚到 | 保留已加载列表。仅当前文档可显示打开失败。手动重试读取，不重放变更 | 原页可重试。切换空间清理旧提示 | 不记录原始异常、正文或查询词 | Partial | `ReadingRecoveryTests`、`ReadingLibraryStoreTests` | [阅读规范](../spec/012-reading-learning-domain.md) |
+| 阅读位置与学习 | 版本失配、进度写入失败、解释与朗读重叠 | 版本失配按百分比恢复。失败时不发布新进度。解释和音频各自完成 | 重新打开使用已保存位置。过期响应不取代当前选择 | 位置仅本机保留 | Partial | `ReadingViewportTests`、`ReadingExplanationModeSwitchTests` | [阅读验收](../testing/local-workflow-regression.md) |
 | 练习 session 创建 / 恢复 | current material 变化、sentence soft reference 丢失或重复进入同一句 | repository 按 language space / material / sentence / exercise type 创建或恢复，并依赖 session snapshot 回读历史内容 | 用户仍能看到练习时的句子快照；悬空 current sentence 不作为 active 入口 | 不记录完整句子或 Entry 正文 | Yes | `GRDBPracticeRepositoryTests.swift`、`PracticeRouteSeedTests.swift` | `docs/plans/done/2026-05-25-feature-practice-shadowing-recording-completion.md` |
 | 麦克风权限拒绝或不可用 | 用户拒绝、受限、设备不可用或 sandbox entitlement 缺失 | 录音 service 返回稳定 failure，不创建 ready recording，不标记完成 | 单句页显示可恢复失败；其他学习功能可继续使用 | permission status / failure category，不记录音频 | Partial | `PracticeRecordingServiceTests.swift`、`PracticeRecordingConfigurationTests.swift`；真实设备需人工验收 | `docs/spec/008-permissions-local-privacy-and-diagnostics.md` |
 | 练习录音提交失败 | recording stop 失败、文件缺失、文件过大、hash mismatch、metadata ready 标记失败 | 清理 staging 或保持 pending 待 recovery；不把失败 attempt 暴露为 ready；完成操作只接受 ready recording | 用户可重新录音，不显示完成成功 | duration / byte size bucket 和 failure category；无绝对路径 | Partial | `GRDBPracticeRepositoryTests.swift`、`MediaArtifactRepositoryTests.swift`、`PracticeRecordingServiceTests.swift` | `docs/spec/media-artifacts/impl.md` |

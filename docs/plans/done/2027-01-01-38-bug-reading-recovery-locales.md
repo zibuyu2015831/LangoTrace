@@ -1,6 +1,6 @@
 # 阅读错误提示的窗口语言和可访问性
 
-状态：User Approved
+状态：Verified
 类型：bug
 自审核状态：Reviewed
 创建日期：2027-01-01
@@ -18,3 +18,7 @@
 ## 实施与独立复核
 
 初次执行出现 33 个失败断言。临时 ImageRenderer 探针在 205 pt 正文宽度分别注入中、英、德三种 locale，修改前输出完全相同，均为英文。修复后分别呈现对应提示和按钮，德语自动换行，三者都未截断。四套定向测试共 27 项通过，另有 1 个临时渲染探针通过，已移除探针及图片。实际窗口切换、屏幕阅读器和译文质量仍需手动复核。SwiftFormat、差异及文档检查通过，已有长文件警告保留。
+
+## 合并与验证
+
+[PR #69](https://github.com/zibuyu2015831/LangoTrace/pull/69) 已合并至 main（`5350ff1`），[Build & Test](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53092514917) 通过。
