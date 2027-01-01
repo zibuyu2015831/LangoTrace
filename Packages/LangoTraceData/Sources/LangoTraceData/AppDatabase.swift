@@ -9,7 +9,7 @@ public struct AppDatabase: @unchecked Sendable {
     /// The migration head stamped into local export manifests and diagnostics.
     /// Keep this value alongside the newest migration registration below so
     /// compatibility metadata cannot silently lag behind the schema.
-    public static let currentSchemaVersion = "v38"
+    public static let currentSchemaVersion = "v39"
     static let localSearchIndexSchemaVersion = 1
 
     /// The backing writer is a queue for ephemeral in-memory databases and a
@@ -198,6 +198,12 @@ extension AppDatabase {
         }
         migrator.registerMigration("v38_add_search_index_objects") { db in
             try createSearchIndexObjects(db)
+        }
+        migrator.registerMigration("v39_add_short_search_order") { db in
+            try db.execute(sql: """
+            CREATE INDEX idx_short_search_order
+            ON search_index_objects(space_id, object_kind, fts_rowid) WHERE fts_rowid IS NOT NULL
+            """)
         }
         return migrator
     }

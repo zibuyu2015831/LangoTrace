@@ -22,10 +22,21 @@ struct LocalSearchWindowTests {
         try await GRDBLocalSearchRepository(database: database).ensureSearchIndex(spaceID: spaceID)
     }
 
+    /// Mirror the row map produced by the repository. Fixtures also include
+    /// rows outside the active language space.
+    private func mapRows(_ db: Database) throws {
+        try db.execute(sql: """
+        INSERT INTO search_index_objects(space_id, object_kind, object_id, fts_rowid)
+        SELECT space_id, object_kind, object_id, rowid FROM search_index
+        WHERE space_id IN (SELECT id FROM language_spaces)
+        """)
+    }
+
     @Test("Stable group order and literal matching with interleaved hits")
     func groupedSearch() async throws {
         let database = try AppDatabase.inMemory()
         try await prepare(database, spaceID: "active")
+        try await prepare(database, spaceID: "other")
         try await database.writer.write { db in
             for index in 0 ..< 8 {
                 for kind in SearchObjectKind.allCases.reversed() {
@@ -36,6 +47,7 @@ struct LocalSearchWindowTests {
                     ), in: db)
                 }
             }
+            try mapRows(db)
         }
         let repository = GRDBLocalSearchRepository(database: database)
         for term in ["猫", "%", "_", "\\", "%_", "bc%"] {
@@ -51,8 +63,8 @@ struct LocalSearchWindowTests {
         }
     }
 
-    @Test("A short search stops evaluating rows after every group fills")
-    func stopsAtLimit() async throws {
+    @Test("A full group stops before the next candidate even if another group is empty", arguments: [true, false])
+    func stopsAtLimit(includeOtherGroups: Bool) async throws {
         var configuration = Configuration()
         configuration.prepareDatabase { db in
             // Private in-memory fixture only. LIKE(pattern, value, escape)
@@ -65,7 +77,7 @@ struct LocalSearchWindowTests {
         let database = try AppDatabase(databaseQueue: DatabaseQueue(configuration: configuration))
         try await prepare(database, spaceID: "s")
         try await database.writer.write { db in
-            for kind in SearchObjectKind.allCases {
+            for kind in SearchObjectKind.allCases where includeOtherGroups || kind == .entry {
                 try SearchIndexWriter.insertForRebuild(SearchIndexRecord(
                     kind: kind, objectID: kind.rawValue, spaceID: "s", title: "a", body: "a"
                 ), in: db)
@@ -73,10 +85,11 @@ struct LocalSearchWindowTests {
             try SearchIndexWriter.insertForRebuild(SearchIndexRecord(
                 kind: .entry, objectID: "extra", spaceID: "s", title: "after", body: "after"
             ), in: db)
+            try mapRows(db)
         }
         let repository = GRDBLocalSearchRepository(database: database)
         let result = try await repository.search(query: "a", spaceID: "s", perGroupLimit: 1)
-        #expect(result.groups.map(\.kind) == SearchObjectKind.allCases)
+        #expect(result.groups.map(\.kind) == (includeOtherGroups ? SearchObjectKind.allCases : [.entry]))
     }
 
     @Test("FTS returns the best rank even when the strongest match is last")
@@ -92,6 +105,7 @@ struct LocalSearchWindowTests {
                     ), in: db)
                 }
             }
+            try mapRows(db)
         }
         let repository = GRDBLocalSearchRepository(database: database)
         let result = try await repository.search(query: "coffee", spaceID: "s", perGroupLimit: 2)
@@ -119,6 +133,7 @@ struct LocalSearchWindowTests {
                    'id' || n, 's', 'title', '猫 common ' || printf('%0600d', n)
                       || CASE WHEN n % 3 = 0 THEN '狗' ELSE '' END FROM series
             """)
+            try mapRows(db)
         }
         let clock = ContinuousClock()
         for term in ["猫", "狗", "空", "common"] {
@@ -131,6 +146,150 @@ struct LocalSearchWindowTests {
                 samples.append(elapsed)
             }
             print("benchmark: \(term) median \(samples.sorted()[3])")
+        }
+    }
+
+    @Test(
+        "Short queries in a large library with only entries",
+        .enabled(if: ProcessInfo.processInfo.environment["LANGOTRACE_SEARCH_BENCHMARK"] == "1")
+    )
+    func entriesOnlyCosts() async throws {
+        let database = try AppDatabase.inMemory()
+        try await prepare(database, spaceID: "s")
+        let repository = GRDBLocalSearchRepository(database: database)
+        try await database.writer.write { db in
+            try db.execute(sql: """
+            WITH RECURSIVE series(n) AS (VALUES(0) UNION ALL SELECT n+1 FROM series WHERE n < 19999)
+            INSERT INTO search_index (object_kind, object_id, space_id, title, body)
+            SELECT 'entry', 'id' || n, 's', 'title', '日常 ' || printf('%0600d', n) FROM series
+            """)
+            try mapRows(db)
+        }
+        for term in ["日常", "空"] {
+            var samples: [Duration] = []
+            for _ in 0 ..< 7 {
+                let elapsed = try await ContinuousClock().measure {
+                    let result = try await repository.search(query: term, spaceID: "s", perGroupLimit: 5)
+                    #expect(result.groups.first?.hits.count ?? 0 == (term == "空" ? 0 : 5))
+                }
+                samples.append(elapsed)
+            }
+            print("benchmark: entries only \(term) median \(samples.sorted()[3])")
+        }
+    }
+}
+
+extension LocalSearchTests {
+    @Test("v39 orders an existing current v38 map without rebuilding its FTS content")
+    func shortSearchUpgrade() async throws {
+        let queue = try DatabaseQueue()
+        try AppDatabase.makeMigrator().migrate(queue, upTo: "v38_add_search_index_objects")
+        try await queue.write { db in
+            try insertSpace(db, id: "s")
+            try insertEntry(db, id: "first", spaceID: "s", title: "", body: "入口")
+            try db.execute(sql: """
+            INSERT INTO search_index(rowid, space_id, object_kind, object_id, title, body)
+            VALUES (81, 's', 'entry', 'first', '', '入口');
+            INSERT INTO search_index_objects(space_id, object_kind, object_id, fts_rowid)
+            VALUES ('s', 'entry', 'first', 81);
+            UPDATE search_index_space_state SET index_schema_version = ?, indexed_source_revision = source_revision
+            WHERE space_id = 's';
+            CREATE INDEX idx_short_search_order ON search_index_objects(pending);
+            CREATE TRIGGER prevent_rebuild BEFORE DELETE ON search_index_objects
+            BEGIN SELECT RAISE(ABORT, 'unexpected rebuild'); END;
+            """, arguments: [AppDatabase.localSearchIndexSchemaVersion])
+        }
+        // A name collision must abort the migration. After removing the
+        // obstacle, upgrading the same store must build the correct index.
+        #expect(throws: DatabaseError.self) { _ = try AppDatabase(databaseQueue: queue) }
+        try await queue.write { db in
+            #expect(try Int.fetchOne(db, sql: "SELECT count(*) FROM entries") == 1)
+            try db.execute(sql: "DROP INDEX idx_short_search_order")
+        }
+        let database = try AppDatabase(databaseQueue: queue)
+        let search = GRDBLocalSearchRepository(database: database)
+        let result = try await search.search(query: "入口", spaceID: "s", perGroupLimit: 1)
+        #expect(result.groups.first?.hits.map(\.objectID) == ["first"])
+        try await queue.read { db throws in
+            #expect(try Int.fetchOne(db, sql: "SELECT rowid FROM search_index") == 81)
+            let names = try db.indexes(on: "search_index_objects").map(\.name)
+            #expect(names.contains("idx_short_search_order"))
+        }
+    }
+
+    @Test("A stale mapping cannot redirect a short search to another object or space")
+    func shortSearchReferences() async throws {
+        let database = try makeDatabase()
+        let search = GRDBLocalSearchRepository(database: database)
+        try await database.writer.write { db in
+            try insertEntry(db, id: "one", spaceID: "space-en", title: "", body: "一")
+            try insertEntry(db, id: "two", spaceID: "space-en", title: "", body: "二")
+            try insertEntry(db, id: "other", spaceID: "space-ja", title: "", body: "三")
+        }
+        for id in ["space-en", "space-ja"] { try await search.ensureSearchIndex(spaceID: id) }
+        try await database.writer.write { db in
+            try db.execute(sql: """
+            UPDATE search_index_objects SET fts_rowid =
+                (SELECT rowid FROM search_index WHERE object_id = 'two') WHERE object_id = 'one';
+            UPDATE search_index_objects SET fts_rowid =
+                (SELECT rowid FROM search_index WHERE object_id = 'other') WHERE object_id = 'two';
+            """)
+        }
+        for term in ["二", "三"] {
+            #expect(try await search.search(query: term, spaceID: "space-en", perGroupLimit: 5).isEmpty)
+        }
+        try await search.rebuildSearchIndex(spaceID: "space-en")
+        #expect(try await !search.search(query: "二", spaceID: "space-en", perGroupLimit: 5).isEmpty)
+    }
+}
+
+extension LocalSearchWindowTests {
+    @Test("Contiguous, sparse and final partial windows preserve order, literal matching and remaining quota")
+    func crossesWindows() async throws {
+        let database = try AppDatabase.inMemory()
+        try await prepare(database, spaceID: "s")
+        try await prepare(database, spaceID: "other")
+        try await database.writer.write { db in
+            try db.execute(sql: """
+            WITH RECURSIVE series(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM series WHERE n < 2052)
+            INSERT INTO search_index (rowid, object_kind, object_id, space_id, title, body)
+            SELECT n, 'entry', 'e' || n, CASE n WHEN 1026 THEN 'other' ELSE 's' END,
+                   CASE n WHEN 1025 THEN '颗%' ELSE '' END,
+                   CASE WHEN n IN (1024, 1026, 2049, 2050, 2052) THEN '颗%' ELSE '颗粒' END
+            FROM series;
+            """)
+            try mapRows(db)
+        }
+        let search = GRDBLocalSearchRepository(database: database)
+        let expected = ["e1024", "e1025", "e2049", "e2050", "e2052"]
+        for limit in [1, 2, 3, 4, 5, Int.max] {
+            let result = try await search.search(query: "颗%", spaceID: "s", perGroupLimit: limit)
+            #expect(result.groups.first?.hits.map(\.objectID) == Array(expected.prefix(limit)))
+        }
+        let other = try await search.search(query: "颗%", spaceID: "other", perGroupLimit: 1)
+        #expect(other.groups.first?.hits.map(\.objectID) == ["e1026"])
+    }
+
+    @Test("Ordered bounds and sparse reads use the mapping index without sorting candidates")
+    func shortSearchPlan() async throws {
+        let database = try AppDatabase.inMemory()
+        try await database.writer.read { db throws in
+            let queries: [(String, StatementArguments)] = [
+                (GRDBLocalSearchRepository.shortWindowSQL, ["s", "entry", 1, 0]),
+                (GRDBLocalSearchRepository.sparseSearchSQL, [1, 500, "猫", "s", "entry", 5]),
+                (GRDBLocalSearchRepository.contiguousSearchSQL, [1, 500, "猫", "s", "entry", 5]),
+            ]
+            for (query, arguments) in queries {
+                let plan = try Row.fetchAll(db, sql: "EXPLAIN QUERY PLAN " + query, arguments: arguments)
+                let steps = plan.map { $0["detail"] as String }
+                // The contiguous path checks identity by the exact primary key.
+                // Some SQLite releases prefer the equivalent covering index.
+                let byID = query == GRDBLocalSearchRepository.contiguousSearchSQL
+                #expect(steps.contains {
+                    $0.contains("idx_short_search_order") || (byID && $0.contains("USING PRIMARY KEY"))
+                })
+                #expect(!steps.contains { $0.contains("TEMP B-TREE") })
+            }
         }
     }
 }
