@@ -13,7 +13,7 @@
 ## 当前主干与工作树
 
 - `main` 当前本地快照为 `3fdd4547`，没有直接修改或本地合并到 `main`。
-- 当前主工作树分支为 `feat/portable-reading-documents`，HEAD 为 `ee74e2e6`，工作树干净。`236a1fc6` 是便携阅读 UI 修复提交，`ee74e2e6` 追加了本交接记录。
+- 当前主工作树分支为 `feat/portable-reading-documents`，工作树干净。功能基线提交为 `236a1fc6`，其后的提交只包含交接文档和验证记录。
 - `worktrees/app-log-sanitization` 分支为 `fix/app-log-error-sanitization`，HEAD 为 `43072c08`，工作树干净。
 - `worktrees/speech-log-sanitization` 分支为 `fix/speech-log-error-sanitization`，HEAD 为 `5d300a45`，工作树干净。
 - `worktrees/prompt-preset-selector` 分支为 `feat/prompt-preset-selector`，HEAD 为 `89528ccc`，对应远端 PR #156。
