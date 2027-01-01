@@ -24441,6 +24441,22 @@
           }
         }
       }
+    },
+    "photoWriting.photoLoadRetry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry loading photo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重试加载照片"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
