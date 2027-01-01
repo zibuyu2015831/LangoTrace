@@ -47,6 +47,10 @@ struct LocalExportServiceReadingTests {
         )
         #expect(restored?.body == "First paragraph.\n\nSecond paragraph.")
         #expect(restored?.readingPosition?.percent == 42)
+
+        let repeated = try await GRDBLocalExportService(database: target).importPackage(packageData: data)
+        #expect(repeated.importedReadingDocuments == 0)
+        #expect(repeated.skippedReadingDocuments == 1)
     }
 
     @Test("managed or unsupported reading documents are omitted from portable export")
