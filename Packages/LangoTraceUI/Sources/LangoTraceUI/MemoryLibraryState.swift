@@ -11,6 +11,7 @@ extension DepositedMemoryItem {
 /// Same-scope refresh failures keep readable cards but retire their continuation.
 @MainActor @Observable
 final class MemoryLibraryState {
+    typealias Resume = @Sendable (DepositedMemoryItem) async throws -> DepositedMemoryItem
     typealias Read = @Sendable (MemoryPageRequest) async throws -> DepositedMemoryPage
 
     private let spaceID: String
@@ -18,6 +19,9 @@ final class MemoryLibraryState {
     private(set) var focusedItemID: String?
     private(set) var value: [DepositedMemoryItem]?
     private(set) var failure: MemoryDepositFailure?
+    private(set) var resumingID: Data?
+    private(set) var resumeFailureID: Data?
+    private(set) var isCurrent = false
     private(set) var moreFailed = false
     private(set) var loadingMore = false
     private(set) var more: UUID?
@@ -64,6 +68,8 @@ final class MemoryLibraryState {
 
     private func retirePage() {
         generation &+= 1
+        isCurrent = false
+        resumeFailureID = nil
         next = nil
         more = nil
         moreFailed = false
@@ -84,6 +90,7 @@ final class MemoryLibraryState {
             rows.append(contentsOf: page.items)
             value = rows.filter { seen.insert($0.libraryID).inserted }
             failure = nil
+            isCurrent = true
             offer(page.next)
         } catch {
             guard token == generation, !Task.isCancelled, !(error is CancellationError) else { return }
@@ -105,6 +112,40 @@ final class MemoryLibraryState {
         } catch {
             guard token == generation, !Task.isCancelled, !(error is CancellationError) else { return }
             moreFailed = true
+        }
+    }
+
+    /// Return whether the dashboard must re-read its counts. Only apply a
+    /// committed row locally if the original page is still on screen.
+    func resume(_ item: DepositedMemoryItem, using write: Resume) async -> Bool {
+        let id = item.libraryID
+        guard isCurrent, resumingID == nil, !Task.isCancelled, item.reviewState == .mastered,
+              let index = value?.firstIndex(where: { $0.libraryID == id && $0 == item }) else { return false }
+        resumingID = id
+        resumeFailureID = nil
+        let token = generation
+        defer { resumingID = nil }
+        do {
+            let saved = try await write(item)
+            guard token == generation, saved.libraryID == id, saved.spaceID.utf8.elementsEqual(spaceID.utf8),
+                  saved.reviewState == .scheduled, saved.reviewDueAt != nil
+            else {
+                invalidate()
+                return true
+            }
+            if filter == .mastered {
+                value?.remove(at: index)
+            } else {
+                value?[index] = saved
+            }
+            return true
+        } catch MemoryReviewError.changed {
+            invalidate()
+            return true
+        } catch {
+            guard token == generation, !Task.isCancelled, !(error is CancellationError) else { return false }
+            resumeFailureID = id
+            return false
         }
     }
 
