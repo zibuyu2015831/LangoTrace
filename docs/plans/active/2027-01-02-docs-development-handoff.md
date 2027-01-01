@@ -13,7 +13,7 @@
 ## 当前主干与工作树
 
 - `main` 当前本地快照为 `3fdd4547`，没有直接修改或本地合并到 `main`。
-- 当前主工作树分支为 `feat/portable-reading-documents`，HEAD 为 `236a1fc6`，工作树干净。
+- 当前主工作树分支为 `feat/portable-reading-documents`，HEAD 为 `ee74e2e6`，工作树干净。`236a1fc6` 是便携阅读 UI 修复提交，`ee74e2e6` 追加了本交接记录。
 - `worktrees/app-log-sanitization` 分支为 `fix/app-log-error-sanitization`，HEAD 为 `43072c08`，工作树干净。
 - `worktrees/speech-log-sanitization` 分支为 `fix/speech-log-error-sanitization`，HEAD 为 `5d300a45`，工作树干净。
 - `worktrees/prompt-preset-selector` 分支为 `feat/prompt-preset-selector`，HEAD 为 `89528ccc`，对应远端 PR #156。
@@ -45,6 +45,7 @@
 - Speech 隐私与播放服务聚焦测试通过 8 项。
 - App 日志隐私 focused App test 通过 1 项，使用 macOS `xcodebuild` 验证。
 - `scripts/check-docs.sh` 和相关工作树的 `git diff --check` 已通过。
+- 当前主工作树执行 `xcodebuild -project LangoTrace.xcodeproj -scheme LangoTrace-macOS -destination 'platform=macOS' -configuration Debug -derivedDataPath <仓库内临时目录> CODE_SIGNING_ALLOWED=NO build` 通过，产物校验完成并显示 `BUILD SUCCEEDED`。这确认工程可编译生成 macOS App，未发现中途无法启动的编译阻塞。
 - 没有运行 `scripts/verify.sh`，也没有触发本轮新远端 CI。
 
 ## 远端 PR 与 CI
