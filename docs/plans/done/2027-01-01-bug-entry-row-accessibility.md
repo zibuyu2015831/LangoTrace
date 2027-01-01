@@ -21,3 +21,9 @@
 过滤 EntryRowPresentationTests、EntryMaterialStatusPillTests、PrivacyStatusLocalizationTests、EntryTimelineFilterTests、PhoneIOSConvergenceTests、ThreePlatformPresentationCopyTests，UI 共 50 项通过。对抗覆盖 0、1、22 句、旧材料、无材料、空白、不同目标语和标题含 %@。独立检查 11 个资源键的 88 组占位符，核对两处按钮的状态计算与读屏引用。与设置翻译分支做 Git 合并预演，无文本冲突且设置 95 键仍完整。SwiftFormat 通过，SwiftLint 为 PhoneMainSupportingViews 文件长度既有提示。此项不更改设计规范、数据库、主导航或权限，验收影响记录在此。
 
 设备验收仍需打开 VoiceOver，检查三端同一条记录的状态与图标同步，确认手势与键盘焦点未变。切换界面语言、调大字号并在横竖屏核对长标题。
+
+## 窄宽复核与修订
+
+合成记录的 macOS 宿主在 280 点宽复现 iPhone 卡片英文和俄文状态被挤为三行，标题与场景空间不足。置信度：95%，受 iOS 字体指标影响需真机补验。保留宽度充足时原布局，空间不足时自动把状态排至下一行，不使用固定语言判断、不缩小字体或截断。先用宿主复现并在 Timeline 测试核对自适应结构，复测八语后收口。
+
+窄屏回归先复现缺少布局回退。加入 ViewThatFits 后复跑之前的过滤器，51 个持久用例和 1 个临时渲染用例全部通过。再次检查同一 280 点宽度，八语均可读，原英文和俄文三行状态改为标题下方单行，韩文与简体中文短内容仍可并排。临时测试及截图已清理。桌面宿主采用 macOS 字体，不能替代真机。

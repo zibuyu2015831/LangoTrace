@@ -1075,20 +1075,34 @@ struct EntryCard: View {
         )
         Button(action: action) {
             VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(row.title)
-                            .font(.headline)
-                        Text(row.metadata)
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
+                let heading = VStack(alignment: .leading, spacing: 4) {
+                    Text(row.title)
+                        .font(.headline)
+                    Text(row.metadata)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
+                }
+                let status = InlineStatusLabel(text: row.statusText, systemImage: row.statusIcon)
+                let chevron = Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
+                    .accessibilityHidden(true)
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        heading
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 6) {
+                            status
+                            chevron
+                        }
                     }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 6) {
-                        InlineStatusLabel(text: row.statusText, systemImage: row.statusIcon)
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.bold))
-                            .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            heading
+                            Spacer()
+                            chevron
+                        }
+                        status
                     }
                 }
 

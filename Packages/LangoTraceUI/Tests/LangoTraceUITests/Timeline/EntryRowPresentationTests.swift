@@ -64,3 +64,16 @@ extension EntryRowPresentationTests {
         #expect(row.accessibilityLabel == "Open detail for 50% %@, Typed Text · 日本語, Learning Material · 1 sentence")
     }
 }
+
+extension EntryRowPresentationTests {
+    @Test("Phone rows provide a stacked status fallback without truncating the title")
+    func compactRowHeader() throws {
+        let url = langoTraceUISourceFileURL(named: "PhoneMainSupportingViews.swift")
+        let source = try String(contentsOf: url, encoding: .utf8)
+        let card = try #require(source.components(separatedBy: "struct EntryCard: View {").dropFirst().first)
+        let header = try #require(card.components(separatedBy: "struct EmptyEntryPanel: View").first)
+        #expect(header.contains("ViewThatFits(in: .horizontal)"))
+        #expect(!header.contains(".minimumScaleFactor("))
+        #expect(!header.contains(".lineLimit("))
+    }
+}
