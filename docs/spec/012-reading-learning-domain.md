@@ -106,7 +106,15 @@ Reading library and document stores must guard asynchronous import, load, update
 
 For active library lists, `ReadingLibraryPageRequest` uses a bounded keyset cursor ordered by `last_opened_at DESC, updated_at DESC, title ASC, id ASC`. Favorite, search, collection and tag predicates belong in the repository query. Collection and tag facets are read independently on the first page and retained by the Store for subsequent pages. The Store must deduplicate appended summaries and discard a page that belongs to an old space, filter, search or generation. The deleted library is a separate bounded scope with its own `ReadingDeletedLibraryPageRequest` and `ReadingDeletedLibraryPageCursor`. It loads `softDeleted` documents only, ordered by `deleted_at DESC, updated_at DESC, title ASC, id ASC`, with NULL-safe keyset pagination. The Store owns the deleted cursor, load-more cancellation, generation checks, and deduplication. Restore or space changes reset this cursor. The legacy full-list action remains only as a compatibility fallback and is not the production AppEnvironment path.
 
+## 10. Local reading position
+
+Document loads and edit results include the saved percentage, optional versioned block and Swift Character offset, and first completion time from the same snapshot. A missing or invalid anchor may only restore by percentage. Reuse a precise location only if both versions match the active document and the block and offset still exist. An edit keeps the previous reading position with its original versions.
+
+Persist progress only for the active document and space with matching content and structure versions. Progress updates must preserve the first completion time and the ordering timestamps used by library pagination. Reading position stays local and never triggers AI, TTS, export or sync.
+
 ## Change Log
+
+- 2027-01-01: Added the local reading position contract. Document edits now recompute the word count and retain the original anchor versions.
 
 - 2026-12-30: Added an independent deleted-library page contract. `ReadingDeletedLibraryPageRequest`, `ReadingDeletedLibraryPageCursor` and `ReadingDeletedLibraryPage` bound soft-deleted reads to a page, preserve NULL-safe `deleted_at DESC, updated_at DESC, title ASC, id ASC` ordering, and use a v35 covering index. `ReadingLibraryStore` now owns deleted load-more, deduplication, cancellation, stale-generation protection and restore / space reset across iPhone, iPad and macOS. The old full-list action remains a compatibility fallback only.
 

@@ -6,6 +6,8 @@ public enum ReadingLibraryRepositoryError: Error, Equatable, Sendable {
     case documentNotFound
     case softDeletedDocumentNotEditable
     case sourceFormatChangeNotAllowed
+    case invalidReadingPosition
+    case staleReadingPosition
 }
 
 public struct GRDBReadingLibraryRepository: @unchecked Sendable {
@@ -331,34 +333,7 @@ public extension GRDBReadingLibraryRepository {
 
     func documentContent(id: String, spaceID: String) throws -> ReadingLibraryDocumentContent? {
         try databaseQueue.read { db in
-            try Row.fetchOne(
-                db,
-                sql: """
-                SELECT id, space_id, title, body, source_format, target_language_code,
-                       content_revision, structure_version
-                FROM reading_documents
-                WHERE id = ? AND space_id = ?
-                """,
-                arguments: [id, spaceID]
-            ).map { row in
-                ReadingLibraryDocumentContent(
-                    id: row["id"],
-                    spaceID: row["space_id"],
-                    title: row["title"],
-                    body: row["body"] ?? "",
-                    sourceFormat: StoredEnumDecoding.decode(
-                        ReadingSourceFormat.self,
-                        from: row["source_format"] as String,
-                        fallback: .plainText,
-                        context: "reading_import_operations.source_format",
-                        diagnosticLogger: diagnosticLogger,
-                        clock: clock
-                    ),
-                    targetLanguageCode: row["target_language_code"],
-                    contentRevision: row["content_revision"],
-                    structureVersion: row["structure_version"]
-                )
-            }
+            try documentContent(id: id, spaceID: spaceID, db: db)
         }
     }
 
@@ -397,7 +372,7 @@ public extension GRDBReadingLibraryRepository {
                 sql: """
                 UPDATE reading_documents
                 SET title = ?, body = ?, body_hash = ?, content_revision = ?,
-                    structure_version = ?, updated_at = ?
+                    structure_version = ?, body_word_count = ?, updated_at = ?
                 WHERE id = ? AND space_id = ?
                 """,
                 arguments: [
@@ -406,6 +381,7 @@ public extension GRDBReadingLibraryRepository {
                     StableHashing.sha256Hex(input.body),
                     nextContentRevision,
                     nextStructureVersion,
+                    ReadingWordCounter.wordCount(for: input.body, languageCode: documentRow["target_language_code"]),
                     now,
                     input.documentID,
                     input.spaceID,
@@ -428,7 +404,10 @@ public extension GRDBReadingLibraryRepository {
                 db: db
             )
             try recordLifecycle(documentID: input.documentID, spaceID: input.spaceID, eventType: .updated, db: db)
-            return try documentContent(id: input.documentID, spaceID: input.spaceID, db: db)
+            guard let updated = try documentContent(id: input.documentID, spaceID: input.spaceID, db: db) else {
+                throw ReadingLibraryRepositoryError.documentNotFound
+            }
+            return updated
         }
     }
 
@@ -456,6 +435,10 @@ public extension GRDBReadingLibraryRepository {
         contentRevision: Int,
         completedAt: Date?
     ) throws {
+        guard (0 ... 100).contains(percent), blockIndex >= 0, characterOffset >= 0 else {
+            throw ReadingLibraryRepositoryError.invalidReadingPosition
+        }
+        // Progress must not move a row across an active keyset pagination cursor.
         try databaseQueue.write { db in
             try db.execute(
                 sql: """
@@ -463,24 +446,18 @@ public extension GRDBReadingLibraryRepository {
                 SET reading_progress_percent = ?,
                     last_read_block_index = ?,
                     last_read_character_offset = ?,
-                    last_read_structure_version = ?,
-                    last_read_content_revision = ?,
-                    read_completed_at = ?,
-                    updated_at = ?
-                WHERE id = ? AND space_id = ?
+                    last_read_structure_version = structure_version,
+                    last_read_content_revision = content_revision,
+                    read_completed_at = COALESCE(read_completed_at, ?)
+                WHERE id = ? AND space_id = ? AND library_status = 'active'
+                  AND structure_version = ? AND content_revision = ?
                 """,
                 arguments: [
-                    percent,
-                    blockIndex,
-                    characterOffset,
-                    structureVersion,
-                    contentRevision,
-                    completedAt.map(\.timeIntervalSince1970),
-                    clock().timeIntervalSince1970,
-                    documentID,
-                    spaceID,
+                    percent, blockIndex, characterOffset, completedAt.map(\.timeIntervalSince1970),
+                    documentID, spaceID, structureVersion, contentRevision,
                 ]
             )
+            guard db.changesCount == 1 else { throw ReadingLibraryRepositoryError.staleReadingPosition }
         }
     }
 
@@ -1185,17 +1162,19 @@ private extension GRDBReadingLibraryRepository {
         }
     }
 
-    func documentContent(id: String, spaceID: String, db: Database) throws -> ReadingLibraryDocumentContent {
-        guard let content = try Row.fetchOne(
+    func documentContent(id: String, spaceID: String, db: Database) throws -> ReadingLibraryDocumentContent? {
+        try Row.fetchOne(
             db,
             sql: """
             SELECT id, space_id, title, body, source_format, target_language_code,
-                   content_revision, structure_version
+                   content_revision, structure_version, reading_progress_percent, read_completed_at,
+                   last_read_block_index, last_read_character_offset,
+                   last_read_structure_version, last_read_content_revision
             FROM reading_documents
             WHERE id = ? AND space_id = ?
             """,
             arguments: [id, spaceID]
-        ).map({ row in
+        ).map { row in
             ReadingLibraryDocumentContent(
                 id: row["id"],
                 spaceID: row["space_id"],
@@ -1211,12 +1190,29 @@ private extension GRDBReadingLibraryRepository {
                 ),
                 targetLanguageCode: row["target_language_code"],
                 contentRevision: row["content_revision"],
-                structureVersion: row["structure_version"]
+                structureVersion: row["structure_version"],
+                readingPosition: readingPosition(from: row)
             )
-        }) else {
-            throw ReadingLibraryRepositoryError.documentNotFound
         }
-        return content
+    }
+
+    func readingPosition(from row: Row) -> ReadingPosition? {
+        guard let percent = row["reading_progress_percent"] as Int? else { return nil }
+        var anchor: ReadingPosition.Anchor?
+        if let index = row["last_read_block_index"] as Int?, index >= 0,
+           let offset = row["last_read_character_offset"] as Int?, offset >= 0,
+           let structure = row["last_read_structure_version"] as Int?,
+           let revision = row["last_read_content_revision"] as Int?
+        {
+            anchor = ReadingPosition.Anchor(
+                blockIndex: index, characterOffset: offset, structureVersion: structure, contentRevision: revision
+            )
+        }
+        return ReadingPosition(
+            percent: percent,
+            anchor: anchor,
+            completedAt: (row["read_completed_at"] as Double?).map(Date.init(timeIntervalSince1970:))
+        )
     }
 
     func blockKindStorageValue(for kind: ReadingMarkdownBlockKind) -> String {
