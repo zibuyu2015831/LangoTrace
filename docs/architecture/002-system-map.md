@@ -234,6 +234,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 
 - `groupEntriesByDay` 接收按时间倒序的记录，每组计算一次本地午夜，用 `ArraySlice` 保留原顺序。筛选需保持降序，不能按固定 24 小时推算本地日界线。
 - `LearningContentStore` 为当前空间持有 `MemoryWorkspace`。加入记忆成功或确认导入后使相关读取失效，复习后更新列表与统计。各读取独立保留上次成功快照并允许重试，丢弃已取消或已过期的回调。仅比较记录总数会错过只新增记忆的导入。
+- 三端的 `MemoryCandidateList` 使用 `depositedEntryCandidateIDs` 刷新来自生活记录的已加入标记。查询从有效候选出发，仅取 ID。不会把语伴来源和已替换的分析标为当前候选。查询被取消或失败时保留原有读取恢复机制。
 - 三端共享的 `DepositedMemoryList` 通过 `MemoryLibraryState` 读取当前空间全部或已掌握的卡片。每批最多 50 张普通卡，搜索可另带一张临时置顶卡。点击加载更多时按原游标继续，续页失败可原地重试。导入、复习或沉淀后从首批重读。切换范围或搜索时立即淘汰旧响应，按 UTF-8 字节去重和标识卡片。
 - 三端共用 `SearchPaletteView` 和 `SearchPaletteStore`，本地索引准备成功后启用输入。浮层按语言空间创建会话，关闭时取消准备和查询，下次打开重新检查索引新鲜度。只更改界面语言会保留搜索内容。查询变化立即清空旧选择。仅当前空间内类型匹配、具有目标 ID 的命中可导航。记录命中打开详情，阅读命中优先定位到正文首次匹配的段落，记忆命中在列表中临时置顶。搜索词和命中都不发给 Provider。参见[导航规范](../spec/002-navigation-and-routing.md#本地搜索结果导航)。
 
