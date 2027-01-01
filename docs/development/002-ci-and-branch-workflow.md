@@ -8,7 +8,7 @@
 
 ## 1. CI 是什么
 
-- `.github/workflows/ci.yml` 是 `scripts/verify.sh` 的**远程镜像门禁**，在 GitHub 托管的 `macos-15` runner 上跑同一套验证：6 个 Swift Package 测试 → `xcodegen generate` → iPhone / iPad / macOS 三端构建 + macOS app 测试 → Python tooling 测试（有 secret 才跑）→ SwiftLint / SwiftFormat → `scripts/check-docs.sh` → `git diff --check`。
+- `.github/workflows/ci.yml` 在 GitHub 托管的 `macos-15` runner 上提供针对性 PR 验证和全量门禁。PR 会由 `scripts/changed_validation_scope.py` 按 changed paths 选择受影响 package 依赖闭包，并在需要时运行 macOS App build/test 或三端构建。main push 和手动 `workflow_dispatch` 继续运行 `scripts/verify.sh` 等价的全量门禁，包含 7 个 Swift Package 测试、`xcodegen generate`、iPhone / iPad / macOS 三端构建、macOS AppTests、Python tooling、SwiftLint、SwiftFormat、`scripts/check-docs.sh` 和 `git diff --check`。
 - 本地 `scripts/verify.sh` 仍是开发收尾的权威门禁；远程 CI 是合并前的二次确认，不替代本地验证。
 - job 配了 `timeout-minutes: 40`，作为测试或构建挂起的硬兜底，避免 macOS runner 跑满默认 360 分钟浪费额度。若正常全流程（含三端构建）逼近该上限，应排查是否有挂起而非直接调大。
 - runner 默认 Xcode 与本机（Xcode 26 / iOS 26.5）不一定同代。工程部署目标为 iOS 18.0 / macOS 15.0 / Swift 6.0，可在 Xcode 16.x runner 上编译；CI 的 iOS 模拟器目标以本地基线（iPhone 17 / iPad Pro 13-inch (M5)）为优先，runner 镜像缺失时自动回退到最新同类模拟器或 generic SDK 构建。调整本地基线设备时应同步检查 CI 解析逻辑。
@@ -84,7 +84,7 @@ gh workflow run ci.yml --ref dev         # 手动触发
 
 后续开发按可独立验收的功能点拆分 PR。一个 PR 应对应一个清晰的行为变化、缺陷修复或架构切片，并包含该切片所需的测试、文档和验证记录。与当前功能无关的改动不应顺手塞入同一个 PR。
 
-PR CI 会先判断变更范围。只修改 `docs/`、Markdown 文档或 `.github/workflows/` 的 PR 运行 Ubuntu 上的 `Docs & Sanity` 轻量检查，涉及 Swift、测试、工程配置、脚本或其他生产文件时才运行完整的 macOS `Build & Test`。同一 PR 推送新提交时，旧的运行会自动取消，避免重复消耗 runner。
+PR CI 会先判断变更范围。只修改 `docs/` 或 Markdown 的 PR 运行 Ubuntu 上的 `Docs & Sanity` 轻量检查。package 变更运行受影响 package 的依赖闭包测试，并按规则补充 macOS App build/test 或三端构建。App、工程、脚本、workflow 或未知路径变更继续运行完整的 macOS `Build & Test`。同一 PR 推送新提交时，旧的运行会自动取消，避免重复消耗 runner。新增 package 或改变依赖图时，必须同步更新 `scripts/changed_validation_scope.py` 和 `Tests/Tooling/test_changed_validation_scope.py`。
 
 允许使用堆叠 PR 来拆分存在依赖关系的功能点：
 

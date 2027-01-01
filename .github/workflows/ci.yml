@@ -26,6 +26,9 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       full_validation: ${{ steps.scope.outputs.full_validation }}
+      packages: ${{ steps.scope.outputs.packages }}
+      needs_app_build: ${{ steps.scope.outputs.needs_app_build }}
+      needs_ios_builds: ${{ steps.scope.outputs.needs_ios_builds }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -53,26 +56,41 @@ jobs:
           else
             # A manual dispatch has no reliable changed-path range. Run the
             # full validation suite instead of guessing.
-            echo "full_validation=true" >> "$GITHUB_OUTPUT"
+            echo '{"full_validation": true, "packages": [], "needs_app_build": true, "needs_ios_builds": true}' > scope.json
+            python3 - "$GITHUB_OUTPUT" scope.json <<'PY'
+          import json
+          import sys
+
+          output_path = sys.argv[1]
+          scope = json.load(open(sys.argv[2], encoding="utf-8"))
+          with open(output_path, "a", encoding="utf-8") as output:
+              for key, value in scope.items():
+                  if isinstance(value, list):
+                      value = ",".join(value)
+                  output.write(f"{key}={str(value).lower() if isinstance(value, bool) else value}\n")
+          PY
             exit 0
           fi
 
           git diff --name-only "$base" "$head" > changed-files.txt
           cat changed-files.txt
 
-          full_validation=false
-          while IFS= read -r path; do
-            [ -z "$path" ] && continue
-            case "$path" in
-              docs/*|*.md|*.mdx|.github/workflows/*)
-                ;;
-              *)
-                full_validation=true
-                ;;
-            esac
-          done < changed-files.txt
+          python3 scripts/changed_validation_scope.py \
+            --event "$EVENT_NAME" \
+            --paths-file changed-files.txt > scope.json
+          cat scope.json
+          python3 - "$GITHUB_OUTPUT" scope.json <<'PY'
+          import json
+          import sys
 
-          echo "full_validation=$full_validation" >> "$GITHUB_OUTPUT"
+          output_path = sys.argv[1]
+          scope = json.load(open(sys.argv[2], encoding="utf-8"))
+          with open(output_path, "a", encoding="utf-8") as output:
+              for key, value in scope.items():
+                  if isinstance(value, list):
+                      value = ",".join(value)
+                  output.write(f"{key}={str(value).lower() if isinstance(value, bool) else value}\n")
+          PY
 
   verify:
     name: Build & Test
@@ -85,7 +103,10 @@ jobs:
     # pull requests and manual workflow_dispatch always run (so branch
     # protection can require this check on PRs).
     if: >-
-      needs.scope.outputs.full_validation == 'true' &&
+      (
+      needs.scope.outputs.full_validation == 'true' ||
+      needs.scope.outputs.packages != ''
+      ) &&
       (github.event_name != 'push' ||
       contains(github.event.head_commit.message, '[ci]'))
 
@@ -122,32 +143,52 @@ jobs:
             ${{ runner.os }}-swift-
 
       # ── Swift Package Tests ────────────────────────────────────────────────
+      - name: Test affected Swift packages
+        if: needs.scope.outputs.full_validation != 'true' && needs.scope.outputs.packages != ''
+        env:
+          AFFECTED_PACKAGES: ${{ needs.scope.outputs.packages }}
+        run: |
+          set -euo pipefail
+          IFS=',' read -r -a packages <<< "$AFFECTED_PACKAGES"
+          for package in "${packages[@]}"; do
+            swift test --package-path "Packages/$package"
+          done
+
       - name: Test LangoTraceCore
+        if: needs.scope.outputs.full_validation == 'true'
         run: swift test --package-path Packages/LangoTraceCore
 
       - name: Test LangoTraceData
+        if: needs.scope.outputs.full_validation == 'true'
         run: swift test --package-path Packages/LangoTraceData
 
       - name: Test LangoTraceAI
+        if: needs.scope.outputs.full_validation == 'true'
         run: swift test --package-path Packages/LangoTraceAI
 
       - name: Test LangoTraceSpeech
+        if: needs.scope.outputs.full_validation == 'true'
         run: swift test --package-path Packages/LangoTraceSpeech
 
       - name: Test LangoTraceSync
+        if: needs.scope.outputs.full_validation == 'true'
         run: swift test --package-path Packages/LangoTraceSync
 
       - name: Test LangoTraceLearnerModel
+        if: needs.scope.outputs.full_validation == 'true'
         run: swift test --package-path Packages/LangoTraceLearnerModel
 
       - name: Test LangoTraceUI
+        if: needs.scope.outputs.full_validation == 'true'
         run: swift test --package-path Packages/LangoTraceUI
 
       # ── Xcode Project ─────────────────────────────────────────────────────
       - name: Generate Xcode project
+        if: needs.scope.outputs.needs_app_build == 'true'
         run: xcodegen generate
 
       - name: List schemes
+        if: needs.scope.outputs.needs_app_build == 'true'
         run: xcodebuild -list -project LangoTrace.xcodeproj
 
       # ── Resolve simulator destinations ────────────────────────────────────
@@ -157,6 +198,7 @@ jobs:
       # simulator; if still none, fall back to a generic SDK build.
       - name: Resolve iOS Simulator destinations
         id: sims
+        if: needs.scope.outputs.needs_ios_builds == 'true'
         run: |
           set -uo pipefail
           avail="$(xcrun simctl list devices available)"
@@ -191,6 +233,7 @@ jobs:
 
       # ── Xcode Builds ──────────────────────────────────────────────────────
       - name: Build iOS — iPhone
+        if: needs.scope.outputs.needs_ios_builds == 'true'
         run: |
           xcodebuild \
             -scheme LangoTrace-iOS \
@@ -198,6 +241,7 @@ jobs:
             build
 
       - name: Build iOS — iPad
+        if: needs.scope.outputs.needs_ios_builds == 'true'
         run: |
           xcodebuild \
             -scheme LangoTrace-iOS \
@@ -205,6 +249,7 @@ jobs:
             build
 
       - name: Build macOS
+        if: needs.scope.outputs.needs_app_build == 'true'
         run: |
           xcodebuild \
             -scheme LangoTrace-macOS \
@@ -212,6 +257,7 @@ jobs:
             build
 
       - name: Test macOS app
+        if: needs.scope.outputs.needs_app_build == 'true'
         run: |
           xcodebuild test \
             -scheme LangoTrace-macOS \
