@@ -1028,3 +1028,139 @@ extension ReadingLibraryStoreTests {
         #expect(store.selectedPresentation == nil)
     }
 }
+
+private struct ReadingMutationGate: Sendable {
+    let entered = AsyncStream<Void>.makeStream()
+    let release = AsyncStream<Void>.makeStream()
+
+    func suspend() async {
+        entered.continuation.finish()
+        for await _ in release.stream {}
+    }
+
+    func waitForEntry() async {
+        for await _ in entered.stream {}
+    }
+}
+
+extension ReadingLibraryStoreTests {
+    private func raceActions() -> ReadingLibraryActions {
+        var actions = FakeReadingLibraryActions(documents: [], loadedDocuments: [:]).actions
+        actions.loadDocument = { id, space in .content(id: id, spaceID: space, title: id, body: id) }
+        return actions
+    }
+
+    @Test("A late edit cannot replace a different document, new space or reopened document", arguments: [
+        "b", "other", "a",
+    ])
+    func lateSave(target: String) async throws {
+        let gate = ReadingMutationGate()
+        var actions = raceActions()
+        actions.updateDocument = { input in
+            await gate.suspend()
+            return .content(id: input.documentID, spaceID: input.spaceID, title: "Saved", body: "Updated")
+        }
+        let store = ReadingLibraryStore(languageSpace: .preview(id: "s", targetLanguageCode: "en"), actions: actions)
+        await store.openDocument("a")
+        let input = try ReadingDocumentUpdateInput(
+            documentID: "a", spaceID: "s", title: "Saved", body: "Updated", sourceFormat: .markdown
+        )
+        let saving = Task { try? await store.saveDocumentEdits(input, platform: .pad) }
+        await gate.waitForEntry()
+        if target == "other" {
+            store.replaceLanguageSpace(.preview(id: "other", targetLanguageCode: "ja"))
+        }
+        await store.openDocument(target)
+        let current = store.selectedPresentation
+        gate.release.continuation.finish()
+        _ = await saving.value
+        #expect(store.selectedDocument?.id == target)
+        #expect(store.selectedDocument?.title == target)
+        #expect(store.selectedDocument?.spaceID == store.languageSpace.id)
+        #expect(store.selectedPresentation == current)
+    }
+
+    @Test("Delete invalidates only the matching load", arguments: ["a", "b"])
+    func deletingDuringOpen(deletedID: String) async {
+        let gate = ReadingMutationGate()
+        var actions = raceActions()
+        actions.loadDocument = { id, space in
+            if id == "b" { await gate.suspend() }
+            return .content(id: id, spaceID: space, title: id, body: id)
+        }
+        let store = ReadingLibraryStore(languageSpace: .preview(id: "s", targetLanguageCode: "en"), actions: actions)
+        await store.openDocument("a")
+        let opening = Task { await store.openDocument("b") }
+        await gate.waitForEntry()
+        await store.softDelete(deletedID)
+        gate.release.continuation.finish()
+        let result = await opening.value
+        #expect(result == (deletedID == "a"))
+        #expect(store.selectedDocument?.id == (deletedID == "a" ? "b" : "a"))
+    }
+
+    @Test("An old deletion failure does not mark the new library as failed")
+    func deletionFailureAfterSpaceSwitch() async {
+        let gate = ReadingMutationGate()
+        var actions = raceActions()
+        actions.softDeleteDocument = { _, _ in
+            await gate.suspend()
+            throw ReadingLibraryActionError.unavailable
+        }
+        let store = ReadingLibraryStore(languageSpace: .preview(id: "s", targetLanguageCode: "en"), actions: actions)
+        let deleting = Task { await store.softDelete("a") }
+        await gate.waitForEntry()
+        store.replaceLanguageSpace(.preview(id: "other", targetLanguageCode: "ja"))
+        gate.release.continuation.finish()
+        await deleting.value
+        #expect(store.loadState == .idle)
+    }
+}
+
+extension ReadingLibraryStoreTests {
+    @Test("Reopening the editor keeps a new draft safe from either late result", arguments: [true, false])
+    func lateEditorResult(failure: Bool) async throws {
+        let gate = ReadingMutationGate()
+        var actions = raceActions()
+        actions.updateDocument = { input in
+            await gate.suspend()
+            if failure { throw ReadingLibraryActionError.unavailable }
+            return .content(id: input.documentID, spaceID: input.spaceID, title: "Saved", body: "Updated")
+        }
+        let store = ReadingLibraryStore(languageSpace: .preview(id: "s", targetLanguageCode: "en"), actions: actions)
+        await store.openDocument("a")
+        let document = try #require(store.selectedDocument)
+        let editor = ReadingDocumentStore(
+            documentID: "a", spaceID: "s",
+            explanationAction: { _ in throw ReadingLibraryActionError.unavailable }, ttsAction: { _ in .cancelled }
+        )
+        editor.beginEditing(document: document)
+        let saving = Task { await editor.saveEdits(document, in: store, platform: .phone) }
+        await gate.waitForEntry()
+        editor.cancelEditing()
+        editor.beginEditing(document: document)
+        editor.updateDraft(title: "New", body: "Keep this draft")
+        gate.release.continuation.finish()
+        await saving.value
+        #expect(editor.isEditorPresented)
+        #expect(editor.draftBody == "Keep this draft")
+        #expect(editor.saveState == .idle)
+        #expect(editor.saveFailure == nil)
+    }
+
+    @Test("A different document returned by a save is rejected")
+    func mismatchedSave() async throws {
+        var actions = raceActions()
+        actions.updateDocument = { _ in .content(id: "b", spaceID: "s", title: "Wrong", body: "Wrong") }
+        let store = ReadingLibraryStore(languageSpace: .preview(id: "s", targetLanguageCode: "en"), actions: actions)
+        await store.openDocument("a")
+        let input = try ReadingDocumentUpdateInput(
+            documentID: "a", spaceID: "s", title: "Saved", body: "Updated", sourceFormat: .markdown
+        )
+        await #expect(throws: ReadingLibraryActionError.unavailable) {
+            _ = try await store.saveDocumentEdits(input, platform: .phone)
+        }
+        #expect(store.selectedDocument?.id == "a")
+        #expect(store.selectedDocument?.title == "a")
+    }
+}
