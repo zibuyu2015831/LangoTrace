@@ -40,6 +40,54 @@ func learningMaterialPromptRegistryRendersAnalysisPromptContract() {
     #expect(prompt.user.contains("learning_text"))
 }
 
+@Test("Learning material generation rejects an unknown prompt preset before HTTP")
+func learningMaterialGenerationRejectsUnknownPromptPresetBeforeHTTP() async {
+    let httpClient = CapturingLearningMaterialHTTPClient(responses: [])
+    let service = LearningMaterialGenerationService(httpClient: httpClient)
+
+    await #expect(throws: LearningMaterialGenerationServiceError(category: .invalidPromptPreset)) {
+        try await service.generate(
+            LearningMaterialServiceGenerationRequest(
+                endpoint: endpoint(adapterKind: .openAICompatibleChat),
+                plaintextSecret: "sk-test-secret",
+                input: sampleGenerationInput(sourceText: "今天我去咖啡馆。"),
+                operationID: DiagnosticOperationID(rawValue: "op-unknown-preset"),
+                lengthBucket: .short,
+                promptPresetID: "custom.missing"
+            )
+        )
+    }
+
+    #expect(await httpClient.requests.isEmpty)
+}
+
+@Test("Learning material analysis rejects a generation preset before HTTP")
+func learningMaterialAnalysisRejectsMismatchedPromptPresetBeforeHTTP() async {
+    let httpClient = CapturingLearningMaterialHTTPClient(responses: [])
+    let service = LearningMaterialGenerationService(httpClient: httpClient)
+
+    await #expect(throws: LearningMaterialGenerationServiceError(category: .invalidPromptPreset)) {
+        try await service.analyze(
+            LearningMaterialServiceAnalysisRequest(
+                endpoint: endpoint(adapterKind: .openAICompatibleChat),
+                plaintextSecret: "sk-test-secret",
+                input: LearningMaterialAnalysisInput(
+                    materialID: "material-1",
+                    learningText: "I went to a cafe today.",
+                    nativeLanguageCode: "zh-Hans",
+                    targetLanguageCode: "en",
+                    proficiencyLevelCode: "b1"
+                ),
+                operationID: DiagnosticOperationID(rawValue: "op-mismatched-preset"),
+                lengthBucket: .short,
+                promptPresetID: LearningMaterialPromptRegistry.generationPromptID
+            )
+        )
+    }
+
+    #expect(await httpClient.requests.isEmpty)
+}
+
 @Test("Learning material generation service builds chat request and parses native record response")
 func learningMaterialGenerationServiceBuildsChatRequestAndParsesResponse() async throws {
     let httpClient = try CapturingLearningMaterialHTTPClient(responses: [

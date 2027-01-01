@@ -36,6 +36,7 @@ func learningMaterialFailureCategoriesCoverContract() {
         "contentTooLong",
         "operationInProgress",
         "invalidStructuredResponse",
+        "invalidPromptPreset",
         "cancelled",
         "persistenceFailed",
         "unknown",
