@@ -607,31 +607,31 @@ private func makePortableTransferActions(databaseFactory: SharedAppDatabaseFacto
     guard let database = try? databaseFactory.database() else { return nil }
     let service = GRDBLocalExportService(database: database)
     return PortableTransferActions(
-        export: { spaceID, write in
-            _ = try await service.writeExportPackage(spaceID: spaceID, write: write)
-        },
-        preview: { data, spaceID in
+        export: { target, write in
             do {
-                return try await service.preview(packageData: data, expectedSpaceID: spaceID)
+                _ = try await service.writeExportPackage(spaceID: target.spaceID, mode: target.mode, write: write)
+            } catch let error as ImportError {
+                throw PortableTransferFailure(error.reason)
+            }
+        },
+        preview: { data, target in
+            do {
+                return try await service.preview(packageData: data, expectedSpaceID: target.spaceID, mode: target.mode)
             } catch is CancellationError {
                 throw CancellationError()
-            } catch let error as ImportError where error.reason == .destinationUnavailable {
-                throw PortableTransferFailure.unavailable
-            } catch is ImportError {
-                throw PortableTransferFailure.invalid
+            } catch let error as ImportError {
+                throw PortableTransferFailure(error.reason)
             } catch {
                 throw PortableTransferFailure.unavailable
             }
         },
-        merge: { data, spaceID, estimate in
+        merge: { data, target, estimate in
             do {
                 return try await service.importPackage(
-                    packageData: data, expectedSpaceID: spaceID, expectedResult: estimate
+                    packageData: data, expectedSpaceID: target.spaceID, expectedResult: estimate, mode: target.mode
                 )
-            } catch let error as ImportError where error.reason == .previewChanged {
-                throw PortableTransferFailure.previewChanged
-            } catch let error as ImportError where error.reason == .destinationUnavailable {
-                throw PortableTransferFailure.unavailable
+            } catch let error as ImportError {
+                throw PortableTransferFailure(error.reason)
             }
         }
     )

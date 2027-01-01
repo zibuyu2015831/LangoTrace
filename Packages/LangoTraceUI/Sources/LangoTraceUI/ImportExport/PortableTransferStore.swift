@@ -7,7 +7,17 @@
     import UniformTypeIdentifiers
 
     public enum PortableTransferFailure: Error, Equatable {
-        case wrongSpace, tooLarge, read, invalid, save, merge, previewChanged, unavailable
+        case wrongSpace, tooLarge, read, invalid, save, merge, previewChanged, unavailable, wrongMode, languageMismatch
+
+        public init(_ reason: ImportRejectionReason) {
+            switch reason {
+            case .languageMismatch: self = .languageMismatch
+            case .wrongTransferMode: self = .wrongMode
+            case .previewChanged: self = .previewChanged
+            case .destinationUnavailable: self = .unavailable
+            case .checksumMismatch, .malformed, .unsupportedFormatVersion: self = .invalid
+            }
+        }
     }
 
     struct PortableTransferFile: Transferable {
@@ -62,16 +72,27 @@
 
         @Published private(set) var phase: Phase = .idle
         private(set) var exportFile: PortableTransferFile?
+        @Published private(set) var mode: PortableTransferMode = .sameSpace
         private let spaceID: String
+        private let languages: TransferLanguages?
+        private var target: PortableTransferTarget { PortableTransferTarget(spaceID: spaceID, mode: mode) }
         private var pendingImport: Data?
         private var generation = 0
 
-        init(spaceID: String) {
+        init(spaceID: String, languages: TransferLanguages? = nil) {
             self.spaceID = spaceID
+            self.languages = languages
+        }
+
+        func selectMode(_ mode: PortableTransferMode) {
+            guard phase.allowsNewOperation, mode != self.mode else { return }
+            reset()
+            self.mode = mode
         }
 
         func reset() {
             generation += 1
+            mode = .sameSpace
             exportFile = nil
             pendingImport = nil
             phase = .idle
@@ -83,7 +104,7 @@
             phase = .preparing
             let buffer = Mutex(Data())
             do {
-                try await actions.export(spaceID) { chunk in
+                try await actions.export(target) { chunk in
                     try Task.checkCancellation()
                     try buffer.withLock { data in
                         guard chunk.count <= limit - data.count else { throw PortableTransferFailure.tooLarge }
@@ -115,10 +136,20 @@
                 try Task.checkCancellation()
                 guard generation == token else { return }
                 failure = .invalid
-                let summary = try await actions.preview(data, spaceID)
+                let summary = try await actions.preview(data, target)
                 try Task.checkCancellation()
                 guard generation == token else { return }
-                guard summary.spaceID.utf8.elementsEqual(spaceID.utf8) else { throw PortableTransferFailure.wrongSpace }
+                switch mode {
+                case .sameSpace:
+                    guard summary.languages == nil else { throw PortableTransferFailure.wrongMode }
+                    guard summary.spaceID.utf8.elementsEqual(spaceID.utf8) else {
+                        throw PortableTransferFailure.wrongSpace
+                    }
+                case .deviceMigration:
+                    guard let languages, summary.languages == languages else {
+                        throw PortableTransferFailure.languageMismatch
+                    }
+                }
                 guard let estimate = summary.estimate else { throw PortableTransferFailure.unavailable }
                 pendingImport = estimate.hasAdditions ? data : nil
                 phase = .preview(estimate)
@@ -134,7 +165,7 @@
             phase = .importing
             do {
                 try Task.checkCancellation()
-                let result = try await actions.merge(data, spaceID, estimate)
+                let result = try await actions.merge(data, target, estimate)
                 guard token == generation else { return true }
                 phase = .imported(
                     added: result.added,
