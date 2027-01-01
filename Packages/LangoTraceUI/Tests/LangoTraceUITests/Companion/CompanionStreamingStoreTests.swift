@@ -1,4 +1,5 @@
 import Combine
+import Foundation
 import LangoTraceCore
 @testable import LangoTraceUI
 import Testing
@@ -26,11 +27,13 @@ struct CompanionStreamingStoreTests {
     func inFlightReplyTracksPartialsThenClearsOnSuccess() async {
         let user = message("u1", .user, "hi")
         let assistant = message("a1", .assistant, "Hello")
+        let (resume, signal) = AsyncStream<Void>.makeStream()
         let actions = CompanionChatActions(
             loadThread: { _, _ in CompanionLoadedThread(threadID: "t1", messages: []) },
             send: { _, _, onPartial in
                 // The transport streams cumulative deltas before the turn resolves.
                 onPartial("He")
+                for await _ in resume { break }
                 onPartial("Hello")
                 return .appended(user: user, assistant: assistant)
             },
@@ -47,7 +50,12 @@ struct CompanionStreamingStoreTests {
         defer { cancellable.cancel() }
 
         store.draftText = "hi"
-        await store.send()
+        let sending = Task { await store.send() }
+        let deadline = ContinuousClock.now + .seconds(3)
+        while store.inFlightReply.isEmpty, ContinuousClock.now < deadline { await Task.yield() }
+        #expect(store.inFlightReply == "He")
+        signal.finish()
+        await sending.value
 
         // The in-flight bubble surfaced the cumulative reply up to the full text...
         #expect(observed.contains("He"))
@@ -58,6 +66,49 @@ struct CompanionStreamingStoreTests {
         #expect(store.inFlightReply.isEmpty)
         #expect(store.draftText.isEmpty)
         #expect(store.failure == nil)
+    }
+
+    @Test("When rendering stalls only the newest cumulative reply remains queued")
+    func boundedBurst() async {
+        let user = message("u", .user, "hello")
+        let assistant = message("a", .assistant, "complete answer")
+        let count = 2048
+        var actions = CompanionChatActions.disabled
+        actions.loadThread = { _, _ in CompanionLoadedThread(threadID: "t1", messages: []) }
+        actions.send = { _, _, partial in
+            // A single non-suspending actor turn models a consumer busy rendering a frame.
+            await MainActor.run {
+                var text = ""
+                for _ in 0 ..< count {
+                    text += "语"
+                    partial(text)
+                }
+            }
+            return .appended(user: user, assistant: assistant)
+        }
+        let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
+        await store.load()
+        var updates = 0
+        var bytes = 0
+        var last = ""
+        let observation = store.$inFlightReply.sink { value in
+            guard !value.isEmpty else { return }
+            updates += 1
+            bytes += value.utf8.count
+            last = value
+        }
+        defer { observation.cancel() }
+        store.draftText = "hello"
+        await store.send()
+
+        #expect(updates <= 2)
+        #expect(bytes <= 2 * count * 3)
+        if ProcessInfo.processInfo.environment["LANGOTRACE_STREAM_BENCHMARK"] == "1" {
+            print("benchmark: partials=\(count) updates=\(updates) renderedInputBytes=\(bytes)")
+        }
+        #expect(last == String(repeating: "语", count: count))
+        #expect(store.messages.map(\.text) == ["hello", "complete answer"])
+        #expect(store.inFlightReply.isEmpty)
     }
 
     @Test("A failure after partial deltas clears the in-flight reply, keeps the draft, appends no assistant")
