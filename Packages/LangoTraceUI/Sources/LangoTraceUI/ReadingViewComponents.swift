@@ -36,7 +36,7 @@ struct ReadingImportSheetView: View {
                     }
                 if let errorTextKey {
                     Label {
-                        Text(localizedString(errorTextKey))
+                        LocalizedText(errorTextKey)
                     } icon: {
                         Image(systemName: "exclamationmark.triangle")
                     }
@@ -225,7 +225,7 @@ struct ReadingLibraryPane: View {
                 .disabled(store.importState == .loading)
             if store.importState == .failed {
                 Label {
-                    Text(localizedString("reading.import.error.generic"))
+                    LocalizedText("reading.import.error.generic")
                 } icon: {
                     Image(systemName: "exclamationmark.triangle")
                 }
@@ -502,7 +502,7 @@ struct ReadingLibraryMetadataEditors: View {
         VStack(spacing: 8) {
             if saveFailure {
                 Label {
-                    Text(localizedString("reading.library.metadata.error"))
+                    LocalizedText("reading.library.metadata.error")
                 } icon: {
                     Image(systemName: "exclamationmark.triangle")
                 }
@@ -981,7 +981,7 @@ struct ReadingExplanationResultView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } else if state == .failed {
-            Text(localizedString("reading.panel.failed"))
+            LocalizedText("reading.panel.failed")
                 .font(.callout)
                 .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)

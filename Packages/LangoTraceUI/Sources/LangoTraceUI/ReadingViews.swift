@@ -754,7 +754,7 @@ private struct ReadingPhoneLibraryHomeView: View {
 
     private var importFailureNote: some View {
         Label {
-            Text(localizedString("reading.import.error.generic"))
+            LocalizedText("reading.import.error.generic")
         } icon: {
             Image(systemName: "exclamationmark.triangle")
         }
@@ -925,7 +925,7 @@ private struct ReadingDocumentEditorSheet: View {
                         .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
                     Spacer()
                     if let saveFailure {
-                        Text(localizedString(saveFailure.messageKey))
+                        LocalizedText(saveFailure.messageKey)
                             .font(.caption)
                             .foregroundStyle(LangoTraceDesign.ColorToken.stateError)
                     }

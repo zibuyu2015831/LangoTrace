@@ -66,3 +66,32 @@ struct InterfaceLanguageReactivityTests {
         return try String(contentsOf: url, encoding: .utf8)
     }
 }
+
+extension InterfaceLanguageReactivityTests {
+    @Test("Reading failure labels and accessible retry hints follow the scene language")
+    func readingFailuresUseSceneLocale() throws {
+        let feedback = try chromeSource(named: "ReadingLibraryFeedback.swift")
+        #expect(feedback.contains("@Environment(\\.locale)"))
+        #expect(feedback.contains("localizedString(messageKey, locale: locale)"))
+        #expect(feedback.contains("LocalizedText(\"reading.retry\")"))
+        let components = try chromeSource(named: "ReadingViewComponents.swift")
+        let reader = try chromeSource(named: "ReadingViews.swift")
+        for key in ["reading.import.error.generic", "reading.library.metadata.error", "reading.panel.failed"] {
+            #expect(components.contains("LocalizedText(\"\(key)\")"))
+        }
+        #expect(components.contains("LocalizedText(errorTextKey)"))
+        #expect(reader.contains("LocalizedText(saveFailure.messageKey)"))
+        #expect(reader.contains("LocalizedText(\"reading.import.error.generic\")"))
+        for key in [
+            "reading.editor.error.generic", "reading.editor.error.emptyBody",
+            "reading.library.metadata.error", "reading.panel.failed",
+        ] {
+            let english = localizedString(key, locale: Locale(identifier: "en"))
+            #expect(english != key)
+            for code in ["zh-Hans", "de", "fr", "es", "ja", "ko", "ru"] {
+                let value = localizedString(key, locale: Locale(identifier: code))
+                #expect(!value.isEmpty && value != key && value != english, "\(key) / \(code)")
+            }
+        }
+    }
+}
