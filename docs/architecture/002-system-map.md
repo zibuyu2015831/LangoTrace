@@ -232,7 +232,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 ### 4.7 同步、导出、权限和 StoreKit
 
 - `SyncEngine` 通过 `SyncAdapter` 和本地存储协议处理修订与删除，由 `SyncConflictResolver` 处理冲突。`FakeSyncAdapter` 用于测试。App 和设置页均装配 `DisabledSyncService`，尚无真实远端同步。
-- `GRDBLocalExportService` 支持记录与沉淀记忆的明文 JSON 包、校验后导入和分块导出。即使排除凭证，正文仍属于私人数据。macOS 通过 `PortableTransferActions` 接入原生文件面板。只授权用户所选文件，输入与输出均限制 32 MiB。选择文件后读取一次，在内存中核对预览，确认后合并同空间数据，成功后刷新内容投影。附件包与可恢复备份尚未完成。
+- `GRDBLocalExportService` 支持记录与沉淀记忆的明文 JSON 包、校验后导入和分块导出。即使排除凭证，正文仍属于私人数据。三端通过 `PortableTransferActions` 接入原生文件面板，`PortableTransferStore` 管理预览、确认和取消。只授权用户所选文件，输入与输出均限制 32 MiB。选择文件后读取一次，在内存中核对预览，确认后合并同空间数据，成功后刷新内容投影。附件包与可恢复备份尚未完成。
 - 跟读接入麦克风授权。照片通过系统选择器导入，不要求完整相册访问。相机、语音识别与 OCR 仍待接入。
 - StoreKit 购买和恢复、发布材料和隐私标签仍待完成。
 

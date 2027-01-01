@@ -1,4 +1,4 @@
-#if os(macOS)
+#if os(macOS) || os(iOS)
     import CoreTransferable
     import Foundation
     import LangoTraceCore
@@ -19,6 +19,7 @@
         }
 
         static func read(_ url: URL, limit: Int = byteLimit) async throws -> Data {
+            try Task.checkCancellation()
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             let metadata = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
@@ -37,7 +38,7 @@
     }
 
     @MainActor
-    final class MacPortableTransferStore: ObservableObject {
+    final class PortableTransferStore: ObservableObject {
         enum Phase: Equatable {
             case idle, preparing, saving, reading, importing, exported
             case preview(ImportPreview)
@@ -70,7 +71,7 @@
         }
 
         func prepareExport(using actions: PortableTransferActions, limit: Int = PortableTransferFile.byteLimit) async {
-            guard phase.allowsNewOperation else { return }
+            guard !Task.isCancelled, phase.allowsNewOperation else { return }
             let token = generation
             phase = .preparing
             let buffer = Mutex(Data())
@@ -98,7 +99,7 @@
         }
 
         func preview(using actions: PortableTransferActions, read: @Sendable () async throws -> Data) async {
-            guard phase.allowsNewOperation else { return }
+            guard !Task.isCancelled, phase.allowsNewOperation else { return }
             let token = generation
             phase = .reading
             var failure: PortableTransferFailure = .read

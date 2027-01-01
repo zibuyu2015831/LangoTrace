@@ -7819,8 +7819,8 @@
         }
       }
     },
-    "mac.transfer.cancel": {
-      "comment": "Mac workspace file transfer.",
+    "transfer.cancel": {
+      "comment": "Local JSON file transfer.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7836,8 +7836,8 @@
         }
       }
     },
-    "mac.transfer.choose": {
-      "comment": "Mac workspace file transfer.",
+    "transfer.choose": {
+      "comment": "Local JSON file transfer.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7853,8 +7853,8 @@
         }
       }
     },
-    "mac.transfer.confirm": {
-      "comment": "Mac workspace file transfer.",
+    "transfer.confirm": {
+      "comment": "Local JSON file transfer.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7870,8 +7870,8 @@
         }
       }
     },
-    "mac.transfer.counts": {
-      "comment": "Mac workspace file transfer.",
+    "transfer.counts": {
+      "comment": "Local JSON file transfer.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7887,8 +7887,8 @@
         }
       }
     },
-    "mac.transfer.export": {
-      "comment": "Mac workspace file transfer.",
+    "transfer.export": {
+      "comment": "Local JSON file transfer.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7904,8 +7904,8 @@
         }
       }
     },
-    "mac.transfer.exportDetail": {
-      "comment": "Mac workspace file transfer.",
+    "transfer.exportDetail": {
+      "comment": "Local JSON file transfer.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7921,8 +7921,8 @@
         }
       }
     },
-    "mac.transfer.exported": {
-      "comment": "Mac workspace file transfer.",
+    "transfer.exported": {
+      "comment": "Local JSON file transfer.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7938,8 +7938,8 @@
         }
       }
     },
-    "mac.transfer.import": {
-      "comment": "Mac workspace file transfer.",
+    "transfer.import": {
+      "comment": "Local JSON file transfer.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7955,8 +7955,8 @@
         }
       }
     },
-    "mac.transfer.importDetail": {
-      "comment": "Mac workspace file transfer.",
+    "transfer.importDetail": {
+      "comment": "Local JSON file transfer.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7972,8 +7972,8 @@
         }
       }
     },
-    "mac.transfer.invalid": {
-      "comment": "Mac workspace file transfer.",
+    "transfer.invalid": {
+      "comment": "Local JSON file transfer.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7989,8 +7989,8 @@
         }
       }
     },
-    "mac.transfer.mergeDetail": {
-      "comment": "Mac workspace file transfer.",
+    "transfer.mergeDetail": {
+      "comment": "Local JSON file transfer.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8006,8 +8006,8 @@
         }
       }
     },
-    "mac.transfer.mergeFailed": {
-      "comment": "Mac workspace file transfer.",
+    "transfer.mergeFailed": {
+      "comment": "Local JSON file transfer.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8023,8 +8023,8 @@
         }
       }
     },
-    "mac.transfer.preview": {
-      "comment": "Mac workspace file transfer.",
+    "transfer.preview": {
+      "comment": "Local JSON file transfer.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8040,8 +8040,8 @@
         }
       }
     },
-    "mac.transfer.readFailed": {
-      "comment": "Mac workspace file transfer.",
+    "transfer.readFailed": {
+      "comment": "Local JSON file transfer.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8057,8 +8057,8 @@
         }
       }
     },
-    "mac.transfer.result": {
-      "comment": "Mac workspace file transfer.",
+    "transfer.result": {
+      "comment": "Local JSON file transfer.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8074,8 +8074,8 @@
         }
       }
     },
-    "mac.transfer.save": {
-      "comment": "Mac workspace file transfer.",
+    "transfer.save": {
+      "comment": "Local JSON file transfer.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8091,8 +8091,8 @@
         }
       }
     },
-    "mac.transfer.saveFailed": {
-      "comment": "Mac workspace file transfer.",
+    "transfer.saveFailed": {
+      "comment": "Local JSON file transfer.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8108,8 +8108,8 @@
         }
       }
     },
-    "mac.transfer.tooLarge": {
-      "comment": "Mac workspace file transfer.",
+    "transfer.tooLarge": {
+      "comment": "Local JSON file transfer.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8125,8 +8125,8 @@
         }
       }
     },
-    "mac.transfer.unavailable": {
-      "comment": "Mac workspace file transfer.",
+    "transfer.unavailable": {
+      "comment": "Local JSON file transfer.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -8142,13 +8142,13 @@
         }
       }
     },
-    "mac.transfer.working": {
-      "comment": "Mac workspace file transfer.",
+    "transfer.working": {
+      "comment": "Local JSON file transfer.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Processing on this Mac…"
+            "value": "Processing on this device…"
           }
         },
         "zh-Hans": {
@@ -8159,8 +8159,8 @@
         }
       }
     },
-    "mac.transfer.wrongSpace": {
-      "comment": "Mac workspace file transfer.",
+    "transfer.wrongSpace": {
+      "comment": "Local JSON file transfer.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -10528,13 +10528,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This page does not read files, export archives, or modify saved entries."
+            "value": "Files contain private text. Photos, audio, credentials and review progress are excluded. Nothing is sent to an AI service."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "本页不会读取文件、导出归档或修改已保存记录。"
+            "value": "文件包含私人正文，不含照片、音频、凭证或复习进度。不会发送给 AI 服务。"
           }
         }
       }
@@ -10545,13 +10545,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No Background Transfer"
+            "value": "Private text only"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "不会后台迁移"
+            "value": "仅传输文本"
           }
         }
       }
@@ -10562,13 +10562,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Data movement stays explicit."
+            "value": "Check the language space before importing."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "数据迁移保持显式。"
+            "value": "导入前请核对语言空间。"
           }
         }
       }
@@ -17716,49 +17716,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use Import / Export in the Mac sidebar for entries and saved memories."
+            "value": "Save entries and memories or preview a JSON file from this space."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 Mac 侧栏的“导入导出”中管理记录和沉淀记忆。"
+            "value": "存储记录和沉淀记忆，或预览当前空间的 JSON 文件。"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "En la barra lateral del Mac, usa Importar y exportar para gestionar entradas y recuerdos guardados."
+            "value": "Guarda entradas y recuerdos o revisa un JSON de este espacio."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac のサイドバーの「読み込みと書き出し」で記録と保存済みの表現を管理できます。"
+            "value": "記録と保存済みの表現を書き出すか、このスペースの JSON を確認します。"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sur Mac, utilisez la barre latérale pour importer et exporter vos entrées et éléments mémorisés."
+            "value": "Enregistrez vos entrées et éléments mémorisés ou vérifiez un fichier JSON de cet espace."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Einträge und gespeicherte Inhalte lassen sich auf dem Mac über die Seitenleiste übertragen."
+            "value": "Einträge und gespeicherte Inhalte sichern oder eine JSON-Datei dieses Sprachraums prüfen."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac 사이드바에서 기록과 저장한 표현을 가져오거나 내보낼 수 있습니다."
+            "value": "기록과 표현을 저장하거나 이 공간의 JSON 파일을 확인하세요."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "На Mac можно импортировать и экспортировать записи и сохранённые выражения через боковое меню."
+            "value": "Сохраните записи и выражения или проверьте файл JSON этого пространства."
           }
         }
       }

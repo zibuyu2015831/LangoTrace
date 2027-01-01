@@ -6,6 +6,12 @@ import Testing
 
 @Suite("Learning content projection reader")
 struct LearningContentProjectionReaderTests {
+    @Test("Production settings expose portable transfer on every platform")
+    func productionTransferAvailable() {
+        let capabilities = LearningContentProjection.defaultSettingsCapabilities
+        #expect(capabilities.first { $0.kind == .importExport }?.status == .ready)
+    }
+
     @Test("Projection uses narrow column queries for every read pass")
     func projectionUsesNarrowColumnQueries() async throws {
         let database = try AppDatabase.inMemory()

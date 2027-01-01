@@ -5,7 +5,7 @@
     import Synchronization
     import Testing
 
-    @Suite("Mac portable file transfer")
+    @Suite("Portable file transfer")
     @MainActor
     struct PortableTransferTests {
         @Test("Sidebar and settings route to the real transfer view with user-selected file permission")
@@ -16,7 +16,16 @@
                 contentsOf: root.appendingPathComponent("Sources/LangoTraceUI/MacWorkspaceContentView.swift"),
                 encoding: .utf8
             )
-            #expect(view.contains("MacPortableTransferView("))
+            let sources = root.appendingPathComponent("Sources/LangoTraceUI")
+            let phone = try String(contentsOf: sources.appendingPathComponent("PhoneMainView.swift"), encoding: .utf8)
+            let pad = try String(contentsOf: sources.appendingPathComponent("PadMainSections.swift"), encoding: .utf8)
+            #expect(phone.contains("case .settings(.importExport):"))
+            #expect(pad.contains("onRoute(.importExport)"))
+            #expect(!pad.contains("UnavailableCapabilityView(content: .importExport)"))
+            for source in [view, phone, pad] {
+                #expect(source.contains("PortableTransferView(space: languageSpace, onImported: contentStore.retryLoading)"))
+                #expect(!source.contains("MacPortableTransferView("))
+            }
             #expect(!view.contains("unavailable(\"import-export\")"))
             #expect(!view.contains("macUnavailableView(kind: \"import-export\")"))
             let file = root.deletingLastPathComponent().deletingLastPathComponent()
@@ -42,7 +51,7 @@
 
         @Test("A late file selection cannot resurrect an abandoned preview")
         func ignoresAbandonedPreview() async {
-            let store = MacPortableTransferStore(spaceID: "space")
+            let store = PortableTransferStore(spaceID: "space")
             let actions = PortableTransferActions(
                 export: { _, _ in },
                 preview: { _ in
@@ -56,6 +65,28 @@
             #expect(await !store.confirm(using: actions))
         }
 
+        @Test("A cancelled panel task never starts a file read or database export")
+        func cancelledBeforeStarting() async {
+            let touches = Mutex(0)
+            let actions = PortableTransferActions(
+                export: { _, _ in touches.withLock { $0 += 1 } },
+                preview: { _ in throw CancellationError() },
+                merge: { _, _ in throw CancellationError() }
+            )
+            let store = PortableTransferStore(spaceID: "space")
+            let task = Task { @MainActor in
+                await store.preview(using: actions) {
+                    touches.withLock { $0 += 1 }
+                    return Data()
+                }
+                await store.prepareExport(using: actions)
+            }
+            task.cancel()
+            await task.value
+            #expect(touches.withLock { $0 } == 0)
+            #expect(store.phase == .idle)
+        }
+
         @Test("Both interface languages describe privacy, merge results and recovery")
         func bilingualTransferCopy() {
             let keys = [
@@ -64,7 +95,7 @@
                 "tooLarge", "readFailed", "invalid", "saveFailed", "mergeFailed",
             ]
             for suffix in keys {
-                let key = "mac.transfer." + suffix
+                let key = "transfer." + suffix
                 let english = localizedString(key, locale: Locale(identifier: "en"))
                 let chinese = localizedString(key, locale: Locale(identifier: "zh-Hans"))
                 #expect(english != key)
@@ -85,7 +116,7 @@
                     return ImportResult(importedEntries: 1, skippedEntries: 0, importedMemories: 1, skippedMemories: 1)
                 }
             )
-            let store = MacPortableTransferStore(spaceID: "space")
+            let store = PortableTransferStore(spaceID: "space")
             await store.preview(using: actions) { Data([1]) }
             #expect(store.phase == .preview(ImportPreview(entryCount: 1, memoryCount: 2, spaceID: "space")))
             #expect(calls.withLock { $0.isEmpty })
@@ -105,7 +136,7 @@
                 preview: { _ in ImportPreview(entryCount: 1, memoryCount: 0, spaceID: "other") },
                 merge: { _, _ in throw CancellationError() }
             )
-            let store = MacPortableTransferStore(spaceID: "space")
+            let store = PortableTransferStore(spaceID: "space")
             await store.preview(using: actions) { Data([1]) }
             #expect(store.phase == .failed(.wrongSpace))
             #expect(await !store.confirm(using: actions))
@@ -118,7 +149,7 @@
 
         @Test("Export is byte bounded and completion waits for the native panel")
         func exportLifecycle() async {
-            let store = MacPortableTransferStore(spaceID: "space")
+            let store = PortableTransferStore(spaceID: "space")
             let actions = PortableTransferActions(
                 export: { space, write in
                     #expect(space == "space")

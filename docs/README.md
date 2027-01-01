@@ -102,11 +102,11 @@ AI 在协助设计、评审、调试或验证时创建的一切产物——原�
 | 阅读与记忆 | 阅读库、阅读进度、选句解释与缓存、表达沉淀和复习、学习画像与盲点 | 阅读中的 AI 解释与本地浏览分开。学习画像支持本地管理 |
 | 语伴 | 基于记录的目标语对话、流式回复、会话摘要、提取表达并沉淀 | 默认关闭。记忆注入和主动选取记录另有授权边界，见 [ADR-008](decisions/008-language-companion-as-grounded-practice-modality.md) |
 | Provider 与隐私 | 配置、能力测试、请求预览和请求日志 | 非敏感配置保存在数据库，凭证进入 Keychain。请求日志保留元数据，不保存正文和密钥。各 Provider 的能力有差异，见[请求规范](spec/005-ai-provider-prompt-and-privacy.md) |
-| Mac 导入导出 | 侧栏可导出记录与沉淀记忆，预览并确认合并同空间 JSON 文件 | 文件为明文，上限 32 MiB。同 ID 跳过，不含照片、音频、复习进度、凭证，不能完整恢复 |
+| 导入导出 | iPhone 设置、iPad 与 Mac 侧栏支持导出记录与沉淀记忆，预览并确认合并同空间 JSON 文件 | 文件为明文，上限 32 MiB。同 ID 跳过，不含照片、音频、复习进度、凭证，不能完整恢复 |
 
 ### 2.1 已有底层实现，尚未交付完整用户流程
 
-- `GRDBLocalExportService` 支持分块输出。iPhone 和 iPad 尚未接入文件面板。附件打包与可恢复备份仍需实现。
+- `GRDBLocalExportService` 支持分块输出。附件打包、流式导入与可恢复备份仍需实现。
 - `LangoTraceSync` 已有同步引擎、适配器协议、冲突处理和测试适配器。App 仍装配 `DisabledSyncService`，无法跨设备同步。
 
 ### 2.2 尚待实现
