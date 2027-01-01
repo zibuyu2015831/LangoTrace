@@ -305,6 +305,7 @@ private extension MacMainView {
                 onDeleteLanguageSpace: onDeleteLanguageSpace,
                 onInterfaceLanguagePreferenceChange: onInterfaceLanguagePreferenceChange,
                 onAppearancePreferenceChange: onAppearancePreferenceChange,
+                onShowTransfer: { selectSection(.importExport) },
                 onShowEntry: showEntry,
                 onRoute: { route = $0 }
             )

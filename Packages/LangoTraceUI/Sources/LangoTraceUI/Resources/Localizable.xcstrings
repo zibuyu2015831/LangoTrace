@@ -6992,13 +6992,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Markdown, image, and audio import require local data storage and attachment handling first."
+            "value": "Preview entries and saved memories before merging."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "拖入 Markdown、图片或音频前，需要先完成本地数据层和附件存储。"
+            "value": "先预览记录和沉淀记忆的数量，再确认导入。"
           }
         }
       }
@@ -7009,13 +7009,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bulk Import"
+            "value": "Import a LangoTrace file"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "批量导入"
+            "value": "导入语迹文件"
           }
         }
       }
@@ -7162,13 +7162,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import and export will be designed around your local library and attachment folders."
+            "value": "A JSON file contains private text, including notes and examples. Photos, audio, generated materials, review progress and credentials stay on this device. Keep the file somewhere private."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "导入导出将围绕本地资料库和附件目录设计。"
+            "value": "JSON 文件含私人正文、笔记和例句。照片、音频、生成的学习材料、复习进度和凭证不会写入文件。请妥善保管。"
           }
         }
       }
@@ -7179,13 +7179,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import and Export"
+            "value": "What the file includes"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "导入导出"
+            "value": "文件范围"
           }
         }
       }
@@ -7791,13 +7791,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prepare local library import and export workflows."
+            "value": "Move entries and saved memories for this language space."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "准备本地资料库导入导出流程。"
+            "value": "导入或导出当前语言空间的记录和沉淀记忆。"
           }
         }
       }
@@ -7808,13 +7808,370 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Planned workflow"
+            "value": "Local JSON files"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "规划中"
+            "value": "本地 JSON 文件"
+          }
+        }
+      }
+    },
+    "mac.transfer.cancel": {
+      "comment": "Mac workspace file transfer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消"
+          }
+        }
+      }
+    },
+    "mac.transfer.choose": {
+      "comment": "Mac workspace file transfer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose file…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择文件…"
+          }
+        }
+      }
+    },
+    "mac.transfer.confirm": {
+      "comment": "Mac workspace file transfer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm import"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认导入"
+          }
+        }
+      }
+    },
+    "mac.transfer.counts": {
+      "comment": "Mac workspace file transfer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entries %ld · Saved memories %ld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记录 %ld 条 · 沉淀记忆 %ld 条"
+          }
+        }
+      }
+    },
+    "mac.transfer.export": {
+      "comment": "Mac workspace file transfer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export to JSON"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出为 JSON"
+          }
+        }
+      }
+    },
+    "mac.transfer.exportDetail": {
+      "comment": "Mac workspace file transfer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file contains private text in plain JSON. Photos, audio and review progress are excluded. This is a partial export."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件包含明文记录和沉淀记忆，不含照片、音频和复习进度，无法用于完整恢复。"
+          }
+        }
+      }
+    },
+    "mac.transfer.exported": {
+      "comment": "Mac workspace file transfer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON file saved."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已存储 JSON 文件。"
+          }
+        }
+      }
+    },
+    "mac.transfer.import": {
+      "comment": "Mac workspace file transfer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import from JSON"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从 JSON 导入"
+          }
+        }
+      }
+    },
+    "mac.transfer.importDetail": {
+      "comment": "Mac workspace file transfer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a LangoTrace file from this space, up to 32 MB. Review the counts before importing."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择从此空间导出的语迹文件，大小上限为 32 MB。确认数量后才会写入。"
+          }
+        }
+      }
+    },
+    "mac.transfer.invalid": {
+      "comment": "Mac workspace file transfer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file is damaged or uses an unsupported format. Choose another LangoTrace export."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件损坏或格式不受支持，请选择其他语迹导出文件。"
+          }
+        }
+      }
+    },
+    "mac.transfer.mergeDetail": {
+      "comment": "Mac workspace file transfer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Existing IDs are skipped. Your current entries and memories stay unchanged."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遇到相同 ID 会跳过，已有记录和记忆保持不变。"
+          }
+        }
+      }
+    },
+    "mac.transfer.mergeFailed": {
+      "comment": "Mac workspace file transfer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import failed. No changes were saved. Check this space and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入失败，未写入任何更改。请检查当前空间后重试。"
+          }
+        }
+      }
+    },
+    "mac.transfer.preview": {
+      "comment": "Mac workspace file transfer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check before importing"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "核对导入内容"
+          }
+        }
+      }
+    },
+    "mac.transfer.readFailed": {
+      "comment": "Mac workspace file transfer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t read this file. Check access and choose it again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取文件。请检查访问权限并重新选择。"
+          }
+        }
+      }
+    },
+    "mac.transfer.result": {
+      "comment": "Mac workspace file transfer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import complete. Added %ld · Skipped %ld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入完成。新增 %ld 项，跳过 %ld 项。"
+          }
+        }
+      }
+    },
+    "mac.transfer.save": {
+      "comment": "Mac workspace file transfer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save a copy…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存储副本…"
+          }
+        }
+      }
+    },
+    "mac.transfer.saveFailed": {
+      "comment": "Mac workspace file transfer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t save the file. Check available storage and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法存储文件，请检查可用空间后重试。"
+          }
+        }
+      }
+    },
+    "mac.transfer.tooLarge": {
+      "comment": "Mac workspace file transfer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file exceeds the 32 MB transfer limit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件大小超出 32 MB 的导入导出上限。"
+          }
+        }
+      }
+    },
+    "mac.transfer.unavailable": {
+      "comment": "Mac workspace file transfer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local data is unavailable. Reopen this space and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取本地资料，请重新打开当前空间后再试。"
+          }
+        }
+      }
+    },
+    "mac.transfer.working": {
+      "comment": "Mac workspace file transfer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Processing on this Mac…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在本机处理…"
+          }
+        }
+      }
+    },
+    "mac.transfer.wrongSpace": {
+      "comment": "Mac workspace file transfer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file belongs to another space. Switch to its original space and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件来自其他语言空间，请切换到原空间后重试。"
           }
         }
       }
@@ -17253,49 +17610,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import and export should cover life entries, learning material, attachments, and privacy-safe metadata after the local library model is stable. This page does not open file panels, read import files, or write export packages."
+            "value": "On Mac, open Import / Export in the sidebar to save a plain JSON file or preview a file from the same language space. Photos, audio and credentials are excluded."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "本地资料库模型稳定后，导入导出应覆盖生活记录、学习材料、附件和隐私安全的元数据；当前不会打开文件面板、读取导入文件或写入导出包。"
+            "value": "在 Mac 侧栏打开“导入导出”，可保存明文 JSON 文件，或预览来自同一语言空间的文件。文件不含照片、音频和凭证。"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import and export should cover life entries, learning material, attachments, and privacy-safe metadata after the local library model is stable. This page does not open file panels, read import files, or write export packages."
+            "value": "En el Mac, abre Importar y exportar para guardar un archivo JSON sin cifrar o revisar uno de este espacio. No incluye fotos, audio ni credenciales."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import and export should cover life entries, learning material, attachments, and privacy-safe metadata after the local library model is stable. This page does not open file panels, read import files, or write export packages."
+            "value": "Mac で平文の JSON を保存したり、同じ言語スペースから書き出したファイルを確認したりできます。写真、音声、認証情報は含まれません。"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import and export should cover life entries, learning material, attachments, and privacy-safe metadata after the local library model is stable. This page does not open file panels, read import files, or write export packages."
+            "value": "Sur Mac, enregistrez un fichier JSON en clair ou vérifiez un fichier de ce même espace. Les photos, les sons et les identifiants sont exclus."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import and export should cover life entries, learning material, attachments, and privacy-safe metadata after the local library model is stable. This page does not open file panels, read import files, or write export packages."
+            "value": "Auf dem Mac können Sie eine unverschlüsselte JSON-Datei sichern oder eine Datei desselben Sprachraums prüfen. Fotos, Audio und Zugangsdaten sind ausgeschlossen."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import and export should cover life entries, learning material, attachments, and privacy-safe metadata after the local library model is stable. This page does not open file panels, read import files, or write export packages."
+            "value": "Mac에서 일반 텍스트 JSON 파일을 저장하거나 같은 언어 공간에서 내보낸 파일을 확인하세요. 사진, 오디오, 인증 정보는 제외됩니다."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import and export should cover life entries, learning material, attachments, and privacy-safe metadata after the local library model is stable. This page does not open file panels, read import files, or write export packages."
+            "value": "На Mac сохраните незашифрованный файл JSON или проверьте файл этого же языкового пространства. Фотографии, аудио и учётные данные исключены."
           }
         }
       }
@@ -17306,49 +17663,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Finalize the local library model, attachment handling, file access rules, and Markdown, JSON, and attachment import/export formats."
+            "value": "Keep exported files private. A full backup and restore is not available."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "完成本地资料库模型、附件处理、文件访问规则，以及 Markdown、JSON 和附件导入导出格式设计。"
+            "value": "请妥善保管导出文件。当前尚不支持完整备份和恢复。"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Finalize the local library model, attachment handling, file access rules, and Markdown, JSON, and attachment import/export formats."
+            "value": "Guarda los archivos en un lugar privado. La restauración completa aún no está disponible."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Finalize the local library model, attachment handling, file access rules, and Markdown, JSON, and attachment import/export formats."
+            "value": "ファイルは安全に保管してください。完全なバックアップと復元には対応していません。"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Finalize the local library model, attachment handling, file access rules, and Markdown, JSON, and attachment import/export formats."
+            "value": "Conservez les fichiers en lieu sûr. La restauration complète est indisponible."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Finalize the local library model, attachment handling, file access rules, and Markdown, JSON, and attachment import/export formats."
+            "value": "Bewahren Sie die Dateien geschützt auf. Eine vollständige Wiederherstellung ist noch nicht möglich."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Finalize the local library model, attachment handling, file access rules, and Markdown, JSON, and attachment import/export formats."
+            "value": "파일을 안전하게 보관하세요. 전체 백업과 복원은 아직 지원되지 않습니다."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Finalize the local library model, attachment handling, file access rules, and Markdown, JSON, and attachment import/export formats."
+            "value": "Храните файлы в защищённом месте. Полное восстановление пока недоступно."
           }
         }
       }
@@ -17359,49 +17716,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import and export will be designed around the local library and attachments after the data model is stable."
+            "value": "Use Import / Export in the Mac sidebar for entries and saved memories."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "数据模型稳定后，导入导出将围绕本地资料库和附件目录设计。"
+            "value": "在 Mac 侧栏的“导入导出”中管理记录和沉淀记忆。"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import and export will be designed around the local library and attachments after the data model is stable."
+            "value": "En la barra lateral del Mac, usa Importar y exportar para gestionar entradas y recuerdos guardados."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import and export will be designed around the local library and attachments after the data model is stable."
+            "value": "Mac のサイドバーの「読み込みと書き出し」で記録と保存済みの表現を管理できます。"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import and export will be designed around the local library and attachments after the data model is stable."
+            "value": "Sur Mac, utilisez la barre latérale pour importer et exporter vos entrées et éléments mémorisés."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import and export will be designed around the local library and attachments after the data model is stable."
+            "value": "Einträge und gespeicherte Inhalte lassen sich auf dem Mac über die Seitenleiste übertragen."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import and export will be designed around the local library and attachments after the data model is stable."
+            "value": "Mac 사이드바에서 기록과 저장한 표현을 가져오거나 내보낼 수 있습니다."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import and export will be designed around the local library and attachments after the data model is stable."
+            "value": "На Mac можно импортировать и экспортировать записи и сохранённые выражения через боковое меню."
           }
         }
       }

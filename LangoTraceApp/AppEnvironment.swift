@@ -29,6 +29,7 @@ struct AppEnvironment {
     let aiProviderSettingsActions: AIProviderSettingsActions
     let aiRequestPreviewActions: AIRequestPreviewActions
     let aiRequestLogActions: AIRequestLogActions
+    let portableTransferActions: PortableTransferActions?
     let localSearchActions: LocalSearchActions
     let memoryDepositActions: MemoryDepositActions
     let memoryReviewActions: MemoryReviewActions
@@ -453,6 +454,7 @@ struct AppEnvironment {
             ),
             aiRequestPreviewActions: aiRequestPreviewActions,
             aiRequestLogActions: aiRequestLogActions,
+            portableTransferActions: makePortableTransferActions(databaseFactory: databaseFactory),
             localSearchActions: localSearchActions,
             memoryDepositActions: memoryDepositActions,
             memoryReviewActions: memoryReviewActions,
@@ -599,6 +601,20 @@ final class AppBootstrapState: ObservableObject {
         phase = .ready
         return true
     }
+}
+
+private func makePortableTransferActions(databaseFactory: SharedAppDatabaseFactory) -> PortableTransferActions? {
+    guard let database = try? databaseFactory.database() else { return nil }
+    let service = GRDBLocalExportService(database: database)
+    return PortableTransferActions(
+        export: { spaceID, write in
+            _ = try await service.writeExportPackage(spaceID: spaceID, write: write)
+        },
+        preview: { data in try service.preview(packageData: data) },
+        merge: { data, spaceID in
+            try await service.importPackage(packageData: data, expectedSpaceID: spaceID)
+        }
+    )
 }
 
 private func makeReadingExplanationAction(

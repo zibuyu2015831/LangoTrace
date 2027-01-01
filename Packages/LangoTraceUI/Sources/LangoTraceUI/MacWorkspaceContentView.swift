@@ -27,6 +27,7 @@ struct MacWorkspaceContentView: View {
     let onDeleteLanguageSpace: (String) -> Void
     let onInterfaceLanguagePreferenceChange: (InterfaceLanguagePreference) -> Void
     let onAppearancePreferenceChange: (AppearancePreference) -> Void
+    let onShowTransfer: () -> Void
     let onShowEntry: (LearningEntry) -> Void
     let onRoute: (MacWorkspaceRoute) -> Void
 
@@ -107,7 +108,12 @@ struct MacWorkspaceContentView: View {
         case .memory:
             memoryContent
         case .importExport:
-            macUnavailableView(kind: "import-export")
+            #if os(macOS)
+                MacPortableTransferView(space: languageSpace, onImported: contentStore.retryLoading)
+                    .id(languageSpace.id)
+            #else
+                UnavailableCapabilityView(content: .importExport)
+            #endif
         case .settings:
             settingsContent
         }
@@ -135,9 +141,9 @@ struct MacWorkspaceContentView: View {
                 CapabilityStatusRow(
                     localizedTitleKey: "mac.bulkImport.title",
                     localizedSummaryKey: "mac.bulkImport.summary",
-                    status: .unavailable,
+                    status: .ready,
                     systemImage: "tray.and.arrow.down",
-                    action: { onRoute(.unavailable("import-export")) }
+                    action: onShowTransfer
                 )
             }
         }
@@ -250,6 +256,8 @@ struct MacWorkspaceContentView: View {
                     action: {
                         if capability.kind == .languageSpace {
                             onRoute(.languageSpaceManagement)
+                        } else if capability.kind == .importExport {
+                            onShowTransfer()
                         } else {
                             onRoute(.settings(capability.kind))
                         }
