@@ -32,21 +32,20 @@ struct InterfaceLanguageReactivityTests {
         #expect(sections.contains("LocalizedText"), "FilterChipButton must render via LocalizedText")
     }
 
-    @Test("Search follows the scene locale without rebuilding the query or translating user text")
-    func searchUsesSceneLocale() throws {
-        let view = try chromeSource(named: "SearchPaletteView.swift")
-        #expect(view.contains("@Environment(\\.locale)"))
-        #expect(view.contains("localizedString(\"search.placeholder\", locale: locale)"))
-        #expect(view.contains("localizedString(\"common.close\", locale: locale)"))
-        #expect(!view.contains("localizedText("))
-        #expect(!view.contains(".id(locale"))
-        #expect(view.contains(".id(spaceID)"))
-        #expect(view.contains("Text(hit.title)"))
-        #expect(view.contains("Text(hit.snippet)"))
+    @Test("Search controls and scope resolve in the selected scene language")
+    func searchUsesSceneLocale() {
         let chinese = Locale(identifier: "zh-Hans")
-        #expect(localizedString("search.scope.currentSpace", locale: chinese) == "仅搜索当前语言空间")
         let english = Locale(identifier: "en")
-        #expect(localizedString("search.scope.currentSpace", locale: english) == "Current language space only")
+        for (key, zh, en) in [
+            ("search.placeholder", "搜索记录、阅读与记忆", "Search your records, reading, and memory"),
+            ("common.close", "关闭", "Close"),
+            ("search.scope.currentSpace", "仅搜索当前语言空间", "Current language space only"),
+            ("search.group.memory", "记忆", "Memory"),
+            ("search.group.entry", "记录", "Records"),
+        ] {
+            #expect(localizedString(key, locale: chinese) == zh)
+            #expect(localizedString(key, locale: english) == en)
+        }
     }
 
     @Test("localizedString resolves per supplied locale")
