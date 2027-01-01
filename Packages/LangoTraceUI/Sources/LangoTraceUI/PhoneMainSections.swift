@@ -171,9 +171,7 @@ private struct FilterChipButton: View {
 
 struct PracticeView: View {
     let languageSpace: LanguageSpacePreview
-    let entries: [LearningEntry]
-    let contentStore: LearningContentStore
-    let renderingForEntry: (LearningEntry) -> LearningRendering?
+    @ObservedObject var contentStore: LearningContentStore
     let onLanguageSpaceAction: () -> Void
     var onSettingsAction: (() -> Void)?
     let onPractice: (LearningEntry) -> Void
@@ -191,6 +189,7 @@ struct PracticeView: View {
             if companionFeatureEnabled, let onCompanion {
                 CompanionEntryCard(action: onCompanion)
             }
+            let entries = contentStore.practiceEntries
             if entries.isEmpty {
                 LocalizedCompactPanel(
                     titleKey: "phone.practice.empty.title",
@@ -200,30 +199,18 @@ struct PracticeView: View {
             } else {
                 LazyVStack(alignment: .leading, spacing: 20) {
                     ForEach(entries) { entry in
-                        PracticeEntryCard(
-                            projection: projection(for: entry),
-                            action: { onPractice(entry) }
-                        )
+                        if let projection = PracticeEntryCardProjection.make(
+                            entry: entry,
+                            rendering: contentStore.rendering(for: entry),
+                            progress: contentStore.practiceProgress(for: entry.id)
+                        ) {
+                            PracticeEntryCard(projection: projection, action: { onPractice(entry) })
+                        }
                     }
                 }
             }
         }
-    }
-
-    private func projection(for entry: LearningEntry) -> PracticeEntryCardProjection {
-        let rendering = renderingForEntry(entry)
-        let sentenceCount = rendering?.sentences.count ?? 0
-        let practiceLabel = entry.practiceStatus.displayLabel
-        let targetPreview = rendering?.sentences.first?.targetText ?? practiceLabel
-        let practiceProgress = contentStore.practiceProgress(for: entry.id)
-        return PracticeEntryCardProjection(
-            title: entry.title,
-            targetPreview: targetPreview,
-            sentenceCount: sentenceCount,
-            completedCount: practiceProgress.completedCount,
-            problemCount: practiceProgress.problemCount,
-            statusText: practiceLabel
-        )
+        .task { await contentStore.refreshPracticeProgress() }
     }
 }
 

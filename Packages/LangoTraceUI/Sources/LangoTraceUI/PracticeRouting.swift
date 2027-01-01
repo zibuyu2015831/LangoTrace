@@ -221,3 +221,30 @@ struct PracticeEntryCardProjection: Equatable {
     let metadataLineLimit = 1
     let estimatedRegularHeightRange = 112 ... 132
 }
+
+extension PracticeEntryCardProjection {
+    static func make(
+        entry: LearningEntry,
+        rendering: LearningRendering?,
+        progress: PracticeProgress
+    ) -> Self? {
+        guard let rendering, rendering.entryID == entry.id, let preview = rendering.sentences.first else {
+            return nil
+        }
+        let total = rendering.sentences.count
+        let completed = min(max(progress.completedCount, 0), total)
+        let status = switch completed {
+        case 0: EntryPracticeStatus.notStarted.displayLabel
+        case total: localizedString("practice.entryCard.allPracticed")
+        default: localizedString("practice.entryCard.inProgress")
+        }
+        return Self(
+            title: entry.displayTitle,
+            targetPreview: preview.targetText,
+            sentenceCount: total,
+            completedCount: completed,
+            problemCount: min(max(progress.problemCount, 0), total),
+            statusText: status
+        )
+    }
+}

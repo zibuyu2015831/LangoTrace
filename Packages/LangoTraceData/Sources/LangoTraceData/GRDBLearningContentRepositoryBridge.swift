@@ -13,16 +13,11 @@ protocol GRDBLearningContentRepositoryProtocol: Sendable {
     func deleteEntry(id: String) throws
     func updateEntryBody(entryID: String, spaceID: String, body: String) throws -> LearningEntry
     func learningPracticeReadiness(for spaceID: String) throws -> [String: Bool]
+    func refreshedPracticeProgress(for spaceID: String) async throws -> [String: PracticeProgress]
     func learningPracticeProgress(for spaceID: String) throws -> [String: PracticeProgress]
 }
 
 extension GRDBLearningContentRepository: GRDBLearningContentRepositoryProtocol {}
-
-extension GRDBLearningContentRepositoryProtocol {
-    func learningPracticeProgress(for _: String) throws -> [String: PracticeProgress] {
-        [:]
-    }
-}
 
 public final class GRDBLearningContentRepositoryBridge: LearningContentRepository {
     private let repository: any GRDBLearningContentRepositoryProtocol
@@ -168,6 +163,17 @@ public final class GRDBLearningContentRepositoryBridge: LearningContentRepositor
         } catch {
             emitReadFailed(operation: "learningPracticeProgress", error: error)
             return [:]
+        }
+    }
+
+    @MainActor public func refreshedPracticeProgress(for spaceID: String) async throws -> [String: PracticeProgress] {
+        do {
+            return try await repository.refreshedPracticeProgress(for: spaceID)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            emitReadFailed(operation: "learningPracticeProgress", error: error)
+            throw error
         }
     }
 

@@ -66,8 +66,9 @@
 - 录音、回放、示范播放和完成状态以主区 `PracticeSessionView` / action seam 为唯一事实源。
 - iPad 学习面板和 macOS Inspector 只展示 route 级练习上下文和状态投影，不持有 recorder、文件 URL 或 GRDB repository。
 - 练习列表与单句页在 macOS 使用 dedicated main scrolling，不被工作台外层 `ScrollView` 再包裹。
-- `learningPracticeReadiness(for spaceID:) -> [String: Bool]` 是时间线"待练习"筛选的只读投影查询（`EntryTimelineFilter.needsPractice`），通过 LEFT JOIN `learning_materials / practice_sessions / practice_recordings / media_artifacts` 链批量推导每个 Entry 的完成录音状态：字典缺失 entry key = 无学习材料；值 `false` = 有材料但无 completed recording（`completed_recording_id IS NULL`）；值 `true` = 有完成录音。该查询是只读派生投影，不写入任何练习状态；真实完成状态更新仍以 `PracticeActions` seam 为事实源。
+- `learningPracticeReadiness(for spaceID:) -> [String: Bool]` 是时间线"待练习"筛选的只读投影查询（`EntryTimelineFilter.needsPractice`），按当前材料筛选记录并检查关联会话的完成录音引用：字典缺失 entry key = 无学习材料；值 `false` = 有材料但无 completed recording（`completed_recording_id IS NULL`）；值 `true` = 有完成录音。该查询是只读派生投影，不写入任何练习状态；真实完成状态更新仍以 `PracticeActions` seam 为事实源。
 - `completedSentenceIDs(materialID:exerciseType:)` 是句子列表级别的只读投影，只服务当前 material + 当前 exercise type，不替代 `learningPracticeReadiness` 的 Entry 级筛选语义。
+- iPhone 练习首页只显示当前材料有句子的记录。进度按当前材料的句子去重，跨练习方式汇总已完成会话、有效录音或未删除作答。问题句包括手动标记和有差异的听写，回译不判错。重分析导致句子 ID 为空时，位置和目标句文本必须同时匹配。列表重新出现时仅刷新进度，读取失败保留原值。
 
 ## 8. 验证入口
 

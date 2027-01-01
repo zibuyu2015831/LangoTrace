@@ -25,7 +25,9 @@ final class LearningContentStore: ObservableObject {
     private var sentenceSequenceContext: SentenceSequenceContext?
     private var projectionLoadTask: Task<Void, Never>?
     private var projectionGeneration = 0
+    private var progressGeneration = 0
     private var practiceItemsByEntryID: [String: [PracticeItem]] = [:]
+    private var cachedPracticeEntries: [LearningEntry]?
     private var renderingCache: [String: LearningRendering] = [:]
     private var missingRenderingIDs = Set<String>()
 
@@ -200,6 +202,32 @@ final class LearningContentStore: ObservableObject {
             return practiceItemsByEntryID[entryID, default: []]
         }
         return repository.practiceItems(for: entryID)
+    }
+
+    /// Audio and other published state can change frequently while the list is mounted.
+    /// Rebuild only when entries or their material snapshot change.
+    var practiceEntries: [LearningEntry] {
+        if let cachedPracticeEntries { return cachedPracticeEntries }
+        let available = entries.filter { entry in
+            guard let rendering = rendering(for: entry) else { return false }
+            return rendering.entryID == entry.id && !rendering.sentences.isEmpty
+        }
+        cachedPracticeEntries = available
+        return available
+    }
+
+    func refreshPracticeProgress() async {
+        guard !entries.isEmpty else { return }
+        progressGeneration &+= 1
+        let generation = progressGeneration
+        let snapshot = projectionGeneration
+        await projectionLoadTask?.value
+        guard !Task.isCancelled, generation == progressGeneration, snapshot == projectionGeneration,
+              let progress = try? await repository.refreshedPracticeProgress(for: spaceID),
+              !Task.isCancelled, generation == progressGeneration, snapshot == projectionGeneration,
+              progress != practiceProgressByEntryID
+        else { return }
+        practiceProgressByEntryID = progress
     }
 
     func practiceProgress(for entryID: String) -> PracticeProgress {
@@ -434,6 +462,7 @@ final class LearningContentStore: ObservableObject {
     }
 
     private func reload() {
+        cachedPracticeEntries = nil
         guard let loadProjection else {
             reloadSynchronously()
             return
@@ -462,7 +491,7 @@ final class LearningContentStore: ObservableObject {
         renderingCache.removeAll(keepingCapacity: true)
         missingRenderingIDs.removeAll(keepingCapacity: true)
         practiceItemsByEntryID.removeAll(keepingCapacity: true)
-        practiceProgressByEntryID.removeAll(keepingCapacity: true)
+        progressGeneration &+= 1
         entries = repository.entries(for: spaceID)
         selectedEntry = repository.selectedEntry(for: spaceID)
         memoryItems = repository.memoryItems(for: spaceID)
@@ -483,6 +512,7 @@ final class LearningContentStore: ObservableObject {
         practiceProgressByEntryID = projection.practiceProgressByEntryID
         practiceItemsByEntryID = projection.practiceItemsByEntryID
         renderingCache = projection.renderingsByEntryID
+        cachedPracticeEntries = nil
         missingRenderingIDs.removeAll(keepingCapacity: true)
         loadState = .ready
         projectionLoadTask = nil
