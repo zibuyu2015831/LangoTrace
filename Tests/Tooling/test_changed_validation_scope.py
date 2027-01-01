@@ -1,4 +1,6 @@
 import json
+import re
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -10,13 +12,23 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "changed_validation_scope.py"
 
 
+# Run path matrices in-process. Keep the CLI, git diff and Actions output
+# boundaries covered separately so new source files do not spawn interpreters.
+classify_paths = runpy.run_path(str(SCRIPT))["classify_paths"]
+
+
 def classify(*paths, event="pull_request"):
-    command = [sys.executable, str(SCRIPT), "--event", event, "--paths", *paths]
-    output = subprocess.check_output(command, cwd=ROOT, text=True)
-    return json.loads(output)
+    return classify_paths(paths, event=event)
 
 
 class ChangedValidationScopeTests(unittest.TestCase):
+    def test_cli_event_and_paths_match_classifier(self):
+        for event in ("pull_request", "push"):
+            paths = ["docs/README.md", "Packages/LangoTraceSpeech/Sources/LangoTraceSpeech/TTSAudioPlaybackService.swift"]
+            with self.subTest(event=event):
+                command = [sys.executable, str(SCRIPT), "--event", event, "--paths", *paths]
+                self.assertEqual(json.loads(subprocess.check_output(command, cwd=ROOT)), classify(*paths, event=event))
+
     def test_package_tests_do_not_rebuild_app_or_dependents(self):
         result = classify("Packages/LangoTraceCore/Tests/CoreTests/Example.swift", "docs/index.md")
         self.assertEqual(result["packages"], ["LangoTraceCore"])
@@ -140,6 +152,62 @@ class ChangedValidationScopeTests(unittest.TestCase):
         self.assertTrue(result["needs_app_build"])
         self.assertFalse(result["needs_ios_builds"])
         self.assertFalse(result["full_validation"])
+
+    def test_apple_specific_files_add_ios_without_testing_unrelated_packages(self):
+        for package, filename in (
+            ("LangoTraceAI", "KeychainAIProviderCredentialStore.swift"),
+            ("LangoTraceSpeech", "TTSAudioPlaybackService.swift"),
+        ):
+            with self.subTest(filename=filename):
+                path = f"Packages/{package}/Sources/{package}/{filename}"
+                result = classify(path, "docs/README.md")
+                self.assertEqual(result["packages"], [package])
+                self.assertTrue(result["needs_app_build"])
+                self.assertTrue(result["needs_ios_builds"])
+                self.assertFalse(result["full_validation"])
+                test = classify(f"Packages/{package}/Tests/{filename}")
+                self.assertFalse(test["needs_app_build"])
+                self.assertFalse(test["needs_ios_builds"])
+
+    def test_package_manifests_can_change_ios_even_when_regular_sources_are_shared(self):
+        for package in ("LangoTraceAI", "LangoTraceSpeech", "LangoTraceSync"):
+            with self.subTest(package=package):
+                self.assertFalse(classify(f"Packages/{package}/Sources/Logic.swift")["needs_ios_builds"])
+                result = classify(f"Packages/{package}/Package.swift")
+                self.assertEqual(result["packages"], [package])
+                self.assertTrue(result["needs_ios_builds"])
+                self.assertFalse(result["full_validation"])
+
+    def test_apple_conditionals_in_current_sources_are_covered_by_ios_builds(self):
+        conditional = re.compile(
+            r"^\s*#(?:if|elseif)\b[^\n]*(?:os\(\s*(?:iOS|macOS)\s*\)|"
+            r"canImport\(\s*(?:UIKit|AppKit)\s*\)|targetEnvironment\()", re.MULTILINE
+        )
+        for path in sorted(ROOT.glob("Packages/*/Sources/**/*.swift")):
+            if conditional.search(path.read_text(encoding="utf-8")):
+                relative = path.relative_to(ROOT).as_posix()
+                with self.subTest(path=relative):
+                    self.assertTrue(classify(relative)["needs_ios_builds"])
+
+    def test_changed_package_covers_transitive_consumers_in_local_manifests(self):
+        # The repository declares local packages with literal sibling paths.
+        manifests = sorted(ROOT.glob("Packages/*/Package.swift"))
+        dependencies = {
+            path.parent.name: set(re.findall(
+                r'\.package\(\s*path:\s*"\.\./([^"/]+)"', path.read_text(encoding="utf-8")
+            ))
+            for path in manifests
+        }
+        self.assertIn("LangoTraceCore", dependencies["LangoTraceUI"])
+        for package in dependencies:
+            consumers = {package}
+            while True:
+                expanded = consumers | {name for name, deps in dependencies.items() if deps & consumers}
+                if expanded == consumers:
+                    break
+                consumers = expanded
+            result = classify(f"Packages/{package}/Sources/Logic.swift")
+            self.assertCountEqual(result["packages"], consumers, package)
 
     def test_mac_app_test_only_runs_the_host_without_package_or_simulator_tests(self):
         result = classify("LangoTraceAppTests/AppSessionStateTests.swift", "docs/README.md")

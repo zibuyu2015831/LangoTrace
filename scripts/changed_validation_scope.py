@@ -58,6 +58,14 @@ IOS_BUILD_PACKAGES = {
     "LangoTraceUI",
 }
 
+# Other sources in these packages normally only need the macOS host. Match
+# both sides of a rename even if a platform-specific file no longer exists.
+IOS_BUILD_FILES = {
+    "Packages/LangoTraceAI/Sources/LangoTraceAI/KeychainAIProviderCredentialStore.swift",
+    "Packages/LangoTraceSpeech/Sources/LangoTraceSpeech/TTSAudioPlaybackService.swift",
+}
+
+
 def _full_validation() -> dict[str, object]:
     return {
         "full_validation": True,
@@ -117,7 +125,8 @@ def classify_paths(paths: Iterable[str], event: str = "pull_request") -> dict[st
             continue
         affected.update(PACKAGE_DEPENDENT_CLOSURE[package])
         needs_app_build = True
-        needs_ios_builds = needs_ios_builds or package in IOS_BUILD_PACKAGES
+        if package in IOS_BUILD_PACKAGES or path in IOS_BUILD_FILES or parts[2:] == ["Package.swift"]:
+            needs_ios_builds = True
 
     if not saw_path:
         return _full_validation()
