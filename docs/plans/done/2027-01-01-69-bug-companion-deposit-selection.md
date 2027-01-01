@@ -1,6 +1,6 @@
 # 语伴批量加入记忆绑定展示清单
 
-状态：In Progress
+状态：Verified
 自审核状态：Reviewed
 类型：bug
 创建日期：2027-01-01
@@ -17,3 +17,9 @@
 ## 补充自审核
 
 系统地图与 MemoryWorkspace 显示写入后的刷新需要显式推进 revision。旧语伴只更新自己的徽标，同一窗口既有记忆列表和统计可能延续旧快照。补充 UI-2 行为测试，限定同空间有新增时使候选、列表和统计失效，未涉及 Entry，不刷新记录筛选。由三端共用根容器注入本窗口刷新行为，不使用全局广播。不改启动路由或入口身份。现有语言空间和启动恢复源码断言涉及其他路径，不新增和扩展这些断言，后续按功能迁移。
+
+## 实施和独立验证
+
+初始测试因请求仍是字符串失败。实现后用两个可控暂停点分别覆盖写入与读回过期。另加任务调度前替换候选清单的对抗用例，补上点击快照及二次核对。用同空间、异空间、零新增、失败和非零新增验证投影失效范围。写入成功即通知工作区，徽标读回失败不会撤销通知。App 侧增加两个窗口先后提取的集成验证。
+
+整合 #96、#97 与阅读测试修复后，聚焦 Companion、TimelineDepositTests、SearchNavigationTests、DeriveBandSourceTests、ReadingDocumentStoreAITests、LanguageSpaceContentStoreBinding、LaunchRecoveryPresentation 共 131 项通过。SwiftFormat、解析和文档检查通过。仅保留 App 既有复杂度和长度提示。专项审查见 2027-01-01-companion-batch-deposit。
