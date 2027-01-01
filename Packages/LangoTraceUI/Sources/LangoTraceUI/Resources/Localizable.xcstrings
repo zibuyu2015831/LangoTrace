@@ -8131,7 +8131,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Local data is unavailable. Reopen this space and try again."
+            "value": "Couldn’t open your local data. Reopen this space and try again."
           }
         },
         "zh-Hans": {

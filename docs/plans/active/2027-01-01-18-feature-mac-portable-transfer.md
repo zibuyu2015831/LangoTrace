@@ -20,3 +20,5 @@
 ## 验证记录
 
 路由和 entitlement 的 4 项断言先失败，新增双语资源缺失时 63 个断言失败。接线后 4 个 UI 套件 51 项定向测试通过。独立检查包含真实本地文件限量读取、目录拒绝、迟到预览、取消后无法提交、重复确认、保存面板完成前不报成功、超限阻断。SwiftUI ImageRenderer 在 446 pt 宽度渲染中英文操作区域，按钮和说明可见。临时渲染文件已清理。SwiftFormat、SwiftLint、plutil 和文档检查通过。App 组装增加内存库回环测试，随 PR 验证。
+
+首轮 CI 在 ThreePlatformPresentationCopyTests 命中 mac.transfer.unavailable 的英文工程措辞。将提示改为说明本地数据打不开并建议重开空间，保持原有检查。定向重跑该套件与 PortableTransferTests 共 11 项通过。
