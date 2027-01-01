@@ -188,8 +188,8 @@ private func loadCompanionDepositedCandidateIDs(
         throw CompanionMutationFailure.unavailable
     }
     do {
-        return try await GRDBMemoryItemRepository(database: database)
-            .depositedCandidateIDs(spaceID: spaceID)
+        return try await GRDBCompanionRepository(writer: database.writer)
+            .depositedCompanionCandidateIDs(spaceID: spaceID)
     } catch {
         throw CompanionMutationFailure.other
     }
@@ -336,6 +336,10 @@ func makeCompanionChatActions(
                 endpoint: endpoint, lengthBucket: .medium, hasMemoryInjection: false, hasBroughtInRecords: true
             )
         },
+        loadCandidates: { spaceID in
+            let database = try databaseFactory.database()
+            return try GRDBCompanionRepository(writer: database.writer).companionCandidateSnapshot(spaceID: spaceID)
+        },
         depositAllCandidates: { request in
             try await depositCompanionCandidates(request, databaseFactory: databaseFactory)
         },
@@ -427,9 +431,8 @@ private func companionExtract(
             return .failed(.cancelled)
         }
         do {
-            return try .extracted(
-                repository.companionCandidates(spaceID: context.spaceID), addedCount: extracted.count
-            )
+            let snapshot = try repository.companionCandidateSnapshot(spaceID: context.spaceID)
+            return .extracted(snapshot.candidates, addedCount: extracted.count, depositedIDs: snapshot.depositedIDs)
         } catch {
             return .failed(.other)
         }

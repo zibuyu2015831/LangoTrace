@@ -32,9 +32,10 @@ struct CompanionPreferenceLifetimeTests {
         await store.send()
         #expect(store.failure == nil)
         #expect(store.draftText == "pending")
-        actions.depositedCandidateIDs = { _ in throw CompanionMutationFailure.unavailable }
+        actions.setGentleRecast = { _, _ in throw CompanionMutationFailure.unavailable }
         store.reconnect(actions)
         await store.load()
+        await store.setGentleRecast(true)
         await gate.resume()
         await save.value
         #expect(store.usesLearnerProfile)

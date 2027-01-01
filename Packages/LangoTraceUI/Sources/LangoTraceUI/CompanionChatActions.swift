@@ -45,7 +45,7 @@ public enum CompanionSendOutcome: Equatable, Sendable {
 /// found nothing this run — a success, not a failure); on failure the conversation
 /// is untouched and the error is reported honestly.
 public enum CompanionExtractionOutcome: Equatable, Sendable {
-    case extracted([CompanionMemoryCandidate], addedCount: Int? = nil)
+    case extracted([CompanionMemoryCandidate], addedCount: Int? = nil, depositedIDs: Set<String> = [])
     case failed(CompanionExtractionError)
 }
 
@@ -149,11 +149,13 @@ public struct CompanionChatActions: Sendable {
     /// from records (LM03-S2b-2) — backs the one-time topic-sourcing preview
     /// (discloses that a record body is sent). nil when no provider is configured.
     public var recordTopicPreviewProjection: @Sendable (_ threadID: String) async -> AIRequestPreviewProjection?
+    /// Explicit local read, including after the source chat has been cleared.
+    public var loadCandidates: @Sendable (String) async throws -> (
+        candidates: [CompanionMemoryCandidate], depositedIDs: Set<String>
+    )
     /// Atomically deposits the displayed selection and returns the number of new items.
     public var depositAllCandidates: @Sendable (CompanionDepositRequest) async throws -> Int
-    /// Source-candidate ids already deposited in the space — drives the per-candidate
-    /// "added" state. Includes all deposit sources; the store intersects it with the
-    /// companion candidate ids it displays (LM03-S3b-2).
+    /// Refresh live companion badges after a deposit.
     public var depositedCandidateIDs: @Sendable (_ spaceID: String) async throws -> Set<String>
 
     public init(
@@ -171,6 +173,9 @@ public struct CompanionChatActions: Sendable {
         setGentleRecast: @escaping @Sendable (String, Bool) async throws -> Void = { _, _ in },
         memoryPreviewProjection: @escaping @Sendable (String) async -> AIRequestPreviewProjection? = { _ in nil },
         recordTopicPreviewProjection: @escaping @Sendable (String) async -> AIRequestPreviewProjection? = { _ in nil },
+        loadCandidates: @escaping @Sendable (String) async throws -> (
+            candidates: [CompanionMemoryCandidate], depositedIDs: Set<String>
+        ) = { _ in throw CompanionLoadFailure.unavailable },
         depositAllCandidates: @escaping @Sendable (CompanionDepositRequest) async throws -> Int = { _ in 0 },
         depositedCandidateIDs: @escaping @Sendable (String) async throws -> Set<String> = { _ in [] }
     ) {
@@ -184,6 +189,7 @@ public struct CompanionChatActions: Sendable {
         self.setGentleRecast = setGentleRecast
         self.memoryPreviewProjection = memoryPreviewProjection
         self.recordTopicPreviewProjection = recordTopicPreviewProjection
+        self.loadCandidates = loadCandidates
         self.depositAllCandidates = depositAllCandidates
         self.depositedCandidateIDs = depositedCandidateIDs
     }

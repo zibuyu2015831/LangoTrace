@@ -1,3 +1,4 @@
+import Foundation
 import LangoTraceCore
 
 /// A single chat bubble for the companion conversation view. Pure value type — no
@@ -152,5 +153,37 @@ public enum CompanionChatCopy {
 public enum CompanionEntryAvailability {
     public static func isVisible(featureEnabled: Bool) -> Bool {
         featureEnabled
+    }
+}
+
+extension CompanionChatStore {
+    enum CandidatePanel: Equatable {
+        case loading(UUID)
+        case ready
+        case failed
+    }
+
+    enum ChangeNotice: Equatable {
+        case send
+        case deletion
+
+        var key: String {
+            switch self {
+            case .send: "companion.send.changed"
+            case .deletion: "companion.deletion.changed"
+            }
+        }
+    }
+
+    enum DeletionTarget: Equatable {
+        case from(String)
+        case clear
+
+        var actionKey: String {
+            switch self {
+            case .from: "companion.action.deleteFrom"
+            case .clear: CompanionChatCopy.clearKey
+            }
+        }
     }
 }

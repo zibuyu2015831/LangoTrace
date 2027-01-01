@@ -37,7 +37,7 @@ struct CompanionDepositStoreTests {
             send: { _, _, _ in .failed(.other) },
             deleteFrom: { _ in },
             clear: { _ in },
-            extract: { _ in .extracted(extracted) },
+            extract: { _ in .extracted(extracted, depositedIDs: preDeposited) },
             depositAllCandidates: { request in
                 #expect(request.spaceID == "s1")
                 #expect(request.candidateIDs == ["c1", "c2"])
@@ -77,11 +77,13 @@ struct CompanionDepositStoreTests {
         #expect(store.depositedCandidateIDs == ["c1", "c2"]) // stable, no duplicates
     }
 
-    @Test("load brings out the already-deposited set so candidates show 已加入 immediately")
-    func loadHydratesDepositedSet() async {
+    @Test("Badges arrive with extracted candidates, never on launch")
+    func extractionHydratesDepositedSet() async {
         let box = Box()
         let store = makeStore(box, preDeposited: ["c1"])
         await store.load()
+        #expect(store.depositedCandidateIDs.isEmpty)
+        await store.extractCandidates()
         #expect(store.depositedCandidateIDs == ["c1"])
         #expect(store.isCandidateDeposited("c1"))
         #expect(store.isCandidateDeposited("c2") == false)
@@ -163,7 +165,7 @@ struct CompanionDepositStoreTests {
         }
         let reads = ReadCount()
         actions.depositedCandidateIDs = { _ in
-            if await reads.next() == 1 { return [] }
+            _ = await reads.next()
             if read { await gate.wait() }
             return ["old"]
         }
@@ -173,15 +175,16 @@ struct CompanionDepositStoreTests {
         let write = Task { await store.depositDisplayedCandidates() }
         await gate.waitForCall()
         #expect(!store.canDeposit)
-        actions.depositedCandidateIDs = { _ in throw CompanionMutationFailure.unavailable }
+        actions.setGentleRecast = { _, _ in throw CompanionMutationFailure.unavailable }
         store.reconnect(actions)
         await store.load()
         #expect(!store.isDepositing)
+        await store.setGentleRecast(true)
         await gate.resume()
         await write.value
         #expect(store.mutationFailure == .unavailable)
         #expect(store.depositedCandidateIDs.isEmpty)
-        #expect(await reads.count == (read ? 2 : 1))
+        #expect(await reads.count == (read ? 1 : 0))
     }
 
     @Test("Only newly committed companion items invalidate this space's memory views")
@@ -208,18 +211,22 @@ struct CompanionDepositStoreTests {
         #expect(workspace.entries.revision == 0)
     }
 
-    @Test("deposited read failure is visible during load")
+    @Test("Badge reads are deferred until a deposit and report failures there")
     func depositedReadFailureIsVisible() async {
+        let item = candidate("saved")
         let actions = CompanionChatActions(
-            loadThread: { _, _ in CompanionLoadedThread(threadID: "t1", messages: []) },
+            loadThread: { _, _ in Self.transcript() },
             send: { _, _, _ in .failed(.other) },
-            deleteFrom: { _ in }, clear: { _ in }, extract: { _ in .extracted([]) },
+            deleteFrom: { _ in }, clear: { _ in }, extract: { _ in .extracted([item]) },
             depositedCandidateIDs: { _ in throw CompanionMutationFailure.unavailable }
         )
         let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
 
         await store.load()
         #expect(store.phase == .ready)
+        #expect(store.mutationFailure == nil)
+        await store.extractCandidates()
+        await store.depositDisplayedCandidates()
         #expect(store.mutationFailure == .unavailable)
         #expect(store.depositedCandidateIDs.isEmpty)
     }
