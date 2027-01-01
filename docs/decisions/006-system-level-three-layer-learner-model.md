@@ -112,6 +112,8 @@
 
 > **实施进展（2026-06-25，LM02 Slice 4b 落地，CI 绿）**：本系列最高风险末片（全系列唯一触碰 `derive()`）已实现并合入 `dev`，三门控（S4a merge + S3 信号回归 + 本 §10.1 artifact 存在）满足后进入实现。落地形态：① **`BandHysteresis` 迟滞状态机**（Core）= 连续 3 次 document-open 越阈方切档 + 切档后 ≥5 次停留方再切（防体验在脚下漂移）；计数器 per-language、in-memory、重启清零可接受。② **`GRDBLearnerBandProvider`**（LearnerModel）compute-on-read 吃**独立行为信号**（userAuthored 查词 + S3 错误），**红线 SQL 仅 `dictionary_lookup_events` + `language_spaces`**（排除 aiGenerated、绝不读 AI 难度 / learning_text，源 grep + 行为断言双守），保守 v1 强 struggling 信号下沉一档（更多支撑），confidence 恒 `.low`；**不写 `language_spaces.level`**。③ **derive() 迟滞接线**（`ReadingDocumentStore`，唯一碰 derive()）：解释档位来源从静态 seed 改吃 band（经迟滞、document-open 评估、仅新内容不回改已渲染解释）；`switchExplanationMode` 用户覆盖**始终优先**（per-document）。④ **band 仅喂 derive() 不增新外发字段**：`:95 proficiencyLevelCode` 仍静态、band 不流入材料生成 / 照片写作 / 回译点评；**诚实承认** `:96 explanationLanguageMode` 随 band 变化——外发的仍是**三档枚举**（早已外发、隐私量级不变），非 band 数值。⑤ **总览页 bandTrend / confidence 呈现，永不展示降级**：`levelDisplay` 恒为 onboarding level（即使内部 band 估计更低）。装配为 `readingBandLevelSource`（环境注入）+ snapshot builder `bandProvider`。详见 [LM02-S4b 方案](../plans/done/2026-06-25-feature-lm02-s4b-band-service-and-derive-hysteresis.md)。
 
+> 2027-01-01 适用范围说明。上文“唯一消费点”描述 LM02-S4b 的交付范围。后续 [LM03-S4a 已确认方案](../plans/done/2026-06-27-feature-lm03-s4a-companion-style-injection.md) 在 [ADR-008](008-language-companion-as-grounded-practice-modality.md) 的双层授权下新增只读消费。语伴风格片段在样本足够时包含 CEFR 复杂度上限。见[规范 005 的外发披露](../spec/005-ai-provider-prompt-and-privacy.md)。该读取不更新迟滞计数器，也不影响其他能力使用的静态等级。
+
 ## 备选方案
 
 ### 方案 A：不抽模块，两子域各自为政
