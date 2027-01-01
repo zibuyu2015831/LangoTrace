@@ -198,7 +198,7 @@ struct MacWorkspaceContentView: View {
             SectionCaption(titleKey: "mac.memory.section.title", subtitleKey: "mac.memory.section.subtitle")
             MemoryReviewDashboard(workspace: contentStore.memoryWorkspace)
             SectionCaption(titleKey: "phone.memory.deposited.title", subtitleKey: "phone.memory.deposited.subtitle")
-            DepositedMemoryList(workspace: contentStore.memoryWorkspace)
+            DepositedMemoryList(store: contentStore)
             MemoryCandidateList(items: memoryItems, workspace: contentStore.memoryWorkspace)
         }
     }

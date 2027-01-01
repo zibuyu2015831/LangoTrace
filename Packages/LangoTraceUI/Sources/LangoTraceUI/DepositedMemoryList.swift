@@ -29,7 +29,18 @@ struct MemoryReadError: View {
 }
 
 struct DepositedMemoryList: View {
-    let workspace: MemoryWorkspace
+    let store: LearningContentStore
+
+    var body: some View {
+        MemoryLibraryContent(store: store)
+            .id(ObjectIdentifier(store))
+    }
+}
+
+private struct MemoryLibraryContent: View {
+    let store: LearningContentStore
+    @State private var source: MemorySourceRequest?
+    private var workspace: MemoryWorkspace { store.memoryWorkspace }
     private var state: MemoryLibraryState { workspace.items }
     @Environment(\.memoryDepositActions) private var actions
     @Environment(\.dynamicTypeSize) private var textSize
@@ -52,7 +63,7 @@ struct DepositedMemoryList: View {
                 } else {
                     LazyVStack(alignment: .leading, spacing: 12) {
                         ForEach(items, id: \.libraryID) { item in
-                            MemoryLibraryCard(item: item, workspace: workspace)
+                            MemoryLibraryCard(item: item, workspace: workspace) { source = $0 }
                         }
                     }
                 }
@@ -60,6 +71,9 @@ struct DepositedMemoryList: View {
             } else if state.failure == nil {
                 ProgressView()
             }
+        }
+        .sheet(item: $source) { request in
+            MemorySourceSheet(request: request, store: store)
         }
         .onDisappear { workspace.focusedItemID = nil }
         .task(id: state.request) { await state.refresh(actions.listDeposited) }
@@ -108,6 +122,7 @@ struct DepositedMemoryList: View {
 private struct MemoryLibraryCard: View {
     let item: DepositedMemoryItem
     let workspace: MemoryWorkspace
+    let showSource: (MemorySourceRequest) -> Void
     @Environment(\.memoryReviewActions) private var actions
     @Environment(\.locale) private var locale
 
@@ -139,6 +154,22 @@ private struct MemoryLibraryCard: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .accessibilityElement(children: .combine)
+                }
+                if let request = MemorySourceRequest(card: item, spaceID: workspace.spaceID) {
+                    Button { showSource(request) } label: {
+                        Label { LocalizedText("memory.library.viewSource") } icon: {
+                            Image(systemName: "doc.text")
+                        }
+                        .multilineTextAlignment(.leading)
+                        .font(.callout)
+                        .frame(minHeight: LangoTraceDesign.Density.minimumTouchTarget)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(LangoTraceDesign.ColorToken.accent)
+                    .accessibilityLabel(
+                        Text("\(localizedString("memory.library.viewSource", locale: locale)), \(item.text)")
+                    )
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
