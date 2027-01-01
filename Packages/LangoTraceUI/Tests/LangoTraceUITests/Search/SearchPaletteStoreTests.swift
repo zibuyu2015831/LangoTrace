@@ -216,6 +216,63 @@ struct SearchPaletteStoreTests {
         #expect(!dismissed.isIndexing)
     }
 
+    @Test("Reopening always checks freshness again")
+    func reopening() async {
+        let counter = RebuildCounter()
+        let store = makeStore(
+            onSearch: { _, _, _ in makeResults(["e"]) },
+            onRebuild: { _ in await counter.increment() }
+        )
+        await store.prepare()
+        store.updateQuery("coffee")
+        await store.drainForTesting()
+        store.close()
+        #expect(!store.isReady)
+        #expect(store.flatHits.isEmpty)
+        #expect(store.selectedHit == nil)
+        await store.prepare()
+        #expect(await counter.value == 2)
+        #expect(store.isReady)
+    }
+
+    @Test("Close cancels preparation and a stale failure cannot replace a newer success")
+    func closeDuringPreparation() async {
+        let gate = SearchPreparationGate()
+        let store = makeStore(
+            onSearch: { _, _, _ in makeResults([]) },
+            onRebuild: { _ in try await gate.prepare() }
+        )
+        let first = Task { await store.prepare() }
+        await gate.started()
+        store.close()
+        #expect(!store.isIndexing)
+        await store.prepare()
+        #expect(store.isReady)
+        await gate.finish()
+        await first.value
+        #expect(await gate.wasCancelled)
+        #expect(store.isReady)
+        #expect(!store.preparationFailed)
+    }
+
+    @Test("A cancelled presentation propagates cancellation during active preparation")
+    func cancelledParent() async {
+        let gate = SearchPreparationGate()
+        let store = makeStore(
+            onSearch: { _, _, _ in makeResults([]) },
+            onRebuild: { _ in try await gate.prepare() }
+        )
+        let presentation = Task { await store.prepare() }
+        await gate.started()
+        presentation.cancel()
+        await gate.finish()
+        await presentation.value
+        #expect(await gate.wasCancelled)
+        #expect(!store.isIndexing)
+        #expect(!store.preparationFailed)
+        #expect(!store.isReady)
+    }
+
     @Test("duplicate prepare calls share one preparation")
     func duplicatePrepareCallsShareOnePreparation() async {
         let counter = RebuildCounter()
@@ -260,4 +317,27 @@ private enum PreparationFailure: Error {
 
 private enum SearchFailure: Error {
     case test
+}
+
+private actor SearchPreparationGate {
+    private var waiter: CheckedContinuation<Void, Never>?
+    private(set) var wasCancelled = false
+
+    func prepare() async throws {
+        guard waiter == nil else { return }
+        await withCheckedContinuation { waiter = $0 }
+        wasCancelled = Task.isCancelled
+        throw PreparationFailure.test
+    }
+
+    func started() async {
+        let deadline = ContinuousClock.now + .seconds(3)
+        while waiter == nil, ContinuousClock.now < deadline { await Task.yield() }
+        if waiter == nil { Issue.record("Index preparation did not start") }
+    }
+
+    func finish() {
+        waiter?.resume()
+        waiter = nil
+    }
 }

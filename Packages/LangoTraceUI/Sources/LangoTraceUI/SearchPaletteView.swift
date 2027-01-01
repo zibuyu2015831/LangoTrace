@@ -10,6 +10,17 @@ struct SearchPaletteView: View {
     let onSelect: (SearchDestination) -> Void
     let onClose: () -> Void
 
+    var body: some View {
+        SearchPaletteSession(spaceID: spaceID, onSelect: onSelect, onClose: onClose)
+            .id(spaceID)
+    }
+}
+
+private struct SearchPaletteSession: View {
+    let spaceID: String
+    let onSelect: (SearchDestination) -> Void
+    let onClose: () -> Void
+
     @Environment(\.locale) private var locale
     @Environment(\.localSearchActions) private var localSearchActions
     @StateObject private var store: SearchPaletteStore
