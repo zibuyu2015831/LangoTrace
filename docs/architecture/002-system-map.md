@@ -250,7 +250,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 ### 4.7 同步、导出、权限和 StoreKit
 
 - `SyncEngine` 通过 `SyncAdapter` 和本地存储协议处理修订与删除，由 `SyncConflictResolver` 处理冲突。`FakeSyncAdapter` 用于测试。App 和设置页均装配 `DisabledSyncService`，尚无真实远端同步。
-- `GRDBLocalExportService` 支持记录与沉淀记忆的明文 JSON 包、校验后导入和分块导出。即使排除凭证，正文仍属于私人数据。三端通过 `PortableTransferActions` 接入原生文件面板，`PortableTransferStore` 管理预览、确认和取消。只授权用户所选文件，输入与输出均限制 32 MiB。选择文件后读取一次，校验后每批最多绑定 400 个 ID，在同一个只读快照内核对记录和记忆的冲突数量。零条目或全重复时释放文件数据。有新增时 `PreparedLocalImport` 绑定不可变文件内容、目标和预计结果，`PortableTransferPlan` 向 UI 提供统计和一次性确认操作。放弃预览时释放内容，确认不再读取文件或重复解析。默认只合并同空间 v1 文件。普通换机模式单独读写 v2，附母语和目标语，明确确认目标后保留对象 ID 并映射空间 ID。写事务内复核目标空间、换机语言对及各类增量，成功后刷新内容投影。在两端都开启换机和携带复习进度时，v3 格式由 `PortableMemoryRows` 选择当前复习进度，`PortableReviewProgress` 校验调度状态，仅新卡恢复。附件包与可恢复备份尚未完成。
+- `GRDBLocalExportService` 支持记录与沉淀记忆的明文 JSON 包、校验后导入和分块导出。即使排除凭证，正文仍属于私人数据。三端通过 `PortableTransferActions` 接入原生文件面板，`PortableTransferStore` 管理预览、确认和取消。只授权用户所选文件，输入与输出均限制 32 MiB。选择文件后读取一次，校验后每批最多绑定 400 个 ID，在同一个只读快照内分开核对记录和记忆的冲突 ID。零条目或全重复时释放文件数据。有新增时 `PreparedLocalImport` 绑定待新增内容、跳过的 ID、目标和预计结果，`PortableTransferPlan` 向 UI 提供统计和一次性确认操作。放弃预览时释放内容，确认不再读取文件或重复解析。默认只合并同空间 v1 文件。普通换机模式单独读写 v2，附母语和目标语，明确确认目标后保留对象 ID 并映射空间 ID。写事务内复核目标空间、换机语言对和原冲突 ID 是否仍在，仅插入预计新增项并核实写入数，成功后刷新内容投影。在两端都开启换机和携带复习进度时，v3 格式由 `PortableMemoryRows` 选择当前复习进度，`PortableReviewProgress` 校验调度状态，仅新卡恢复。附件包与可恢复备份尚未完成。
 - 跟读接入麦克风授权。照片通过系统选择器导入，不要求完整相册访问。相机、语音识别与 OCR 仍待接入。
 - StoreKit 购买和恢复、发布材料和隐私标签仍待完成。
 
