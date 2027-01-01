@@ -1,6 +1,6 @@
 # 本地 JSON 包导入与空间隔离
 
-状态：User Approved
+状态：Verified
 类型：bug
 自审核状态：Reviewed
 创建日期：2027-01-01
@@ -19,3 +19,7 @@
 ## 验证记录
 
 初始三组反例共 34 个问题，含旧导出引用软删来源导致外键失败。修复后独立加入跨空间同 ID 碰撞和事务中途写入失败的反例。LocalExportServiceTests 共 14 项通过，覆盖 11 种不一致载荷、不同导出路径、旧包兼容、确认绑定、空库恢复和事务回滚。SwiftLint、SwiftFormat 和文档检查通过。
+
+## 合并与验证
+
+[PR #49](https://github.com/zibuyu2015831/LangoTrace/pull/49) 已合并，[Build & Test](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53075852649) 通过。

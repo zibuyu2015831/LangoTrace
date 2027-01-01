@@ -1,6 +1,6 @@
 # 批量导入的语句复用和提前取消
 
-状态：User Approved
+状态：Verified
 类型：refactor
 自审核状态：Reviewed
 创建日期：2027-01-01
@@ -25,3 +25,7 @@
 复核整包与流式写入时发现数据库的默认字节排序和 v1 规定的 Swift 字符串排序可能不同。外部导入允许非 ASCII ID。先构造含组合字符的合法记录和记忆，分别经导入和两种导出测试往返。如果首轮失败，使用 GRDB 内置的 Swift 字符串排序，仅调整流式扫描顺序，不改变包版本、用户可见顺序、校验规则和表结构。代价为流式扫描时需排序，核实后通过同一数据包测试。
 
 流式回环红灯为 checksumMismatch。改为 GRDB 内置 swiftCompare 后 19 项全部通过。SwiftLint 仍有既有 InvalidComponent 枚举测试的复杂度提示，无错误。
+
+## 合并与验证
+
+[PR #51](https://github.com/zibuyu2015831/LangoTrace/pull/51) 已合并，[Build & Test](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53079327184) 通过。

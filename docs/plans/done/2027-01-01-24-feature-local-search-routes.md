@@ -1,6 +1,6 @@
 # 三端本地搜索与命中导航
 
-状态：User Approved
+状态：Verified
 类型：feature
 自审核状态：Reviewed
 创建日期：2027-01-01
@@ -21,3 +21,7 @@
 ## 验证记录
 
 搜索状态原有 7 个失败断言，覆盖旧结果回车、错误残留、取消卡住和错误空间或类型。另有平台入口、废弃路由、翻译覆盖、键盘滚动和辅助选中态的红灯。修复后 10 套 98 项定向测试通过，已验证原始记录 ID 与索引 ID 不同、其他空间、记忆临时排序、独立 Tab 和迟到结果。SwiftFormat、SwiftLint 和文档检查无阻断。滚动跟随与 VoiceOver 已核对代码接线，未做设备交互验证。
+
+## 合并与验证
+
+[PR #55](https://github.com/zibuyu2015831/LangoTrace/pull/55) 已合并，[Build & Test](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53082083274) 通过。

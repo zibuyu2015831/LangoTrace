@@ -1,6 +1,6 @@
 # 文件操作的八种界面语言
 
-状态：User Approved
+状态：Verified
 类型：feature
 自审核状态：Reviewed
 创建日期：2027-01-01
@@ -19,3 +19,7 @@
 ## 验证记录
 
 红灯为 32 个键缺译、6 个标题英语回退。补齐 198 个语言值后，三个套件共 19 项通过。独立比较修改前后资源树，键集合和顺序一致，只有预期的 33 个键变化，中文、英文保持原值。格式、静态检查与链接检查通过。
+
+## 合并与验证
+
+[PR #52](https://github.com/zibuyu2015831/LangoTrace/pull/52) 已合并，[Build & Test](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53079733270) 通过。
