@@ -1,6 +1,6 @@
 # 练习进度刷新规模基准
 
-状态：User Approved
+状态：Verified
 自审核状态：Reviewed
 类型：refactor
 创建日期：2027-01-01
@@ -39,3 +39,7 @@
 LANGOTRACE_BENCHMARK_PROGRESS=1 LANGOTRACE_BENCHMARK_SENTENCES=40 LANGOTRACE_BENCHMARK_PROGRESS_DENSE=0 \
   swift test --package-path Packages/LangoTraceData --filter benchmarkProgressRefresh
 ```
+
+## 合并验证
+
+[PR #46](https://github.com/zibuyu2015831/LangoTrace/pull/46) 已合并，[Build & Test](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53074063351) 通过。

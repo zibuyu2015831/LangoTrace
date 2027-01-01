@@ -86,3 +86,5 @@ swift test --package-path Packages/LangoTraceUI --filter PracticeRouteSeedTests
 ## 合并验证
 
 [PR #40](https://github.com/zibuyu2015831/LangoTrace/pull/40) 已合并，[Build & Test](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53068858636) 通过。
+
+后续 [PR #43](https://github.com/zibuyu2015831/LangoTrace/pull/43) 已修复 iPhone 无材料和空句子卡片，并增加列表返回刷新。
