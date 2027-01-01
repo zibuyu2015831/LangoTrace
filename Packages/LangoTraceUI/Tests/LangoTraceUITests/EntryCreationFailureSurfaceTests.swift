@@ -46,6 +46,16 @@ struct EntryCreationFailureSurfaceTests {
         #expect(emptyBranch?.contains("importFailureNote") == true)
     }
 
+    @Test("Reading file picker failures reach the store instead of being swallowed")
+    func readingFilePickerFailuresReachStore() throws {
+        let views = try source("ReadingViews.swift")
+
+        #expect(views.contains("case let .failure(error):"))
+        let failureHandling = "store.handleFileImportFailure(for: session, error: error)"
+        #expect(views.contains(failureHandling))
+        #expect(!views.contains("try? await store.importFile"))
+    }
+
     @Test("Photo writing import failures are not swallowed after entry creation")
     func photoWritingImportFailuresAreNotSwallowedAfterEntryCreation() throws {
         let phone = try source("PhoneMainView.swift")

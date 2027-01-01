@@ -108,12 +108,23 @@ struct ReadingLibraryView: View {
             allowedContentTypes: [.plainText, UTType(filenameExtension: "md") ?? .plainText],
             allowsMultipleSelection: false
         ) { result in
-            guard case let .success(urls) = result,
-                  let url = urls.first, let session = filePickerSession else { return }
-            filePickerSession = nil
-            Task {
-                guard session == store.spaceGeneration else { return }
-                try? await store.importFile(url: url)
+            switch result {
+            case let .success(urls):
+                guard let url = urls.first, let session = filePickerSession else { return }
+                filePickerSession = nil
+                Task {
+                    guard session == store.spaceGeneration else { return }
+                    do {
+                        try await store.importFile(url: url)
+                    } catch {
+                        // The store owns the visible failure state. Keep this
+                        // callback from turning a failed import into a silent no-op.
+                    }
+                }
+            case let .failure(error):
+                guard let session = filePickerSession else { return }
+                filePickerSession = nil
+                store.handleFileImportFailure(for: session, error: error)
             }
         }
         .task(id: documentStoreSyncKey) {
