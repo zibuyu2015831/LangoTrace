@@ -1,6 +1,6 @@
 # App 生成日志去除原始错误描述
 
-状态：In Progress
+状态：Verified
 自审核状态：Reviewed
 类型：bug
 创建日期：2027-01-02
@@ -43,3 +43,11 @@
 ## 剩余风险
 
 历史 OSLog 已写出的内容无法通过本次源码修改回溯清理。Speech `TTSAudioPlaybackService.swift` 仍公开音频 session 的 `localizedDescription`，需另开低优先级评估。
+
+## 实施与验证记录
+
+- 已在分支 `fix/app-log-error-sanitization` 完成提交 `83a1cefd`，将四处公开原始错误描述改为固定类别文本。
+- 先运行 source-contract 测试得到预期失败，随后生产代码修改后测试通过。
+- 聚焦命令 `xcodebuild -project LangoTrace.xcodeproj -scheme LangoTrace-macOS -destination 'platform=macOS' -only-testing:LangoTraceAppTests/AppEnvironmentGenerationLogPrivacyTests test` 通过，执行 1 个测试。
+- `scripts/check-docs.sh` 通过，`git diff --check` 通过。
+- 构建输出只有 App Intents 元数据工具提示缺少 AppIntents.framework 依赖的 warning，不影响测试结果。
