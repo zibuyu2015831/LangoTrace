@@ -1,0 +1,47 @@
+# 阅读资料纳入本地可移植导出
+
+状态：User Approved
+自审核状态：Reviewed
+类型：feature
+创建日期：2027-01-02
+最后更新日期：2027-01-02
+
+## 目标
+
+把当前语言空间中的内联 TXT / Markdown 阅读资料主数据和阅读进度纳入已有 Portable Transfer。用户导出后可在另一设备或同一空间恢复阅读文档与续读位置。
+
+## 范围
+
+- 新增 `PortableReadingDocumentSnapshot`，保存文档 ID、标题、正文、来源格式、目标语言、内容版本、结构版本和阅读位置。
+- 扩展 JSON package、manifest、校验和、预览计数、冲突跳过和事务导入。
+- 只处理 `inline` body 的 `pastedText`、`plainText`、`markdown` 文档。
+- 保持文档 ID，按现有 same-space / device migration 冲突策略跳过已存在 ID。
+- 导入后重建阅读结构和本地搜索派生索引，恢复阅读位置。
+
+## 不做什么
+
+- 不导出 managed file、PDF、EPUB、HTML、照片、音频、TTS cache、AI cache、诊断日志、凭证、收藏夹、标签、合集或 selection anchor。
+- 不改变现有 Portable Transfer UI 的模式和确认流程。
+- 不做附件打包、加密备份、同步或跨语言空间导入。
+
+## TDD / 方案自审核
+
+先在 Core/Data 写失败测试，覆盖 snapshot Codable、旧 package 向后读取、reading checksum、same-space export/import、迁移冲突跳过、阅读位置恢复和 managed-file 拒绝。生产代码再扩展 package 和 GRDB service。所有新增读取均限制在选定语言空间。
+
+聚焦验证：
+
+`swift test --package-path Packages/LangoTraceCore --jobs 2 --no-parallel --filter PortableReadingDocumentSnapshotTests`
+
+`swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'LocalExportServiceReadingTests|LocalExportServiceTests'`
+
+## 数据与隐私边界
+
+正文是用户私有主数据，只有用户显式点击导出时进入本地 JSON 文件。凭证、AI 请求、派生搜索索引、媒体资产和附件不进入导出。导入前继续显示计数与冲突估算，确认后在单个数据库事务中写入。
+
+## 文档影响
+
+更新 `docs/spec/007-data-storage-migration-export-and-attachments.md`、`docs/technical-framework-roadmap.md` 和 `docs/README.md` 的当前导出事实。新增 Prompt 或 ADR 不需要。
+
+## 剩余风险
+
+当前切片不携带原始文件附件和用户组织关系。未来扩展附件时必须新增 manifest 字段、大小上限、原子文件写入和恢复失败策略。
