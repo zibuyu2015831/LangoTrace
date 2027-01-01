@@ -37,5 +37,5 @@
 ## 实施与验证记录
 
 - 生产日志改为固定 `sessionActivationFailed` 类别，保留音频会话类别，不再公开 `localizedDescription`。
-- TDD 先失败后通过。`swift test --package-path Packages/LangoTraceSpeech --jobs 2 --no-parallel --filter TTSAudioPlaybackPrivacyTests` 通过 1 项。
+- TDD 先失败后通过。隐私契约与既有播放服务聚焦测试共通过 8 项，命令为 `swift test --package-path Packages/LangoTraceSpeech --jobs 2 --no-parallel --filter 'TTSAudioPlaybackPrivacyTests|TTSAudioPlaybackServiceTests'`。
 - `scripts/check-docs.sh` 和 `git diff --check` 已通过。尚未 push 或创建 PR，待远端 macOS runner 恢复后再提交 CI。
