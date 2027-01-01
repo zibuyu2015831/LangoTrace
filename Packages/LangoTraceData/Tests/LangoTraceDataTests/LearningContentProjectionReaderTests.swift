@@ -153,7 +153,48 @@ struct LearningContentProjectionReaderTests {
     @Test("Compare progress refresh to rebuilding the same space",
           .enabled(if: ProcessInfo.processInfo.environment["LANGOTRACE_BENCHMARK_PROGRESS"] == "1"))
     func benchmarkProgressRefresh() async throws {
-        let dense = ProcessInfo.processInfo.environment["LANGOTRACE_BENCHMARK_PROGRESS_DENSE"] == "1"
+        let environment = ProcessInfo.processInfo.environment
+        let length = try #require(Int(environment["LANGOTRACE_BENCHMARK_SENTENCES"] ?? "5"))
+        try #require([5, 10, 20, 40].contains(length))
+        let dense = environment["LANGOTRACE_BENCHMARK_PROGRESS_DENSE"] == "1"
+        let database = try await progressFixture(length: length, dense: dense)
+        let reader = LearningContentProjectionReader(database: database)
+        let repository = GRDBLearningContentRepository(database: database)
+        let clock = ContinuousClock()
+        var full: [Duration] = []
+        var progress: [Duration] = []
+        // Alternate order so neither path always benefits from reading second.
+        for iteration in 0 ... 9 {
+            let snapshot: LearningContentProjection
+            let counts: [String: PracticeProgress]
+            let start = clock.now
+            let middle: ContinuousClock.Instant
+            let fullFirst = iteration.isMultiple(of: 2)
+            if fullFirst {
+                snapshot = try await reader.load(spaceID: "space-1")
+                middle = clock.now
+                counts = try await repository.refreshedPracticeProgress(for: "space-1")
+            } else {
+                counts = try await repository.refreshedPracticeProgress(for: "space-1")
+                middle = clock.now
+                snapshot = try await reader.load(spaceID: "space-1")
+            }
+            let end = clock.now
+            #expect(snapshot.renderingsByEntryID.values.reduce(0) { $0 + $1.sentences.count } == 1000 * length)
+            #expect(counts.values.allSatisfy { $0.completedCount == 1 && $0.problemCount == 0 })
+            #expect(counts.count == (dense ? 1000 : 100))
+            #expect(counts == snapshot.practiceProgressByEntryID)
+            if iteration > 0 {
+                full.append(fullFirst ? middle - start : end - middle)
+                progress.append(fullFirst ? end - middle : middle - start)
+            }
+        }
+        let fullMedian = full.sorted()[full.count / 2]
+        let progressMedian = progress.sorted()[progress.count / 2]
+        print("Median sentences=\(length) dense=\(dense) full snapshot \(fullMedian), progress only \(progressMedian)")
+    }
+
+    private func progressFixture(length: Int, dense: Bool) async throws -> AppDatabase {
         let database = try AppDatabase.inMemory()
         try await database.databaseQueue.write { db in
             try insertSpace(id: "space-1", db: db)
@@ -162,7 +203,7 @@ struct LearningContentProjectionReaderTests {
                 let material = "material-\(index)"
                 try insertEntry(id: id, spaceID: "space-1", title: id, createdAt: Double(index), db: db)
                 try insertMaterial(id: material, entryID: id, spaceID: "space-1", isCurrent: true, db: db)
-                for position in 0 ..< 5 {
+                for position in 0 ..< length {
                     try insertSentence(id: "\(id)-\(position)", materialID: material, position: position, db: db)
                 }
                 if dense || index.isMultiple(of: 10) {
@@ -191,26 +232,7 @@ struct LearningContentProjectionReaderTests {
                 """)
             }
         }
-
-        let reader = LearningContentProjectionReader(database: database)
-        let repository = GRDBLearningContentRepository(database: database)
-        let clock = ContinuousClock()
-        var full: [Duration] = []
-        var progress: [Duration] = []
-        for iteration in 0 ... 7 {
-            let start = clock.now
-            let snapshot = try await reader.load(spaceID: "space-1")
-            let middle = clock.now
-            let counts = try await repository.refreshedPracticeProgress(for: "space-1")
-            let end = clock.now
-            #expect(counts.count == (dense ? 1000 : 100))
-            #expect(counts == snapshot.practiceProgressByEntryID)
-            if iteration > 0 {
-                full.append(middle - start)
-                progress.append(end - middle)
-            }
-        }
-        print("Median full snapshot \(full.sorted()[3]), progress only \(progress.sorted()[3])")
+        return database
     }
 
     @Test("Projection read failures emit a diagnostic event")
