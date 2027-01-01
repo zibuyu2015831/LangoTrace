@@ -116,33 +116,29 @@ public struct GRDBLocalExportService: @unchecked Sendable {
         return try await databaseQueue.write { db in
             try Self.requireActiveSpace(package.manifest.spaceID, in: db)
             var importedEntries = 0
-            var skippedEntries = 0
-            for entry in package.entries {
-                try Task.checkCancellation()
-                let changed = try Self.insertOrIgnoreEntry(entry, in: db)
-                if changed {
-                    importedEntries += 1
-                } else {
-                    skippedEntries += 1
+            if !package.entries.isEmpty {
+                let statement = try db.makeStatement(sql: Self.insertEntrySQL)
+                for entry in package.entries {
+                    try Task.checkCancellation()
+                    try Self.insertEntry(entry, using: statement)
+                    importedEntries += db.changesCount
                 }
             }
             var importedMemories = 0
-            var skippedMemories = 0
-            for memory in package.memories {
-                try Task.checkCancellation()
-                let changed = try Self.insertOrIgnoreMemory(memory, in: db)
-                if changed {
-                    importedMemories += 1
-                } else {
-                    skippedMemories += 1
+            if !package.memories.isEmpty {
+                let statement = try db.makeStatement(sql: Self.insertMemorySQL)
+                for memory in package.memories {
+                    try Task.checkCancellation()
+                    try Self.insertMemory(memory, using: statement)
+                    importedMemories += db.changesCount
                 }
             }
             try Task.checkCancellation()
             return ImportResult(
                 importedEntries: importedEntries,
-                skippedEntries: skippedEntries,
+                skippedEntries: package.entries.count - importedEntries,
                 importedMemories: importedMemories,
-                skippedMemories: skippedMemories
+                skippedMemories: package.memories.count - importedMemories
             )
         }
     }
@@ -271,15 +267,18 @@ private extension GRDBLocalExportService {
     }
 
     static func decodeAndVerify(_ data: Data) throws -> PortableExportPackage {
+        try Task.checkCancellation()
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .secondsSince1970
         guard let package = try? decoder.decode(PortableExportPackage.self, from: data) else {
             throw ImportError(reason: .malformed)
         }
+        try Task.checkCancellation()
         guard package.manifest.formatVersion == LangoTraceExportFormat.currentFormatVersion else {
             throw ImportError(reason: .unsupportedFormatVersion)
         }
         let checksum = LangoTraceExportFormat.payloadChecksum(entries: package.entries, memories: package.memories)
+        try Task.checkCancellation()
         guard checksum == package.manifest.payloadChecksum else {
             throw ImportError(reason: .checksumMismatch)
         }
@@ -328,39 +327,39 @@ private extension GRDBLocalExportService {
         return result
     }
 
-    static func insertOrIgnoreEntry(_ entry: PortableEntrySnapshot, in db: Database) throws -> Bool {
-        try db.execute(
-            sql: """
-            INSERT INTO entries (id, space_id, title, body, source, scene, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(id) DO NOTHING
-            """,
+    static let insertEntrySQL = """
+    INSERT INTO entries (id, space_id, title, body, source, scene, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO NOTHING
+    """
+
+    static func insertEntry(_ entry: PortableEntrySnapshot, using statement: Statement) throws {
+        try statement.execute(
             arguments: [
                 entry.id, entry.spaceID, entry.title, entry.body, entry.source, entry.scene,
                 entry.createdAt.timeIntervalSince1970, entry.updatedAt.timeIntervalSince1970,
             ]
         )
-        return db.changesCount > 0
     }
 
-    static func insertOrIgnoreMemory(_ memory: PortableMemorySnapshot, in db: Database) throws -> Bool {
-        try db.execute(
-            sql: """
-            INSERT INTO memory_items
-            (id, space_id, entry_id, source_kind, source_candidate_id, kind, text, note,
-             example_target, example_native, difficulty, review_state, review_rung,
-             review_due_at, last_reviewed_at, review_count, mastered_at, created_at)
-            VALUES (?, ?, (SELECT id FROM entries WHERE id = ? AND space_id = ? AND deleted_at IS NULL),
-                    'candidate', NULL, ?, ?, ?, ?, ?, ?, 'new', 0, NULL, NULL, 0, NULL, ?)
-            ON CONFLICT(id) DO NOTHING
-            """,
+    static let insertMemorySQL = """
+    INSERT INTO memory_items
+    (id, space_id, entry_id, source_kind, source_candidate_id, kind, text, note,
+     example_target, example_native, difficulty, review_state, review_rung,
+     review_due_at, last_reviewed_at, review_count, mastered_at, created_at)
+    VALUES (?, ?, (SELECT id FROM entries WHERE id = ? AND space_id = ? AND deleted_at IS NULL),
+            'candidate', NULL, ?, ?, ?, ?, ?, ?, 'new', 0, NULL, NULL, 0, NULL, ?)
+    ON CONFLICT(id) DO NOTHING
+    """
+
+    static func insertMemory(_ memory: PortableMemorySnapshot, using statement: Statement) throws {
+        try statement.execute(
             arguments: [
                 memory.id, memory.spaceID, memory.entryID, memory.spaceID, memory.kind, memory.text, memory.note,
                 memory.exampleTarget, memory.exampleNative, memory.difficulty,
                 memory.createdAt.timeIntervalSince1970,
             ]
         )
-        return db.changesCount > 0
     }
 }
 

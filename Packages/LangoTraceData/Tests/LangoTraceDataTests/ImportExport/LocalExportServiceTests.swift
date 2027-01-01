@@ -215,7 +215,9 @@ struct LocalExportServiceTests {
         await #expect(throws: ImportError(reason: .malformed)) {
             try await importer.importPackage(packageData: data)
         }
-        let count = try await target.databaseQueue.read { db in try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM entries") }
+        let count = try await target.databaseQueue.read { db in
+            try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM entries")
+        }
         #expect(count == 0)
     }
 
@@ -339,6 +341,95 @@ struct LocalExportServiceTests {
         await #expect(throws: ExportStreamError.invalidChunkSize) {
             try await exporter.writeExportPackage(spaceID: "space-1", chunkSize: 0) { _ in }
         }
+    }
+}
+
+extension LocalExportServiceTests {
+    @Test("An empty export is a successful no-op")
+    func emptyBatch() async throws {
+        let service = try GRDBLocalExportService(database: makeDatabase())
+        let data = try await service.exportPackageData(spaceID: "space-1")
+        let result = try await service.importPackage(packageData: data)
+        #expect(result == ImportResult(importedEntries: 0, skippedEntries: 0, importedMemories: 0, skippedMemories: 0))
+    }
+
+    @Test("An already cancelled task does not decode even malformed input")
+    func cancelledBeforeDecoding() async throws {
+        let service = try GRDBLocalExportService(database: makeDatabase())
+        await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            #expect(throws: CancellationError.self) { try service.preview(packageData: Data()) }
+            await #expect(throws: CancellationError.self) { try await service.importPackage(packageData: Data()) }
+        }.value
+    }
+
+    @Test("Mixed conflicts and nullable source IDs are rebound for each row")
+    func mixedBatch() async throws {
+        let database = try makeDatabase()
+        let service = GRDBLocalExportService(database: database)
+        var batch = try await makeBatch(count: 5)
+        var partial = batch
+        partial.entries = [batch.entries[1], batch.entries[3]]
+        partial.memories = [batch.memories[1], batch.memories[3]]
+        partial.manifest.entryCount = 2
+        partial.manifest.memoryCount = 2
+        _ = try await service.importPackage(packageData: encodePackage(partial))
+        batch.entries[1].body = "do not overwrite"
+        batch.memories[3].text = "do not overwrite"
+        let result = try await service.importPackage(packageData: encodePackage(batch))
+        #expect(result == ImportResult(importedEntries: 3, skippedEntries: 2, importedMemories: 3, skippedMemories: 2))
+        let restored = try await service.exportPackage(spaceID: "space-1")
+        #expect(restored.entries[1].body == partial.entries[0].body)
+        #expect(restored.memories[3].text == partial.memories[1].text)
+        #expect(restored.memories.map(\.entryID) == batch.memories.map(\.entryID))
+        #expect(restored.entries.map(\.createdAt) == batch.entries.map(\.createdAt))
+    }
+
+    private func makeBatch(count: Int) async throws -> PortableExportPackage {
+        let source = try makeDatabase()
+        try await seedDeposit(in: source)
+        var batch = try await GRDBLocalExportService(database: source).exportPackage(spaceID: "space-1")
+        let entry = batch.entries[0]
+        let memory = batch.memories[0]
+        batch.entries = (0 ..< count).map { index in
+            var row = entry
+            row.id = "entry-\(index)"
+            row.createdAt = Date(timeIntervalSince1970: 1_789_000_000.125 + Double(index))
+            row.updatedAt = row.createdAt
+            return row
+        }
+        batch.memories = (0 ..< count).map { index in
+            var row = memory
+            row.id = "memory-\(index)"
+            row.entryID = index.isMultiple(of: 2) ? batch.entries[index].id : nil
+            row.createdAt = batch.entries[index].createdAt
+            return row
+        }
+        batch.manifest.entryCount = count
+        batch.manifest.memoryCount = count
+        return batch
+    }
+
+    @Test("Measure verified imports on fresh and populated databases",
+          .enabled(if: ProcessInfo.processInfo.environment["LANGOTRACE_IMPORT_BENCHMARK"] == "1"))
+    func benchmarkImport() async throws {
+        let count = 2000
+        let data = try await encodePackage(makeBatch(count: count))
+        let clock = ContinuousClock()
+        var fresh = [Duration]()
+        var duplicate = [Duration]()
+        for _ in 0 ..< 7 {
+            let service = try GRDBLocalExportService(database: makeDatabase())
+            let start = clock.now
+            let inserted = try await service.importPackage(packageData: data)
+            let middle = clock.now
+            let skipped = try await service.importPackage(packageData: data)
+            fresh.append(start.duration(to: middle))
+            duplicate.append(middle.duration(to: clock.now))
+            #expect(inserted.importedEntries == count && inserted.importedMemories == count)
+            #expect(skipped.skippedEntries == count && skipped.skippedMemories == count)
+        }
+        print("import median fresh=\(fresh.sorted()[3]) duplicate=\(duplicate.sorted()[3])")
     }
 }
 
