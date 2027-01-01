@@ -24,7 +24,9 @@ public struct GRDBMemoryItemRepository: MemoryItemRepository, @unchecked Sendabl
         let id = makeID()
         let now = clock()
         return try await databaseQueue.write { db in
-            if let existing = try Self.fetchByCandidate(db, spaceID: input.spaceID, candidateID: input.sourceCandidateID) {
+            if let existing = try Self.fetchByCandidate(
+                db, spaceID: input.spaceID, candidateID: input.sourceCandidateID
+            ) {
                 return existing
             }
             return try Self.insert(input, id: id, now: now, using: Self.makeInsertStatement(db))
@@ -131,6 +133,7 @@ public struct GRDBMemoryItemRepository: MemoryItemRepository, @unchecked Sendabl
                 sql: """
                 SELECT * FROM memory_items
                 WHERE space_id = ? AND soft_deleted_at IS NULL
+                  AND EXISTS (SELECT 1 FROM language_spaces WHERE id = memory_items.space_id AND deleted_at IS NULL)
                   AND review_state IN ('new', 'scheduled')
                   AND (review_due_at IS NULL OR review_due_at <= ?)
                 ORDER BY (review_due_at IS NULL) DESC, review_due_at ASC, created_at ASC
@@ -141,47 +144,22 @@ public struct GRDBMemoryItemRepository: MemoryItemRepository, @unchecked Sendabl
         }
     }
 
-    public func recordReviewOutcome(id: String, outcome: MemoryReviewOutcome, now: Date) async throws -> DepositedMemoryItem? {
-        try await databaseQueue.write { db in
-            guard let current = try Row.fetchOne(
-                db,
-                sql: "SELECT * FROM memory_items WHERE id = ? AND soft_deleted_at IS NULL",
-                arguments: [id]
-            ).flatMap(Self.item(from:)) else {
-                return nil
-            }
-            let schedule = MemoryReviewScheduler.schedule(
-                state: current.reviewState,
-                rung: current.reviewRung,
-                outcome: outcome,
-                now: now
-            )
-            return try Self.applySchedule(schedule, toItemID: id, incrementReviewCount: true, lastReviewedAt: now, db: db)
-        }
+    public func recordReviewOutcome(
+        item: DepositedMemoryItem, outcome: MemoryReviewOutcome, now: Date
+    ) async throws -> DepositedMemoryItem {
+        let schedule = MemoryReviewScheduler.schedule(
+            state: item.reviewState, rung: item.reviewRung, outcome: outcome, now: now
+        )
+        return try await applySchedule(schedule, to: item, now: now, incrementReviewCount: true)
     }
 
-    public func markMastered(id: String, now: Date) async throws {
-        try await databaseQueue.write { db in
-            _ = try Self.applySchedule(
-                MemoryReviewScheduler.markMastered(now: now),
-                toItemID: id,
-                incrementReviewCount: false,
-                lastReviewedAt: now,
-                db: db
-            )
-        }
+    public func markMastered(item: DepositedMemoryItem, now: Date) async throws {
+        _ = try await applySchedule(MemoryReviewScheduler.markMastered(now: now), to: item, now: now)
     }
 
-    public func resumeReview(id: String, now: Date) async throws {
-        try await databaseQueue.write { db in
-            _ = try Self.applySchedule(
-                MemoryReviewScheduler.resumeReview(now: now),
-                toItemID: id,
-                incrementReviewCount: false,
-                lastReviewedAt: nil,
-                db: db
-            )
-        }
+    public func resumeReview(item: DepositedMemoryItem, now: Date) async throws {
+        guard item.reviewState == .mastered else { throw MemoryReviewError.changed }
+        _ = try await applySchedule(MemoryReviewScheduler.resumeReview(now: now), to: item, now: nil)
     }
 
     public func memoryStatistics(spaceID: String, now: Date) async throws -> MemoryStatistics {
@@ -265,39 +243,46 @@ private extension GRDBMemoryItemRepository {
         )
     }
 
-    static func applySchedule(
+    /// Compare and write in one statement. A nil review time is reserved for
+    /// resuming a mastered card, which preserves the last actual review time.
+    func applySchedule(
         _ schedule: MemoryReviewSchedule,
-        toItemID id: String,
-        incrementReviewCount: Bool,
-        lastReviewedAt: Date?,
-        db: Database
-    ) throws -> DepositedMemoryItem? {
-        try db.execute(
-            sql: """
-            UPDATE memory_items
-            SET review_state = ?,
-                review_rung = ?,
-                review_due_at = ?,
-                mastered_at = ?,
-                last_reviewed_at = COALESCE(?, last_reviewed_at),
-                review_count = review_count + ?
-            WHERE id = ? AND soft_deleted_at IS NULL
-            """,
-            arguments: [
-                schedule.state.rawValue,
-                schedule.rung,
-                schedule.dueAt?.timeIntervalSince1970,
-                schedule.masteredAt?.timeIntervalSince1970,
-                lastReviewedAt?.timeIntervalSince1970,
-                incrementReviewCount ? 1 : 0,
-                id,
-            ]
-        )
-        return try Row.fetchOne(
-            db,
-            sql: "SELECT * FROM memory_items WHERE id = ? AND soft_deleted_at IS NULL",
-            arguments: [id]
-        ).flatMap(item(from:))
+        to card: DepositedMemoryItem,
+        now: Date?,
+        incrementReviewCount: Bool = false
+    ) async throws -> DepositedMemoryItem {
+        if let now {
+            guard card.reviewState != .mastered, card.reviewDueAt.map({ $0 <= now }) ?? true else {
+                throw MemoryReviewError.changed
+            }
+        }
+        return try await databaseQueue.write { db in
+            let row = try Row.fetchOne(
+                db,
+                sql: """
+                UPDATE memory_items
+                SET review_state = ?, review_rung = ?, review_due_at = ?, mastered_at = ?,
+                    last_reviewed_at = COALESCE(?, last_reviewed_at), review_count = review_count + ?
+                WHERE id = ? AND space_id = ? AND soft_deleted_at IS NULL
+                  AND EXISTS (SELECT 1 FROM language_spaces WHERE id = memory_items.space_id AND deleted_at IS NULL)
+                  AND review_state = ? AND review_rung = ? AND review_count = ?
+                  AND review_due_at IS ? AND last_reviewed_at IS ? AND mastered_at IS ?
+                  AND created_at = ? AND text = ? AND note = ? AND example_target = ? AND example_native = ?
+                RETURNING *
+                """,
+                arguments: [
+                    schedule.state.rawValue, schedule.rung, schedule.dueAt?.timeIntervalSince1970,
+                    schedule.masteredAt?.timeIntervalSince1970, now?.timeIntervalSince1970,
+                    incrementReviewCount ? 1 : 0,
+                    card.id, card.spaceID, card.reviewState.rawValue, card.reviewRung, card.reviewCount,
+                    card.reviewDueAt?.timeIntervalSince1970, card.lastReviewedAt?.timeIntervalSince1970,
+                    card.masteredAt?.timeIntervalSince1970, card.createdAt.timeIntervalSince1970,
+                    card.text, card.note, card.exampleTarget, card.exampleNative,
+                ]
+            )
+            guard let saved = row.flatMap(Self.item(from:)) else { throw MemoryReviewError.changed }
+            return saved
+        }
     }
 
     /// Local week start (Monday 00:00 in the current calendar) for the

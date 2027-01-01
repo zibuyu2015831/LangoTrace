@@ -5,14 +5,14 @@ import SwiftUI
 /// `GRDBMemoryItemRepository`. Fully local — no external requests.
 public struct MemoryReviewActions: Sendable {
     public var loadDueBatch: @Sendable (_ spaceID: String, _ limit: Int) async throws -> [DepositedMemoryItem]
-    public var recordOutcome: @Sendable (_ id: String, _ outcome: MemoryReviewOutcome) async throws -> Void
-    public var markMastered: @Sendable (_ id: String) async throws -> Void
+    public var recordOutcome: @Sendable (DepositedMemoryItem, MemoryReviewOutcome) async throws -> Void
+    public var markMastered: @Sendable (_ item: DepositedMemoryItem) async throws -> Void
     public var statistics: @Sendable (_ spaceID: String) async throws -> MemoryStatistics
 
     public init(
         loadDueBatch: @escaping @Sendable (String, Int) async throws -> [DepositedMemoryItem],
-        recordOutcome: @escaping @Sendable (String, MemoryReviewOutcome) async throws -> Void,
-        markMastered: @escaping @Sendable (String) async throws -> Void,
+        recordOutcome: @escaping @Sendable (DepositedMemoryItem, MemoryReviewOutcome) async throws -> Void,
+        markMastered: @escaping @Sendable (DepositedMemoryItem) async throws -> Void,
         statistics: @escaping @Sendable (String) async throws -> MemoryStatistics
     ) {
         self.loadDueBatch = loadDueBatch
@@ -54,6 +54,15 @@ final class MemoryReviewSessionViewModel: ObservableObject {
     enum Failure: Equatable, Sendable {
         case load
         case save
+        case changed
+
+        var messageKey: String {
+            switch self {
+            case .load: "memory.review.loadFailed"
+            case .save: "common.errorSaveFailedRetry"
+            case .changed: "memory.review.changed"
+            }
+        }
     }
 
     @Published private(set) var phase: Phase = .loading
@@ -68,8 +77,8 @@ final class MemoryReviewSessionViewModel: ObservableObject {
     private var actions: MemoryReviewActions
     private let batchLimit: Int
     private enum PendingMutation {
-        case outcome(id: String, outcome: MemoryReviewOutcome)
-        case master(id: String)
+        case outcome(DepositedMemoryItem, MemoryReviewOutcome)
+        case finish(DepositedMemoryItem)
     }
 
     private var pendingMutation: PendingMutation?
@@ -94,24 +103,36 @@ final class MemoryReviewSessionViewModel: ObservableObject {
         batch.count
     }
 
+    private var loadGeneration = 0
+
     func load() async {
+        guard !isMutating, !Task.isCancelled else { return }
+        loadGeneration &+= 1
+        let generation = loadGeneration
         phase = .loading
         failure = nil
+        pendingMutation = nil
+        batch = []
+        index = 0
+        isRevealed = false
+        reviewedCount = 0
         do {
-            batch = try await actions.loadDueBatch(spaceID, batchLimit)
-            index = 0
-            isRevealed = false
-            reviewedCount = 0
-            phase = batch.isEmpty ? .empty : .reviewing
+            let cards = try await actions.loadDueBatch(spaceID, batchLimit)
+            guard generation == loadGeneration, !Task.isCancelled else { return }
+            guard cards.allSatisfy({ $0.spaceID.utf8.elementsEqual(spaceID.utf8) }) else {
+                throw MemoryReviewActionError.unavailable
+            }
+            batch = cards
+            phase = cards.isEmpty ? .empty : .reviewing
         } catch {
-            batch = []
+            guard generation == loadGeneration, !Task.isCancelled else { return }
             phase = .failed
             failure = .load
         }
     }
 
     func retry() async {
-        guard !isMutating else { return }
+        guard failure != nil, !isMutating else { return }
         if pendingMutation == nil {
             await load()
         } else {
@@ -123,16 +144,21 @@ final class MemoryReviewSessionViewModel: ObservableObject {
         isRevealed = true
     }
 
-    func submit(_ outcome: MemoryReviewOutcome) async {
-        guard let item = currentItem, !isMutating else { return }
-        pendingMutation = .outcome(id: item.id, outcome: outcome)
+    func submit(_ outcome: MemoryReviewOutcome, for item: DepositedMemoryItem) async {
+        guard canAnswer(item) else { return }
+        pendingMutation = .outcome(item, outcome)
         await applyPendingMutation()
     }
 
-    func masterCurrent() async {
-        guard let item = currentItem, !isMutating else { return }
-        pendingMutation = .master(id: item.id)
+    func master(_ item: DepositedMemoryItem) async {
+        guard canAnswer(item) else { return }
+        pendingMutation = .finish(item)
         await applyPendingMutation()
+    }
+
+    private func canAnswer(_ card: DepositedMemoryItem) -> Bool {
+        guard phase == .reviewing, !isMutating, let currentItem else { return false }
+        return currentItem.id.utf8.elementsEqual(card.id.utf8) && currentItem == card
     }
 
     private func applyPendingMutation() async {
@@ -141,15 +167,21 @@ final class MemoryReviewSessionViewModel: ObservableObject {
         defer { isMutating = false }
         do {
             switch pendingMutation {
-            case let .outcome(id, outcome):
-                try await actions.recordOutcome(id, outcome)
-            case let .master(id):
-                try await actions.markMastered(id)
+            case let .outcome(item, outcome):
+                try await actions.recordOutcome(item, outcome)
+            case let .finish(item):
+                try await actions.markMastered(item)
             }
             self.pendingMutation = nil
             reviewedCount += 1
             failure = nil
             advance()
+        } catch MemoryReviewError.changed {
+            self.pendingMutation = nil
+            batch = []
+            isRevealed = false
+            failure = .changed
+            phase = .failed
         } catch {
             failure = .save
             phase = .reviewing

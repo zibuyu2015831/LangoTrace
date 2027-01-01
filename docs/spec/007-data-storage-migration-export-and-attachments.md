@@ -219,9 +219,10 @@ E7 落地 `memory_items` 作为用户主数据（§3.1.1），归属语言空间
 
 E8 在 E7 `memory_items`（v26）的 review 列上落地本地固定间隔复习，**不新增 migration**：
 
-- Core 纯 `MemoryReviewScheduler`（注入 clock，间隔阶梯 [1,3,7,14,30] 天，状态机 `new→scheduled→(阶梯顶端)mastered`，`还要再看` 重置首鬰、`markMastered`/`resumeReview`）+ `MemoryReviewOutcome`（记得/还要再看）+ `MemoryStatistics`。
+- Core 纯 `MemoryReviewScheduler`（注入 clock，间隔阶梯 [1,3,7,14,30] 天，状态机 `new→scheduled→(阶梯顶端)mastered`，`还要再看` 重置至第一级、`markMastered`/`resumeReview`）+ `MemoryReviewOutcome`（记得/还要再看）+ `MemoryStatistics`。
 - `MemoryItemRepository` 扩展：`dueItems`（state IN new/scheduled 且 due<=now，new 视为立即可复习）、`recordReviewOutcome`（单事务读→scheduler→写回并自增 review_count）、`markMastered`/`resumeReview`、`memoryStatistics`（本周沉淀按 `created_at` 落在本地周一起始当周，在 Swift 用 Calendar 派生而非 SQL；待复习；已掌握）。
-- UI：三端记忆面顶部统计条（本周沉淀/待复习/已掌握）+「开始复习」入口；共享 `MemoryReviewSessionView` 小批量（默认 10）复习会话：目标文本先行→看释义→记得/还要再看→标记已掌握，中途退出安全（已提交反馈已落库，未复习项留队列）。
+- 复习写入只接受所见卡片。反馈和标记掌握要求当前到期，恢复复习要求已掌握。单条条件更新核对空间有效、卡片身份、内容、调度时间与次数。已删除、过期或被其他窗口更新时抛出 `MemoryReviewError.changed`，不重放旧操作。可重试的普通保存失败保留原卡片。
+- UI：iPhone 记忆面顶部统计条（本周沉淀/待复习/已掌握）+「开始复习」入口；共享 `MemoryReviewSessionView` 小批量（默认 10）复习会话：目标文本先行→看释义→记得/还要再看→标记已掌握，中途退出安全（已提交反馈已落库，未复习项留队列）。
 - 边界：全程本地、不发外部请求、不建向量/检索（守核心决策 12 + embedding 红线），低压力文案不暴露算法概念。复习数据是主数据；同步/导出留 E10/E11。
 
 ## 变更记录补充：本地导出/导入引擎落地（E10 Slice 1，2026-06-18）
