@@ -319,6 +319,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 - **隐私边界**：S1 **零系统自动注入**（不读 Memory 生活事实 / 不 FTS）→ 仅用户打字 + 显式带入单条记录的主动外发（决策 #10 trivially 满足）；外发经 Provider 抽象 + `projectionMetadata()`（E6）；人设纯枚举防注入（AI-17）；始终目标语（typed directive 契约）。显式 extraction 复用 `CompanionExtractionEngine(scrub: PIIScrubber.scrub)`，历史会话中的手机号和身份证在送出前统一脱敏，持久化原文不被改写。
 - **故障恢复**：Provider 未配置 / 不可用 / 拒绝 → honest 失败态（`CompanionReplyFailure`）+ 可重试 + 不丢输入。
 - **操作一致性**：`CompanionChatStore` 为 send / extraction 维护 generation 和 cancellation token。clear、delete、reload 或 environment reconnect 会先使旧操作失效，晚到 reply / extraction 不再更新当前 UI。App 在 Provider 返回和本地写入前复查 token。`CompanionMutationGate` 在同一 App action assembly 内串行化 clear、delete、候选、摘要和最终 turn 写入，门内再次检查 token，避免清理后的会话被旧请求复活。
+- **跨窗口一致性**：摘要和回复共用同一份会话版本，包含会话、有效空间、末条消息 ID 和画像开关。发送前复查来源和会话，回复还校验本次使用的全局授权。摘要与回复写入在各自事务内检查版本。另一窗口清空、尾删、追加或修改画像开关导致版本变化时拒绝旧结果。此判断依赖消息仅追加和尾删，未来如允许原地编辑需扩展版本标记。
 - **清空重试**：本地写入失败与可重试目标同存。清空重试需再次确认并匹配原失败标识。切换开关、沉淀、发送、加载或重接会撤销旧重试，普通错误提示无权清空会话。删除某条及之后消息在 Store 有独立测试，当前聊天页仅提供清空操作。
 - **读取失败边界**：`loadThread`、send、extract 的关键消息、计数、摘要、persona 和候选读取失败都返回 honest failure 或 unavailable，不以空历史、默认 persona 或空候选列表伪装成功。真实空线程和读取故障保持可区分的控制流。
 - **测试入口**：`CompanionPersonaTests`/`CompanionDeletionSemanticsTests`/`CompanionFeatureStoreTests`（Core）、`GRDBCompanionRepositoryTests`（Data）、`CompanionConversationEngineTests`/`CompanionPromptRegistryTests`（AI）、`CompanionChatStoreTests`/`CompanionChatPresentationTests`（UI）、`AppEnvironmentBootstrapTests`（App secret resolution 与 mutation gate）。

@@ -213,6 +213,9 @@ final class AppEnvironmentBootstrapTests: XCTestCase {
         XCTAssertTrue(state.needsSummaryFold)
         XCTAssertEqual(state.existingSummary?.text, "earlier")
         XCTAssertEqual(state.history.map(\.sequence), Array(38 ..< 52))
+        XCTAssertTrue(state.sourceIsCurrent())
+        try repository.clearThread(threadID: thread.id)
+        XCTAssertFalse(state.sourceIsCurrent())
     }
 
     func testCompanionSeedComesOnlyFromTheExplicitRoute() throws {

@@ -190,9 +190,11 @@ public struct GRDBCompanionRepository: Sendable {
         threadID: String,
         text: String,
         coversThroughSequence: Int,
+        expecting revision: CompanionHistoryRevision? = nil,
         now: Date = Date()
     ) throws {
         try writer.write { db in
+            try Self.requireCurrent(revision, threadID: threadID, in: db)
             try db.execute(
                 sql: """
                 UPDATE companion_threads

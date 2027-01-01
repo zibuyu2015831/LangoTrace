@@ -2,7 +2,17 @@ import Foundation
 import GRDB
 import LangoTraceCore
 
+/// Messages are append-only with suffix deletion. The last message ID distinguishes
+/// a replacement tail even when its count and sequence match the old transcript.
+public struct CompanionHistoryRevision: Sendable, Equatable {
+    fileprivate let threadID: String
+    fileprivate let lastMessageID: String?
+    public let spaceID: String
+    public let usesLearnerProfile: Bool
+}
+
 public struct CompanionReplyHistory: Sendable {
+    public let revision: CompanionHistoryRevision
     public let summary: CompanionRollingSummary?
     public let messages: [CompanionMessage]
     public let needsSummaryFold: Bool
@@ -17,6 +27,7 @@ public extension GRDBCompanionRepository {
         shouldFold: (_ count: Int, _ watermark: Int?) -> Bool
     ) throws -> CompanionReplyHistory {
         try writer.read { db in
+            let revision = try Self.revision(db, threadID: threadID)
             let summary = try Self.loadRollingSummary(db, threadID: threadID)
             let watermark = summary?.coversThroughSequence
             let needsFold = try shouldFold(Self.messageCount(db, threadID: threadID), watermark)
@@ -27,8 +38,41 @@ public extension GRDBCompanionRepository {
                     db, threadID: threadID, beforeSequence: nil, limit: max(0, recentLimit)
                 ).reversed().compactMap(Self.message(from:))
             }
-            return CompanionReplyHistory(summary: summary, messages: messages, needsSummaryFold: needsFold)
+            return CompanionReplyHistory(
+                revision: revision, summary: summary, messages: messages, needsSummaryFold: needsFold
+            )
         }
+    }
+
+    func isCurrent(_ revision: CompanionHistoryRevision) throws -> Bool {
+        try writer.read { db in
+            try Self.revision(db, threadID: revision.threadID) == revision
+        }
+    }
+
+    internal static func requireCurrent(
+        _ expected: CompanionHistoryRevision?, threadID: String, in db: Database
+    ) throws {
+        guard let expected else { return }
+        guard try revision(db, threadID: threadID) == expected else { throw CompanionMutationFailure.unavailable }
+    }
+
+    private static func revision(_ db: Database, threadID: String) throws -> CompanionHistoryRevision {
+        guard let row = try Row.fetchOne(
+            db,
+            sql: """
+            SELECT t.space_id, t.uses_learner_profile,
+                   (SELECT m.id FROM companion_messages m
+                    WHERE m.thread_id = t.id ORDER BY m.sequence DESC LIMIT 1) AS last_message_id
+            FROM companion_threads t JOIN language_spaces s ON s.id = t.space_id
+            WHERE t.id = ? AND s.deleted_at IS NULL
+            """,
+            arguments: [threadID]
+        ) else { throw CompanionMutationFailure.unavailable }
+        return CompanionHistoryRevision(
+            threadID: threadID, lastMessageID: row["last_message_id"],
+            spaceID: row["space_id"], usesLearnerProfile: row["uses_learner_profile"]
+        )
     }
 
     /// All messages of a thread, ordered by sequence.
