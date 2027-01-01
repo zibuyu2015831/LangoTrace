@@ -157,36 +157,3 @@ func materialStatus(entry: LearningEntry, rendering: LearningRendering?) -> Entr
     }
     return .fresh(sentenceCount: rendering.sentences.count)
 }
-
-// MARK: - Material status pill view
-
-struct EntryMaterialStatusPill: View {
-    let entry: LearningEntry
-    let rendering: LearningRendering?
-
-    private var status: EntryMaterialStatus {
-        materialStatus(entry: entry, rendering: rendering)
-    }
-
-    var body: some View {
-        switch status {
-        case .noMaterial:
-            pill(key: "entry.material.status.none", image: "sparkles")
-        case .stale:
-            pill(key: "entry.material.status.stale", image: "clock.arrow.circlepath")
-        case let .fresh(count):
-            InlineStatusLabel(
-                text: freshLabel(count: count),
-                systemImage: "text.book.closed"
-            )
-        }
-    }
-
-    private func pill(key: String, image: String) -> some View {
-        InlineStatusLabel(localizedTextKey: key, systemImage: image)
-    }
-
-    private func freshLabel(count: Int) -> String {
-        String(format: localizedString("entry.material.status.fresh"), count)
-    }
-}

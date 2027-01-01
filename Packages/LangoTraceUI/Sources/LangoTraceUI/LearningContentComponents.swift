@@ -2,6 +2,45 @@ import LangoTraceCore
 import LangoTraceData
 import SwiftUI
 
+/// Capture the label and the visible strings from the same row evaluation.
+/// In particular, the material body hash is computed only once per row.
+struct EntryRowPresentation {
+    let title: String
+    let metadata: String
+    let statusText: String
+    let statusIcon: String
+    let accessibilityLabel: String
+
+    init(
+        entry: LearningEntry, targetLanguage: String, status: EntryMaterialStatus,
+        locale: Locale, opensDetail: Bool = false
+    ) {
+        func copy(_ key: String) -> String { localizedString(key, locale: locale) }
+        title = entry.title.allSatisfy(\.isWhitespace) ? copy("entry.defaultTitle") : entry.title
+        metadata = [copy(entry.source.localizedTitleKey), targetLanguage, entry.scene]
+            .filter { !$0.allSatisfy(\.isWhitespace) }
+            .joined(separator: " · ")
+
+        switch status {
+        case .noMaterial:
+            statusText = copy("entry.material.status.none")
+            statusIcon = "sparkles"
+        case .stale:
+            statusText = copy("entry.material.status.stale")
+            statusIcon = "clock.arrow.circlepath"
+        case let .fresh(count):
+            let key = count == 1 ? "entry.material.status.single" : "entry.material.status.fresh"
+            statusText = String(format: copy(key), locale: locale, count)
+            statusIcon = "text.book.closed"
+        }
+
+        let action = opensDetail ? String(format: copy("entryCard.openDetail.label"), locale: locale, title) : title
+        accessibilityLabel = String(
+            format: copy("entry.timeline.accessibilityLabel"), locale: locale, action, metadata, statusText
+        )
+    }
+}
+
 struct EntryTimelineRow: View {
     let entry: LearningEntry
     let rendering: LearningRendering?
@@ -10,7 +49,13 @@ struct EntryTimelineRow: View {
     let action: () -> Void
     @State private var isHovered = false
 
+    @Environment(\.locale) private var locale
+
     var body: some View {
+        let row = EntryRowPresentation(
+            entry: entry, targetLanguage: targetLanguage, status: materialStatus(entry: entry, rendering: rendering),
+            locale: locale
+        )
         Button(action: action) {
             HStack(alignment: .top, spacing: 10) {
                 Circle()
@@ -18,13 +63,13 @@ struct EntryTimelineRow: View {
                     .frame(width: 8, height: 8)
                     .padding(.top, 7)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(entry.title)
+                    Text(row.title)
                         .font(.headline)
                         .foregroundStyle(LangoTraceDesign.ColorToken.textPrimary)
-                    Text("\(entry.displaySourceTitle) · \(targetLanguage) · \(entry.scene)")
+                    Text(row.metadata)
                         .font(.footnote)
                         .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
-                    EntryMaterialStatusPill(entry: entry, rendering: rendering)
+                    InlineStatusLabel(text: row.statusText, systemImage: row.statusIcon)
                 }
                 Spacer(minLength: 0)
             }
@@ -45,23 +90,10 @@ struct EntryTimelineRow: View {
                 localizedText("entryDetail.title")
             }
         }
-        .accessibilityLabel(
-            localizedString(
-                "entry.timeline.accessibilityLabel",
-                entry.title,
-                entry.displaySourceTitle,
-                localizedString(materialStatusAccessibilityKey)
-            )
-        )
-        .accessibilityValue(localizedText(isSelected ? "accessibility.selected" : "accessibility.unselected"))
-    }
-
-    private var materialStatusAccessibilityKey: String {
-        switch materialStatus(entry: entry, rendering: rendering) {
-        case .noMaterial: "entry.material.status.none"
-        case .stale: "entry.material.status.stale"
-        case .fresh: "entry.material.status.fresh"
-        }
+        .accessibilityLabel(Text(row.accessibilityLabel))
+        .accessibilityValue(Text(localizedString(
+            isSelected ? "accessibility.selected" : "accessibility.unselected", locale: locale
+        )))
     }
 
     private var rowBackground: Color {
