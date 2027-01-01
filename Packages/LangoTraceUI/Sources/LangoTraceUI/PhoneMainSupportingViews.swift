@@ -1066,20 +1066,26 @@ struct EntryCard: View {
     @Environment(\.photoDisplayActions) private var photoDisplayActions
     @State private var thumbnailImage: Image?
 
+    @Environment(\.locale) private var locale
+
     var body: some View {
+        let row = EntryRowPresentation(
+            entry: entry, targetLanguage: targetLanguage, status: materialStatus(entry: entry, rendering: rendering),
+            locale: locale, opensDetail: true
+        )
         Button(action: action) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(entry.title)
+                        Text(row.title)
                             .font(.headline)
-                        Text("\(entry.displaySourceTitle) · \(targetLanguage) · \(entry.scene)")
+                        Text(row.metadata)
                             .font(.footnote.weight(.medium))
                             .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 6) {
-                        EntryMaterialStatusPill(entry: entry, rendering: rendering)
+                        InlineStatusLabel(text: row.statusText, systemImage: row.statusIcon)
                         Image(systemName: "chevron.right")
                             .font(.footnote.weight(.bold))
                             .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
@@ -1112,7 +1118,7 @@ struct EntryCard: View {
             .langoPanel()
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(localizedString("entryCard.openDetail.label", entry.title))
+        .accessibilityLabel(Text(row.accessibilityLabel))
         .task(id: entry.id) {
             guard entry.source == .photoWriting, let data = await photoDisplayActions.loadPhotoData(
                 PhotoDisplayRequest(entryID: entry.id, maxPixelSize: 256)
