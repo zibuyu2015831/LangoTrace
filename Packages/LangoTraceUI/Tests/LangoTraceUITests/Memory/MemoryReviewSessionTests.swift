@@ -155,7 +155,7 @@ struct MemoryReviewSessionTests {
         for key in [
             MemoryReviewSessionViewModel.Failure.load.messageKey,
             MemoryReviewSessionViewModel.Failure.changed.messageKey,
-            "memory.review.reload", MemoryReviewSessionViewModel.Failure.save.messageKey,
+            "memory.review.nextBatch", "memory.review.reload", MemoryReviewSessionViewModel.Failure.save.messageKey,
             "memory.review.title", "memory.review.done", "memory.review.reveal", "memory.review.remembered",
             "memory.review.needsAnotherLook", "memory.review.markMastered", "memory.review.start",
             "memory.review.empty.title", "memory.review.empty.body",
@@ -255,6 +255,112 @@ struct MemoryReviewSessionTests {
 
         #expect(vm.phase == .finished)
         #expect(vm.reviewedCount == 1)
+    }
+}
+
+@MainActor
+@Suite("Review in optional batches")
+struct MemoryReviewSessionBatchTests {
+    @Test("Look ahead once, display ten cards and ask before reading a new batch")
+    func nextBatch() async throws {
+        let cards = (1 ... 11).map { makeMemoryItem(String($0)) }
+        var actions = MemoryReviewActions.disabled
+        actions.loadDueBatch = { _, limit in
+            #expect(limit == 11)
+            return Array(cards.prefix(limit))
+        }
+        let vm = MemoryReviewSessionViewModel(spaceID: "s", actions: actions)
+        await vm.load()
+        #expect(vm.totalCount == 10)
+        #expect(vm.continuation == nil)
+        for card in cards.prefix(10) {
+            await vm.submit(.remembered, for: card)
+        }
+        #expect(vm.phase == .finished)
+        #expect(vm.reviewedCount == 10)
+        let first = try #require(vm.continuation)
+        let latest = (12 ... 22).map { makeMemoryItem(String($0)) }
+        actions.loadDueBatch = { _, _ in latest }
+        vm.reconnect(actions)
+        await vm.continueReview(first)
+        #expect(vm.reviewedCount == 0)
+        #expect(vm.isRevealed == false)
+        #expect(vm.currentItem?.id == "12")
+        #expect(vm.continuation == nil)
+        for card in latest.prefix(10) {
+            await vm.master(card)
+        }
+        let second = try #require(vm.continuation)
+        #expect(first != second)
+        await vm.continueReview(first)
+        #expect(vm.phase == .finished)
+        #expect(vm.continuation == second)
+        actions.loadDueBatch = { _, _ in [] }
+        vm.reconnect(actions)
+        await vm.continueReview(second)
+        #expect(vm.phase == .empty)
+        #expect(vm.continuation == nil)
+    }
+
+    @Test("A second tap cannot restart the same continuation while it loads", .timeLimit(.minutes(1)))
+    func doubleTap() async throws {
+        var actions = MemoryReviewActions.disabled
+        actions.loadDueBatch = { _, _ in [makeMemoryItem("one"), makeMemoryItem("two")] }
+        let vm = MemoryReviewSessionViewModel(spaceID: "s", actions: actions, batchLimit: 1)
+        await vm.load()
+        await vm.master(makeMemoryItem("one"))
+        let token = try #require(vm.continuation)
+        let started = AsyncStream<Void>.makeStream()
+        let release = AsyncStream<Void>.makeStream()
+        actions.loadDueBatch = { _, _ in
+            started.continuation.finish()
+            for await _ in release.stream {}
+            return [makeMemoryItem("two")]
+        }
+        vm.reconnect(actions)
+        let first = Task { await vm.continueReview(token) }
+        for await _ in started.stream {}
+        actions.loadDueBatch = { _, _ in
+            Issue.record("Duplicate continuation")
+            return []
+        }
+        vm.reconnect(actions)
+        await vm.continueReview(token)
+        release.continuation.finish()
+        await first.value
+        #expect(vm.currentItem?.id == "two")
+    }
+
+    @Test("Exact batch sizes end without an extra prompt")
+    func noExtraBatch() async {
+        let cards = (1 ... 10).map { makeMemoryItem(String($0)) }
+        var actions = MemoryReviewActions.disabled
+        actions.loadDueBatch = { _, _ in cards }
+        let vm = MemoryReviewSessionViewModel(spaceID: "s", actions: actions)
+        await vm.load()
+        for card in cards { await vm.master(card) }
+        #expect(vm.phase == .finished)
+        #expect(vm.continuation == nil)
+    }
+
+    @Test("Another window can replace the lookahead item and a retry reads current cards")
+    func retryNextBatch() async throws {
+        var actions = MemoryReviewActions.disabled
+        actions.loadDueBatch = { _, _ in [makeMemoryItem("one"), makeMemoryItem("stale")] }
+        let vm = MemoryReviewSessionViewModel(spaceID: "s", actions: actions, batchLimit: 1)
+        await vm.load()
+        await vm.master(makeMemoryItem("one"))
+        let token = try #require(vm.continuation)
+        actions.loadDueBatch = { _, _ in throw TestFailure.persistence }
+        vm.reconnect(actions)
+        await vm.continueReview(token)
+        #expect(vm.failure == .load)
+        #expect(vm.continuation == nil)
+        actions.loadDueBatch = { _, _ in [makeMemoryItem("fresh")] }
+        vm.reconnect(actions)
+        await vm.retry()
+        #expect(vm.currentItem?.id == "fresh")
+        #expect(vm.reviewedCount == 0)
     }
 }
 
