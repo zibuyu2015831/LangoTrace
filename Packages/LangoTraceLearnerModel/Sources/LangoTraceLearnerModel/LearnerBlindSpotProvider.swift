@@ -9,4 +9,19 @@ public protocol LearnerBlindSpotProvider: Sendable {
     /// compute-on-read from the learner's own dictation attempts. Returns an empty
     /// array (not nil/throw) when there are no dictation attempts.
     func blindSpots(languageCode: String) throws -> [BlindSpot]
+
+    /// Whether the same report would contain at least this many occurrences.
+    func hasOccurrences(atLeast threshold: Int, languageCode: String) throws -> Bool
+}
+
+public extension LearnerBlindSpotProvider {
+    func hasOccurrences(atLeast threshold: Int, languageCode: String) throws -> Bool {
+        guard threshold > 0 else { return true }
+        var remaining = threshold
+        for spot in try blindSpots(languageCode: languageCode) {
+            if spot.occurrenceCount >= remaining { return true }
+            remaining -= spot.occurrenceCount
+        }
+        return false
+    }
 }

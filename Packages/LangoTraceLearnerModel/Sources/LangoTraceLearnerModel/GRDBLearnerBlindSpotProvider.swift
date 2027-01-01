@@ -29,7 +29,25 @@ public struct GRDBLearnerBlindSpotProvider: LearnerBlindSpotProvider {
     }
 
     public func blindSpots(languageCode: String) throws -> [BlindSpot] {
-        let rows = try reader.read { db in
+        try Self.aggregate(rows: attempts(languageCode: languageCode), languageCode: languageCode)
+    }
+
+    public func hasOccurrences(atLeast threshold: Int, languageCode: String) throws -> Bool {
+        guard threshold > 0 else { return true }
+        var remaining = threshold
+        for row in try attempts(languageCode: languageCode) {
+            try Task.checkCancellation()
+            for segment in Self.segments(in: row) where Self.representativeWord(for: segment) != nil {
+                remaining -= 1
+                if remaining == 0 { return true }
+            }
+        }
+        return false
+    }
+
+    /// Release the database read before the CPU-bound comparisons.
+    private func attempts(languageCode: String) throws -> [Row] {
+        try reader.read { db in
             try Row.fetchAll(
                 db,
                 sql: """
@@ -49,7 +67,6 @@ public struct GRDBLearnerBlindSpotProvider: LearnerBlindSpotProvider {
                 arguments: [languageCode, recomputeLimit]
             )
         }
-        return Self.aggregate(rows: rows, languageCode: languageCode)
     }
 
     /// Re-runs the mechanical diff per attempt and aggregates segments by
@@ -70,14 +87,9 @@ public struct GRDBLearnerBlindSpotProvider: LearnerBlindSpotProvider {
 
         for row in rows {
             let id: String = row["id"]
-            let attempt: String = row["attempt_text"]
-            let reference: String = row["reference_text_snapshot"]
-            guard let result = try? PracticeDictationDiff.compare(attempt: attempt, reference: reference) else {
-                continue
-            }
-            for segment in result.segments {
+            for segment in segments(in: row) {
                 let kind = BlindSpotKind(segmentKind: segment.kind)
-                guard let word = representativeWord(for: segment), !word.isEmpty else { continue }
+                guard let word = representativeWord(for: segment) else { continue }
                 let key = "\(kind.rawValue)|\(word.lowercased())"
                 if var bucket = buckets[key] {
                     bucket.occurrenceCount += 1
@@ -118,12 +130,19 @@ public struct GRDBLearnerBlindSpotProvider: LearnerBlindSpotProvider {
         }
     }
 
+    private static func segments(in row: Row) -> [PracticeDictationDiff.Segment] {
+        let attempt: String = row["attempt_text"]
+        let reference: String = row["reference_text_snapshot"]
+        return (try? PracticeDictationDiff.compare(attempt: attempt, reference: reference).segments) ?? []
+    }
+
     private static func representativeWord(for segment: PracticeDictationDiff.Segment) -> String? {
-        switch segment.kind {
+        let word: String? = switch segment.kind {
         case .missing, .changed:
             segment.referenceText
         case .extra:
             segment.attemptText
         }
+        return word?.isEmpty == false ? word : nil
     }
 }
