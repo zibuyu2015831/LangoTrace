@@ -73,6 +73,26 @@ struct PracticeBacktranslationReviewServiceTests {
         }
     }
 
+    @Test("Missing language context never reaches the HTTP client")
+    func incompleteContextBlocksRequests() async {
+        let client = CapturingBacktranslationReviewHTTPClient(responses: [])
+        let service = PracticeBacktranslationReviewService(httpClient: client)
+        for (language, level) in [("", "b1"), (" \n", "b1"), ("en", " "), ("en", "")] {
+            var input = sampleInput()
+            input.targetLanguageCode = language
+            input.proficiencyLevelCode = level
+            let request = PracticeBacktranslationReviewServiceRequest(
+                endpoint: endpoint(adapterKind: .openAICompatibleChat),
+                plaintextSecret: nil,
+                input: input
+            )
+            await #expect(throws: PracticeBacktranslationReviewServiceError(category: .languageContextUnavailable)) {
+                try await service.review(request)
+            }
+        }
+        #expect(await client.requests.isEmpty)
+    }
+
     @Test("service builds a request with the attempt payload and parses the no-verdict result")
     func serviceBuildsRequestAndParses() async throws {
         let httpClient = try CapturingBacktranslationReviewHTTPClient(responses: [

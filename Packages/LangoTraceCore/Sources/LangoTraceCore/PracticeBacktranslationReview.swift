@@ -73,6 +73,7 @@ public struct PracticeBacktranslationReviewResult: Equatable, Sendable {
 /// `ReadingSelectionExplanationFailureCategory` (spec 005 §4.6) so the AI text
 /// services share one failure shape.
 public enum PracticeBacktranslationReviewFailureCategory: Equatable, Sendable {
+    case languageContextUnavailable
     case providerNotConfigured
     case unsupportedProvider
     case authenticationFailed

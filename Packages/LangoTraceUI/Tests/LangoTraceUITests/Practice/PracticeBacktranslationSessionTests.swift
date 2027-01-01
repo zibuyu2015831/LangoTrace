@@ -125,10 +125,13 @@ struct PracticeBacktranslationSessionTests {
         }
     }
 
-    @Test("A critique failure surfaces a precise category, not a network mask")
-    func reviewFailureSurfacesCategory() async {
+    @Test("A critique failure surfaces a precise category", arguments: [
+        PracticeBacktranslationReviewFailureCategory.providerNotConfigured,
+        .languageContextUnavailable,
+    ])
+    func reviewFailureSurfacesCategory(category: PracticeBacktranslationReviewFailureCategory) async {
         let actions = BacktranslationPracticeActions()
-        actions.reviewFailure = .providerNotConfigured
+        actions.reviewFailure = category
         let viewModel = makeViewModel(actions: actions)
 
         await viewModel.load()
@@ -137,7 +140,8 @@ struct PracticeBacktranslationSessionTests {
         viewModel.requestReview()
         await viewModel.drainReviewForTesting()
 
-        #expect(viewModel.reviewState == .failed(.providerNotConfigured))
+        #expect(viewModel.reviewState == .failed(category))
+        #expect(viewModel.attemptText == "I have booked the train")
     }
 
     @Test("requestReview is unavailable before the reference is revealed")

@@ -76,6 +76,9 @@ public enum AIRequestLogFailureBucket: String, Codable, CaseIterable, Equatable,
 
     public init(_ category: PracticeBacktranslationReviewFailureCategory) {
         switch category {
+        case .languageContextUnavailable:
+            // Preflight stops before an outbound request is logged.
+            self = .unknown
         case .providerNotConfigured:
             self = .providerNotConfigured
         case .authenticationFailed:
