@@ -84,7 +84,15 @@ gh workflow run ci.yml --ref dev         # 手动触发
 
 后续开发按可独立验收的功能点拆分 PR。一个 PR 应对应一个清晰的行为变化、缺陷修复或架构切片，并包含该切片所需的测试、文档和验证记录。与当前功能无关的改动不应顺手塞入同一个 PR。
 
-PR CI 从合并基点计算变更范围，移动文件同时计入原路径和新路径。Ubuntu 的范围判定任务检查 PR 实际差异中的空白错误并执行 Python 工具测试，失败时不启动 macOS 构建。只修改 `docs/`、根目录 Markdown、`Tests/README.md` 或 `Tests/Tooling/` 顶层可被 unittest 发现的 `test_*.py` 时只运行该任务和 `Docs & Sanity`。只改已知包的 `Tests/` 时仅测试所属包，跳过 App 构建。包内生产代码或资源变更运行受影响 package 的依赖闭包测试，并按规则补充 macOS App build/test 或三端构建。App、工程、脚本、workflow 或未知路径变更继续运行完整的 macOS `Build & Test`。同一 PR 推送新提交时，旧的运行会自动取消，避免重复消耗 runner。新增 package 或改变依赖图时，必须同步更新 `scripts/changed_validation_scope.py` 和 `Tests/Tooling/test_changed_validation_scope.py`。
+PR CI 从合并基点计算变更范围，移动文件同时计入原路径和新路径。Ubuntu 的范围判定任务检查 PR 实际差异中的空白错误并执行 Python 工具测试，失败时不启动 macOS 构建。只修改 `docs/`、根目录 Markdown、`Tests/README.md` 或 `Tests/Tooling/` 顶层可被 unittest 发现的 `test_*.py` 时只运行该任务和 `Docs & Sanity`。只改已知包的 `Tests/` 时仅测试所属包，跳过 App 构建。包内生产代码或资源变更运行受影响 package 的依赖闭包测试，并按规则补充 macOS App build/test 或三端构建。未登记 App 文件、工程、脚本、workflow 或未知路径变更继续运行完整的 macOS `Build & Test`。同一 PR 推送新提交时，旧的运行会自动取消，避免重复消耗 runner。新增 package 或改变依赖图时，必须同步更新 `scripts/changed_validation_scope.py` 和 `Tests/Tooling/test_changed_validation_scope.py`。
+
+| App 相关变更 | Swift Package 测试 | 目标构建与集成测试 |
+| --- | --- | --- |
+| 仅 `LangoTraceAppTests/` 顶层 `*Tests.swift` | 跳过 | 生成工程，构建 macOS 并运行 LangoTraceAppTests |
+| `APP_FEATURE_ASSEMBLIES` 已登记的装配文件 | UI 包，保留跨层回归 | iPhone、iPad、macOS 构建及 LangoTraceAppTests |
+| App 启动入口、共享基础设施、其他 App 文件、项目与 CI 配置 | 七个包 | 三端构建及 LangoTraceAppTests |
+
+混合改动取各路径所需验证范围的并集。测试文件改名或移动时同时检查原路径与目标路径。仅 AppTests 时即使包列表为空仍要启动 macOS 作业，跳过 Swift Package 构建缓存。可运行 `python3 scripts/changed_validation_scope.py --base origin/main --head HEAD` 检查实际分类。
 
 等待检查时可以从最新集成分支继续独立任务。先提交当前分支并保存 PR 号与提交 SHA，再切分支，避免本机并发构建争用同一 SwiftPM 缓存。使用 `gh pr checks <PR号> --watch --fail-fast` 在后台跟踪。检查失败时读取对应 run 的失败步骤，在原分支用最小测试复现，修复并推送后重新核对最新提交。排队与测试失败分开处理。
 

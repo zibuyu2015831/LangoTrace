@@ -37,6 +37,20 @@ PACKAGE_DEPENDENT_CLOSURE = {
     "LangoTraceUI": ("LangoTraceUI",),
 }
 
+# These feature assemblies consume package APIs. Keep UI integration checks
+# (some still inspect App sources), the App test host, and both iOS builds.
+# New files, bootstrap and shared infrastructure stay on the full path.
+APP_FEATURE_ASSEMBLIES = {
+    "LangoTraceApp/AppEnvironment+Companion.swift",
+    "LangoTraceApp/AppEnvironment+LearnerProfile.swift",
+    "LangoTraceApp/AppEnvironment+Memory.swift",
+    "LangoTraceApp/AppEnvironment+ReadingLookupCapture.swift",
+    "LangoTraceApp/AppEnvironment+RequestPreviewCache.swift",
+    "LangoTraceApp/PhotoWritingActionsAssembly.swift",
+    "LangoTraceApp/PracticeActionsAssembly.swift",
+    "LangoTraceApp/SentenceAudioPlaybackAssembly.swift",
+}
+
 IOS_BUILD_PACKAGES = {
     "LangoTraceCore",
     "LangoTraceData",
@@ -81,6 +95,14 @@ def classify_paths(paths: Iterable[str], event: str = "pull_request") -> dict[st
             and parts[2].endswith(".py")
             and parts[2][:-3].isidentifier()
         ):
+            continue
+        if path in APP_FEATURE_ASSEMBLIES:
+            affected.add("LangoTraceUI")
+            needs_app_build = True
+            needs_ios_builds = True
+            continue
+        if len(parts) == 2 and parts[0] == "LangoTraceAppTests" and parts[1].endswith("Tests.swift"):
+            needs_app_build = True
             continue
         if parts[0] != "Packages":
             if path.startswith("docs/") or (len(parts) == 1 and Path(path).suffix in {".md", ".mdx"}):
