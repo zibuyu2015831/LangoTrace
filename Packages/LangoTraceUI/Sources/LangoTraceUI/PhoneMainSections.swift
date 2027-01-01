@@ -38,13 +38,16 @@ struct PhoneRecordWorkspaceView: View {
                     systemImage: "exclamationmark.triangle"
                 )
             }
+            let dayGroups = groupEntriesByDay(selectedFilter.filtered(
+                entries, practiceReadiness: practiceReadiness, depositedEntryIDs: depositedEntryIDs
+            ))
             if entries.isEmpty {
                 LocalizedCompactPanel(
                     titleKey: "timeline.empty.title",
                     textKey: "timeline.empty.body",
                     systemImage: "square.and.pencil"
                 )
-            } else if filteredEntries.isEmpty {
+            } else if dayGroups.isEmpty {
                 LocalizedCompactPanel(
                     titleKey: "timeline.filter.empty.title",
                     textKey: "timeline.filter.empty.body",
@@ -84,21 +87,6 @@ struct PhoneRecordWorkspaceView: View {
                 depositedEntryFailure = .other
             }
         }
-    }
-
-    private var filteredEntries: [LearningEntry] {
-        entries.filter { entry in
-            selectedFilter.includes(
-                entry: entry,
-                hasMaterialWithoutRecording: practiceReadiness[entry.id] == false,
-                hasPhotoAttachment: false,
-                hasDepositedMemory: depositedEntryIDs.contains(entry.id)
-            )
-        }
-    }
-
-    private var dayGroups: [EntryDayGroup] {
-        groupEntriesByDay(filteredEntries)
     }
 
     private func sectionHeaderTitle(for date: Date) -> String {
