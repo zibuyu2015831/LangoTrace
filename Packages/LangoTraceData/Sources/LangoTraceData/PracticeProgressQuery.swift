@@ -3,9 +3,50 @@ import LangoTraceCore
 
 /// Match the current sentence. Reanalysis can null out a session's foreign key,
 /// so only reuse a positional snapshot if the target is unchanged.
-/// Check the mode on the session. Filtering the inner attempts by space and
-/// mode can cause SQLite to scan every dictation in that space per session.
 enum PracticeProgressQuery {
+    private static let currentSentenceJoin = """
+    JOIN learning_material_sentences sentence
+      ON sentence.material_id = lm.id AND sentence.position = ps.sentence_index
+     AND (sentence.id = ps.sentence_id
+          OR (ps.sentence_id IS NULL AND sentence.target_sentence = ps.target_text_snapshot))
+    """
+
+    /// The timeline tracks a completed shadowing session even if playback later fails.
+    static func readiness(db: Database, spaceID: String) throws -> [String: Bool] {
+        let cursor = try Row.fetchCursor(
+            db,
+            sql: """
+            SELECT e.id AS entry_id,
+                   EXISTS(
+                       SELECT 1 FROM practice_sessions ps
+                       \(currentSentenceJoin)
+                       WHERE ps.entry_id = e.id
+                         AND ps.language_space_id = e.space_id
+                         AND ps.learning_material_id = lm.id
+                         AND ps.soft_deleted_at IS NULL
+                         AND ps.exercise_type = 'shadowing'
+                         AND ps.completed_recording_id IS NOT NULL
+                   ) AS has_completed_recording
+            FROM entries e
+            JOIN learning_materials lm ON lm.entry_id = e.id
+                AND lm.space_id = e.space_id
+                AND lm.deleted_at IS NULL
+                AND lm.is_current = 1
+            WHERE e.space_id = ? AND e.deleted_at IS NULL
+            """,
+            arguments: [spaceID]
+        )
+        var result: [String: Bool] = [:]
+        while let row = try cursor.next() {
+            try Task.checkCancellation()
+            let entryID: String = row["entry_id"]
+            result[entryID] = row["has_completed_recording"]
+        }
+        return result
+    }
+
+    /// Check the mode on the session. Filtering the inner attempts by space and
+    /// mode can cause SQLite to scan every dictation in that space per session.
     static func fetch(db: Database, spaceID: String) throws -> [String: PracticeProgress] {
         let cursor = try Row.fetchCursor(
             db,
@@ -43,10 +84,7 @@ enum PracticeProgressQuery {
                 AND lm.space_id = ?
                 AND lm.is_current = 1
                 AND lm.deleted_at IS NULL
-            JOIN learning_material_sentences sentence
-              ON sentence.material_id = lm.id AND sentence.position = ps.sentence_index
-             AND (sentence.id = ps.sentence_id
-                  OR (ps.sentence_id IS NULL AND sentence.target_sentence = ps.target_text_snapshot))
+            \(currentSentenceJoin)
             WHERE ps.language_space_id = ?
               AND e.space_id = ?
               AND e.deleted_at IS NULL
