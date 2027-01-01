@@ -70,6 +70,37 @@ struct LocalExportServiceReadingTests {
         #expect(package.readingDocuments.isEmpty)
     }
 
+    @Test("reading documents cannot cross a destination language silently")
+    func readingDocumentLanguageMismatchFailsBeforeWriting() async throws {
+        let source = try makeDatabase()
+        let repository = GRDBReadingLibraryRepository(database: source)
+        _ = try repository.importInlineDocument(
+            ReadingInlineDocumentImportInput(
+                spaceID: "space-1", title: "Story", body: "A paragraph.", sourceFormat: .markdown,
+                adapterID: "markdown", adapterVersion: 1, targetLanguageCode: "en",
+                originalFilename: nil, originalFileExtension: nil, originalMimeType: nil,
+                originalUTI: nil, originalByteSize: nil
+            )
+        )
+        var package = try await GRDBLocalExportService(database: source).exportPackage(spaceID: "space-1")
+        package.readingDocuments[0].targetLanguageCode = "ja"
+        package.manifest.payloadChecksum = LangoTraceExportFormat.payloadChecksum(
+            entries: package.entries, memories: package.memories, readingDocuments: package.readingDocuments
+        )
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .secondsSince1970
+        let data = try encoder.encode(package)
+
+        let destination = try makeDatabase()
+        await #expect(throws: ImportError(reason: .languageMismatch)) {
+            try await GRDBLocalExportService(database: destination).importPackage(packageData: data)
+        }
+        let count = try await destination.databaseQueue.read { db in
+            try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM reading_documents")
+        }
+        #expect(count == 0)
+    }
+
     private func makeDatabase() throws -> AppDatabase {
         let database = try AppDatabase.inMemory()
         try database.databaseQueue.write { db in
