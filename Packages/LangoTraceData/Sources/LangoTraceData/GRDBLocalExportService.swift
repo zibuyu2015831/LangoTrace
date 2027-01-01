@@ -155,22 +155,17 @@ public struct GRDBLocalExportService: @unchecked Sendable {
         if mode == .sameSpace, !preview.spaceID.utf8.elementsEqual(expectedSpaceID.utf8) {
             return PreparedLocalImport(preview: preview)
         }
-        let estimate = try await databaseQueue.read { db in
+        let selection = try await databaseQueue.read { db in
             try Self.checkDestination(expectedSpaceID, for: package.manifest, in: db)
-            let entries = try ImportTable.entries.conflicts(in: db, rows: package.entries, id: \.id)
-            let memories = try ImportTable.memories.conflicts(in: db, rows: package.memories, id: \.id)
-            try Task.checkCancellation()
-            return ImportResult(
-                importedEntries: package.entries.count - entries, skippedEntries: entries,
-                importedMemories: package.memories.count - memories, skippedMemories: memories
-            )
+            return try ImportSelection(package, checking: db)
         }
+        let estimate = selection.estimate
         preview.estimate = estimate
         guard estimate.importedEntries > 0 || estimate.importedMemories > 0 else {
             return PreparedLocalImport(preview: preview)
         }
         return PreparedLocalImport(preview: preview) {
-            try await applyVerified(package, destination: expectedSpaceID, expectedResult: estimate)
+            try await applyVerified(selection, destination: expectedSpaceID, expectedResult: estimate)
         }
     }
 
@@ -189,27 +184,29 @@ public struct GRDBLocalExportService: @unchecked Sendable {
         case .deviceMigration, .migrationWithReviews:
             guard expectedSpaceID != nil, expectedResult != nil else { throw ImportError(reason: .malformed) }
         }
-        return try await applyVerified(package, destination: destination, expectedResult: expectedResult)
+        let selection = ImportSelection(package)
+        return try await applyVerified(selection, destination: destination, expectedResult: expectedResult)
     }
 
     private func applyVerified(
-        _ package: PortableExportPackage, destination: String, expectedResult: ImportResult?
+        _ selection: ImportSelection, destination: String, expectedResult: ImportResult?
     ) async throws -> ImportResult {
         try await databaseQueue.write { db in
-            try Self.checkDestination(destination, for: package.manifest, in: db)
+            try Self.checkDestination(destination, for: selection.manifest, in: db)
+            try selection.recheckSkipped(in: db)
             var importedEntries = 0
-            if !package.entries.isEmpty {
+            if !selection.entries.isEmpty {
                 let statement = try db.makeStatement(sql: Self.insertEntrySQL)
-                for entry in package.entries {
+                for entry in selection.entries {
                     try Task.checkCancellation()
                     try Self.insertEntry(entry, into: destination, using: statement)
                     importedEntries += db.changesCount
                 }
             }
             var importedMemories = 0
-            if !package.memories.isEmpty {
+            if !selection.memories.isEmpty {
                 let statement = try db.makeStatement(sql: PortableMemoryRows.insertSQL)
-                for memory in package.memories {
+                for memory in selection.memories {
                     try Task.checkCancellation()
                     try PortableMemoryRows.insert(memory, into: destination, using: statement)
                     importedMemories += db.changesCount
@@ -218,9 +215,9 @@ public struct GRDBLocalExportService: @unchecked Sendable {
             try Task.checkCancellation()
             let result = ImportResult(
                 importedEntries: importedEntries,
-                skippedEntries: package.entries.count - importedEntries,
+                skippedEntries: selection.manifest.entryCount - importedEntries,
                 importedMemories: importedMemories,
-                skippedMemories: package.memories.count - importedMemories
+                skippedMemories: selection.manifest.memoryCount - importedMemories
             )
             guard expectedResult == nil || expectedResult == result else {
                 throw ImportError(reason: .previewChanged)
@@ -441,25 +438,88 @@ private extension GRDBLocalExportService {
     }
 }
 
+/// Retain only the rows to insert and the IDs already occupied at preview.
+/// Direct imports have no prepared selection and still attempt every row.
+private struct ImportSelection: Sendable {
+    let manifest: ExportManifest
+    let entries: [PortableEntrySnapshot]
+    let memories: [PortableMemorySnapshot]
+    private let skippedEntries: [String]
+    private let skippedMemories: [String]
+
+    init(_ package: PortableExportPackage) {
+        manifest = package.manifest
+        entries = package.entries
+        memories = package.memories
+        skippedEntries = []
+        skippedMemories = []
+    }
+
+    init(_ package: PortableExportPackage, checking db: Database) throws {
+        manifest = package.manifest
+        (entries, skippedEntries) = try ImportTable.entries.partition(in: db, rows: package.entries, id: \.id)
+        (memories, skippedMemories) = try ImportTable.memories.partition(in: db, rows: package.memories, id: \.id)
+        try Task.checkCancellation()
+    }
+
+    var estimate: ImportResult {
+        ImportResult(
+            importedEntries: entries.count, skippedEntries: skippedEntries.count,
+            importedMemories: memories.count, skippedMemories: skippedMemories.count
+        )
+    }
+
+    /// Missing old conflicts invalidate the plan. New conflicts reduce the number
+    /// inserted, which the existing post-write guard checks in the same transaction.
+    func recheckSkipped(in db: Database) throws {
+        try ImportTable.entries.requireOccupied(skippedEntries, in: db)
+        try ImportTable.memories.requireOccupied(skippedMemories, in: db)
+    }
+}
+
 private enum ImportTable: String {
     case entries
     case memories = "memory_items"
 
-    /// Match ON CONFLICT(id) even for deleted rows and IDs occupied outside this space.
-    /// Only the aggregate is read. The table names are fixed and every ID is bound.
-    func conflicts<Row>(in db: Database, rows: [Row], id: KeyPath<Row, String>) throws -> Int {
-        var count = 0
+    /// Include deleted and cross-space keys. Only IDs bound from the verified
+    /// package can be returned. SQLite applies BINARY equality before Swift.
+    func partition<Row>(
+        in db: Database, rows: [Row], id: KeyPath<Row, String>
+    ) throws -> ([Row], [String]) {
+        var skipped = [String]()
+        try batches(rows, id: id) { ids, predicate in
+            let arguments = StatementArguments(ids)
+            let count = try Int.fetchOne(db, sql: "SELECT COUNT(*) \(predicate)", arguments: arguments)
+            if count == ids.count {
+                skipped.append(contentsOf: ids)
+            } else if count != 0 {
+                skipped += try String.fetchAll(db, sql: "SELECT id \(predicate)", arguments: arguments)
+            }
+        }
+        if skipped.isEmpty { return (rows, []) }
+        if skipped.count == rows.count { return ([], skipped) }
+        // Validated packages reject Swift-equivalent duplicate IDs within each table.
+        let occupied = Set(skipped)
+        return (rows.filter { !occupied.contains($0[keyPath: id]) }, skipped)
+    }
+
+    func requireOccupied(_ skipped: [String], in db: Database) throws {
+        try batches(skipped, id: \.self) { ids, predicate in
+            let count = try Int.fetchOne(db, sql: "SELECT COUNT(*) \(predicate)", arguments: StatementArguments(ids))
+            guard count == ids.count else { throw ImportError(reason: .previewChanged) }
+        }
+    }
+
+    private func batches<Row>(
+        _ rows: [Row], id: KeyPath<Row, String>, check: ([String], String) throws -> Void
+    ) throws {
         let batchSize = 400
         for start in stride(from: 0, to: rows.count, by: batchSize) {
             try Task.checkCancellation()
             let ids = rows[start ..< min(rows.count, start + batchSize)].map { $0[keyPath: id] }
             let placeholders = Array(repeating: "?", count: ids.count).joined(separator: ",")
-            count += try Int.fetchOne(
-                db, sql: "SELECT COUNT(*) FROM \(rawValue) WHERE id IN (\(placeholders))",
-                arguments: StatementArguments(ids)
-            ) ?? 0
+            try check(ids, "FROM \(rawValue) WHERE id IN (\(placeholders))")
         }
-        return count
     }
 }
 
