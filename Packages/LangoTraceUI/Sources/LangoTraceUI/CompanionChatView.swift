@@ -289,10 +289,9 @@ extension CompanionConversation {
                     localizedText("companion.extraction.allCandidates")
                         .font(.footnote.weight(.semibold))
                     Spacer()
-                    // Session summary (LM03-S3b-2): batch-deposit every candidate into
-                    // the memory review system, closing the chat → memory loop.
                     Button {
-                        Task { await store.depositAllCandidates() }
+                        guard let request = store.depositRequest() else { return }
+                        Task { await store.depositAllCandidates(request) }
                     } label: {
                         localizedText(CompanionChatCopy.depositAllKey).font(.footnote)
                     }

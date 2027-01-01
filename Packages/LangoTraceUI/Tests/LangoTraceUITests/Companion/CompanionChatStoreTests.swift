@@ -436,7 +436,7 @@ extension CompanionChatStoreTests {
         case "profile": await store.setUsesLearnerProfile(false)
         case "recast": await store.setGentleRecast(true)
         case "reload": await store.load()
-        case "deposit": await store.depositAllCandidates()
+        case "deposit": await store.depositDisplayedCandidates()
         default:
             store.draftText = "new"
             await store.send()

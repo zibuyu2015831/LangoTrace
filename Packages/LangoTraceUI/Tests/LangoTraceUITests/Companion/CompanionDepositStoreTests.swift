@@ -59,7 +59,7 @@ struct CompanionDepositStoreTests {
         #expect(store.isCandidateDeposited("c1") == false) // none deposited yet
         #expect(store.canDeposit)
 
-        await store.depositAllCandidates()
+        await store.depositDisplayedCandidates()
         #expect(store.depositedCandidateIDs == ["c1", "c2"])
         #expect(store.isCandidateDeposited("c1"))
         #expect(store.isCandidateDeposited("c2"))
@@ -71,8 +71,8 @@ struct CompanionDepositStoreTests {
         let store = makeStore(box)
         await store.load()
         await store.extractCandidates()
-        await store.depositAllCandidates()
-        await store.depositAllCandidates()
+        await store.depositDisplayedCandidates()
+        await store.depositDisplayedCandidates()
         #expect(box.depositCalls == 2) // both invoked
         #expect(store.depositedCandidateIDs == ["c1", "c2"]) // stable, no duplicates
     }
@@ -105,7 +105,7 @@ struct CompanionDepositStoreTests {
         await store.extractCandidates()
         #expect(store.canDeposit)
 
-        await store.depositAllCandidates()
+        await store.depositDisplayedCandidates()
         #expect(store.mutationFailure == .other)
         #expect(!store.isDepositing)
         #expect(store.depositedCandidateIDs.isEmpty)
@@ -116,12 +116,37 @@ struct CompanionDepositStoreTests {
         let box = Box()
         let store = makeStore(box)
         await store.load()
-        await store.depositAllCandidates()
+        await store.depositDisplayedCandidates()
         await store.extractCandidates()
         await store.load()
-        await store.depositAllCandidates()
+        await store.depositDisplayedCandidates()
         #expect(box.depositCalls == 0)
         #expect(!store.canDeposit)
+    }
+
+    @Test("A tap queued before a second extraction cannot deposit the newer results")
+    func staleTap() async throws {
+        let old = candidate("old")
+        let new = candidate("new")
+        let runs = ReadCount()
+        var actions = CompanionChatActions.disabled
+        actions.loadThread = { _, _ in Self.transcript() }
+        actions.extract = { _ in
+            let first = await runs.next() == 1
+            return .extracted(first ? [old] : [new, old])
+        }
+        actions.depositAllCandidates = { _ in
+            Issue.record("A stale tap was accepted")
+            return 0
+        }
+        let store = CompanionChatStore(spaceID: "s", sourceEntryID: nil, actions: actions)
+        await store.load()
+        await store.extractCandidates()
+        let pending = try #require(store.depositRequest())
+        await store.extractCandidates()
+        await store.depositAllCandidates(pending)
+        #expect(store.canDeposit)
+        #expect(store.depositedCandidateIDs.isEmpty)
     }
 
     @Test("A late deposit write or read cannot replace the next load", arguments: [false, true])
@@ -145,7 +170,7 @@ struct CompanionDepositStoreTests {
         let store = CompanionChatStore(spaceID: "s1", sourceEntryID: nil, actions: actions)
         await store.load()
         await store.extractCandidates()
-        let write = Task { await store.depositAllCandidates() }
+        let write = Task { await store.depositDisplayedCandidates() }
         await gate.waitForCall()
         #expect(!store.canDeposit)
         actions.depositedCandidateIDs = { _ in throw CompanionMutationFailure.unavailable }
@@ -182,5 +207,12 @@ private actor ReadCount {
     func next() -> Int {
         count += 1
         return count
+    }
+}
+
+extension CompanionChatStore {
+    func depositDisplayedCandidates() async {
+        guard let request = depositRequest() else { return }
+        await depositAllCandidates(request)
     }
 }

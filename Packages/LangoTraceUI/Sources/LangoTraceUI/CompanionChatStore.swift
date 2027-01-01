@@ -498,10 +498,16 @@ extension CompanionChatStore {
             && !isExtracting && extractionFailure == nil
     }
 
-    func depositAllCandidates() async {
-        guard canDeposit else { return }
+    func depositRequest() -> CompanionDepositRequest? {
+        guard canDeposit else { return nil }
+        return CompanionDepositRequest(spaceID: spaceID, candidateIDs: candidates.map(\.id))
+    }
+
+    func depositAllCandidates(_ request: CompanionDepositRequest) async {
+        guard canDeposit, spaceID.utf8.elementsEqual(request.spaceID.utf8),
+              candidates.elementsEqual(request.candidateIDs, by: { $0.id.utf8.elementsEqual($1.utf8) })
+        else { return }
         let generation = loadGeneration
-        let request = CompanionDepositRequest(spaceID: spaceID, candidateIDs: candidates.map(\.id))
         isDepositing = true
         mutationFailure = nil
         var failure: CompanionMutationFailure?
