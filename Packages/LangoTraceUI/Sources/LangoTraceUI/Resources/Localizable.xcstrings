@@ -10934,13 +10934,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Create or select an entry with learning material first."
+            "value": "Open an entry and generate learning material to practice its sentences."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请先创建或选择带有学习材料的记录。"
+            "value": "打开一条记录，生成学习材料后就能逐句练习。"
           }
         }
       }
@@ -12490,6 +12490,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@. %2$@. Завершено предложений: %3$@ из %4$@."
+          }
+        }
+      }
+    },
+    "practice.entryCard.allPracticed": {
+      "comment": "Progress across all practice modes.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All practiced"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部已练"
+          }
+        }
+      }
+    },
+    "practice.entryCard.inProgress": {
+      "comment": "Progress across all practice modes.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In progress"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "练习中"
           }
         }
       }

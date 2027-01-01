@@ -57,6 +57,55 @@ struct GRDBPracticeReadinessTests {
         ])
     }
 
+    @Test("Stale sentence positions and replaced targets cannot inflate current progress")
+    func staleProgressIsIgnored() throws {
+        let (database, repo) = try makeRepositoryWithEntryAndMaterial()
+        try database.databaseQueue.write { db in
+            try insertPracticeSession(id: "removed", entryID: "entry-1", db: db)
+            try insertPracticeSession(id: "replaced", entryID: "entry-1", db: db)
+            try db.execute(sql: "UPDATE practice_sessions SET status = 'completed', problem_marked = 1")
+            try db.execute(sql: "UPDATE practice_sessions SET sentence_index = 3 WHERE id = 'removed'")
+            try db.execute(sql: "UPDATE practice_sessions SET target_text_snapshot = 'old' WHERE id = 'replaced'")
+        }
+        #expect(try repo.learningPracticeProgress(for: "space-1").isEmpty)
+    }
+
+    @Test("Ready recordings and live attempts count once, excluding deleted differences")
+    func attemptsAndRecordingsCountOnce() throws {
+        let (database, repo) = try makeRepositoryWithEntryAndMaterial()
+        try database.databaseQueue.write { db in
+            try insertPracticeSession(id: "session-1", entryID: "entry-1", db: db)
+            try insertMediaArtifact(id: "artifact-1", db: db)
+            try insertPracticeRecording(id: "recording-1", sessionID: "session-1", artifactID: "artifact-1", db: db)
+            for mode in ["dictation", "backtranslation"] {
+                try insertPracticeSession(id: mode, entryID: "entry-1", db: db)
+                try db.execute(
+                    sql: "UPDATE practice_sessions SET sentence_index = ?, exercise_type = ? WHERE id = ?",
+                    arguments: [mode == "dictation" ? 0 : 1, mode, mode]
+                )
+            }
+            try db.execute(sql: """
+            INSERT INTO practice_text_attempts (
+                id, session_id, language_space_id, exercise_type, attempt_number, attempt_text,
+                reference_text_snapshot, diff_difference_count, created_at, soft_deleted_at
+            ) VALUES
+                ('a', 'dictation', 'space-1', 'dictation', 1, 'A', 'B', 1, 1, NULL),
+                ('b', 'backtranslation', 'space-1', 'backtranslation', 1, 'A', 'B', NULL, 1, NULL)
+            """)
+        }
+        let bridge = GRDBLearningContentRepositoryBridge(repository: repo)
+        #expect(bridge.learningPracticeProgress(for: "space-1")["entry-1"] == PracticeProgress(completedCount: 2, problemCount: 1))
+        try database.databaseQueue.write { db in
+            try db.execute(sql: "UPDATE practice_text_attempts SET soft_deleted_at = 3 WHERE id = 'a'")
+        }
+        #expect(try repo.learningPracticeProgress(for: "space-1")["entry-1"] == PracticeProgress(completedCount: 2))
+        try database.databaseQueue.write { db in
+            try db.execute(sql: "UPDATE practice_recordings SET invalidated_at = 4")
+        }
+        #expect(try repo.learningPracticeProgress(for: "space-1")["entry-1"] == PracticeProgress(completedCount: 1))
+        #expect(try repo.learningPracticeProgress(for: "other").isEmpty)
+    }
+
     @Test("Entry without a current learning material is absent from readiness dict")
     func entryWithoutMaterialIsAbsent() throws {
         let database = try AppDatabase.inMemory()
@@ -82,6 +131,17 @@ private func makeRepositoryWithEntryAndMaterial() throws -> (AppDatabase, GRDBLe
         try insertLanguageSpace(id: "space-1", db: db)
         try insertEntry(id: "entry-1", spaceID: "space-1", db: db)
         try insertLearningMaterial(id: "material-1", entryID: "entry-1", db: db)
+        for position in 0 ... 2 {
+            try db.execute(
+                sql: """
+                INSERT INTO learning_material_sentences (
+                    id, material_id, position, native_sentence, target_sentence, literal_translation,
+                    natural_translation, grammar_notes_json, key_points_json, created_at, updated_at
+                ) VALUES (?, 'material-1', ?, 'Native', 'I went to a cafe today.', '', '', '{}', '{}', 1, 1)
+                """,
+                arguments: ["sentence-\(position)", position]
+            )
+        }
     }
     let repo = GRDBLearningContentRepository(
         database: database,

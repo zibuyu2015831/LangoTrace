@@ -77,9 +77,7 @@ struct PhoneMainView: View {
             NavigationStack(path: $nav.practicePath) {
                 PracticeView(
                     languageSpace: languageSpace,
-                    entries: entries,
                     contentStore: contentStore,
-                    renderingForEntry: rendering(for:),
                     onLanguageSpaceAction: { presentedSheet = .languageSpaceSwitcher },
                     onSettingsAction: { navModel.push(.settingsList, on: .practice) },
                     onPractice: { entry in navModel.push(.practiceSentenceList(entry.id), on: .practice) },

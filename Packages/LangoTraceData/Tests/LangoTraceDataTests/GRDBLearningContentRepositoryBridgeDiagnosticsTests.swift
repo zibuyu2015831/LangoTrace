@@ -5,6 +5,19 @@ import Testing
 
 @Suite("Bridge read path diagnostics")
 struct GRDBLearningContentRepositoryBridgeDiagnosticsTests {
+    @MainActor
+    @Test("A progress refresh propagates storage failure so callers retain their snapshot")
+    func progressRefreshPropagatesFailure() async {
+        let bridge = GRDBLearningContentRepositoryBridge(
+            repository: FailingReadLearningContentRepository(),
+            diagnosticLogger: InMemoryDiagnosticLogger(),
+            clock: { Date(timeIntervalSince1970: 100) }
+        )
+        await #expect(throws: LearningContentRepositoryError.self) {
+            try await bridge.refreshedPracticeProgress(for: "space-1")
+        }
+    }
+
     @Test("entries read failure emits diagnostic event")
     func entriesReadFailureEmitsDiagnosticEvent() async throws {
         let repository = FailingReadLearningContentRepository()
@@ -167,6 +180,14 @@ private struct FailingReadLearningContentRepository: GRDBLearningContentReposito
     }
 
     func updateEntryBody(entryID _: String, spaceID _: String, body _: String) throws -> LearningEntry {
+        throw LearningContentRepositoryError.databaseUnavailable
+    }
+
+    func learningPracticeProgress(for _: String) throws -> [String: PracticeProgress] {
+        throw LearningContentRepositoryError.databaseUnavailable
+    }
+
+    func refreshedPracticeProgress(for _: String) async throws -> [String: PracticeProgress] {
         throw LearningContentRepositoryError.databaseUnavailable
     }
 

@@ -171,6 +171,26 @@ struct PracticeRouteSeedTests {
         #expect(projection.currentPosition <= projection.totalCount)
     }
 
+    @Test("Practice cards require a sentence and show consistent progress")
+    func cardRequiresSentencesAndReflectsProgress() throws {
+        let entry = makeEntry()
+        let progress = PracticeProgress(completedCount: 4, problemCount: 3)
+        #expect(PracticeEntryCardProjection.make(entry: entry, rendering: nil, progress: progress) == nil)
+        let empty = makeRendering(sentenceCount: 0)
+        #expect(PracticeEntryCardProjection.make(entry: entry, rendering: empty, progress: progress) == nil)
+        let rendering = makeRendering(sentenceCount: 2)
+        let card = try #require(PracticeEntryCardProjection.make(entry: entry, rendering: rendering, progress: progress))
+        #expect(card.completedCount == 2)
+        #expect(card.problemCount == 2)
+        #expect(card.statusText == localizedString("practice.entryCard.allPracticed"))
+        let partial = PracticeEntryCardProjection.make(
+            entry: entry, rendering: rendering, progress: PracticeProgress(completedCount: 1)
+        )
+        #expect(partial?.statusText == localizedString("practice.entryCard.inProgress"))
+        let fresh = PracticeEntryCardProjection.make(entry: entry, rendering: rendering, progress: .zero)
+        #expect(fresh?.statusText == EntryPracticeStatus.notStarted.displayLabel)
+    }
+
     @Test("Practice entry card projection has stable line limits")
     func practiceEntryCardProjectionHasStableLineLimits() {
         let projection = PracticeEntryCardProjection(
@@ -337,8 +357,9 @@ private func makeRendering(sentenceCount: Int) -> LearningRendering {
         providerLabel: "OpenAI",
         isMock: false,
         sourceEntryBodyHash: "source-hash",
-        sentences: (1 ... sentenceCount).map { index in
-            RenderingSentence(
+        sentences: (0 ..< sentenceCount).map { offset in
+            let index = offset + 1
+            return RenderingSentence(
                 id: "sentence-\(index)",
                 translation: index == 1 ? "我今天早上订了火车票。" : "译文 \(index)",
                 targetText: index == 1 ? "I booked the train this morning." : "Target sentence \(index).",

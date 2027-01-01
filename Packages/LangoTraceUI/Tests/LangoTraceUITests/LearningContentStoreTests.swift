@@ -109,7 +109,7 @@ struct LearningContentStoreTests {
             }
         )
 
-        #expect(await waitUntil { store.loadState == .ready })
+        #expect(await waitForLearningContent { store.loadState == .ready })
         #expect(await counter.value() == 1)
 
         store.ensureSeeded()
@@ -147,7 +147,7 @@ struct LearningContentStoreTests {
             }
         )
 
-        #expect(await waitUntil { store.loadState == .ready })
+        #expect(await waitForLearningContent { store.loadState == .ready })
         let secondEntry = try #require(store.entry(id: "second-entry"))
         #expect(await counter.value() == 1)
 
@@ -225,14 +225,14 @@ struct LearningContentStoreTests {
 
         await gate.waitForStart(number: 1)
         await gate.failCurrent()
-        #expect(await waitUntil { store.loadState == .failed })
+        #expect(await waitForLearningContent { store.loadState == .failed })
         #expect(store.entries.isEmpty)
 
         store.retryLoading()
         #expect(store.loadState == .loading)
         await gate.waitForStart(number: 2)
         await gate.succeedCurrent()
-        #expect(await waitUntil { store.loadState == .ready })
+        #expect(await waitForLearningContent { store.loadState == .ready })
         #expect(store.entry(id: "recovered-entry") != nil)
     }
 
@@ -653,7 +653,7 @@ struct LearningContentStoreTests {
     }
 }
 
-private func testLearningContentProjection(
+func testLearningContentProjection(
     entryID: String,
     targetText: String,
     practiceProgress: PracticeProgress = .zero
@@ -770,7 +770,7 @@ private actor ProjectionFailureSequence {
     }
 }
 
-private actor ProjectionLoadCallCounter {
+actor ProjectionLoadCallCounter {
     private var count = 0
 
     func increment() {
@@ -938,7 +938,7 @@ extension LearningContentStoreTests {
         #expect(store.sentenceAudioPlaybackState(for: sentence.id).activeKey != nil)
 
         updates.yield(.idle)
-        let didReset = await waitUntil {
+        let didReset = await waitForLearningContent {
             store.sentenceAudioPlaybackState(for: sentence.id) == .idle
         }
         #expect(didReset)
@@ -993,7 +993,7 @@ extension LearningContentStoreTests {
         let countAfterPlaying = changeCounter.value
 
         updates.yield(.idle)
-        let didPublishIdle = await waitUntil {
+        let didPublishIdle = await waitForLearningContent {
             store.sentenceAudioPlaybackState(for: sentence.id) == .idle
                 && changeCounter.value > countAfterPlaying
         }
@@ -1059,7 +1059,7 @@ private final class SentenceAudioPlaybackStateUpdateProbe: @unchecked Sendable {
 }
 
 @MainActor
-private func waitUntil(
+func waitForLearningContent(
     timeoutNanoseconds: UInt64 = 1_000_000_000,
     condition: @escaping () -> Bool
 ) async -> Bool {

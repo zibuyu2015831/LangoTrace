@@ -150,6 +150,69 @@ struct LearningContentProjectionReaderTests {
         #expect(projection.renderingsByEntryID.count == 1005)
     }
 
+    @Test("Compare progress refresh to rebuilding the same space",
+          .enabled(if: ProcessInfo.processInfo.environment["LANGOTRACE_BENCHMARK_PROGRESS"] == "1"))
+    func benchmarkProgressRefresh() async throws {
+        let dense = ProcessInfo.processInfo.environment["LANGOTRACE_BENCHMARK_PROGRESS_DENSE"] == "1"
+        let database = try AppDatabase.inMemory()
+        try await database.databaseQueue.write { db in
+            try insertSpace(id: "space-1", db: db)
+            for index in 0 ..< 1000 {
+                let id = "entry-\(index)"
+                let material = "material-\(index)"
+                try insertEntry(id: id, spaceID: "space-1", title: id, createdAt: Double(index), db: db)
+                try insertMaterial(id: material, entryID: id, spaceID: "space-1", isCurrent: true, db: db)
+                for position in 0 ..< 5 {
+                    try insertSentence(id: "\(id)-\(position)", materialID: material, position: position, db: db)
+                }
+                if dense || index.isMultiple(of: 10) {
+                    try db.execute(
+                        sql: """
+                        INSERT INTO practice_sessions (
+                            id, language_space_id, entry_id, learning_material_id, sentence_id,
+                            sentence_index, target_text_snapshot, target_text_hash, target_language_code,
+                            exercise_type, status, problem_marked, created_at, updated_at
+                        ) VALUES (?, 'space-1', ?, ?, ?, 0, 'Target 0', 'hash', 'en', 'shadowing', 'completed', 0, 1, 1)
+                        """,
+                        arguments: ["session-\(index)", id, material, "\(id)-0"]
+                    )
+                }
+            }
+            if dense {
+                try db.execute(sql: "UPDATE practice_sessions SET exercise_type = 'dictation', status = 'inProgress'")
+                try db.execute(sql: """
+                WITH RECURSIVE tries(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM tries WHERE n<5)
+                INSERT INTO practice_text_attempts (
+                    id, session_id, language_space_id, exercise_type, attempt_number, attempt_text,
+                    reference_text_snapshot, diff_difference_count, created_at
+                )
+                SELECT ps.id || '-' || n, ps.id, ps.language_space_id, 'dictation', n, 'Target', 'Target', 0, n
+                FROM practice_sessions ps CROSS JOIN tries
+                """)
+            }
+        }
+
+        let reader = LearningContentProjectionReader(database: database)
+        let repository = GRDBLearningContentRepository(database: database)
+        let clock = ContinuousClock()
+        var full: [Duration] = []
+        var progress: [Duration] = []
+        for iteration in 0 ... 7 {
+            let start = clock.now
+            let snapshot = try await reader.load(spaceID: "space-1")
+            let middle = clock.now
+            let counts = try await repository.refreshedPracticeProgress(for: "space-1")
+            let end = clock.now
+            #expect(counts.count == (dense ? 1000 : 100))
+            #expect(counts == snapshot.practiceProgressByEntryID)
+            if iteration > 0 {
+                full.append(middle - start)
+                progress.append(end - middle)
+            }
+        }
+        print("Median full snapshot \(full.sorted()[3]), progress only \(progress.sorted()[3])")
+    }
+
     @Test("Projection read failures emit a diagnostic event")
     func projectionReadFailureEmitsDiagnosticEvent() async throws {
         let database = try AppDatabase.inMemory()

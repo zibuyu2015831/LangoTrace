@@ -33,12 +33,20 @@ public protocol LearningContentRepository: AnyObject {
     /// Returns distinct completed and problem sentence counts for entries with
     /// current learning material in the given space.
     func learningPracticeProgress(for spaceID: String) -> [String: PracticeProgress]
+    @MainActor func refreshedPracticeProgress(for spaceID: String) async throws -> [String: PracticeProgress]
     /// Returns the rich per-sentence analysis for a material sentence by its
     /// position, or `nil` if absent. The backtranslation reference card (E5)
     /// reads this lazily on reveal; the lossy `RenderingSentence` projection
     /// cannot carry `naturalTranslation` / `literalTranslation` / `keyPoints`.
     /// Fully local, read-only.
     func sentenceAnalysis(materialID: String, sentenceIndex: Int) -> LearningSentenceAnalysis?
+}
+
+@MainActor
+public extension LearningContentRepository {
+    func refreshedPracticeProgress(for spaceID: String) async throws -> [String: PracticeProgress] {
+        learningPracticeProgress(for: spaceID)
+    }
 }
 
 public final class InMemoryLearningContentRepository: LearningContentRepository {
