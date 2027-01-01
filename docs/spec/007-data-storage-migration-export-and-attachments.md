@@ -229,7 +229,7 @@ E8 在 E7 `memory_items`（v26）的 review 列上落地本地固定间隔复习
 E10 Slice 1 落地本地明文导出/导入引擎（无新 migration，导出只读、导入仅跳过已有 ID）：
 
 - Core `ImportExport`：`PortableEntrySnapshot`/`PortableMemorySnapshot`/`ExportManifest`/`PortableExportPackage` + 确定性 SHA-256 payload checksum（按 id 排序，与行序无关）+ `formatVersion` 兼容门。
-- Data `GRDBLocalExportService`：`exportPackage(spaceID:)`/`exportPackageData` 导出 entries + deposited memory_items（用户主数据）；`preview`/`importPackage` verify-before-write（先校验受支持版本、校验和及内容，再同 ID 跳过合并）。明文开放格式，**无加密**——secrets 是排除而非保护（核心决策 9）；manifest `schemaVersion` 自动读取 `AppDatabase.currentSchemaVersion`，当前为 `v36`（informational），不会再与迁移头漂移。
+- Data `GRDBLocalExportService`：`exportPackage(spaceID:)`/`exportPackageData` 导出 entries + deposited memory_items（用户主数据）；`preview`/`importPackage` verify-before-write（先校验受支持版本、校验和及内容，再同 ID 跳过合并）。明文开放格式，**无加密**——secrets 是排除而非保护（核心决策 9）；manifest `schemaVersion` 自动读取 `AppDatabase.currentSchemaVersion`，当前为 `v37`（informational），不会再与迁移头漂移。
 - 排除保证（有测试断言导出 JSON 不含 keychain/secret/api_key）：凭证/Keychain 列、provider/TTS 配置、ai_request_logs 与 operation 摘要、search_index/向量/cache/tts artifacts 派生、app_state 设备本地。
 - **已落地的性能基础**：`GRDBLocalExportService.writeExportPackage` 在一个 `DatabaseReader.read` 快照内完成 checksum/count cursor pass 和 bounded JSON byte sink pass，保持 v1 checksum、manifest 和旧 Data API 兼容。
 - 预览与合并均检查 v1 格式、载荷校验和、清单计数、记录与记忆的空间归属、同类唯一 ID 和值域。空间、记录和记忆主键拒绝纯空白或含 NUL 的值。同类 ID 仍要求 Swift 字符串唯一，空间归属和来源引用还须按 SQLite 的 UTF-8 字节精确匹配。App 确认导入须绑定预览时的目标空间，写事务内复核空间有效，取消或中途失败回滚。导出仅保留本空间未删除来源，导入仅关联包内且目标空间有效的记录。来源已删除、包内缺失或 ID 被其他空间占用时，沉淀记忆独立保留。JSON 含私人正文，文件需妥善保管。
@@ -291,7 +291,7 @@ LM03-S2a 落地语伴聊天反哺的派生候选存储与产出证据前向接�
 
 - migration `v31_create_companion_reflux_infrastructure`，新表 `companion_memory_candidates`（**独立表，不改 `memory_candidates`**——后者 `entry_id`/`material_id` NOT NULL FK 物理排斥聊天来源行；改可空需 12 步整表重建，触碰学习内容主路径，故隔离，plan §D1）：
   - 列 `id` PK、`space_id` FK CASCADE、`thread_id` FK `companion_threads` CASCADE、`message_id` FK `companion_messages` **ON DELETE SET NULL**（弱链：删来源消息→候选存活、`message_id` 置 NULL）、`kind`（复用学习材料候选 5 值 CHECK）、`text`、`explanation_native`、`example_target`、`example_native`、`status`（CHECK 'candidate'）、`created_at`/`updated_at`。
-  - **派生数据分类（plan §D4）**：与 `memory_candidates` 一致，**无 sync/backup/export 策略列**——评审暂存、可复算（删 thread CASCADE / 重算 = 显式重新提取），local-only。主数据边界在「升级为记忆条目」（`learner_memory_facts`，已进可恢复备份）。备份恢复一致性：恢复后 `companion_messages`（主数据）在、`companion_memory_candidates`（派生）不在，用户可对保留对话重新显式提取——与 `memory_candidates` 删材料后需重新分析一致，属可接受降级。
+  - **派生数据分类（plan §D4）**：与 `memory_candidates` 一致，**无 sync/backup/export 策略列**——评审暂存、可复算（删 thread CASCADE / 重算 = 显式重新提取），local-only。用户显式加入复习时创建当前空间的 `memory_items` 快照。系统级 `learner_memory_facts` 只用于用户明确记住的生活事实。现有明文文件不含生活事实、语伴对话或候选，完整可恢复备份仍待实现。
 - **产出证据前向读接缝（交付物 B）**：`GRDBCompanionRepository.productionUtterances(spaceID:after:)` 只读既有 v30 列（`role='user'` 且行内 `detected_language == target_language_code`），**无新表、无迁移、无 ledger 常量、不改 band**；band 消费 = 后续演进片（备忘录 `docs/architecture/notes/2026-06-26-companion-reflux-production-signal-and-candidate-unification-notes.md`）。
 - **隐私边界**：提取 = 用户显式触发重发已存对话（同「重新分析」），非系统自动注入；capability `companionExtraction` 仅含 `companionConversation` 类目，无新外发类目，请求预览显式披露。Memory 注入 = LM03-S2b。
 
@@ -302,3 +302,7 @@ LM03-S2b-1 落地语伴 Memory 注入两层隐私控制的第二层（per-conver
 - migration `v32_create_companion_memory_toggle`：`ALTER TABLE companion_threads ADD COLUMN uses_learner_profile INTEGER NOT NULL DEFAULT 1`。每条既有 thread 默认「跟随全局 consent」（与 `CompanionThread.usesLearnerProfile` 的 `true` 默认一致）；为 0 时该会话无论全局 consent 如何都不注入 Memory。
 - **非派生、随会话主数据**：该列是 per-conversation 偏好，骑乘 `companion_threads` 既有 sync/backup/export 策略列（local-only、可恢复），不单列策略列。
 - **注入外发边界（决策 #10 首个系统自动注入实例）**：Memory 注入 = 系统自动外发，受**首次开启的一次性预览 + 全局关 + per-conversation 开关**三道控制（spec/008 §2）；注入前对**注入片段 + 历史回放 + 用户输入**统一 PII scrubbing（手机号 / 身份证号，outbound-only，**存原文、发脱敏**，不写 DB / 日志）。`learner_memory_facts` 仍 local-only 主数据、不新增任何同步 / 备份外发。
+
+## 2027-01-01 语伴生活事实读取
+
+`v37_add_companion_memory_index` 为未软删除且可见性为 global 的生活事实建立部分索引 `idx_companion_memory_recency(kind, created_at DESC, id DESC)`。索引不含正文，随单条删除和全局重置自动维护。语伴仅在通过授权后按类别各读至多五条，再轮选合计至多五条。同时间 ID 使用 SQLite 的 UTF-8 字节序决胜。画像总览保留原读取范围。此次迁移只改变索引和导出清单中的数据库版本信息。

@@ -65,7 +65,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 ### 4.1 App 启动和语言空间恢复
 
 1. SwiftUI App 先创建 `AppBootstrapState`，WindowGroup 和 macOS Settings 只显示轻量 loading / failed gate，不创建半初始化 environment 或 session。
-2. `AppBootstrapState` 在 utility detached task 中打开默认数据库位置并执行 v1–v36 migration，只把已打开的 `AppDatabase` 返回给 MainActor。
+2. `AppBootstrapState` 在 utility detached task 中打开默认数据库位置并执行 v1–v37 migration，只把已打开的 `AppDatabase` 返回给 MainActor。
 3. MainActor 使用 preopened database 组装完整 `AppEnvironment`，所有 repository / action 复用同一个 `DatabasePool`，随后原子发布 environment 和 `AppSessionState`。
 4. `AppSessionState.restoreLanguageSpaceAsync()` 在 ready graph 上继续以 utility detached task 读取当前语言空间和 active list，成功后提交 snapshot。
 5. `LaunchRoute.route(hasLanguageSpace:)` 决定进入 onboarding 或 main。数据库打开、migration 或恢复失败时，bootstrap / recovery 状态提供 retry，旧 generation 不能覆盖新尝试。数据库 opener task 会被保存、取消并串行等待，重复 retry 通过 request ID 合并，避免同一 SQLite 出现重叠 open / migration。
@@ -343,7 +343,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 - **定位**：决策 #10 **首个系统自动注入外发**实例——把用户系统级生活事实（`learner_memory_facts`）经受控选择 + PII 脱敏后注入语伴 system prompt，使语伴「记得」用户生活背景。与 S1「用户打字发送」、S2a「用户点提取重发已存对话」严格不同类。
 - **两层隐私控制**：① **全局三态 consent**（`CompanionMemoryConsent` notDecided/enabled/disabled，`UserDefaults`，非敏感）——授权 UX = **首次开启的一次性预览披露 + 全局关**（spec/008 §2 / ADR-008 §6，**非每次弹窗 / 非发送前拦截**，日常零摩擦）；`notDecided` 期间不注入；② **per-conversation 开关**（v32 `companion_threads.uses_learner_profile` DEFAULT 1）。
 - **注入门权威判定**：落 App 端 `companionSend` async——`CompanionInjectionGate.shouldInject(consent:threadUsesProfile:)`（纯函数四态可测）；consent 最后一刻读 `UserDefaults`、toggle 读自同一 thread 行；UI store `canInjectMemory` 仅呈现、非外发授权 source of truth。
-- **数据流**：consent+toggle 门开 → `GRDBLearnerContextProvider.memoryFacts(.global)` → `CompanionMemorySelection.select`（时近性 + 种类配额 top-5、不读 salience、仅 .global、LearnerModel 纯函数）→ `.text` → `CompanionConversationEngine`（新 `scrub` seam = `PIIScrubber.scrub`）对**注入片段 + 历史回放 + 用户输入**统一 outbound 脱敏 → `CompanionPromptRegistry.systemPrompt(memoryContext:)` delimiter `<<<MEMORY>>>` 包裹（引用非指令，`.memoryGroundedContext` directive 结构可测）。**持久化存原文，仅 outbound 脱敏**。
+- **数据流**：consent+toggle 门开 → `GRDBLearnerContextProvider.companionMemoryFacts()`（一次快照，按 v37 部分索引每类最多读 5 条，最多 20 条）→ `CompanionMemorySelection.select`（时近性 + 种类配额 top-5、不读 salience、仅 .global、LearnerModel 纯函数）→ `.text` → `CompanionConversationEngine`（新 `scrub` seam = `PIIScrubber.scrub`）对**注入片段 + 历史回放 + 用户输入**统一 outbound 脱敏 → `CompanionPromptRegistry.systemPrompt(memoryContext:)` delimiter `<<<MEMORY>>>` 包裹（引用非指令，`.memoryGroundedContext` directive 结构可测）。**持久化存原文，仅 outbound 脱敏**。
 - **诚实披露**：新 capability `.companionConversation` + 新 included descriptor `.curatedLearnerMemory`；`.longTermMemory` **保持全局 always-excluded 恒真**（原始全量长期记忆库不外发）；一次性预览（`CompanionMemoryPreviewModel`，**不复用绑 entry 的 `RequestPreviewCardModel`**）同时展示「发：curated 子集」与「不发：完整记忆库 / 照片 / 录音」。
 - **band 红线隔离**：注入只读 `learner_memory_facts`，**不碰 band derive() / 不读 AI 难度 / learning_text**；守卫 `CompanionMemoryInjectionBandGuardTests`（选择层源无 band 机器 + 注入路径后 band 不变）。
 - **PII scrubbing v1**：手机号（`1[3-9]\d{9}`）+ 身份证号（18 位末位 X/数字），确定性正则、中性母语占位、outbound-only、不入日志。剩余风险：国际号 / 邮箱 / 地址 / 误杀练习数字（「宁少杀勿多杀」）。
@@ -387,7 +387,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 
 本轮审查在不改变本地优先和 Provider 隐私边界的前提下，完成以下低风险收敛：
 
-- `AppDatabase.currentSchemaVersion` 统一作为导出 manifest 的 schema 事实源，当前迁移头为 `v36`。持久数据库启用 WAL、5 秒 busy timeout、外键、`synchronous=NORMAL`、有界 WAL checkpoint 和 journal size，内存数据库保持独立配置。
+- `AppDatabase.currentSchemaVersion` 统一作为导出 manifest 的 schema 事实源，当前迁移头为 `v37`。持久数据库启用 WAL、5 秒 busy timeout、外键、`synchronous=NORMAL`、有界 WAL checkpoint 和 journal size，内存数据库保持独立配置。
 - 新增 guarded hot-read indexes，覆盖阅读文档列表、练习文本尝试、AI 日志、诊断事件、memory 列表 / due、当前 learning material、阅读 source anchor、生命周期、AI operation 和语伴消息。
 - 阅读文档列表改用元数据窄投影，标签和合集改为按文档集合批量预取。全文正文不会在列表查询中载入。
 - FTS 先按 `object_kind`、rank 和 rowid 在 SQL 内选出每组前 `perGroupLimit` 个行号，再取标题、正文和定位信息。短词 LIKE 以 rowid 顺序用游标逐条读取，每组满额后跳过该组的映射，全部组满额即停止。缺组或无命中仍可能扫描整个空间。索引重建时通过 cursor 读取 entries、active deposited memory 和当前 active 文档结构，并排除历史 `structure_version`。v36 通过 `search_index_space_state` 和 SQLite source-revision triggers 让搜索面板在打开和每次有效查询时检查有效空间与索引版本。仅版本失配或状态缺失时转入写事务，再次检查后按需重建。查询不复用过期索引，同一 store 的重复 prepare 不启动重复写任务，准备失败显示 Retry。导入仅新增记忆时，下一次打开搜索也会按当前空间修订号更新。重复导入跳过已有 ID，不触发无效更新。
