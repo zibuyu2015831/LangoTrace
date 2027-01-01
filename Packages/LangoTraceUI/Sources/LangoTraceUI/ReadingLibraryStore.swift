@@ -199,6 +199,18 @@ final class ReadingLibraryStore: ObservableObject {
         }
     }
 
+    /// Records a system file-picker result without allowing a callback from an
+    /// older language-space session to overwrite the current import state.
+    /// User cancellation is a neutral outcome and does not show an error.
+    func handleFileImportFailure(for session: Int, error: Error) {
+        guard session == spaceGeneration else { return }
+        if let cocoaError = error as? CocoaError, cocoaError.code == .userCancelled {
+            importState = .idle
+        } else {
+            importState = .failed
+        }
+    }
+
     private func performImport(
         prepare: (LanguageSpacePreview) async throws -> ReadingInlineDocumentImportInput
     ) async throws {
