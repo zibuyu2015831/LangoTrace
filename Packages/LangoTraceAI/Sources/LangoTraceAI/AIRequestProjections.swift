@@ -32,13 +32,14 @@ public extension AIRequestPreviewProjection {
     /// exists). Content categories live here so both paths stay in sync.
     static func learningMaterialGeneration(
         endpoint: AIProviderEndpointInput,
-        lengthBucket: AIRequestLengthBucket
+        lengthBucket: AIRequestLengthBucket,
+        promptID: String = LearningMaterialPromptRegistry.generationPromptID
     ) -> AIRequestPreviewProjection {
         AIRequestPreviewProjection(
             capability: .learningMaterialGeneration,
             providerPresetID: endpoint.providerPresetID,
             modelName: endpoint.modelName,
-            promptID: LearningMaterialPromptRegistry.generationPromptID,
+            promptID: promptID,
             promptVersion: LearningMaterialPromptRegistry.promptVersion,
             lengthBucket: lengthBucket,
             includedContent: [.currentEntryBody],
@@ -179,7 +180,11 @@ public extension LearningMaterialServiceGenerationRequest {
     /// Projection for a generation request (builds learning material from the
     /// current entry body).
     func previewProjection() -> AIRequestPreviewProjection {
-        .learningMaterialGeneration(endpoint: endpoint, lengthBucket: AIRequestLengthBucket(lengthBucket))
+        .learningMaterialGeneration(
+            endpoint: endpoint,
+            lengthBucket: AIRequestLengthBucket(lengthBucket),
+            promptID: promptPresetID
+        )
     }
 
     /// Non-sensitive log row for this request's outcome.
@@ -188,7 +193,7 @@ public extension LearningMaterialServiceGenerationRequest {
             operationID: operationID,
             endpoint: endpoint,
             lengthBucket: lengthBucket,
-            promptID: LearningMaterialPromptRegistry.generationPromptID
+            promptID: promptPresetID
         ).makeLogEntry(id: id, outcome: outcome, createdAt: createdAt)
     }
 }
@@ -201,7 +206,7 @@ public extension LearningMaterialServiceAnalysisRequest {
             capability: .learningMaterialGeneration,
             providerPresetID: endpoint.providerPresetID,
             modelName: endpoint.modelName,
-            promptID: LearningMaterialPromptRegistry.analysisPromptID,
+            promptID: promptPresetID,
             promptVersion: LearningMaterialPromptRegistry.promptVersion,
             lengthBucket: AIRequestLengthBucket(lengthBucket),
             includedContent: [.currentLearningText],
@@ -214,7 +219,7 @@ public extension LearningMaterialServiceAnalysisRequest {
             operationID: operationID,
             endpoint: endpoint,
             lengthBucket: lengthBucket,
-            promptID: LearningMaterialPromptRegistry.analysisPromptID
+            promptID: promptPresetID
         ).makeLogEntry(id: id, outcome: outcome, createdAt: createdAt)
     }
 }

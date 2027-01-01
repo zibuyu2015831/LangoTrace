@@ -15,7 +15,7 @@ public struct LearningMaterialServiceGenerationRequest: Sendable {
         input: LearningMaterialGenerationInput,
         operationID: DiagnosticOperationID,
         lengthBucket: LearningMaterialEstimatedTokenBucket,
-        promptPresetID: String = LearningMaterialPromptRegistry.generationPromptID
+        promptPresetID: String? = nil
     ) {
         self.endpoint = endpoint
         self.plaintextSecret = plaintextSecret
@@ -23,6 +23,8 @@ public struct LearningMaterialServiceGenerationRequest: Sendable {
         self.operationID = operationID
         self.lengthBucket = lengthBucket
         self.promptPresetID = promptPresetID
+            ?? input.promptPresetID
+            ?? LearningMaterialPromptRegistry.generationPromptID
     }
 }
 
@@ -40,7 +42,7 @@ public struct LearningMaterialServiceAnalysisRequest: Sendable {
         input: LearningMaterialAnalysisInput,
         operationID: DiagnosticOperationID,
         lengthBucket: LearningMaterialEstimatedTokenBucket,
-        promptPresetID: String = LearningMaterialPromptRegistry.analysisPromptID
+        promptPresetID: String? = nil
     ) {
         self.endpoint = endpoint
         self.plaintextSecret = plaintextSecret
@@ -48,6 +50,8 @@ public struct LearningMaterialServiceAnalysisRequest: Sendable {
         self.operationID = operationID
         self.lengthBucket = lengthBucket
         self.promptPresetID = promptPresetID
+            ?? input.promptPresetID
+            ?? LearningMaterialPromptRegistry.analysisPromptID
     }
 }
 

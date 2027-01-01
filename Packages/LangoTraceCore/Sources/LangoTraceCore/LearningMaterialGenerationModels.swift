@@ -507,6 +507,7 @@ public struct LearningMaterialGenerationInput: Equatable, Sendable {
     public var targetLanguageCode: String
     public var proficiencyLevelCode: String
     public var promptMode: LearningMaterialPromptMode
+    public var promptPresetID: String?
 
     public init(
         entryID: String,
@@ -516,7 +517,8 @@ public struct LearningMaterialGenerationInput: Equatable, Sendable {
         nativeLanguageCode: String,
         targetLanguageCode: String,
         proficiencyLevelCode: String,
-        promptMode: LearningMaterialPromptMode
+        promptMode: LearningMaterialPromptMode,
+        promptPresetID: String? = nil
     ) {
         self.entryID = entryID
         self.spaceID = spaceID
@@ -526,6 +528,7 @@ public struct LearningMaterialGenerationInput: Equatable, Sendable {
         self.targetLanguageCode = targetLanguageCode
         self.proficiencyLevelCode = proficiencyLevelCode
         self.promptMode = promptMode
+        self.promptPresetID = promptPresetID
     }
 }
 
@@ -535,19 +538,22 @@ public struct LearningMaterialAnalysisInput: Equatable, Sendable {
     public var nativeLanguageCode: String
     public var targetLanguageCode: String
     public var proficiencyLevelCode: String
+    public var promptPresetID: String?
 
     public init(
         materialID: String,
         learningText: String,
         nativeLanguageCode: String,
         targetLanguageCode: String,
-        proficiencyLevelCode: String
+        proficiencyLevelCode: String,
+        promptPresetID: String? = nil
     ) {
         self.materialID = materialID
         self.learningText = learningText
         self.nativeLanguageCode = nativeLanguageCode
         self.targetLanguageCode = targetLanguageCode
         self.proficiencyLevelCode = proficiencyLevelCode
+        self.promptPresetID = promptPresetID
     }
 }
 

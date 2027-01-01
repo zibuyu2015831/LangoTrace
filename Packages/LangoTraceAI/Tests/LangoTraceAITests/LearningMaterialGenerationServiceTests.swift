@@ -3,6 +3,48 @@ import LangoTraceAI
 import LangoTraceCore
 import Testing
 
+@Test("learning material service requests inherit a preset id from their input")
+func learningMaterialServiceRequestsInheritPresetIDFromInput() {
+    var generationInput = sampleGenerationInput(sourceText: "今天下雨。")
+    generationInput.promptPresetID = "builtin.learning_material.generate.v1"
+    let generationRequest = LearningMaterialServiceGenerationRequest(
+        endpoint: endpoint(adapterKind: .openAICompatibleChat),
+        plaintextSecret: "sk-test-secret",
+        input: generationInput,
+        operationID: DiagnosticOperationID(rawValue: "op-input-preset"),
+        lengthBucket: .short
+    )
+
+    let analysisInput = LearningMaterialAnalysisInput(
+        materialID: "material-1",
+        learningText: "It is raining today.",
+        nativeLanguageCode: "zh-Hans",
+        targetLanguageCode: "en",
+        proficiencyLevelCode: "b1",
+        promptPresetID: "builtin.learning_material.analyze_current_text.v1"
+    )
+    let analysisRequest = LearningMaterialServiceAnalysisRequest(
+        endpoint: endpoint(adapterKind: .openAICompatibleChat),
+        plaintextSecret: "sk-test-secret",
+        input: analysisInput,
+        operationID: DiagnosticOperationID(rawValue: "op-input-analysis-preset"),
+        lengthBucket: .short
+    )
+
+    #expect(generationRequest.promptPresetID == generationInput.promptPresetID)
+    #expect(analysisRequest.promptPresetID == analysisInput.promptPresetID)
+
+    let explicitRequest = LearningMaterialServiceGenerationRequest(
+        endpoint: endpoint(adapterKind: .openAICompatibleChat),
+        plaintextSecret: "sk-test-secret",
+        input: generationInput,
+        operationID: DiagnosticOperationID(rawValue: "op-explicit-preset"),
+        lengthBucket: .short,
+        promptPresetID: "explicit.preset"
+    )
+    #expect(explicitRequest.promptPresetID == "explicit.preset")
+}
+
 @Test("Learning material prompt registry renders stable generation prompt contract")
 func learningMaterialPromptRegistryRendersGenerationPromptContract() {
     let prompt = LearningMaterialPromptRegistry.generatePrompt(

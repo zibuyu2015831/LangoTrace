@@ -9,6 +9,26 @@ import Testing
 /// drift from what is sent.
 @Suite("AI request preview projection")
 struct AIRequestPreviewProjectionTests {
+    @Test("learning material preview and log keep the request preset id")
+    func learningMaterialPreviewAndLogKeepRequestPresetID() {
+        var input = sampleGenerationInput(sourceText: "今天下雨。")
+        input.promptPresetID = LearningMaterialPromptRegistry.generationPromptID
+        let request = LearningMaterialServiceGenerationRequest(
+            endpoint: endpoint(adapterKind: .openAICompatibleChat),
+            plaintextSecret: nil,
+            input: input,
+            operationID: DiagnosticOperationID(rawValue: "op-preview-preset"),
+            lengthBucket: .short
+        )
+
+        #expect(request.previewProjection().promptID == input.promptPresetID)
+        #expect(request.makeLogEntry(
+            id: "log-1",
+            outcome: .success,
+            createdAt: Date(timeIntervalSince1970: 100)
+        ).promptID == input.promptPresetID)
+    }
+
     private func generationRequest(sourceText: String = "hello") -> LearningMaterialServiceGenerationRequest {
         LearningMaterialServiceGenerationRequest(
             endpoint: endpoint(adapterKind: .openAICompatibleChat),

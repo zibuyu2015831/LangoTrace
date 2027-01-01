@@ -900,7 +900,7 @@ private func makeLearningMaterialGenerationActions(
                         operationID: operationID,
                         endpoint: nil,
                         bucket: bucket,
-                        promptID: LearningMaterialPromptRegistry.generationPromptID,
+                        promptID: input.promptPresetID ?? LearningMaterialPromptRegistry.generationPromptID,
                         outcome: .failed(.providerNotConfigured)
                     )
                     return .failed(.providerNotConfigured)
@@ -950,7 +950,7 @@ private func makeLearningMaterialGenerationActions(
                     operationID: operationID,
                     endpoint: endpoint,
                     bucket: bucket,
-                    promptID: LearningMaterialPromptRegistry.generationPromptID,
+                    promptID: input.promptPresetID ?? LearningMaterialPromptRegistry.generationPromptID,
                     outcome: .success
                 )
                 return .generated(material)
@@ -968,7 +968,7 @@ private func makeLearningMaterialGenerationActions(
                     operationID: operationID,
                     endpoint: nil,
                     bucket: bucket,
-                    promptID: LearningMaterialPromptRegistry.generationPromptID,
+                    promptID: input.promptPresetID ?? LearningMaterialPromptRegistry.generationPromptID,
                     outcome: AIRequestLogRecorder.outcome(for: error.category)
                 )
                 return .failed(error.category)
@@ -990,7 +990,7 @@ private func makeLearningMaterialGenerationActions(
                     operationID: operationID,
                     endpoint: nil,
                     bucket: bucket,
-                    promptID: LearningMaterialPromptRegistry.generationPromptID,
+                    promptID: input.promptPresetID ?? LearningMaterialPromptRegistry.generationPromptID,
                     outcome: .failed(AIRequestLogFailureBucket(category))
                 )
                 return .failed(category)
@@ -1008,7 +1008,7 @@ private func makeLearningMaterialGenerationActions(
                     operationID: operationID,
                     endpoint: nil,
                     bucket: bucket,
-                    promptID: LearningMaterialPromptRegistry.generationPromptID,
+                    promptID: input.promptPresetID ?? LearningMaterialPromptRegistry.generationPromptID,
                     outcome: .failed(.unknown)
                 )
                 return .failed(.unknown)
@@ -1041,7 +1041,7 @@ private func makeLearningMaterialGenerationActions(
                         kind: .analyze,
                         bucket: bucket,
                         createdAt: Date(),
-                        promptID: LearningMaterialPromptRegistry.analysisPromptID
+                        promptID: input.promptPresetID ?? LearningMaterialPromptRegistry.analysisPromptID
                     )
                 )
                 guard let profile = try await configurationRepository.loadDefaultProfile(),
@@ -1054,14 +1054,14 @@ private func makeLearningMaterialGenerationActions(
                         entryID: existingMaterial.entryID,
                         kind: .analyze,
                         bucket: bucket,
-                        promptID: LearningMaterialPromptRegistry.analysisPromptID,
+                        promptID: input.promptPresetID ?? LearningMaterialPromptRegistry.analysisPromptID,
                         repository: learningRepository
                     )
                     await aiRequestLogRecorder.recordLearningMaterial(
                         operationID: operationID,
                         endpoint: nil,
                         bucket: bucket,
-                        promptID: LearningMaterialPromptRegistry.analysisPromptID,
+                        promptID: input.promptPresetID ?? LearningMaterialPromptRegistry.analysisPromptID,
                         outcome: .failed(.providerNotConfigured)
                     )
                     return .failed(.providerNotConfigured)
@@ -1093,7 +1093,7 @@ private func makeLearningMaterialGenerationActions(
                         kind: .analyze,
                         status: .succeeded,
                         failureCategory: nil,
-                        promptID: LearningMaterialPromptRegistry.analysisPromptID,
+                        promptID: input.promptPresetID ?? LearningMaterialPromptRegistry.analysisPromptID,
                         promptVersion: LearningMaterialPromptRegistry.promptVersion,
                         providerProfileID: existingMaterial.metadata.providerProfileID,
                         providerEndpointID: existingMaterial.metadata.providerEndpointID,
@@ -1110,7 +1110,7 @@ private func makeLearningMaterialGenerationActions(
                     operationID: operationID,
                     endpoint: endpoint,
                     bucket: bucket,
-                    promptID: LearningMaterialPromptRegistry.analysisPromptID,
+                    promptID: input.promptPresetID ?? LearningMaterialPromptRegistry.analysisPromptID,
                     outcome: .success
                 )
                 return .generated(material)
@@ -1122,14 +1122,14 @@ private func makeLearningMaterialGenerationActions(
                     materialID: input.materialID,
                     kind: .analyze,
                     bucket: bucket,
-                    promptID: LearningMaterialPromptRegistry.analysisPromptID,
+                    promptID: input.promptPresetID ?? LearningMaterialPromptRegistry.analysisPromptID,
                     repository: GRDBLearningContentRepository(database: databaseFactory.database())
                 )
                 await aiRequestLogRecorder.recordLearningMaterial(
                     operationID: operationID,
                     endpoint: nil,
                     bucket: bucket,
-                    promptID: LearningMaterialPromptRegistry.analysisPromptID,
+                    promptID: input.promptPresetID ?? LearningMaterialPromptRegistry.analysisPromptID,
                     outcome: AIRequestLogRecorder.outcome(for: error.category)
                 )
                 return .failed(error.category)
@@ -1145,14 +1145,14 @@ private func makeLearningMaterialGenerationActions(
                     materialID: input.materialID,
                     kind: .analyze,
                     bucket: bucket,
-                    promptID: LearningMaterialPromptRegistry.analysisPromptID,
+                    promptID: input.promptPresetID ?? LearningMaterialPromptRegistry.analysisPromptID,
                     repository: GRDBLearningContentRepository(database: databaseFactory.database())
                 )
                 await aiRequestLogRecorder.recordLearningMaterial(
                     operationID: operationID,
                     endpoint: nil,
                     bucket: bucket,
-                    promptID: LearningMaterialPromptRegistry.analysisPromptID,
+                    promptID: input.promptPresetID ?? LearningMaterialPromptRegistry.analysisPromptID,
                     outcome: .failed(AIRequestLogFailureBucket(category))
                 )
                 return .failed(category)
@@ -1164,14 +1164,14 @@ private func makeLearningMaterialGenerationActions(
                     materialID: input.materialID,
                     kind: .analyze,
                     bucket: bucket,
-                    promptID: LearningMaterialPromptRegistry.analysisPromptID,
+                    promptID: input.promptPresetID ?? LearningMaterialPromptRegistry.analysisPromptID,
                     repository: GRDBLearningContentRepository(database: databaseFactory.database())
                 )
                 await aiRequestLogRecorder.recordLearningMaterial(
                     operationID: operationID,
                     endpoint: nil,
                     bucket: bucket,
-                    promptID: LearningMaterialPromptRegistry.analysisPromptID,
+                    promptID: input.promptPresetID ?? LearningMaterialPromptRegistry.analysisPromptID,
                     outcome: .failed(.unknown)
                 )
                 return .failed(.unknown)
