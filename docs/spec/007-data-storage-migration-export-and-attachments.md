@@ -234,17 +234,17 @@ E8 在 E7 `memory_items`（v26）的 review 列上落地本地固定间隔复习
 
 E10 Slice 1 落地本地明文导出/导入引擎（无新 migration，导出只读、导入仅跳过已有 ID）：
 
-- Core `ImportExport`：`PortableEntrySnapshot`/`PortableMemorySnapshot`/`ExportManifest`/`PortableExportPackage` + 确定性 SHA-256 payload checksum（按 id 排序，与行序无关）+ `formatVersion` 兼容门。
-- Data `GRDBLocalExportService`：`exportPackage(spaceID:)`/`exportPackageData` 导出 entries + deposited memory_items（用户主数据）；`preview`/`importPackage` verify-before-write（先校验受支持版本、校验和及内容，再同 ID 跳过合并）。明文开放格式，**无加密**——secrets 是排除而非保护（核心决策 9）；manifest `schemaVersion` 自动读取 `AppDatabase.currentSchemaVersion`，当前为 `v37`（informational），不会再与迁移头漂移。
+- Core `ImportExport`：`PortableEntrySnapshot`/`PortableMemorySnapshot`/`PortableReadingDocumentSnapshot`/`ExportManifest`/`PortableExportPackage` + 确定性 SHA-256 payload checksum（按 id 排序，与行序无关）+ `formatVersion` 兼容门。
+- Data `GRDBLocalExportService`：`exportPackage(spaceID:)`/`exportPackageData` 导出 entries、deposited memory_items 和 inline TXT / Markdown reading documents（用户主数据）；`preview`/`importPackage` verify-before-write（先校验受支持版本、校验和及内容，再同 ID 跳过合并）。明文开放格式，**无加密**——secrets 是排除而非保护（核心决策 9）；manifest `schemaVersion` 自动读取 `AppDatabase.currentSchemaVersion`，当前为 `v40`（informational），不会再与迁移头漂移。
 - 排除保证（有测试断言导出 JSON 不含 keychain/secret/api_key）：凭证/Keychain 列、provider/TTS 配置、ai_request_logs 与 operation 摘要、search_index/向量/cache/tts artifacts 派生、app_state 设备本地。
 - **已落地的性能基础**：`GRDBLocalExportService.writeExportPackage` 在一个 `DatabaseReader.read` 快照内完成 checksum/count cursor pass 和 bounded JSON byte sink pass，保持 v1 checksum、manifest 和旧 Data API 兼容。
 - 接收文件字节的接口均检查所选格式、载荷校验和、清单计数、记录与记忆的空间归属、同类唯一 ID 和值域。空间、记录和记忆主键拒绝纯空白或含 NUL 的值。同类 ID 仍要求 Swift 字符串唯一，空间归属和来源引用还须按 SQLite 的 UTF-8 字节精确匹配。App 确认导入须绑定预览时的目标空间，写事务内复核空间有效，取消或中途失败回滚。导出仅保留本空间未删除来源，导入仅关联包内且目标空间有效的记录。来源已删除、包内缺失或 ID 被其他空间占用时，沉淀记忆独立保留。JSON 含私人正文，文件需妥善保管。
-- iPhone 设置、iPad 和 macOS 工作台共用原生文件面板。双向 32 MiB 上限防止全包 JSON 预览占用无界内存。确认前在只读快照内按类别统计新增和跳过数量，已软删除和被其他空间占用的 ID 均计为跳过，不展示冲突记录详情。无新增时不保留待确认文件且不执行写入。有新增时由面板持有一次性确认操作，绑定已校验的新增内容、已占用 ID、目标数据库、空间、模式和预估。跳过的正文与进度无需保留。确认不再接收文件或目标参数，不重新解码。等待期间不持有事务或全局缓存。确认开始即取走操作，失败后必须重新预览。App 的一次性确认在写事务中按表复核全部跳过的 ID 仍然存在，只对预计新增项尝试插入。旧冲突消失或有新的 ID 冲突时均回滚并要求重新预览，即使总数没变。此检查固定新增与跳过的 ID 集合，不锁定原有正文和来源状态。直接传字节的底层导入接口没有绑定预览，仅按传入的预计汇总量检查。空间不匹配拒绝导入，退出或取消清除内存状态。v1、v2 不包含附件、学习材料和复习进度。用这两种格式新导入的记忆按新项目进入复习。
-- **deferred**（见 `docs/architecture/notes/2026-06-18-export-backup-deferred-slices.md`）：附件文件打包、加密/口令备份包（依赖不存在的 KDF/安全存储）、其余主数据表（learning materials/reading/practice）导出和流式 import。
+- iPhone 设置、iPad 和 macOS 工作台共用原生文件面板。双向 32 MiB 上限防止全包 JSON 预览占用无界内存。确认前在只读快照内按类别统计新增和跳过数量，已软删除和被其他空间占用的 ID 均计为跳过，不展示冲突记录详情。无新增时不保留待确认文件且不执行写入。有新增时由面板持有一次性确认操作，绑定已校验的新增内容、已占用 ID、目标数据库、空间、模式和预估。跳过的正文与进度无需保留。确认不再接收文件或目标参数，不重新解码。等待期间不持有事务或全局缓存。确认开始即取走操作，失败后必须重新预览。App 的一次性确认在写事务中按表复核全部跳过的 ID 仍然存在，只对预计新增项尝试插入。旧冲突消失或有新的 ID 冲突时均回滚并要求重新预览，即使总数没变。此检查固定新增与跳过的 ID 集合，不锁定原有正文和来源状态。直接传字节的底层导入接口没有绑定预览，仅按传入的预计汇总量检查。空间不匹配拒绝导入，退出或取消清除内存状态。v1、v2 不包含附件、学习材料和复习卡进度。用这两种格式新导入的记忆按新项目进入复习。
+- **deferred**（见 `docs/architecture/notes/2026-06-18-export-backup-deferred-slices.md`）：附件文件打包、加密/口令备份包（依赖不存在的 KDF/安全存储）、其余主数据表（learning materials/practice）导出和流式 import。阅读文档当前已纳入内联 TXT / Markdown 主数据和阅读位置，managed file 与组织关系仍保留在后续切片。
 
 ### 换机文件 v2（2027-01-01）
 
-- 默认同空间模式继续读写 v1。仅显式选择换机模式才可生成或合并 v2，两个模式不可相互回退。v2 同样只含个人记录和已沉淀记忆，额外包含来源母语与目标语代码。文件没有密码，用户应自行保管且仅导入可信来源。
+- 默认同空间模式继续读写 v1。仅显式选择换机模式才可生成或合并 v2，两个模式不可相互回退。v2 含个人记录、已沉淀记忆和符合范围的内联阅读文档，额外包含来源母语与目标语代码。文件没有密码，用户应自行保管且仅导入可信来源。
 - 在来源快照内取语言对。校验值为 JSON 字符串数组 `["LangoTrace-v2", spaceID, native, target, v1PayloadChecksum]` 的 UTF-8 SHA-256 小写十六进制值，使用 Foundation JSONEncoder 默认转义。该校验只用于发现意外损坏，不能认证来源。语言代码必须受支持且不同。
 - 预览和确认均显式指定目标空间。v2 要求预览统计，写入事务内重新验证空间活跃、母语和目标语方向完全匹配、计数不变。只有空间 ID 被重映射。记录与记忆 ID 保持稳定，已有 ID 一律跳过，来源仅允许关联包内且在目标空间有效的记录。设备间重复搬移不会覆盖本地修改。
 - 不自动创建空间，不更改当前空间，不导入另一空间的复习记录。换机文件不具备完整恢复、合并修订、附件打包或持续同步能力。
@@ -256,6 +256,12 @@ E10 Slice 1 落地本地明文导出/导入引擎（无新 migration，导出只
 - 携带当前状态 `state`、间隔阶梯 `rung`、下次复习时间 `dueAt`、最近复习时间 `lastReviewedAt`、答题次数 `count` 和掌握时间 `masteredAt`。日期使用 Unix 秒，可空日期省略，保留原时刻。仅接受公元 1 至 9999 年，次数为非负 32 位有符号整数，阶梯为当前调度器的有效下标，正阶梯必须有多于阶梯下标的答题次数。
 - 新卡为零阶、零次、无日期。复习中必须有到期与最近复习时间，不能有掌握时间。已掌握卡无到期时间，掌握时间与最近复习时间相同，阶梯为零或最后一阶。手动掌握和恢复允许零次答题。仅新增卡恢复进度，不覆盖本机同 ID 卡或复活已删除卡，不重建逐次作答历史。
 - 沿用换机语言对检查、显式确认、按 ID 复核冲突和原子回滚。源进度异常在第一轮扫描报错，不输出残缺包。文件仍为明文，时间和状态属于个人学习数据。完整备份还需处理附件、其他主数据和系统级画像。
+
+### 阅读文档便携传输（2027-01-02）
+
+- `PortableReadingDocumentSnapshot` 将当前空间内 `inline` 的 `pastedText`、`plainText` 和 `markdown` 阅读文档正文、目标语言、内容 / 结构版本与阅读位置纳入现有 JSON package。导出仍只读取 active 文档，并把阅读文档计数加入 manifest 与确定性校验和。
+- 导入沿用预览、同 ID 跳过、写事务内复核和原子回滚。新文档保留稳定 ID，导入后在同一事务重建结构块、句子和本地阅读搜索索引，再恢复进度锚点。managed file、PDF、EPUB、HTML、收藏夹、标签、合集、selection anchor、附件、TTS / AI 缓存和凭证继续排除。
+- 旧 package 缺少 `readingDocuments` 或 `readingDocumentCount` 时按空集合与零计数读取，保持既有 v1 / v2 / v3 文件兼容。该切片不改变导出文件大小上限，也不把搜索索引当作可迁移数据。
 
 ## 变更记录补充：学习者模型 Memory 层落地（LM02 Slice 1，2026-06-25）
 

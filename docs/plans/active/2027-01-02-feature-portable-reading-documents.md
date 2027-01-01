@@ -34,6 +34,19 @@
 
 `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'LocalExportServiceReadingTests|LocalExportServiceTests'`
 
+## 实施记录
+
+- Core 已新增 `PortableReadingDocumentSnapshot`、manifest / package 兼容字段、reading checksum 和导入结果计数。
+- Data 已将 active inline TXT / Markdown 文档接入非流式与流式导出、预览、冲突跳过和事务导入。导入保留稳定 ID，在同一事务重建结构、句子与阅读搜索索引，并恢复阅读位置。
+- UI 导入汇总已计入新增和跳过的阅读文档数量。
+- 已通过 `PortableReadingDocumentSnapshotTests`、`ImportExportTests`、`LocalExportServiceReadingTests` 和现有 `LocalExportServiceTests`。本地只执行聚焦包测试，未运行耗时的全量验证脚本。
+
+## 自审核结论补充
+
+- 关键失败面已覆盖空正文、非法来源格式、非法进度、managed file 排除、旧 package 默认空集合、校验和、同 ID 冲突和导入后续读位置恢复。
+- 迁移模式复用既有校验和与空间语言对边界，未新增跨空间隐式导入路径。
+- 剩余风险是 UI 文件面板没有独立新增阅读文档展示文案，现有汇总沿用总计。附件和组织关系仍按范围延期。
+
 ## 数据与隐私边界
 
 正文是用户私有主数据，只有用户显式点击导出时进入本地 JSON 文件。凭证、AI 请求、派生搜索索引、媒体资产和附件不进入导出。导入前继续显示计数与冲突估算，确认后在单个数据库事务中写入。
