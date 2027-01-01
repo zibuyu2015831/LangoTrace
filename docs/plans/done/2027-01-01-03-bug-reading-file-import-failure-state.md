@@ -1,6 +1,6 @@
 # 阅读库文件导入失败状态修复
 
-状态：In Progress
+状态：Verified
 自审核状态：Reviewed
 类型：bug
 创建日期：2027-01-01
@@ -83,6 +83,12 @@
 - Loader、文件元数据和 repository 导入错误都进入 `.failed`。
 - 取消进入 `.idle`。
 - 聚焦测试、文档检查和 CI Build & Test 通过后合并，并归档本方案。
+
+## 实施记录
+
+- `afb5dda` 统一文件导入错误收口，非取消错误进入 `.failed`，取消回到 `.idle`。
+- `ReadingLibraryStoreTests` 21/21 通过，新增正文 loader 失败回归测试。
+- PR #33 已合并，合并提交 `890372bbe7e8823484b9e6d7e2df4efa6778f71e`，Build & Test、Docs & Sanity 均通过。
 
 ## 剩余风险
 
