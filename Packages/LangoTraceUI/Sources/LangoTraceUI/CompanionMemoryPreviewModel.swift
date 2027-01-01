@@ -16,14 +16,15 @@ struct CompanionMemoryPreviewModel: Equatable {
     let provider: String
     let model: String
 
-    init(projection: AIRequestPreviewProjection) {
+    init(projection: AIRequestPreviewProjection, locale: Locale = RequestPreviewCardModel.defaultLocale) {
         contextLabels = Self.context.filter(projection.includedContent.contains).map { descriptor in
             descriptor == .companionConversation
-                ? localizedString("companion.preview.context") : RequestPreviewCardModel.label(for: descriptor)
+                ? localizedString("companion.preview.context", locale: locale)
+                : RequestPreviewCardModel.label(for: descriptor, locale: locale)
         }
         includedLabels = projection.includedContent
             .filter { !Self.context.contains($0) }
-            .map(RequestPreviewCardModel.label(for:))
+            .map { RequestPreviewCardModel.label(for: $0, locale: locale) }
             .filter { !$0.isEmpty }
         // Disclose the headline reassurances (full memory store, photos, audio).
         excludedLabels = [
@@ -32,9 +33,9 @@ struct CompanionMemoryPreviewModel: Equatable {
             .audioRecordings,
         ]
         .filter { projection.excludedContent.contains($0) }
-        .map(RequestPreviewCardModel.excludedDisclosureLabel(for:))
+        .map { RequestPreviewCardModel.excludedDisclosureLabel(for: $0, locale: locale) }
         .filter { !$0.isEmpty }
-        provider = projection.providerPresetID ?? localizedString("requestPreview.field.provider")
+        provider = projection.providerPresetID ?? localizedString("requestPreview.field.provider", locale: locale)
         model = projection.modelName ?? "—"
     }
 }
@@ -45,7 +46,14 @@ struct CompanionConsentPreview: Identifiable, Equatable {
 
     let kind: Kind
     let generation: Int
-    let model: CompanionMemoryPreviewModel
+    private let projection: AIRequestPreviewProjection
+
+    var model: CompanionMemoryPreviewModel { CompanionMemoryPreviewModel(projection: projection) }
+
+    func model(in locale: Locale) -> CompanionMemoryPreviewModel {
+        CompanionMemoryPreviewModel(projection: projection, locale: locale)
+    }
+
     var id: Kind { kind }
 
     private static func identifiesRecipient(_ value: String?) -> Bool {
@@ -73,6 +81,6 @@ struct CompanionConsentPreview: Identifiable, Equatable {
         else { return nil }
         self.kind = kind
         self.generation = generation
-        self.model = model
+        self.projection = projection
     }
 }

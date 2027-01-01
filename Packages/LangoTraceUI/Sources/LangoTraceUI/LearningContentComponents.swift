@@ -129,54 +129,56 @@ struct SentencePairView: View {
 }
 
 struct RequestPreviewCard: View {
+    @Environment(\.locale) private var locale
     let entry: LearningEntry
     let rendering: LearningRendering?
     /// Real "will-send" projection (nil when generation is not configured or on
     /// surfaces that do not supply one).
     var projection: AIRequestPreviewProjection?
 
-    private var model: RequestPreviewCardModel {
-        RequestPreviewCardModel(projection: projection, entry: entry, rendering: rendering)
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let model = RequestPreviewCardModel(projection: projection, entry: entry, rendering: rendering, locale: locale)
+        return VStack(alignment: .leading, spacing: 12) {
             Label {
-                localizedText("requestPreview.title")
+                LocalizedText("requestPreview.title")
             } icon: {
                 Image(systemName: "eye")
             }
             .font(.headline)
-            content
-            Divider()
-            localizedText("requestPreview.notSent")
-                .font(.callout)
-                .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Label {
-                localizedText("requestPreview.localMock")
-            } icon: {
-                Image(systemName: "lock")
+            content(model)
+            if model.state != .unavailable {
+                Divider()
+                LocalizedText("requestPreview.notSent")
+                    .font(.callout)
+                    .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(LangoTraceDesign.ColorToken.privacyLocal)
+            if model.showsLocalDraft {
+                Label {
+                    LocalizedText("requestPreview.localMock")
+                } icon: {
+                    Image(systemName: "lock")
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(LangoTraceDesign.ColorToken.privacyLocal)
+            }
         }
         .langoPanel()
     }
 
     @ViewBuilder
-    private var content: some View {
+    private func content(_ model: RequestPreviewCardModel) -> some View {
         switch model.state {
         case let .localDraft(body):
             previewBody(body)
-        case .offline:
-            previewBody(localizedString("requestPreview.realtime.offline"))
+        case .unavailable:
+            previewBody(localizedString("requestPreview.unavailable", locale: locale))
         case let .projected(provider, modelName, lengthLabel, includedLabels):
             VStack(alignment: .leading, spacing: 6) {
                 fieldRow("requestPreview.field.provider", provider)
                 fieldRow("requestPreview.field.model", modelName)
                 fieldRow("requestPreview.field.length", lengthLabel)
-                localizedText("requestPreview.includes.header")
+                LocalizedText("requestPreview.includes.header")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
                 ForEach(includedLabels, id: \.self) { label in
@@ -197,7 +199,7 @@ struct RequestPreviewCard: View {
 
     private func fieldRow(_ titleKey: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            localizedText(titleKey)
+            LocalizedText(titleKey)
                 .font(.caption)
                 .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
             Text(value)
