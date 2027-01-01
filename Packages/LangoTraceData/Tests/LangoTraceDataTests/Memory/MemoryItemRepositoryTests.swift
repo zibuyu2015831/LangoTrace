@@ -140,44 +140,6 @@ struct MemoryItemRepositoryTests {
         #expect(try await repository.depositedEntryIDs(spaceID: "space-1").isEmpty)
     }
 
-    @Test("depositCandidate resolves the full candidate from storage and deposits")
-    func depositCandidateResolvesAndDeposits() async throws {
-        let database = try makeDatabase()
-        try await database.databaseQueue.write { db in
-            try db.execute(sql: """
-            INSERT INTO learning_materials (
-                id, entry_id, space_id, input_kind, prompt_mode, learning_text, original_generated_text,
-                analysis_source_hash, analysis_status, prompt_id, prompt_version, provider_preset_id,
-                model_name, is_current, created_at, updated_at
-            ) VALUES ('mat-1','entry-1','space-1','nativeRecord','automaticLearningMaterial','text','text',
-                'h','fresh','p','1','openai','m',1,0,0)
-            """)
-            try db.execute(sql: """
-            INSERT INTO memory_candidates (
-                id, space_id, entry_id, material_id, kind, text, explanation_native,
-                example_target, example_native, difficulty, status, created_at, updated_at
-            ) VALUES ('cand-x','space-1','entry-1','mat-1','grammarPoint','present perfect','recent past',
-                'I have eaten','我吃过了','medium','candidate',0,0)
-            """)
-        }
-        let repository = GRDBMemoryItemRepository(database: database)
-        let deposited = try await repository.depositCandidate(candidateID: "cand-x", spaceID: "space-1")
-        #expect(deposited?.kind == .sentence)
-        #expect(deposited?.text == "present perfect")
-        #expect(deposited?.entryID == "entry-1")
-        // Idempotent: a second deposit returns the same row.
-        let again = try await repository.depositCandidate(candidateID: "cand-x", spaceID: "space-1")
-        #expect(again?.id == deposited?.id)
-        #expect(try await repository.listMemoryItems(spaceID: "space-1").count == 1)
-    }
-
-    @Test("depositCandidate returns nil for an unknown candidate")
-    func depositCandidateUnknownReturnsNil() async throws {
-        let repository = try GRDBMemoryItemRepository(database: makeDatabase())
-        let result = try await repository.depositCandidate(candidateID: "missing", spaceID: "space-1")
-        #expect(result == nil)
-    }
-
     @Test("a freshly deposited item is immediately due for review")
     func freshDepositIsDue() async throws {
         let now = Date(timeIntervalSince1970: 1_000_000)
@@ -278,6 +240,25 @@ struct MemoryItemRepositoryTests {
         }
     }
 
+    @Test("This week includes local Monday and now but excludes later imported timestamps")
+    func weekBoundary() async throws {
+        let database = try makeDatabase()
+        let calendar = Calendar(identifier: .gregorian)
+        let monday = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 28)))
+        let now = try #require(calendar.date(from: DateComponents(year: 2027, month: 1, day: 1)))
+        let times = [
+            monday.addingTimeInterval(-1), monday, now, now.addingTimeInterval(1), now.addingTimeInterval(864_000),
+        ]
+        for (index, date) in times.enumerated() {
+            let repository = GRDBMemoryItemRepository(database: database, clock: { date })
+            _ = try await repository.deposit(input(candidateID: String(index)))
+        }
+        let repository = GRDBMemoryItemRepository(database: database)
+        let stats = try await repository.memoryStatistics(spaceID: "space-1", now: now)
+        #expect(stats.depositedThisWeek == 2)
+        #expect(stats.dueCount == times.count)
+    }
+
     @Test("statistics report deposited-this-week, due and mastered counts")
     func statistics() async throws {
         let now = Date(timeIntervalSince1970: 1_000_000)
@@ -326,5 +307,109 @@ struct MemoryItemRepositoryTests {
         #expect(MemoryItemKind(.sentencePattern) == .sentence)
         #expect(MemoryItemKind(.grammarPoint) == .sentence)
         #expect(MemoryItemKind(.errorPattern) == .sentence)
+    }
+}
+
+extension MemoryItemRepositoryTests {
+    private func makeCandidateDatabase() async throws -> AppDatabase {
+        let database = try makeDatabase()
+        try await database.databaseQueue.write { db in
+            try db.execute(sql: """
+            INSERT INTO learning_materials (
+                id, entry_id, space_id, input_kind, prompt_mode, learning_text, original_generated_text,
+                analysis_source_hash, analysis_status, prompt_id, prompt_version, provider_preset_id,
+                model_name, is_current, created_at, updated_at
+            ) VALUES ('mat-1','entry-1','space-1','nativeRecord','automaticLearningMaterial','text','text',
+                'h','fresh','p','1','openai','m',1,0,0)
+            """)
+            try db.execute(sql: """
+            INSERT INTO memory_candidates (
+                id, space_id, entry_id, material_id, kind, text, explanation_native,
+                example_target, example_native, difficulty, status, created_at, updated_at
+            ) VALUES ('cand-x','space-1','entry-1','mat-1','grammarPoint','present perfect','recent past',
+                'I have eaten','我吃过了','medium','candidate',0,0)
+            """)
+        }
+        return database
+    }
+
+    @Test("Candidate lists and new deposits require the same current source", arguments: [
+        "UPDATE entries SET deleted_at = 1",
+        "UPDATE learning_materials SET deleted_at = 1",
+        "UPDATE learning_materials SET is_current = 0",
+        "UPDATE language_spaces SET deleted_at = 1",
+        "UPDATE entries SET space_id = 'space-2'",
+        "UPDATE learning_materials SET space_id = 'space-2'",
+        "UPDATE memory_candidates SET entry_id = 'entry-2'",
+    ])
+    func inactiveCandidate(_ change: String) async throws {
+        let database = try await makeCandidateDatabase()
+        let repository = GRDBMemoryItemRepository(database: database)
+        let bridge = GRDBLearningContentRepository(database: database)
+        let reader = LearningContentProjectionReader(database: database)
+        #expect(try bridge.memoryItems(for: "space-1").map(\.id) == ["cand-x"])
+        try await database.databaseQueue.write { db in
+            try db.execute(sql: """
+            INSERT INTO language_spaces
+            (id, native_language_code, target_language_code, level, display_name,
+             display_name_normalized, created_at, updated_at)
+            VALUES ('space-2', 'zh-Hans', 'ja', 'b1', 't', 't', 0, 0)
+            """)
+            try db.execute(sql: """
+            INSERT INTO entries (id, space_id, title, body, source, scene, created_at, updated_at)
+            VALUES ('entry-2', 'space-1', 'T', 'B', 'typedText', 'test', 0, 0)
+            """)
+            try db.execute(sql: change)
+        }
+        #expect(try bridge.memoryItems(for: "space-1").isEmpty)
+        let projection = try await reader.load(spaceID: "space-1")
+        #expect(projection.memoryItems.isEmpty)
+        #expect(try await repository.depositCandidate(candidateID: "cand-x", spaceID: "space-1") == nil)
+        #expect(try await repository.listMemoryItems(spaceID: "space-1").isEmpty)
+    }
+
+    @Test("depositCandidate resolves the full candidate from storage and deposits")
+    func depositCandidateResolvesAndDeposits() async throws {
+        let database = try await makeCandidateDatabase()
+        let repository = GRDBMemoryItemRepository(database: database)
+        let deposited = try await repository.depositCandidate(candidateID: "cand-x", spaceID: "space-1")
+        #expect(deposited?.kind == .sentence)
+        #expect(deposited?.text == "present perfect")
+        #expect(deposited?.entryID == "entry-1")
+        // Idempotent: a second deposit returns the same row.
+        let again = try await repository.depositCandidate(candidateID: "cand-x", spaceID: "space-1")
+        #expect(again?.id == deposited?.id)
+        #expect(try await repository.listMemoryItems(spaceID: "space-1").count == 1)
+    }
+
+    @Test("A removed card cannot be silently recreated from a stale candidate")
+    func removedCandidate() async throws {
+        let database = try await makeCandidateDatabase()
+        let repository = GRDBMemoryItemRepository(database: database)
+        let item = try #require(try await repository.depositCandidate(candidateID: "cand-x", spaceID: "space-1"))
+        try await repository.softDelete(id: item.id)
+        let reader = LearningContentProjectionReader(database: database)
+        #expect(try await reader.load(spaceID: "space-1").memoryItems.isEmpty)
+        #expect(try await repository.depositCandidate(candidateID: "cand-x", spaceID: "space-1") == nil)
+        #expect(try await repository.listMemoryItems(spaceID: "space-1").isEmpty)
+    }
+
+    @Test("Dropping the source leaves an existing card intact but prevents a new save")
+    func supersededCandidate() async throws {
+        let database = try await makeCandidateDatabase()
+        let repository = GRDBMemoryItemRepository(database: database)
+        let item = try #require(try await repository.depositCandidate(candidateID: "cand-x", spaceID: "space-1"))
+        try await database.databaseQueue.write { db in
+            try db.execute(sql: "UPDATE learning_materials SET is_current = 0")
+        }
+        #expect(try await repository.depositCandidate(candidateID: "cand-x", spaceID: "space-1") == nil)
+        #expect(try await repository.listMemoryItems(spaceID: "space-1") == [item])
+    }
+
+    @Test("depositCandidate returns nil for an unknown candidate")
+    func depositCandidateUnknownReturnsNil() async throws {
+        let repository = try GRDBMemoryItemRepository(database: makeDatabase())
+        let result = try await repository.depositCandidate(candidateID: "missing", spaceID: "space-1")
+        #expect(result == nil)
     }
 }
