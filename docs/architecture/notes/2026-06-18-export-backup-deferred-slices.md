@@ -1,6 +1,6 @@
 ---
 title: 导出/备份 deferred 切片与恢复入口（E10）
-summary: 三端已支持当前空间的记录和沉淀记忆 JSON 读写。附件、完整恢复、加密备份和跨空间迁移仍需独立方案。
+summary: 三端已支持当前空间的记录和沉淀记忆 JSON 读写。换机格式 v2 支持显式映射语言对一致的空间。附件、完整恢复和加密备份仍需独立方案。
 keywords: export | import | backup | encryption | E10 | deferred
 related_files: docs/plans/done/2026-12-30-refactor-streaming-export-foundation.md | docs/spec/007-data-storage-migration-export-and-attachments.md
 verified_at: 2027-01-01
@@ -12,7 +12,7 @@ E10 在批量 run 中按切片落地。**Slice 1 已实现并 CI 绿**：Core `I
 
 ## 后续工作
 
-1. **大文件与跨空间恢复**。当前文件面板支持单个 JSON。v1 只有空间 ID，无法确认同名空间属于同一来源。即使两端都在学同一语言，也不能据此推断归属。未来格式需要携带来源语言信息、提供显式目标选择与冲突预览，并在单一事务中维护 ID 映射。大文件需让预览和写入共享一致快照。
+1. **大文件与跨空间恢复**。当前文件面板支持单个 JSON。v1 只有空间 ID，无法确认同名空间属于同一来源。即使两端都在学同一语言，也不能据此推断归属。换机格式 v2 的数据层已按规范 007 携带来源语言对、要求显式指定目标并预览冲突，在单一事务中只替换空间 ID。保持对象 ID 可避免往返重复，也意味着冲突时不恢复被删除或被其他空间占用的对象。大文件需让预览和写入共享一致快照。
 2. **附件文件打包（Slice 2）**：照片原图 / 练习录音的 `attachments/` 打包是对 `media_artifacts` 默认 excluded-from-export policy 的显式用户授权覆盖；缩略图 + TTS 文件不打包（可重建）。需 macOS 文件 IO + 逐文件 SHA-256。
 3. **加密 / 口令备份包（独立方案）**：依赖当前**不存在**的 KDF / 密钥管理 / 加密-at-rest 安全存储（现仅有 Keychain 存 AI key 引用）。在该基础设施落地前不实现；凭证永不进导出包（决策 9）。
 4. **其余主数据表导出**：learning_materials(+sentences/revision_notes)、reading 域主表、practice_sessions/practice_text_attempts、entry_photo_attachments 元数据。Slice 1 引擎格式（manifest + snapshot 家族 + checksum + 同 id skip）已证明，扩展时需要逐表明确引用关系、恢复顺序、删除状态、敏感性、版本校验及失败回滚，并补充学习画像和语伴主数据的恢复策略。
