@@ -5,12 +5,20 @@ import LangoTraceCore
 public struct ExportStreamResult: Equatable, Sendable {
     public let entryCount: Int
     public let memoryCount: Int
+    public let readingDocumentCount: Int
     public let payloadChecksum: String
     public let byteCount: Int
 
-    public init(entryCount: Int, memoryCount: Int, payloadChecksum: String, byteCount: Int) {
+    public init(
+        entryCount: Int,
+        memoryCount: Int,
+        payloadChecksum: String,
+        byteCount: Int,
+        readingDocumentCount: Int = 0
+    ) {
         self.entryCount = entryCount
         self.memoryCount = memoryCount
+        self.readingDocumentCount = readingDocumentCount
         self.payloadChecksum = payloadChecksum
         self.byteCount = byteCount
     }
@@ -63,15 +71,23 @@ public struct GRDBLocalExportService: @unchecked Sendable {
             let memories = try Row.fetchAll(
                 db, sql: rows.select(orderByID: false), arguments: [spaceID]
             ).map(rows.snapshot)
+            let readingDocuments = try Row.fetchAll(
+                db, sql: Self.readingDocumentExportSQL, arguments: [spaceID]
+            ).map(Self.readingDocumentSnapshot)
             let manifest = ExportManifest(
                 formatVersion: PortableTransferMode.sameSpace.rawValue,
                 schemaVersion: Self.schemaVersion,
                 spaceID: spaceID,
                 entryCount: entries.count,
                 memoryCount: memories.count,
-                payloadChecksum: LangoTraceExportFormat.payloadChecksum(entries: entries, memories: memories)
+                payloadChecksum: LangoTraceExportFormat.payloadChecksum(
+                    entries: entries, memories: memories, readingDocuments: readingDocuments
+                ),
+                readingDocumentCount: readingDocuments.count
             )
-            return PortableExportPackage(manifest: manifest, entries: entries, memories: memories)
+            return PortableExportPackage(
+                manifest: manifest, entries: entries, memories: memories, readingDocuments: readingDocuments
+            )
         }
     }
 
@@ -111,7 +127,8 @@ public struct GRDBLocalExportService: @unchecked Sendable {
                 payloadChecksum: languages?.migrationChecksum(
                     spaceID: spaceID, payload: scan.payloadChecksum, includesReviewProgress: mode.includesReviewProgress
                 ) ?? scan.payloadChecksum,
-                languages: languages
+                languages: languages,
+                readingDocumentCount: scan.readingDocumentCount
             )
             var writer = ExportChunkWriter(chunkSize: chunkSize, write: write)
             try Self.writeExportPayload(in: db, spaceID: spaceID, manifest: manifest, rows: rows, to: &writer)
@@ -120,7 +137,8 @@ public struct GRDBLocalExportService: @unchecked Sendable {
                 entryCount: scan.entryCount,
                 memoryCount: scan.memoryCount,
                 payloadChecksum: manifest.payloadChecksum,
-                byteCount: writer.byteCount
+                byteCount: writer.byteCount,
+                readingDocumentCount: scan.readingDocumentCount
             )
         }
     }
@@ -131,7 +149,8 @@ public struct GRDBLocalExportService: @unchecked Sendable {
         return ImportPreview(
             entryCount: package.entries.count,
             memoryCount: package.memories.count,
-            spaceID: package.manifest.spaceID
+            spaceID: package.manifest.spaceID,
+            readingDocumentCount: package.readingDocuments.count
         )
     }
 
@@ -149,8 +168,11 @@ public struct GRDBLocalExportService: @unchecked Sendable {
     ) async throws -> PreparedLocalImport {
         let package = try Self.decodeAndVerify(packageData, mode: mode)
         var preview = ImportPreview(
-            entryCount: package.entries.count, memoryCount: package.memories.count, spaceID: package.manifest.spaceID,
-            languages: package.manifest.languages, includesReviewProgress: mode.includesReviewProgress
+            entryCount: package.entries.count, memoryCount: package.memories.count,
+            spaceID: package.manifest.spaceID,
+            languages: package.manifest.languages,
+            includesReviewProgress: mode.includesReviewProgress,
+            readingDocumentCount: package.readingDocuments.count
         )
         if mode == .sameSpace, !preview.spaceID.utf8.elementsEqual(expectedSpaceID.utf8) {
             return PreparedLocalImport(preview: preview)
@@ -161,7 +183,7 @@ public struct GRDBLocalExportService: @unchecked Sendable {
         }
         let estimate = selection.estimate
         preview.estimate = estimate
-        guard estimate.importedEntries > 0 || estimate.importedMemories > 0 else {
+        guard estimate.importedEntries > 0 || estimate.importedMemories > 0 || estimate.importedReadingDocuments > 0 else {
             return PreparedLocalImport(preview: preview)
         }
         return PreparedLocalImport(preview: preview) {
@@ -194,6 +216,14 @@ public struct GRDBLocalExportService: @unchecked Sendable {
         try await databaseQueue.write { db in
             try Self.checkDestination(destination, for: selection.manifest, in: db)
             try selection.recheckSkipped(in: db)
+            let destinationTarget = try Self.requireActiveSpace(destination, in: db)?.target
+            guard selection.readingDocuments.allSatisfy({ $0.targetLanguageCode == destinationTarget }) else {
+                throw ImportError(reason: .languageMismatch)
+            }
+            let readingRepository = GRDBReadingLibraryRepository(
+                databaseWriter: databaseQueue,
+                idGenerator: { "portable-\(UUID().uuidString)" }
+            )
             var importedEntries = 0
             if !selection.entries.isEmpty {
                 let statement = try db.makeStatement(sql: Self.insertEntrySQL)
@@ -212,12 +242,22 @@ public struct GRDBLocalExportService: @unchecked Sendable {
                     importedMemories += db.changesCount
                 }
             }
+            var importedReadingDocuments = 0
+            if !selection.readingDocuments.isEmpty {
+                for document in selection.readingDocuments {
+                    try Task.checkCancellation()
+                    try readingRepository.insertPortableDocument(document, into: destination, db: db)
+                    importedReadingDocuments += db.changesCount
+                }
+            }
             try Task.checkCancellation()
             let result = ImportResult(
                 importedEntries: importedEntries,
                 skippedEntries: selection.manifest.entryCount - importedEntries,
                 importedMemories: importedMemories,
-                skippedMemories: selection.manifest.memoryCount - importedMemories
+                skippedMemories: selection.manifest.memoryCount - importedMemories,
+                importedReadingDocuments: importedReadingDocuments,
+                skippedReadingDocuments: selection.manifest.readingDocumentCount - importedReadingDocuments
             )
             guard expectedResult == nil || expectedResult == result else {
                 throw ImportError(reason: .previewChanged)
@@ -235,6 +275,7 @@ private extension GRDBLocalExportService {
         let arguments: StatementArguments = [spaceID]
         var entryCount = 0
         var memoryCount = 0
+        var readingDocumentCount = 0
 
         let entryCursor = try Row.fetchCursor(db, sql: entryExportSQL(orderByID: true), arguments: arguments)
         while let row = try entryCursor.next() {
@@ -250,9 +291,17 @@ private extension GRDBLocalExportService {
             memoryCount += 1
         }
 
+        let readingCursor = try Row.fetchCursor(db, sql: readingDocumentExportSQL, arguments: arguments)
+        while let row = try readingCursor.next() {
+            try Task<Never, Never>.checkCancellation()
+            try payloadHasher.appendReadingDocument(readingDocumentSnapshot(from: row))
+            readingDocumentCount += 1
+        }
+
         return ExportScanResult(
             entryCount: entryCount,
             memoryCount: memoryCount,
+            readingDocumentCount: readingDocumentCount,
             payloadChecksum: payloadHasher.finalize()
         )
     }
@@ -271,6 +320,8 @@ private extension GRDBLocalExportService {
         try writer.append(encodeCompact(manifest))
         try writer.appendUTF8(",\"memories\":[")
         try appendMemories(in: db, rows: rows, arguments: arguments, to: &writer)
+        try writer.appendUTF8("],\"readingDocuments\":[")
+        try appendReadingDocuments(in: db, arguments: arguments, to: &writer)
         try writer.appendUTF8("]}")
     }
 
@@ -309,8 +360,52 @@ private extension GRDBLocalExportService {
         }
     }
 
+    static func appendReadingDocuments(
+        in db: Database,
+        arguments: StatementArguments,
+        to writer: inout ExportChunkWriter
+    ) throws {
+        var first = true
+        let cursor = try Row.fetchCursor(db, sql: readingDocumentExportSQL, arguments: arguments)
+        while let row = try cursor.next() {
+            try Task<Never, Never>.checkCancellation()
+            if !first { try writer.appendUTF8(",") }
+            first = false
+            try writer.append(encodeCompact(readingDocumentSnapshot(from: row)))
+        }
+    }
+
     /// The v1 scan must match Swift String ordering, including decomposed Unicode IDs.
     /// The output pass retains chronological order for both tables.
+    static let readingDocumentExportSQL = """
+        SELECT id, space_id, title, body, source_format, target_language_code,
+               content_revision, structure_version, reading_progress_percent,
+               last_read_block_index, last_read_character_offset,
+               last_read_structure_version, last_read_content_revision,
+               read_completed_at, created_at, updated_at
+        FROM reading_documents
+        WHERE space_id = ? AND library_status = 'active'
+          AND body_storage_kind = 'inline' AND body IS NOT NULL
+          AND source_format IN ('pastedText', 'plainText', 'markdown')
+        ORDER BY id COLLATE swiftCompare ASC
+        """
+
+    static func readingDocumentSnapshot(from row: Row) -> PortableReadingDocumentSnapshot {
+        PortableReadingDocumentSnapshot(
+            id: row["id"], spaceID: row["space_id"], title: row["title"], body: row["body"],
+            sourceFormat: row["source_format"], targetLanguageCode: row["target_language_code"],
+            contentRevision: row["content_revision"], structureVersion: row["structure_version"],
+            readingProgressPercent: row["reading_progress_percent"],
+            lastReadBlockIndex: row["last_read_block_index"],
+            lastReadCharacterOffset: row["last_read_character_offset"],
+            lastReadStructureVersion: row["last_read_structure_version"],
+            lastReadContentRevision: row["last_read_content_revision"],
+            readCompletedAt: (row["read_completed_at"] as Double?).map(Date.init(timeIntervalSince1970:)),
+            createdAt: Date(timeIntervalSince1970: row["created_at"]),
+            updatedAt: Date(timeIntervalSince1970: row["updated_at"])
+        )
+    }
+
     static func entryExportSQL(orderByID: Bool) -> String {
         """
         SELECT id, space_id, title, body, source, scene, created_at, updated_at
@@ -353,7 +448,9 @@ private extension GRDBLocalExportService {
         guard (manifest.languages != nil) == (mode.isMigration) else {
             throw ImportError(reason: .malformed)
         }
-        let payload = LangoTraceExportFormat.payloadChecksum(entries: package.entries, memories: package.memories)
+        let payload = LangoTraceExportFormat.payloadChecksum(
+            entries: package.entries, memories: package.memories, readingDocuments: package.readingDocuments
+        )
         let checksum = try manifest.languages?.migrationChecksum(
             spaceID: manifest.spaceID, payload: payload, includesReviewProgress: mode.includesReviewProgress
         ) ?? payload
@@ -391,7 +488,8 @@ private extension GRDBLocalExportService {
         let manifest = package.manifest
         guard validIdentifier(manifest.spaceID),
               manifest.entryCount == package.entries.count,
-              manifest.memoryCount == package.memories.count
+              manifest.memoryCount == package.memories.count,
+              manifest.readingDocumentCount == package.readingDocuments.count
         else { throw ImportError(reason: .malformed) }
 
         var entryIDs = Set<String>()
@@ -419,6 +517,15 @@ private extension GRDBLocalExportService {
                 result.memories[index].entryID = nil
             }
         }
+        var readingIDs = Set<String>()
+        for document in package.readingDocuments {
+            try Task.checkCancellation()
+            guard document.spaceID.utf8.elementsEqual(manifest.spaceID.utf8),
+                  readingIDs.insert(document.id).inserted,
+                  LearningLanguage.find(code: document.targetLanguageCode) != nil
+            else { throw ImportError(reason: .malformed) }
+            do { _ = try document.validated() } catch { throw ImportError(reason: .malformed) }
+        }
         return result
     }
 
@@ -444,28 +551,37 @@ private struct ImportSelection: Sendable {
     let manifest: ExportManifest
     let entries: [PortableEntrySnapshot]
     let memories: [PortableMemorySnapshot]
+    let readingDocuments: [PortableReadingDocumentSnapshot]
     private let skippedEntries: [String]
     private let skippedMemories: [String]
+    private let skippedReadingDocuments: [String]
 
     init(_ package: PortableExportPackage) {
         manifest = package.manifest
         entries = package.entries
         memories = package.memories
+        readingDocuments = package.readingDocuments
         skippedEntries = []
         skippedMemories = []
+        skippedReadingDocuments = []
     }
 
     init(_ package: PortableExportPackage, checking db: Database) throws {
         manifest = package.manifest
         (entries, skippedEntries) = try ImportTable.entries.partition(in: db, rows: package.entries, id: \.id)
         (memories, skippedMemories) = try ImportTable.memories.partition(in: db, rows: package.memories, id: \.id)
+        (readingDocuments, skippedReadingDocuments) = try ImportTable.readingDocuments.partition(
+            in: db, rows: package.readingDocuments, id: \.id
+        )
         try Task.checkCancellation()
     }
 
     var estimate: ImportResult {
         ImportResult(
             importedEntries: entries.count, skippedEntries: skippedEntries.count,
-            importedMemories: memories.count, skippedMemories: skippedMemories.count
+            importedMemories: memories.count, skippedMemories: skippedMemories.count,
+            importedReadingDocuments: readingDocuments.count,
+            skippedReadingDocuments: skippedReadingDocuments.count
         )
     }
 
@@ -474,12 +590,14 @@ private struct ImportSelection: Sendable {
     func recheckSkipped(in db: Database) throws {
         try ImportTable.entries.requireOccupied(skippedEntries, in: db)
         try ImportTable.memories.requireOccupied(skippedMemories, in: db)
+        try ImportTable.readingDocuments.requireOccupied(skippedReadingDocuments, in: db)
     }
 }
 
 private enum ImportTable: String {
     case entries
     case memories = "memory_items"
+    case readingDocuments = "reading_documents"
 
     /// Include deleted and cross-space keys. Only IDs bound from the verified
     /// package can be returned. SQLite applies BINARY equality before Swift.
@@ -533,6 +651,7 @@ private extension Set<String> {
 private struct ExportScanResult {
     let entryCount: Int
     let memoryCount: Int
+    let readingDocumentCount: Int
     let payloadChecksum: String
 }
 
