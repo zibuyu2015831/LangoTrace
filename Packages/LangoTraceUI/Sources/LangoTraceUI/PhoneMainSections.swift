@@ -10,6 +10,7 @@ struct PhoneRecordWorkspaceView: View {
     let renderingForEntry: (LearningEntry) -> LearningRendering?
     let onNewEntry: () -> Void
     let onPhotoWriting: () -> Void
+    let onSearch: () -> Void
     let onLanguageSpaceAction: () -> Void
     var onSettingsAction: (() -> Void)?
     let onSelectEntry: (LearningEntry) -> Void
@@ -28,7 +29,15 @@ struct PhoneRecordWorkspaceView: View {
                 onNewEntry: onNewEntry,
                 onPhotoWriting: onPhotoWriting
             )
-            FilterChipRow(selectedFilter: $selectedFilter)
+            HStack(spacing: 8) {
+                Button(action: onSearch) {
+                    Image(systemName: "magnifyingglass")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(localizedText("common.search"))
+                FilterChipRow(selectedFilter: $selectedFilter)
+            }
             MemoryReadError(state: deposits)
             let dayGroups = groupEntriesByDay(selectedFilter.filtered(
                 entries, practiceReadiness: practiceReadiness, depositedEntryIDs: deposits.ids
@@ -205,7 +214,7 @@ struct MemoryView: View {
                 MemoryStatisticsBar(statistics: statistics, onStartReview: { isReviewing = true })
             }
             SectionHeader(titleKey: "phone.memory.deposited.title", subtitleKey: "phone.memory.deposited.subtitle")
-            DepositedMemoryList(state: workspace.items)
+            DepositedMemoryList(workspace: workspace)
             if workspace.depositFailure != nil {
                 LocalizedCompactPanel(
                     titleKey: "memory.deposit.failed.title",

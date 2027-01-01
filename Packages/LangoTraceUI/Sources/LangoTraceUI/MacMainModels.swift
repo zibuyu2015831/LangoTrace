@@ -79,14 +79,13 @@ enum MacWorkspaceRoute: Equatable {
     case learnerProfile
     case companionChat(CompanionChatRouteSeed)
     case languageSpaceManagement
-    case unavailable(String)
 
     var usesDedicatedMainScrolling: Bool {
         switch self {
         case .practiceSentenceList, .practiceSentence, .languageSpaceManagement,
              .entryDetail, .bilingualReading, .reading, .companionChat:
             true
-        case .overview, .settings, .learnerProfile, .unavailable:
+        case .overview, .settings, .learnerProfile:
             false
         }
     }
@@ -112,21 +111,6 @@ enum MacFooterAction {
             .settings(.sync)
         case .settings:
             .overview
-        }
-    }
-}
-
-struct MacUnavailableContent {
-    let content: UnavailableCapabilityContent
-
-    init(kind: String) {
-        switch kind {
-        case "import-export":
-            content = .importExport
-        case "search":
-            content = .search
-        default:
-            content = .generic
         }
     }
 }

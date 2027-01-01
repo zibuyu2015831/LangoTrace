@@ -29,6 +29,21 @@ public extension EnvironmentValues {
     @Entry var localSearchActions = LocalSearchActions.disabled
 }
 
+enum SearchDestination: Equatable {
+    case entry(String)
+    case readingDocument(String)
+    case memoryItem(String)
+
+    init?(_ hit: SearchHit, in spaceID: String) {
+        guard hit.spaceID == spaceID, !spaceID.isEmpty, !hit.objectID.isEmpty else { return nil }
+        switch hit.kind {
+        case .entry: self = .entry(hit.objectID)
+        case .readingDocument: self = .readingDocument(hit.objectID)
+        case .memoryItem: self = .memoryItem(hit.objectID)
+        }
+    }
+}
+
 /// Drives the search palette / overlay: debounced query, cancel-safe in-flight
 /// search, keyboard selection across groups, and zero/indexing states. Memory
 /// results are scoped to active deposited `memory_items` in the current space.
@@ -75,7 +90,7 @@ final class SearchPaletteStore: ObservableObject {
         !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && !isSearching
             && !searchFailed
-            && results.isEmpty
+            && results.query == query && results.isEmpty
     }
 
     /// Swaps in the environment-injected actions (the store is created with
@@ -114,15 +129,15 @@ final class SearchPaletteStore: ObservableObject {
     func updateQuery(_ newValue: String) {
         query = newValue
         searchTask?.cancel()
+        results = .empty(query: "")
+        selectedHitID = nil
+        searchFailed = false
         let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
-            results = .empty(query: newValue)
             isSearching = false
-            selectedHitID = nil
             return
         }
         isSearching = true
-        searchFailed = false
         searchTask = Task { [weak self, debounceMilliseconds] in
             if debounceMilliseconds > 0 {
                 try? await Task.sleep(nanoseconds: UInt64(debounceMilliseconds) * 1_000_000)
@@ -138,12 +153,19 @@ final class SearchPaletteStore: ObservableObject {
                 }
                 // Only the latest query's result is applied (stale results dropped).
                 guard newValue == query else { return }
-                results = fetched
+                let groups = fetched.groups.compactMap { group -> SearchResultGroup? in
+                    let hits = group.hits.filter {
+                        $0.kind == group.kind && SearchDestination($0, in: spaceID) != nil
+                    }
+                    return hits.isEmpty ? nil : SearchResultGroup(kind: group.kind, hits: hits)
+                }
+                results = SearchResults(query: newValue, groups: groups)
                 searchFailed = false
                 isSearching = false
-                selectedHitID = fetched.groups.first?.hits.first?.id
+                selectedHitID = groups.first?.hits.first?.id
             } catch is CancellationError {
-                // Cancellation is an expected part of debounced search.
+                guard !Task.isCancelled, newValue == query else { return }
+                isSearching = false
             } catch {
                 guard !Task.isCancelled, newValue == query else { return }
                 results = .empty(query: newValue)
@@ -152,6 +174,11 @@ final class SearchPaletteStore: ObservableObject {
                 selectedHitID = nil
             }
         }
+    }
+
+    func destination(for hit: SearchHit) -> SearchDestination? {
+        guard !isSearching, flatHits.contains(hit) else { return nil }
+        return SearchDestination(hit, in: spaceID)
     }
 
     func retrySearch() async {

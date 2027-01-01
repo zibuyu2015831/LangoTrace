@@ -100,6 +100,54 @@ struct SearchPaletteStoreTests {
         #expect(store.showsZeroState)
     }
 
+    @Test("A changed query cannot submit a result left over from the previous query")
+    func staleSelection() async {
+        let store = makeStore(onSearch: { query, _, _ in makeResults([query]) })
+        store.updateQuery("old")
+        await store.drainForTesting()
+        #expect(store.destination(for: makeHit("old")) == .entry("old"))
+        store.updateQuery("new")
+        #expect(store.destination(for: makeHit("old")) == nil)
+        #expect(store.selectedHit == nil)
+        #expect(store.flatHits.isEmpty)
+        await store.drainForTesting()
+        #expect(store.selectedHit?.id == "new")
+    }
+
+    @Test("Foreign hits and group mismatches never reach the palette")
+    func keepsCurrentSpaceOnly() async {
+        let store = makeStore(onSearch: { query, _, _ in
+            var foreign = makeHit("foreign")
+            foreign.spaceID = "other"
+            return SearchResults(query: query, groups: [
+                SearchResultGroup(kind: .entry, hits: [foreign, makeHit("", kind: .entry), makeHit("safe")]),
+                SearchResultGroup(kind: .readingDocument, hits: [makeHit("wrong")]),
+            ])
+        })
+        store.updateQuery("test")
+        await store.drainForTesting()
+        #expect(store.flatHits.map(\.id) == ["safe"])
+        #expect(store.selectedHit?.id == "safe")
+        #expect(store.results.groups.count == 1)
+    }
+
+    @Test("Clearing a failed search clears the error and a cancelled search stops waiting")
+    func failureResetAndCancellation() async {
+        let store = makeStore(onSearch: { query, _, _ in
+            if query == "failed" { throw SearchFailure.test }
+            throw CancellationError()
+        })
+        store.updateQuery("failed")
+        await store.drainForTesting()
+        store.updateQuery("")
+        #expect(!store.searchFailed)
+        store.updateQuery("cancelled")
+        await store.drainForTesting()
+        #expect(!store.isSearching)
+        #expect(!store.searchFailed)
+        #expect(!store.showsZeroState)
+    }
+
     @Test("prepare rebuilds the index on open")
     func prepareRebuilds() async {
         let counter = RebuildCounter()

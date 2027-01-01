@@ -49,6 +49,17 @@ final class MemoryWorkspace {
     private(set) var isDepositing = false
     private(set) var depositFailure: MemoryDepositFailure?
 
+    var focusedItemID: String?
+
+    var displayItems: [DepositedMemoryItem] {
+        var rows = items.value ?? []
+        if let focusedItemID, let index = rows.firstIndex(where: { $0.id == focusedItemID }), index > 0 {
+            let selected = rows.remove(at: index)
+            rows.insert(selected, at: 0)
+        }
+        return rows
+    }
+
     let entries: MemoryReadState<Set<String>>
     let candidates: MemoryReadState<Set<String>>
     let items: MemoryReadState<[DepositedMemoryItem]>

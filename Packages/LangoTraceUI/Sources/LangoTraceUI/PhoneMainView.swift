@@ -37,6 +37,7 @@ struct PhoneMainView: View {
                     renderingForEntry: rendering(for:),
                     onNewEntry: { presentedSheet = .entryEditor },
                     onPhotoWriting: { presentedSheet = .photoWriting },
+                    onSearch: { presentedSheet = .search },
                     onLanguageSpaceAction: { presentedSheet = .languageSpaceSwitcher },
                     onSettingsAction: { navModel.push(.settingsList, on: .entries) },
                     onSelectEntry: showEntryDetail
@@ -132,6 +133,23 @@ struct PhoneMainView: View {
                     navModel.push(.entryDetail(entry.id), on: .entries)
                 }
                 .presentationDetents([.medium, .large])
+            case .search:
+                SearchPaletteView(
+                    spaceID: languageSpace.id,
+                    onSelect: { destination in
+                        presentedSheet = nil
+                        switch destination {
+                        case let .entry(id):
+                            if let entry = contentStore.entry(id: id) { contentStore.selectEntry(entry) }
+                        case let .memoryItem(id):
+                            contentStore.memoryWorkspace.focusedItemID = id
+                        case .readingDocument:
+                            break
+                        }
+                        navModel.openSearchResult(destination)
+                    },
+                    onClose: { presentedSheet = nil }
+                )
             case .photoWriting:
                 PhotoWritingView(languageSpace: languageSpace, actions: photoWritingActions) { body, imageData in
                     let coordinator = PhotoWritingSaveCoordinator(

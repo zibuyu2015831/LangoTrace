@@ -9,6 +9,20 @@ final class PhoneTabNavigationModel {
     var practicePath: [PhoneRoute] = []
     var memoryPath: [PhoneRoute] = []
 
+    func openSearchResult(_ destination: SearchDestination) {
+        switch destination {
+        case let .entry(id):
+            selectedTab = .entries
+            push(.entryDetail(id), on: .entries)
+        case let .readingDocument(id):
+            selectedTab = .reading
+            push(.readingDocument(id), on: .reading)
+        case .memoryItem:
+            memoryPath.removeAll()
+            selectedTab = .memory
+        }
+    }
+
     func path(for tab: PhoneRootTab) -> [PhoneRoute] {
         switch tab {
         case .entries: entriesPath
