@@ -68,6 +68,15 @@ public enum PromptPresetCatalog {
             allowsLearnerMemory: false
         ),
         PromptPresetDescriptor(
+            id: LearningMaterialPromptRegistry.simpleGenerationPromptID,
+            version: LearningMaterialPromptRegistry.promptVersion,
+            schemaVersion: LearningMaterialPromptRegistry.schemaVersion,
+            task: .learningMaterialGeneration,
+            requiresRequestPreview: true,
+            allowsAttachmentSummary: false,
+            allowsLearnerMemory: false
+        ),
+        PromptPresetDescriptor(
             id: LearningMaterialPromptRegistry.analysisPromptID,
             version: LearningMaterialPromptRegistry.promptVersion,
             schemaVersion: LearningMaterialPromptRegistry.schemaVersion,

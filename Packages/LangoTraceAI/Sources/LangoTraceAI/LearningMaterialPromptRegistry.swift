@@ -17,6 +17,7 @@ public struct LearningMaterialRenderedPrompt: Equatable, Sendable {
 
 public enum LearningMaterialPromptRegistry {
     public static let generationPromptID = "builtin.learning_material.generate.v1"
+    public static let simpleGenerationPromptID = "builtin.learning_material.generate_simple.v1"
     public static let analysisPromptID = "builtin.learning_material.analyze_current_text.v1"
     public static let promptVersion = "1"
     public static let schemaVersion = "learning_material.v1"
@@ -25,10 +26,22 @@ public enum LearningMaterialPromptRegistry {
         input: LearningMaterialGenerationInput,
         lengthBucket: LearningMaterialEstimatedTokenBucket
     ) -> LearningMaterialRenderedPrompt {
-        LearningMaterialRenderedPrompt(
+        generatePrompt(
             id: generationPromptID,
+            input: input,
+            lengthBucket: lengthBucket
+        )
+    }
+
+    public static func generatePrompt(
+        id: String,
+        input: LearningMaterialGenerationInput,
+        lengthBucket: LearningMaterialEstimatedTokenBucket
+    ) -> LearningMaterialRenderedPrompt {
+        LearningMaterialRenderedPrompt(
+            id: id,
             version: promptVersion,
-            system: generationSystemPrompt,
+            system: id == simpleGenerationPromptID ? simpleGenerationSystemPrompt : generationSystemPrompt,
             user: """
             task: generate_learning_material
             schema_version: \(schemaVersion)
@@ -71,6 +84,24 @@ private let generationSystemPrompt = """
 You generate language-learning material from one user-owned life record.
 Return exactly one JSON object. Do not include markdown, code fences, prose outside JSON, API keys,
 provider metadata, logs, or prompt text.
+The object must use schema_version learning_material.v1 and include input_kind, learning_text,
+revision_notes, and analysis.
+input_kind must be nativeRecord, targetWriting, mixed, or uncertain.
+learning_text must be in the target learning language. For target-language writing, return a natural
+revised version and revision_notes.
+analysis must be based on learning_text, not the original source text.
+For every sentence in analysis.sentences, include at least one useful grammar_note (point_native and
+explanation_native) written in the native language; if the sentence is simple, note the single most
+relevant point such as tense, collocation, article, or word order. Never return an empty
+grammar_notes array.
+"""
+
+private let simpleGenerationSystemPrompt = """
+You generate beginner-friendly language-learning material from one user-owned life record.
+Return exactly one JSON object. Do not include markdown, code fences, prose outside JSON, API keys,
+provider metadata, logs, or prompt text.
+Use shorter sentences and basic vocabulary appropriate for the learner's proficiency level.
+Prefer common everyday expressions and explain unavoidable advanced wording in the native language.
 The object must use schema_version learning_material.v1 and include input_kind, learning_text,
 revision_notes, and analysis.
 input_kind must be nativeRecord, targetWriting, mixed, or uncertain.
