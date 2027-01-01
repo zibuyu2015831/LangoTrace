@@ -11,7 +11,7 @@
 | 文件读写、目标空间、回滚和本地检索 | `swift test --package-path Packages/LangoTraceData --jobs 3 --filter 'LocalExportServiceTests|LocalSearchTests'` |
 | 本地搜索窗口 | `swift test --package-path Packages/LangoTraceData --jobs 2 --filter LocalSearch`。加 `LANGOTRACE_SEARCH_BENCHMARK=1` 可复测 6000 行合成索引中短词命中三组、仅一组、无命中及长词排名。 |
 | 重新分析和练习记录 | `swift test --package-path Packages/LangoTraceData --jobs 3 --filter 'GRDBPracticeRepositoryTests|PracticeTextAttemptRepositoryTests|GRDBPracticeReadinessTests'`；UI 进度读取与重试使用 `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter 'PracticeListRefreshTests|LearningContentStoreTests'` |
-| 文件选择、确认和多语言提示 | `swift test --package-path Packages/LangoTraceUI --jobs 3 --filter 'PortableTransferTests|ThreePlatformPresentationCopyTests'` |
+| 文件选择、确认和多语言提示 | `swift test --package-path Packages/LangoTraceUI --jobs 3 --filter 'ReviewTransferControlsTests|PortableTransferTests|ThreePlatformPresentationCopyTests'` |
 | 请求预览 | `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter 'RequestPreviewCardTests|RequestPreviewStoreTests|CompanionConsentPreviewTests'` |
 | 设置页样例试听 | 界面反馈用 `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter SpeechPreviewFeedbackTests`。播放取消单独用 `swift test --package-path Packages/LangoTraceSpeech --jobs 2 --filter cancelledPreviewRead`。 |
 | 语伴历史 | 分页查询用 `swift test --package-path Packages/LangoTraceData --jobs 2 --filter GRDBCompanionRepositoryTests`，加 `LANGOTRACE_CHAT_BENCHMARK=1` 可复测万条历史的首屏与增量摘要查询。另用 `--filter CompanionRollingSummaryRepositoryTests` 检查删除后重建。界面状态用 `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter CompanionHistoryTests`。 |
@@ -40,10 +40,11 @@
 | 场景 | 操作和预期结果 |
 | --- | --- |
 | 打开文件页 | iPhone 进入设置 → 导入导出。iPad 使用左栏或设置。Mac 使用侧栏、今日页或工作台设置。核对当前空间、明文提醒和文件范围。独立 Mac 设置窗口给出工作台入口提示。 |
-| 导出和取消 | 先取消保存，再存储副本。仅系统面板确认成功后展示已保存。JSON 可读，含记录和已沉淀记忆，不含照片、音频、生成材料、复习进度、请求日志和凭证。验收结束移除合成文件。 |
+| 导出和取消 | 先取消保存，再存储副本。仅系统面板确认成功后展示已保存。默认 JSON 可读，含记录和已沉淀记忆，不含照片、音频、生成材料、复习进度、请求日志和凭证。验收结束移除合成文件。 |
 | 预览与确认 | 在 A 选择 A 的文件。核对记录与记忆总数及预计新增、跳过数量。取消后数据保持不变。空包或全部重复时无确认按钮，能直接重选文件。再次预览后替换磁盘上的测试副本，确认时应导入原预览字节。重复导入跳过同 ID，保留原有内容和复习进度。 |
 | 换机 | 在旧设备的 A 开启换机迁移，导出专用文件。在隔离的第二个库中新建相同母语和目标语的空间，开启换机迁移，选文件并核对空间、语言方向、预计新增和跳过数。确认后核对记忆关联，重复选择应无新增。退出重开恢复默认模式。 |
-| 换机拒绝 | 母语不同、目标语不同和语言方向颠倒均拒绝。两种模式互选文件均应提示切换，不能自动切换。切换空间或语言后原预览不能写入。确认前若目标语言改变，事务必须失败。 |
+| 携带复习进度 | 在 A 准备新卡、已掌握卡、已恢复和待复习卡。在两端均打开换机迁移和携带复习进度。检查明文说明、文件名、预览与保存反馈。新增卡片保留进度与到期时间，相同 ID 不覆盖。成功后进度选项应关闭。取消选择、取消保存或退出后应回到默认模式。窄屏长译文与辅助字号下均应能滚动到确认按钮。 |
+| 换机拒绝 | 母语不同、目标语不同和语言方向颠倒均拒绝。同空间、普通换机和携带进度换机三种模式互选文件均应提示切换，不能自动切换。切换空间或语言后原预览不能写入。确认前若目标语言改变，事务必须失败。 |
 | 错误与隔离 | 默认模式下在 B 选择 A 的文件，禁止合并。同名空间也不能替代原 ID。分别选择损坏、版本不支持、超过 32 MiB 的输入。提示应可恢复，返回重选后不保留前次待确认内容。不得将文件正文写入诊断日志。 |
 | 事务失败 | 在自动化的内存库中模拟写入中途失败，核实记录和记忆均回滚。另在预览后插入一条将要导入的记录，确认时应回滚并提示重新预览。若空间被删除，提示空间不可用。避免在真实用户库中制造失败。恢复、跨设备迁移和附件打包不在 v1 验收范围内。 |
 | 时间线 | 核对全部、照片写作、待练习、已入记忆。iPad 数量和可见记录一致。导入只新增记忆时，无需切换空间即可在筛选中看到关联记录。日历跨夏令时边界时以当地午夜分组。 |
