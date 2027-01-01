@@ -332,6 +332,7 @@ TTS probe 和后续单句生成还必须设置资源边界：
 - request timeout 必须来自 endpoint 配置或安全默认值。
 - response body 必须有最大字节数限制；超过限制按 `invalidAudioResponse` 或等价稳定错误分类处理。
 - 设置页 TTS probe 的 preview audio 只允许短生命周期持有，并且只能经 Speech seam 试听；真实逐句播放音频必须写入已定义的本地媒体派生资产基础设施后再复用。
+- 设置页分别反馈语音生成测试结果和本机试听结果。只有播放器确认启动后才短暂提示已开始。启动失败时可重试现有样例，资源已失效时提示关闭面板并由用户重新测试。关闭面板或替换样例会取消尚未完成的启动任务并忽略迟到反馈，已启动的短音频仍由 Speech 管理。
 - 同一 `endpoint_id + language_code` 同一时刻只能有一个 active TTS probe 或 preview 生成；重复点击应取消前一个 operation 或复用当前 in-flight 状态。
 - 用户取消、页面关闭或 profile 切换必须取消未完成 probe，并且 cancelled 结果不得写入 validation event 或可播放状态。
 
