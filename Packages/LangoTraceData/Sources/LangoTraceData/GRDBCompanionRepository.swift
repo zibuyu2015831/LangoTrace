@@ -318,20 +318,7 @@ public extension GRDBCompanionRepository {
 
     /// All chat-reflux candidates for a space, newest first (review-queue order).
     func companionCandidates(spaceID: String) throws -> [CompanionMemoryCandidate] {
-        try writer.read { db in
-            let rows = try Row.fetchAll(
-                db,
-                sql: """
-                SELECT id, message_id, kind, text, explanation_native,
-                       example_target, example_native, created_at
-                FROM companion_memory_candidates
-                WHERE space_id = ?
-                ORDER BY created_at DESC, id DESC
-                """,
-                arguments: [spaceID]
-            )
-            return rows.compactMap(Self.candidate(from:))
-        }
+        try companionCandidateSnapshot(spaceID: spaceID).candidates
     }
 
     /// Forward read seam (LM03-S2a 交付物 B): the user's target-language utterances

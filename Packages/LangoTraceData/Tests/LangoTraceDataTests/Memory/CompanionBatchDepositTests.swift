@@ -152,4 +152,38 @@ struct CompanionBatchDepositTests {
         print("benchmark: initial ms \(old.sorted()[2]) -> \(batch.sorted()[2])")
         print("benchmark: repeat ms \(oldRepeat.sorted()[2]) -> \(batchRepeat.sorted()[2])")
     }
+
+    @Test("Opt-in comparison of memory badge queries")
+    func measureBadgeScope() async throws {
+        guard ProcessInfo.processInfo.environment["LANGOTRACE_BADGE_BENCHMARK"] == "1" else { return }
+        for (count, unrelated, joined) in [(10, true, true), (1000, false, false), (1000, false, true)] {
+            let fixture = try Fixture(count: count)
+            if joined { _ = try await fixture.deposit() }
+            if unrelated {
+                try await fixture.database.writer.write { db in
+                    try db.execute(sql: """
+                    WITH RECURSIVE r(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM r WHERE x < 20000)
+                    INSERT INTO memory_items
+                    (id, space_id, source_kind, source_candidate_id, kind, text, note, example_target,
+                     example_native, difficulty, created_at)
+                    SELECT 'm'||x,'s','candidate','entry'||x,'sentence','t','','','','easy',1 FROM r
+                    """)
+                }
+            }
+            let clock = ContinuousClock()
+            var broad: [Duration] = []
+            var scoped: [Duration] = []
+            for _ in 0 ..< 7 {
+                let start = clock.now
+                let old = try await fixture.memory.depositedCandidateIDs(spaceID: "s")
+                let middle = clock.now
+                let new = try await fixture.companion.depositedCompanionCandidateIDs(spaceID: "s")
+                let end = clock.now
+                #expect(old.intersection(fixture.ids) == new)
+                broad.append(start.duration(to: middle))
+                scoped.append(middle.duration(to: end))
+            }
+            print("benchmark: count=\(count) joined=\(joined) median \(broad.sorted()[3]) -> \(scoped.sorted()[3])")
+        }
+    }
 }
