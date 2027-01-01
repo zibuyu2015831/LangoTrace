@@ -184,3 +184,34 @@ extension ReadingViewportTests {
         #expect(layout.restore(position, source: version) == 250)
     }
 }
+
+extension ReadingViewportTests {
+    @Test("A search location takes precedence over a different saved position without writing it back")
+    func searchBeforeResume() throws {
+        let layout = try #require(ReadingViewportLayout(frames: frames, lengths: [3, 100, 12]))
+        let session = ReadingViewportSession()
+        let mark = ReadingPosition(percent: 80, anchor: nil, completedAt: nil)
+        let match = ReadingPosition.Anchor(blockIndex: 1, characterOffset: 50, structureVersion: 2, contentRevision: 3)
+        var saved: [ReadingPosition] = []
+        let target = session.install(layout, source: source, saved: mark, searchAnchor: match) { saved.append($0) }
+        #expect(target == 360)
+        session.observe(rect(360))
+        session.flush()
+        #expect(saved.isEmpty)
+    }
+}
+
+extension ReadingViewportTests {
+    @Test("Search alone does not complete or overwrite a short document when layout settles")
+    func searchIsNotProgress() throws {
+        let layout = try #require(ReadingViewportLayout(frames: frames, lengths: [3, 100, 12]))
+        let session = ReadingViewportSession()
+        let match = ReadingPosition.Anchor(blockIndex: 1, characterOffset: 50, structureVersion: 2, contentRevision: 3)
+        var saved: [ReadingPosition] = []
+        _ = session.install(layout, source: source, saved: nil, searchAnchor: match) { saved.append($0) }
+        session.observe(rect(0, height: 900))
+        _ = session.install(layout, source: source, saved: nil) { saved.append($0) }
+        session.flush()
+        #expect(saved.isEmpty)
+    }
+}

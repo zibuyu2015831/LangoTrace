@@ -20,6 +20,8 @@ final class ReadingLibraryStore: ObservableObject {
     private let fileImportLoader: ReadingFileImportLoader
     private var listGeneration = 0
     private var documentGeneration = 0
+    @Published private(set) var readingOpenToken = 0
+    private var searchAnchor: ReadingPosition.Anchor?
     private var progressTask: Task<Void, Never>?
     private var pendingPositions: [ReadingSourceVersion: ReadingPosition] = [:]
     private var searchReloadTask: Task<Void, Never>?
@@ -390,30 +392,49 @@ final class ReadingLibraryStore: ObservableObject {
         await reload()
     }
 
+    func takeSearchAnchor(for source: ReadingSourceVersion, token: Int) -> ReadingPosition.Anchor? {
+        guard token == readingOpenToken, token == documentGeneration, let document = selectedDocument,
+              ReadingSourceVersion(document) == source, let searchAnchor, source.matches(searchAnchor)
+        else { return nil }
+        self.searchAnchor = nil
+        return searchAnchor
+    }
+
+    @discardableResult
     func openDocument(
         _ id: String,
-        platform: ReadingPlatformRole = .phone
-    ) async {
+        platform: ReadingPlatformRole = .phone,
+        searchQuery: String? = nil
+    ) async -> Bool {
         let token = nextDocumentToken()
         let spaceID = languageSpace.id
         do {
             await waitForReadingProgress()
-            guard isCurrentDocument(token: token, spaceID: spaceID) else { return }
+            guard !Task.isCancelled, isCurrentDocument(token: token, spaceID: spaceID) else { return false }
             try await actions.markDocumentOpened(id, spaceID)
-            guard let document = try await actions.loadDocument(id, spaceID) else {
-                guard isCurrentDocument(token: token, spaceID: spaceID) else { return }
+            guard let document = try await actions.loadDocument(id, spaceID),
+                  document.id == id, document.spaceID == spaceID
+            else {
+                guard !Task.isCancelled, isCurrentDocument(token: token, spaceID: spaceID) else { return false }
                 selectedDocument = nil
                 selectedPresentation = nil
-                return
+                return false
             }
-            let presentation = await Self.renderPresentation(document: document, platform: platform)
-            guard isCurrentDocument(token: token, spaceID: spaceID) else { return }
+            guard !Task.isCancelled, isCurrentDocument(token: token, spaceID: spaceID) else { return false }
+            let (presentation, anchor) = await Self.renderPresentation(
+                document: document, platform: platform, searchQuery: searchQuery
+            )
+            guard !Task.isCancelled, isCurrentDocument(token: token, spaceID: spaceID) else { return false }
+            searchAnchor = anchor
+            readingOpenToken = token
             selectedDocument = document
             selectedPresentation = presentation
+            return true
         } catch {
-            guard isCurrentDocument(token: token, spaceID: spaceID) else { return }
+            guard !Task.isCancelled, isCurrentDocument(token: token, spaceID: spaceID) else { return false }
             selectedDocument = nil
             selectedPresentation = nil
+            return false
         }
     }
 
@@ -422,7 +443,8 @@ final class ReadingLibraryStore: ObservableObject {
         platform: ReadingPlatformRole
     ) async throws -> ReadingLibraryDocumentContent {
         let updated = try await actions.updateDocument(input)
-        let presentation = await Self.renderPresentation(document: updated, platform: platform)
+        let (presentation, _) = await Self.renderPresentation(document: updated, platform: platform)
+        searchAnchor = nil
         selectedDocument = updated
         selectedPresentation = presentation
         await reload()
@@ -486,10 +508,11 @@ final class ReadingLibraryStore: ObservableObject {
 
     private static func renderPresentation(
         document: ReadingLibraryDocumentContent,
-        platform: ReadingPlatformRole
-    ) async -> ReadingDocumentPresentation {
+        platform: ReadingPlatformRole,
+        searchQuery: String? = nil
+    ) async -> (ReadingDocumentPresentation, ReadingPosition.Anchor?) {
         await Task.detached(priority: .userInitiated) {
-            ReadingMarkdownBlockRenderer.render(
+            let presentation = ReadingMarkdownBlockRenderer.render(
                 document: ReadingMarkdownParser.parse(document.body, sourceFormat: document.sourceFormat),
                 appearance: .default,
                 platform: platform,
@@ -499,6 +522,17 @@ final class ReadingLibraryStore: ObservableObject {
                     structureVersion: document.structureVersion
                 )
             )
+            guard let searchQuery, !searchQuery.isEmpty else { return (presentation, nil) }
+            for (index, block) in presentation.blocks.enumerated() {
+                if let match = block.text.range(of: searchQuery, options: .caseInsensitive) {
+                    let offset = block.text.distance(from: block.text.startIndex, to: match.lowerBound)
+                    return (presentation, ReadingPosition.Anchor(
+                        blockIndex: index, characterOffset: offset,
+                        structureVersion: document.structureVersion, contentRevision: document.contentRevision
+                    ))
+                }
+            }
+            return (presentation, nil)
         }.value
     }
 

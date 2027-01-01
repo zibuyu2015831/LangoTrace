@@ -143,8 +143,15 @@ struct PhoneMainView: View {
                             if let entry = contentStore.entry(id: id) { contentStore.selectEntry(entry) }
                         case let .memoryItem(id):
                             contentStore.memoryWorkspace.focusedItemID = id
-                        case .readingDocument:
-                            break
+                        case let .readingDocument(id, query):
+                            let originalTab = navModel.selectedTab
+                            Task {
+                                guard await readingLibraryStore.openDocument(
+                                    id, platform: .phone, searchQuery: query
+                                ), navModel.selectedTab == originalTab else { return }
+                                navModel.openSearchResult(.readingDocument(id))
+                            }
+                            return
                         }
                         navModel.openSearchResult(destination)
                     },

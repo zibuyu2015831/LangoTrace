@@ -33,7 +33,7 @@ public extension EnvironmentValues {
 
 enum SearchDestination: Equatable {
     case entry(String)
-    case readingDocument(String)
+    case readingDocument(String, query: String? = nil)
     case memoryItem(String)
 
     init?(_ hit: SearchHit, in spaceID: String) {
@@ -179,8 +179,11 @@ final class SearchPaletteStore: ObservableObject {
     }
 
     func destination(for hit: SearchHit) -> SearchDestination? {
-        guard !isSearching, flatHits.contains(hit) else { return nil }
-        return SearchDestination(hit, in: spaceID)
+        guard !isSearching, flatHits.contains(hit), let destination = SearchDestination(hit, in: spaceID) else { return nil }
+        if case let .readingDocument(id, _) = destination {
+            return .readingDocument(id, query: query.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        return destination
     }
 
     func retrySearch() async {

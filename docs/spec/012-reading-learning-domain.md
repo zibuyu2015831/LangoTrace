@@ -116,7 +116,11 @@ All three platforms use the same scroll observer. Capture the first visible bloc
 
 Record completion when the last block is fully visible, or its bottom is reached for a block taller than the viewport. A short article that fits in the opening viewport counts as read. Programmatic restoration near the end of a longer article must not by itself count as completion. Coalesce progress for one second and flush pending progress when the reader disappears or the scene becomes inactive. Update the list and selected document only after a successful write. A forced termination may prevent the final write.
 
+When opening a local search result, resolve the first case-insensitive match in the current rendered blocks during off-main parsing. Keep only its block and Character offset, bound to the opening generation and document versions. This location takes precedence once over the saved bookmark. A title-only hit, missing match or cross-block phrase falls back to normal resume. Jumping to a body match alone must not save a bookmark or complete the article.
+
 ## Change Log
+
+- 2027-01-01: Added one-shot reading locations for local search without introducing a second index or persisting queries.
 
 - 2027-01-01: Connected iPhone detail and both workbench layouts to local reading progress capture and restoration.
 
