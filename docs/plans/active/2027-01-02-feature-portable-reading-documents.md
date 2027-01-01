@@ -1,6 +1,6 @@
 # 阅读资料纳入本地可移植导出
 
-状态：User Approved
+状态：Implemented
 自审核状态：Reviewed
 类型：feature
 创建日期：2027-01-02
@@ -38,18 +38,18 @@
 
 - Core 已新增 `PortableReadingDocumentSnapshot`、manifest / package 兼容字段、reading checksum 和导入结果计数。
 - Data 已将 active inline TXT / Markdown 文档接入非流式与流式导出、预览、冲突跳过和事务导入。导入保留稳定 ID，在同一事务重建结构、句子与阅读搜索索引，并恢复阅读位置。
-- UI 导入汇总已计入新增和跳过的阅读文档数量。
+- UI 导入预览和本地化计数已显示记录、沉淀记忆和阅读资料三类数量，新增与跳过汇总也计入阅读文档。
 - 已通过 `PortableReadingDocumentSnapshotTests`、`ImportExportTests`、`LocalExportServiceReadingTests` 和现有 `LocalExportServiceTests`。本地只执行聚焦包测试，未运行耗时的全量验证脚本。
 
 ## 自审核结论补充
 
 - 关键失败面已覆盖空正文、非法来源格式、非法进度、managed file 排除、旧 package 默认空集合、校验和、同 ID 冲突和导入后续读位置恢复。
 - 迁移模式复用既有校验和与空间语言对边界，未新增跨空间隐式导入路径。
-- 剩余风险是 UI 文件面板没有独立新增阅读文档展示文案，现有汇总沿用总计。附件和组织关系仍按范围延期。
+- UI 文件面板沿用现有计数面板，没有新增独立确认流程。附件和组织关系仍按范围延期。
 
 ## 验证与 CI 状态
 
-- 本地已通过 Core 7 项聚焦测试、Data 阅读导入导出 3 项聚焦测试、Data 现有导入冲突套件 46 项测试，以及 UI `PortableTransferTests` 14 项测试。
+- 本地已通过 Core 7 项聚焦测试、Data 阅读导入导出 3 项聚焦测试、Data 现有导入冲突套件 46 项测试，以及 UI `PortableTransferTests` 14 项和 `ThreePlatformPresentationCopyTests.transferCopy` 1 项测试。
 - `scripts/check-docs.sh` 已通过。
 - 未为本切片触发新的远端 CI。现有 PR #156 的 `Build & Test` 在 GitHub macOS runner 未分配时等待 15 分钟后取消，继续触发会重复消耗额度。待 runner 恢复后再推送该分支并创建 PR。
 
