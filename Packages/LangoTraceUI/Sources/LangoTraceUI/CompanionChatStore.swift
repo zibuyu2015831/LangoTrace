@@ -25,7 +25,12 @@ final class CompanionChatStore: ObservableObject {
     @Published var draftText: String = ""
     @Published private(set) var isSending = false
     @Published private(set) var failure: CompanionReplyFailure?
-    @Published private(set) var mutationFailure: CompanionMutationFailure?
+    @Published private var mutationIssue: MutationIssue?
+    private(set) var mutationFailure: CompanionMutationFailure? {
+        get { mutationIssue?.failure }
+        set { mutationIssue = newValue.map { MutationIssue(failure: $0, retry: nil) } }
+    }
+
     @Published private(set) var isMutating = false
     /// True when the thread has no messages yet — the view shows the local
     /// greeting (idea-03 §3.10), produced without any outbound request.
@@ -92,7 +97,11 @@ final class CompanionChatStore: ObservableObject {
         case clear(threadID: String)
     }
 
-    private var pendingMutation: PendingMutation?
+    private struct MutationIssue {
+        let id = UUID()
+        let failure: CompanionMutationFailure
+        let retry: PendingMutation?
+    }
 
     init(
         spaceID: String,
@@ -308,6 +317,7 @@ final class CompanionChatStore: ObservableObject {
     func send() async {
         let text = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canSend, let threadID else { return }
+        if canRetryMutation { mutationIssue = nil }
         operationGeneration &+= 1
         let generation = operationGeneration
         let cancellation = CompanionOperationCancellation()
@@ -446,49 +456,58 @@ final class CompanionChatStore: ObservableObject {
     }
 
     func deleteFrom(id: String) async {
-        guard !isMutating else { return }
-        pendingMutation = .delete(messageID: id)
-        await applyPendingMutation()
-    }
-
-    func retryMutation() async {
-        await applyPendingMutation()
+        await apply(.delete(messageID: id))
     }
 
     var canRetryMutation: Bool {
-        pendingMutation != nil && !isMutating
+        phase == .ready && !isMutating && mutationIssue?.retry != nil
     }
 
-    private func applyPendingMutation() async {
-        guard let pendingMutation, !isMutating else { return }
+    var clearRetryID: UUID? {
+        guard canRetryMutation, case .clear = mutationIssue?.retry else { return nil }
+        return mutationIssue?.id
+    }
+
+    func retryMutation() async {
+        guard canRetryMutation, let retry = mutationIssue?.retry else { return }
+        await apply(retry)
+    }
+
+    func retryClear(id: UUID) async {
+        guard clearRetryID == id else { return }
+        await retryMutation()
+    }
+
+    private func apply(_ mutation: PendingMutation) async {
+        guard phase == .ready, !isMutating else { return }
         invalidateActiveOperation()
+        let generation = loadGeneration
         isMutating = true
-        mutationFailure = nil
         do {
-            switch pendingMutation {
+            switch mutation {
             case let .delete(messageID):
                 try await actions.deleteFrom(messageID)
             case let .clear(threadID):
                 try await actions.clear(threadID)
             }
-            self.pendingMutation = nil
+            guard generation == loadGeneration else { return }
             sourceEntryID = nil
             await load()
-        } catch let failure as CompanionMutationFailure {
-            mutationFailure = failure
         } catch {
-            mutationFailure = .other
+            guard generation == loadGeneration else { return }
+            isMutating = false
+            mutationIssue = MutationIssue(failure: error as? CompanionMutationFailure ?? .other, retry: mutation)
         }
-        isMutating = false
     }
 
     func clear() async {
-        guard phase == .ready, let threadID, !isMutating else { return }
-        pendingMutation = .clear(threadID: threadID)
-        await applyPendingMutation()
+        guard let threadID else { return }
+        await apply(.clear(threadID: threadID))
     }
 
     private func invalidateActiveOperation() {
+        mutationIssue = nil
+        isMutating = false
         operationGeneration &+= 1
         loadGeneration &+= 1
         activeCancellation?.cancel()
