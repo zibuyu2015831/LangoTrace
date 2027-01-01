@@ -7,9 +7,9 @@ import SwiftUI
 /// provider profile; when no provider is configured it returns `nil` and the
 /// preview falls back to an unavailable state. A cache miss is not proof of offline operation.
 public struct AIRequestPreviewActions: Sendable {
-    public var projection: @Sendable (_ entry: LearningEntry) -> AIRequestPreviewProjection?
+    public var projection: @MainActor @Sendable (_ entry: LearningEntry) -> AIRequestPreviewProjection?
 
-    public init(projection: @escaping @Sendable (LearningEntry) -> AIRequestPreviewProjection?) {
+    public init(projection: @escaping @MainActor @Sendable (LearningEntry) -> AIRequestPreviewProjection?) {
         self.projection = projection
     }
 

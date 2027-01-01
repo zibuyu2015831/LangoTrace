@@ -1,22 +1,18 @@
-import Foundation
+import LangoTraceAI
 import LangoTraceCore
+import LangoTraceData
+import LangoTraceUI
 
-/// Thread-safe holder for the cached default text-generation endpoint that backs
-/// the synchronous preview-card projection seam (mirrors the locked-box pattern
-/// E0a adopted over `nonisolated(unsafe) static var`).
-final class AIRequestPreviewEndpointCache: @unchecked Sendable {
-    private let lock = NSLock()
-    private var endpoint: AIProviderEndpointInput?
-
-    func set(_ endpoint: AIProviderEndpointInput?) {
-        lock.lock()
-        defer { lock.unlock() }
-        self.endpoint = endpoint
-    }
-
-    func current() -> AIProviderEndpointInput? {
-        lock.lock()
-        defer { lock.unlock() }
-        return endpoint
+extension AppEnvironment {
+    /// Material generation uses the same enabled text endpoint and request factory.
+    /// The UI keeps only the projection and supplies each record's length at display time.
+    static func makeRequestPreviewStore(databaseFactory: SharedAppDatabaseFactory) -> AIRequestPreviewStore {
+        AIRequestPreviewStore {
+            let repository = try GRDBAIProviderConfigurationRepository(database: databaseFactory.database())
+            guard let endpoint = try await repository.loadDefaultProfile()?.textGenerationEndpointInput else {
+                return nil
+            }
+            return .learningMaterialGeneration(endpoint: endpoint, lengthBucket: .short)
+        }
     }
 }

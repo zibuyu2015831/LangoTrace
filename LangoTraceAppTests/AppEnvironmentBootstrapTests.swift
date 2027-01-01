@@ -37,6 +37,38 @@ final class AppEnvironmentBootstrapTests: XCTestCase {
         XCTAssertFalse(repositoryType.contains("Unavailable"))
     }
 
+    @MainActor
+    func testPreviewTracksCommittedSettingsWithoutCredentialsOrRestart() async throws {
+        let database = try AppDatabase.inMemory()
+        let app = AppEnvironment.bootstrap(preopenedDatabase: database)
+        let entry = LearningEntry(
+            id: "e", spaceID: "s", title: "Example", body: "Local sample", source: .typedText,
+            scene: "Daily", createdAt: Date()
+        )
+        var input = AIProviderProfileSaveInput(
+            displayName: "Preview",
+            endpoints: [
+                AIProviderEndpointSaveInput(
+                    purpose: .textGeneration, isEnabled: true, providerPresetID: "custom",
+                    adapterKind: .openAICompatibleChat, baseURL: "https://example.invalid/v1",
+                    modelName: "first", credentialMode: .none, supportsImageInput: false, imageInputEnabled: false
+                ),
+            ]
+        )
+        let actions = app.aiProviderSettingsActions
+        let preview = app.aiRequestPreviewActions
+        let initial = try await actions.saveDefaultProfile(input, actions.operationIDGenerator())
+        XCTAssertEqual(preview.projection(entry)?.modelName, "first")
+        input.profileID = initial.id
+        input.endpoints[0].id = initial.endpoints.first?.id
+        input.endpoints[0].modelName = "second"
+        _ = try await actions.saveDefaultProfile(input, actions.operationIDGenerator())
+        XCTAssertEqual(preview.projection(entry)?.modelName, "second")
+        input.endpoints[0].isEnabled = false
+        _ = try await actions.saveDefaultProfile(input, actions.operationIDGenerator())
+        XCTAssertNil(preview.projection(entry))
+    }
+
     func testPortableTransferActionsShareCurrentDatabaseAndRespectConfirmedSpace() async throws {
         let database = try AppDatabase.inMemory()
         let environment = AppEnvironment.bootstrap(preopenedDatabase: database)

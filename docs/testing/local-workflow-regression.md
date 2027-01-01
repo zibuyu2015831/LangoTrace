@@ -12,7 +12,7 @@
 | 本地搜索窗口 | `swift test --package-path Packages/LangoTraceData --jobs 2 --filter LocalSearch`。加 `LANGOTRACE_SEARCH_BENCHMARK=1` 可复测 6000 行合成索引中短词命中三组、仅一组、无命中及长词排名。 |
 | 重新分析和练习记录 | `swift test --package-path Packages/LangoTraceData --jobs 3 --filter 'GRDBPracticeRepositoryTests|PracticeTextAttemptRepositoryTests|GRDBPracticeReadinessTests'`；UI 进度读取与重试使用 `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter 'PracticeListRefreshTests|LearningContentStoreTests'` |
 | 文件选择、确认和多语言提示 | `swift test --package-path Packages/LangoTraceUI --jobs 3 --filter 'PortableTransferTests|ThreePlatformPresentationCopyTests'` |
-| 请求预览 | `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter 'RequestPreviewCardTests|CompanionConsentPreviewTests'` |
+| 请求预览 | `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter 'RequestPreviewCardTests|RequestPreviewStoreTests|CompanionConsentPreviewTests'` |
 | 设置页样例试听 | 界面反馈用 `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter SpeechPreviewFeedbackTests`。播放取消单独用 `swift test --package-path Packages/LangoTraceSpeech --jobs 2 --filter cancelledPreviewRead`。 |
 | 语伴历史 | 分页查询用 `swift test --package-path Packages/LangoTraceData --jobs 2 --filter GRDBCompanionRepositoryTests`，加 `LANGOTRACE_CHAT_BENCHMARK=1` 可复测万条历史的首屏与增量摘要查询。另用 `--filter CompanionRollingSummaryRepositoryTests` 检查删除后重建。界面状态用 `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter CompanionHistoryTests`。 |
 | 记忆与筛选 | `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter 'TimelineDepositTests|EntryTimeline|MemoryReviewSessionTests|MemoryReviewHosting|MemoryLibraryState'` |
@@ -65,7 +65,7 @@
 | 练习进度失败恢复 | 让练习进度读取失败，卡片保留上次成功数量并显示重试。重试成功后更新计数，取消或切换空间的旧任务不能改写新空间。 |
 | 语伴历史 | 使用 102 条合成消息，打开时显示最近一轮。连续向前加载两页，检查顺序、衔接位置和最后一页按钮消失。读取失败保留当前内容，重试仅查询本地。慢读取时清空，旧消息不能重现。 |
 | 语伴授权管理 | 在设置 → 语伴中分别关闭画像和自动选题，总开关关闭时也能修改。核对互不影响，重开 App 仍保持选择。恢复询问时不得直接允许或发出请求。另一个窗口打开的旧预览在关闭又恢复询问后仍无效。下次满足条件的会话中核对预览，检查大字号、窄窗口、键盘、指针与读屏动作名称。 |
-| 请求预览与语伴确认 | 在 iPad 和 Mac 切换窗口语言。检查生成预览不带本地草稿标识，未就绪时不承诺离线，模拟草稿保留原始标题。语伴确认的接收方和模型应保持不变，取消后切换语言不应恢复授权。 |
+| 请求预览与语伴确认 | 在 iPad 和 Mac 切换窗口语言。检查生成预览不带本地草稿标识，未就绪时不承诺离线，模拟草稿保留原始标题。在另一窗口修改模型、停用文本服务或模拟保存失败。保存中不得显示旧模型，结束后应匹配已保存配置或提示不可用。语伴确认的接收方和模型应保持不变，取消后切换语言不应恢复授权。 |
 | 设置页语音样例 | 用本地桩返回合成样例。模拟播放失败，生成状态保持可用，点击扬声器只重试播放。移除样例再点，应提示关闭后重新测试，不自动请求。读取中退出或切换测试，旧结果不得覆盖新状态。检查窄屏、辅助字号滚动及读屏反馈。 |
 | 语伴首次授权 | 无 Provider 或加载失败时不可写入首次授权。重试加载只读本地配置与会话。配置可用后重新进入，先核对记忆和写作风格，下一次进入才核对话题记录。核对普通对话上下文与可选内容分组、当前提供方和模型、五条上限与估算等级、跨空间和提供方的授权范围。大字号应能滚动至排除项和两种选择。关闭会话画像后不询问。两窗口同时展示时旧窗口不能覆盖已落地的决定。 |
 | 语伴显式记录 | 关闭主动选题。通过记录 A 打开后未发送即退出，再从普通入口发送，不得附加 A。已有会话从 B 进入，失败重试仍使用 B，成功后下一轮不附加 B。另开窗口用不同记录，检查来源独立。删除 B 后禁止继续附加。仅用合成数据与本地桩。 |
