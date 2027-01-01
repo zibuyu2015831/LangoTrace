@@ -378,3 +378,79 @@ extension LocalSearchTests {
         }
     }
 }
+
+extension LocalSearchTests {
+    @Test("Queries repair stale content while the same palette stays open")
+    func liveChanges() async throws {
+        let database = try makeDatabase()
+        let repository = GRDBLocalSearchRepository(database: database)
+        try await repository.ensureSearchIndex(spaceID: "space-en")
+        try await database.writer.write { db in
+            try insertEntry(db, id: "e", spaceID: "space-en", title: "one", body: "morning coffee")
+        }
+        let added = try await repository.search(query: "coffee", spaceID: "space-en", perGroupLimit: 5)
+        #expect(added.groups.first?.hits.first?.objectID == "e")
+        try await repository.ensureSearchIndex(spaceID: "space-en")
+        try await database.writer.write { db in
+            try db.execute(sql: "UPDATE entries SET body = 'tea' WHERE id = 'e'")
+        }
+        async let previous = repository.search(query: "coffee", spaceID: "space-en", perGroupLimit: 5)
+        async let current = repository.search(query: "te", spaceID: "space-en", perGroupLimit: 5)
+        let (old, new) = try await (previous, current)
+        #expect(old.isEmpty)
+        #expect(new.groups.first?.hits.first?.objectID == "e")
+        try await database.writer.write { db in
+            try db.execute(sql: "UPDATE entries SET deleted_at = 1 WHERE id = 'e'")
+        }
+        #expect(try await repository.search(query: "tea", spaceID: "space-en", perGroupLimit: 5).isEmpty)
+    }
+
+    @Test("An indexed soft-deleted space cannot be queried, prepared, or rebuilt")
+    func inactiveSpace() async throws {
+        let database = try makeDatabase()
+        let repository = GRDBLocalSearchRepository(database: database)
+        try await database.writer.write { db in
+            try insertEntry(db, id: "e", spaceID: "space-en", title: "old", body: "coffee")
+        }
+        try await repository.ensureSearchIndex(spaceID: "space-en")
+        try await database.writer.write { db in
+            try db.execute(sql: "UPDATE language_spaces SET deleted_at = 1 WHERE id = 'space-en'")
+        }
+        await #expect(throws: LanguageSpaceError.deleted) {
+            try await repository.search(query: "coffee", spaceID: "space-en", perGroupLimit: 5)
+        }
+        await #expect(throws: LanguageSpaceError.deleted) {
+            try await repository.ensureSearchIndex(spaceID: "space-en")
+        }
+        await #expect(throws: LanguageSpaceError.deleted) {
+            try await repository.rebuildSearchIndex(spaceID: "space-en")
+        }
+        await #expect(throws: LanguageSpaceError.notFound) {
+            try await repository.search(query: "c", spaceID: "missing", perGroupLimit: 5)
+        }
+    }
+
+    @Test("A failed refresh never exposes the old result and is retried without reopening")
+    func refreshFailure() async throws {
+        let database = try makeDatabase()
+        let repository = GRDBLocalSearchRepository(database: database)
+        try await database.writer.write { db in
+            try insertEntry(db, id: "e", spaceID: "space-en", title: "example", body: "coffee")
+        }
+        try await repository.ensureSearchIndex(spaceID: "space-en")
+        try await database.writer.write { db in
+            try db.execute(sql: """
+            UPDATE entries SET body = 'water' WHERE id = 'e';
+            CREATE TRIGGER fail_index_update BEFORE UPDATE OF indexed_source_revision ON search_index_space_state
+            BEGIN SELECT RAISE(ABORT, 'test refresh failure'); END;
+            """)
+        }
+        await #expect(throws: DatabaseError.self) {
+            try await repository.search(query: "coffee", spaceID: "space-en", perGroupLimit: 5)
+        }
+        try await database.writer.write { db in try db.execute(sql: "DROP TRIGGER fail_index_update") }
+        let refreshed = try await repository.search(query: "water", spaceID: "space-en", perGroupLimit: 5)
+        #expect(refreshed.groups.first?.hits.first?.objectID == "e")
+        #expect(try await repository.search(query: "coffee", spaceID: "space-en", perGroupLimit: 5).isEmpty)
+    }
+}

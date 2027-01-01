@@ -24,8 +24,21 @@ public struct GRDBLocalSearchRepository: LocalSearchRepository, @unchecked Senda
         guard !trimmed.isEmpty, perGroupLimit > 0 else {
             return .empty(query: trimmed)
         }
-        let rows = try await databaseQueue.read { db in
-            try fetchRows(db, query: trimmed, spaceID: spaceID, perGroupLimit: perGroupLimit)
+        // Match against the same snapshot that proved the index was current.
+        // A second window may have edited the sources since the palette opened.
+        let current = try await databaseQueue.read { db -> [SearchHit]? in
+            guard try isCurrent(spaceID: spaceID, db: db) else { return nil }
+            return try fetchRows(db, query: trimmed, spaceID: spaceID, perGroupLimit: perGroupLimit)
+        }
+        let rows: [SearchHit]
+        if let current {
+            rows = current
+        } else {
+            try Task.checkCancellation()
+            rows = try await databaseQueue.write { db in
+                try ensureCurrent(spaceID: spaceID, db: db)
+                return try fetchRows(db, query: trimmed, spaceID: spaceID, perGroupLimit: perGroupLimit)
+            }
         }
         let groups = SearchObjectKind.allCases.compactMap { kind -> SearchResultGroup? in
             let hits = rows.filter { $0.kind == kind }
@@ -36,43 +49,40 @@ public struct GRDBLocalSearchRepository: LocalSearchRepository, @unchecked Senda
 
     public func rebuildSearchIndex(spaceID: String) async throws {
         try await databaseQueue.write { db in
-            try rebuildSearchIndex(spaceID: spaceID, db: db)
+            try ensureCurrent(spaceID: spaceID, db: db, force: true)
         }
     }
 
     public func ensureSearchIndex(spaceID: String) async throws {
+        if try await databaseQueue.read({ db in try isCurrent(spaceID: spaceID, db: db) }) { return }
         try await databaseQueue.write { db in
-            let sourceRevision = try Int.fetchOne(
-                db,
-                sql: """
-                SELECT source_revision
-                FROM search_index_space_state
-                WHERE space_id = ?
-                """,
-                arguments: [spaceID]
-            )
-            let state = try Row.fetchOne(
-                db,
-                sql: """
-                SELECT index_schema_version, indexed_source_revision
-                FROM search_index_space_state
-                WHERE space_id = ?
-                """,
-                arguments: [spaceID]
-            )
-            if let sourceRevision,
-               let state,
-               (state["index_schema_version"] as Int) == AppDatabase.localSearchIndexSchemaVersion,
-               (state["indexed_source_revision"] as Int) == sourceRevision
-            {
-                return
-            }
-            try rebuildSearchIndex(spaceID: spaceID, db: db)
+            try ensureCurrent(spaceID: spaceID, db: db)
         }
     }
 }
 
 private extension GRDBLocalSearchRepository {
+    func isCurrent(spaceID: String, db: Database) throws -> Bool {
+        guard let state = try Row.fetchOne(
+            db,
+            sql: """
+            SELECT s.deleted_at IS NULL AS active,
+                   COALESCE(i.index_schema_version = ? AND i.source_revision = i.indexed_source_revision, 0) AS fresh
+            FROM language_spaces s LEFT JOIN search_index_space_state i ON i.space_id = s.id
+            WHERE s.id = ?
+            """,
+            arguments: [AppDatabase.localSearchIndexSchemaVersion, spaceID]
+        ) else { throw LanguageSpaceError.notFound }
+        guard state["active"] as Bool else { throw LanguageSpaceError.deleted }
+        return state["fresh"]
+    }
+
+    /// Always recheck in the write transaction, including when another query just rebuilt.
+    func ensureCurrent(spaceID: String, db: Database, force: Bool = false) throws {
+        let fresh = try isCurrent(spaceID: spaceID, db: db)
+        if force || !fresh { try rebuildSearchIndex(spaceID: spaceID, db: db) }
+    }
+
     func rebuildSearchIndex(spaceID: String, db: Database) throws {
         try SearchIndexWriter.removeAll(spaceID: spaceID, in: db)
         try rebuildEntries(db, spaceID: spaceID)
