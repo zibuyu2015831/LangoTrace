@@ -272,6 +272,16 @@ struct PhoneMainView: View {
                 explanationAction: readingExplanationAction,
                 ttsAction: readingTTSAction
             )
+        case .settings(.importExport):
+            PhonePage(
+                titleKey: "settings.importExport.title",
+                languageSpace: languageSpace,
+                onLanguageSpaceAction: { presentedSheet = .languageSpaceSwitcher },
+                showsContextHeader: false
+            ) {
+                PortableTransferView(space: languageSpace, onImported: contentStore.retryLoading)
+                    .id(languageSpace.id)
+            }
         case .settings(.languageSpace):
             LanguageSpaceManagementView(
                 spaces: languageSpaces,

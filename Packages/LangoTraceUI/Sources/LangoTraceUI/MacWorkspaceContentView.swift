@@ -108,12 +108,8 @@ struct MacWorkspaceContentView: View {
         case .memory:
             memoryContent
         case .importExport:
-            #if os(macOS)
-                MacPortableTransferView(space: languageSpace, onImported: contentStore.retryLoading)
-                    .id(languageSpace.id)
-            #else
-                UnavailableCapabilityView(content: .importExport)
-            #endif
+            PortableTransferView(space: languageSpace, onImported: contentStore.retryLoading)
+                .id(languageSpace.id)
         case .settings:
             settingsContent
         }

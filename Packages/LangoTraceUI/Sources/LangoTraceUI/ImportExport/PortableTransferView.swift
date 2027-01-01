@@ -1,14 +1,14 @@
-#if os(macOS)
+#if os(macOS) || os(iOS)
     import LangoTraceCore
     import SwiftUI
     import UniformTypeIdentifiers
 
-    struct MacPortableTransferView: View {
+    struct PortableTransferView: View {
         let space: LanguageSpacePreview
         let onImported: () -> Void
         @Environment(\.portableTransferActions) private var actions
         @Environment(\.locale) private var locale
-        @StateObject private var store: MacPortableTransferStore
+        @StateObject private var store: PortableTransferStore
         @State private var choosingFile = false
         @State private var savingFile = false
         @State private var operation: Task<Void, Never>?
@@ -16,7 +16,7 @@
         init(space: LanguageSpacePreview, onImported: @escaping () -> Void) {
             self.space = space
             self.onImported = onImported
-            _store = StateObject(wrappedValue: MacPortableTransferStore(spaceID: space.id))
+            _store = StateObject(wrappedValue: PortableTransferStore(spaceID: space.id))
         }
 
         var body: some View {
@@ -27,7 +27,7 @@
                     transferOptions(actions)
                     feedback(actions)
                 } else {
-                    message("mac.transfer.unavailable", icon: "exclamationmark.triangle")
+                    message("transfer.unavailable", icon: "exclamationmark.triangle")
                 }
             }
             .frame(maxWidth: 640, alignment: .leading)
@@ -60,17 +60,17 @@
 
         private func transferOptions(_ actions: PortableTransferActions) -> some View {
             VStack(alignment: .leading, spacing: 20) {
-                option("mac.transfer.export", detail: "mac.transfer.exportDetail", icon: "square.and.arrow.up") {
+                option("transfer.export", detail: "transfer.exportDetail", icon: "square.and.arrow.up") {
                     Button {
                         operation = Task {
                             await store.prepareExport(using: actions)
                             if !Task.isCancelled, store.phase == .saving { savingFile = true }
                         }
-                    } label: { LocalizedText("mac.transfer.save") }
+                    } label: { LocalizedText("transfer.save") }
                 }
                 Divider()
-                option("mac.transfer.import", detail: "mac.transfer.importDetail", icon: "square.and.arrow.down") {
-                    Button { choosingFile = true } label: { LocalizedText("mac.transfer.choose") }
+                option("transfer.import", detail: "transfer.importDetail", icon: "square.and.arrow.down") {
+                    Button { choosingFile = true } label: { LocalizedText("transfer.choose") }
                 }
             }
             .disabled(!store.phase.allowsNewOperation)
@@ -85,10 +85,15 @@
                     Image(systemName: icon).foregroundStyle(LangoTraceDesign.ColorToken.accent)
                 }
                 .font(.headline)
+                .accessibilityAddTraits(.isHeader)
                 LocalizedText(detail)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                button()
+                #if os(iOS)
+                    button().buttonStyle(.bordered).controlSize(.large)
+                #else
+                    button()
+                #endif
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -99,33 +104,43 @@
             case .idle, .saving:
                 EmptyView()
             case .preparing, .reading, .importing:
-                ProgressView { LocalizedText("mac.transfer.working") }
+                ProgressView { LocalizedText("transfer.working") }
                     .controlSize(.small)
             case let .preview(summary):
                 VStack(alignment: .leading, spacing: 12) {
-                    LocalizedText("mac.transfer.preview").font(.headline)
-                    counts("mac.transfer.counts", summary.entryCount, summary.memoryCount)
-                    LocalizedText("mac.transfer.mergeDetail").foregroundStyle(.secondary)
-                    HStack {
-                        Button { store.reset() } label: { LocalizedText("mac.transfer.cancel") }
-                            .keyboardShortcut(.cancelAction)
-                        Button {
-                            operation = Task {
-                                if await store.confirm(using: actions) { onImported() }
-                            }
-                        } label: { LocalizedText("mac.transfer.confirm") }
-                            .buttonStyle(.borderedProminent)
+                    LocalizedText("transfer.preview").font(.headline)
+                    counts("transfer.counts", summary.entryCount, summary.memoryCount)
+                    LocalizedText("transfer.mergeDetail").foregroundStyle(.secondary)
+                    ViewThatFits(in: .horizontal) {
+                        HStack { confirmationButtons(actions) }.fixedSize(horizontal: true, vertical: false)
+                        VStack(alignment: .leading) { confirmationButtons(actions) }
                     }
+                    #if os(iOS)
+                    .controlSize(.large)
+                    #endif
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .langoPanel()
             case let .imported(added, skipped):
-                Label { counts("mac.transfer.result", added, skipped) } icon: { Image(systemName: "checkmark.circle") }
+                Label { counts("transfer.result", added, skipped) } icon: { Image(systemName: "checkmark.circle") }
             case .exported:
-                message("mac.transfer.exported", icon: "checkmark.circle")
+                message("transfer.exported", icon: "checkmark.circle")
             case let .failed(reason):
                 message(reason.messageKey, icon: "exclamationmark.triangle")
             }
+        }
+
+        @ViewBuilder
+        private func confirmationButtons(_ actions: PortableTransferActions) -> some View {
+            Button { store.reset() } label: { LocalizedText("transfer.cancel") }
+                .keyboardShortcut(.cancelAction)
+                .buttonStyle(.bordered)
+            Button {
+                operation = Task {
+                    if await store.confirm(using: actions) { onImported() }
+                }
+            } label: { LocalizedText("transfer.confirm") }
+                .buttonStyle(.borderedProminent)
         }
 
         private func counts(_ key: String, _ first: Int, _ second: Int) -> Text {
@@ -141,12 +156,12 @@
     private extension PortableTransferFailure {
         var messageKey: String {
             switch self {
-            case .wrongSpace: "mac.transfer.wrongSpace"
-            case .tooLarge: "mac.transfer.tooLarge"
-            case .read: "mac.transfer.readFailed"
-            case .invalid: "mac.transfer.invalid"
-            case .save: "mac.transfer.saveFailed"
-            case .merge: "mac.transfer.mergeFailed"
+            case .wrongSpace: "transfer.wrongSpace"
+            case .tooLarge: "transfer.tooLarge"
+            case .read: "transfer.readFailed"
+            case .invalid: "transfer.invalid"
+            case .save: "transfer.saveFailed"
+            case .merge: "transfer.mergeFailed"
             }
         }
     }

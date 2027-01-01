@@ -95,10 +95,11 @@ public struct LearningContentProjection: Equatable, Sendable {
         ),
         SettingsCapability(
             kind: .importExport,
-            status: .unavailable,
+            status: .ready,
             summary: "settings.importExport.summary",
             detail: "settings.importExport.detail",
-            nextRequirement: "settings.importExport.nextRequirement"
+            nextRequirement: "settings.importExport.nextRequirement",
+            isReadOnly: false
         ),
     ]
 }

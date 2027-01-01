@@ -376,6 +376,8 @@ struct PadWorkspaceContentView: View {
                         action: {
                             if capability.kind == .languageSpace {
                                 onRoute(.languageSpaceManagement)
+                            } else if capability.kind == .importExport {
+                                onRoute(.importExport)
                             } else {
                                 onRoute(.settings(capability.kind))
                             }
@@ -436,7 +438,9 @@ struct PadWorkspaceContentView: View {
 
     private var importExportPage: some View {
         ScrollView {
-            UnavailableCapabilityView(content: .importExport)
+            PortableTransferView(space: languageSpace, onImported: contentStore.retryLoading)
+                .id(languageSpace.id)
+                .padding(26)
                 .frame(maxWidth: 820, alignment: .leading)
         }
     }
