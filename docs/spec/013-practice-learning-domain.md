@@ -2,11 +2,11 @@
 
 状态：Accepted
 
-适用阶段：单句跟读录音闭环、练习列表与句间导航迭代、后续听写 / 回译 / 评分扩展。
+适用阶段：单句跟读、听写、回译、练习列表与句间导航迭代、后续评分扩展。
 
 ## 1. 领域定位
 
-练习是语迹从生活记录进入的核心学习闭环之一，与记录、阅读、记忆并列。当前已实现切片是：练习入口（记录卡片列表）→ 句子列表 → 单句跟读（听示范、录音、回放、重录、句间导航）。iPhone、iPad、macOS 共享同一业务 seam，平台外壳分别承载。
+练习是语迹从生活记录进入的核心学习闭环之一，与记录、阅读、记忆并列。已实现记录卡片、句子列表、单句跟读、听写和回译。iPhone、iPad、macOS 共享同一业务 seam，平台外壳分别承载。
 
 当前实现入口：`PracticeView`、`PhonePracticeRows`、`PracticeSentenceListView`、`PracticeSentenceListPresentation`、`PracticeSessionView`、`PracticeSessionViewModel`、`PracticeActions`、`PracticePromptCard`、`PracticeControlBar`、`GRDBPracticeRepository`。
 
@@ -66,7 +66,7 @@
 - 录音、回放、示范播放和完成状态以主区 `PracticeSessionView` / action seam 为唯一事实源。
 - iPad 学习面板和 macOS Inspector 只展示 route 级练习上下文和状态投影，不持有 recorder、文件 URL 或 GRDB repository。
 - 练习列表与单句页在 macOS 使用 dedicated main scrolling，不被工作台外层 `ScrollView` 再包裹。
-- `learningPracticeReadiness(for spaceID:) -> [String: Bool]` 是时间线"待练习"筛选的只读投影查询（`EntryTimelineFilter.needsPractice`），按当前材料筛选记录并检查关联会话的完成录音引用：字典缺失 entry key = 无学习材料；值 `false` = 有材料但无 completed recording（`completed_recording_id IS NULL`）；值 `true` = 有完成录音。该查询是只读派生投影，不写入任何练习状态；真实完成状态更新仍以 `PracticeActions` seam 为事实源。
+- 时间线“待练习”使用 `learningPracticeReadiness(for:)`。仓库和异步投影共用 `PracticeProgressQuery.readiness`。没有当前材料的记录不入字典。有材料时，只有同一空间、记录、当前材料及当前句子的未删除跟读会话带有完成录音引用，值才为 true。录音无法播放仍保留完成历史。其他记录值为 false，进入待练习筛选。此查询不写入练习状态。
 - `completedSentenceIDs(materialID:exerciseType:)` 是句子列表级别的只读投影，只服务当前 material + 当前 exercise type，不替代 `learningPracticeReadiness` 的 Entry 级筛选语义。
 - iPhone 练习首页只显示当前材料有句子的记录。进度按当前材料的句子去重，跨练习方式汇总已完成会话、有效录音或未删除作答。问题句包括手动标记和有差异的听写，回译不判错。重分析导致句子 ID 为空时，位置和目标句文本必须同时匹配。列表重新出现时仅刷新进度，读取失败保留原值。
 
