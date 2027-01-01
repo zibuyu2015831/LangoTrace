@@ -57,6 +57,35 @@ public struct GRDBLearnerContextProvider: LearnerContextProvider {
         }
     }
 
+    /// A kind can never contribute more than the entire output budget. Each
+    /// branch uses the partial recency index and stops at that limit. Keep the
+    /// branches in one statement so even a small library pays for one query.
+    static let companionSelectionSQL = MemoryFactKind.allCases.map { _ in
+        """
+        SELECT * FROM (
+            SELECT \(LearnerMemoryFactRow.selectedColumns)
+            FROM learner_memory_facts
+            WHERE kind = ? AND soft_deleted_at IS NULL AND visibility = 'global'
+            ORDER BY created_at DESC, id DESC LIMIT \(CompanionMemorySelection.budget)
+        )
+        """
+    }.joined(separator: " UNION ALL ")
+
+    public func companionMemoryFacts() throws -> [MemoryFact] {
+        try Task.checkCancellation()
+        let candidates = try reader.read { db in
+            let statement = try db.cachedStatement(sql: Self.companionSelectionSQL)
+            let arguments = StatementArguments(MemoryFactKind.allCases.map(\.rawValue))
+            let rows = try Row.fetchCursor(statement, arguments: arguments)
+            var facts: [MemoryFact] = []
+            while let row = try rows.next() {
+                if let fact = LearnerMemoryFactRow.fact(from: row) { facts.append(fact) }
+            }
+            return facts
+        }
+        return CompanionMemorySelection.select(facts: candidates)
+    }
+
     /// Merges raw rows into coverage entries by target text, preserving first-seen order,
     /// counting occurrences, and collecting one evidence ref per source row. A row whose
     /// `kind` is not a known structural kind is skipped (defensive; the CHECK constraint

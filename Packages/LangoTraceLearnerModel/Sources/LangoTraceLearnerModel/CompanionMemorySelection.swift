@@ -14,19 +14,22 @@ import Foundation
 /// (`memoryFacts` is oldest-first), and defensively keeps only `.global` facts
 /// (no `companionOnly` writer exists in v1).
 public enum CompanionMemorySelection {
-    public static func select(facts: [MemoryFact], limit: Int = 5) -> [MemoryFact] {
+    public static let budget = 5
+
+    private static func newestFirst(_ lhs: MemoryFact, _ rhs: MemoryFact) -> Bool {
+        if lhs.createdAt != rhs.createdAt { return lhs.createdAt > rhs.createdAt }
+        // Match SQLite BINARY ordering at the per-kind LIMIT boundary.
+        return rhs.id.utf8.lexicographicallyPrecedes(lhs.id.utf8)
+    }
+
+    public static func select(facts: [MemoryFact], limit: Int = budget) -> [MemoryFact] {
         guard limit > 0 else { return [] }
 
         // Active, global-visibility only; newest first (tie-break on id for
         // determinism), independent of the input order.
         let ranked = facts
             .filter { $0.softDeletedAt == nil && $0.visibility == .global }
-            .sorted { lhs, rhs in
-                if lhs.createdAt != rhs.createdAt {
-                    return lhs.createdAt > rhs.createdAt
-                }
-                return lhs.id > rhs.id
-            }
+            .sorted(by: newestFirst)
 
         // Bucket by kind preserving the recency order within each kind.
         var buckets: [MemoryFactKind: [MemoryFact]] = [:]
@@ -41,12 +44,7 @@ public enum CompanionMemorySelection {
         while result.count < limit {
             let heads = MemoryFactKind.allCases
                 .compactMap { buckets[$0]?.first }
-                .sorted { lhs, rhs in
-                    if lhs.createdAt != rhs.createdAt {
-                        return lhs.createdAt > rhs.createdAt
-                    }
-                    return lhs.id > rhs.id
-                }
+                .sorted(by: newestFirst)
             if heads.isEmpty {
                 break
             }

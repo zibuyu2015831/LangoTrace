@@ -43,9 +43,10 @@ public protocol LearnerContextProvider: Sendable {
     func abilityCoverage(languageCode: String) throws -> AbilityCoverage
 
     /// System-level Memory facts (LM02), oldest-first. `visibility == nil` returns
-    /// every active fact (the governance / overview view); a non-nil value filters
-    /// to that visibility (future companion consumption). Two real consumers — the
-    /// overview page and the future companion — lift idea-01 §12.2's YAGNI concern,
-    /// so this is exposed as its own read method (not a "difficulty ∪ facts" union).
+    /// every active fact for the overview. Filtering restricts to one visibility.
     func memoryFacts(visibility: MemoryFactVisibility?) throws -> [MemoryFact]
+
+    /// A bounded, quota-balanced selection of active global facts. The caller
+    /// must check both the global consent and the thread toggle before reading.
+    func companionMemoryFacts() throws -> [MemoryFact]
 }

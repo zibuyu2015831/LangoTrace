@@ -734,8 +734,7 @@ private func companionReplyEnrichment(
 
 private func companionMemoryContext(database: AppDatabase) throws -> [String] {
     let contextProvider = GRDBLearnerContextProvider(reader: database.reader)
-    let facts = try contextProvider.memoryFacts(visibility: .global)
-    return CompanionMemorySelection.select(facts: facts).map(\.text)
+    return try contextProvider.companionMemoryFacts().map(\.text)
 }
 
 private func companionStyleDescriptor(
