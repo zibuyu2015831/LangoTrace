@@ -7,24 +7,13 @@ public enum ReadingMarkdownBlockRenderer {
         platform _: ReadingPlatformRole,
         identity: ReadingDocumentRenderIdentity
     ) -> ReadingDocumentPresentation {
-        let fullDocumentText = document.blocks
-            .map(\.text)
+        let paragraphs = document.blocks.map(\.text)
+        let fullDocumentText = paragraphs
             .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             .joined(separator: "\n\n")
-        let paragraphChunks = document.blocks.map { block in
-            let trimmed = block.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            return ReadingTextChunk(
-                id: "\(block.id)-paragraph",
-                documentID: identity.documentID,
-                contentRevision: identity.contentRevision,
-                text: trimmed,
-                range: TextUnitRange(trimmed.startIndex ..< trimmed.endIndex, in: trimmed)
-            )
-        }
         let context = RenderContext(
             identity: identity,
-            paragraphChunks: paragraphChunks,
-            fullDocumentText: fullDocumentText
+            document: ReadingDocumentContext(paragraphs: paragraphs, fullDocumentText: fullDocumentText)
         )
         return ReadingDocumentPresentation(
             blocks: document.blocks.enumerated().map { blockIndex, block in
@@ -71,8 +60,7 @@ public enum ReadingMarkdownBlockRenderer {
                 documentID: context.identity.documentID,
                 contentRevision: context.identity.contentRevision,
                 structureVersion: context.identity.structureVersion,
-                paragraphs: context.paragraphChunks,
-                fullDocumentText: context.fullDocumentText,
+                context: context.document,
                 precomputedSentences: sentences
             )
             return ReadingSentencePresentation(
@@ -132,6 +120,5 @@ public struct ReadingDocumentRenderIdentity: Sendable, Equatable {
 
 private struct RenderContext {
     let identity: ReadingDocumentRenderIdentity
-    let paragraphChunks: [ReadingTextChunk]
-    let fullDocumentText: String
+    let document: ReadingDocumentContext
 }
