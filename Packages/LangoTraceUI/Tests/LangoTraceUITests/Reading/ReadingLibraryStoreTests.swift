@@ -41,11 +41,13 @@ struct ReadingLibraryStoreTests {
         let imported = await actions.importedInputs.first
         #expect(imported?.spaceID == "space-a")
         #expect(imported?.sourceFormat == .pastedText)
-        #expect(imported?.adapterID == "builtin.pasted_text")
+        let descriptor = try #require(ReadingImportFormatRegistry.verticalSliceDefaults().adapter(for: .pastedText))
+        #expect(imported?.adapterID == descriptor.id)
+        #expect(imported?.adapterVersion == descriptor.version)
     }
 
-    @Test("imports markdown files after metadata preflight without storing external path")
-    func importsMarkdownFile() async throws {
+    @Test("File imports use registered metadata without storing the external path", arguments: ["md", "Md", "TXT"])
+    func importsRegisteredFile(ext: String) async throws {
         let actions = FakeReadingLibraryActions()
         let store = ReadingLibraryStore(
             languageSpace: .preview(id: "space-a", targetLanguageCode: "en"),
@@ -53,17 +55,20 @@ struct ReadingLibraryStoreTests {
         )
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("ReadingStore-\(UUID().uuidString)")
-            .appendingPathExtension("md")
+            .appendingPathExtension(ext)
         try Data("# Heading\n\nBody".utf8).write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
 
         try await store.importFile(url: url)
 
         let imported = await actions.importedInputs.first
-        #expect(imported?.sourceFormat == .markdown)
-        #expect(imported?.adapterID == "builtin.markdown")
+        let registry = ReadingImportFormatRegistry.verticalSliceDefaults()
+        let descriptor = try #require(registry.adapter(forFileExtension: ext))
+        #expect(imported?.sourceFormat == descriptor.sourceFormat)
+        #expect(imported?.adapterID == descriptor.id)
+        #expect(imported?.adapterVersion == descriptor.version)
         #expect(imported?.originalFilename == url.lastPathComponent)
-        #expect(imported?.originalFileExtension == "md")
+        #expect(imported?.originalFileExtension == ext.lowercased())
         #expect(imported?.body == "# Heading\n\nBody")
     }
 
