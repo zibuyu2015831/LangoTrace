@@ -900,7 +900,7 @@ private final class ReadingFileImportThreadProbe: @unchecked Sendable {
 }
 
 @MainActor
-private func waitUntilLibraryCondition(
+func waitUntilLibraryCondition(
     timeoutNanoseconds: UInt64 = 1_000_000_000,
     condition: @escaping () -> Bool
 ) async -> Bool {

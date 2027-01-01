@@ -169,11 +169,7 @@ public struct ReadingLibraryActions: Sendable {
         self.listDocuments = listDocuments
         self.listDocumentsPage = listDocumentsPage ?? { spaceID, request in
             let allDocuments = try await listDocuments(spaceID, false, request.filter, request.search)
-            let filteredDocuments = allDocuments.filter { document in
-                let collectionMatches = request.collectionTitle.map { document.collectionTitles.contains($0) } ?? true
-                let tagMatches = request.tagName.map { document.tagNames.contains($0) } ?? true
-                return collectionMatches && tagMatches
-            }
+            let filteredDocuments = request.matchingRows(in: allDocuments)
             let pageDocuments = Array(filteredDocuments.prefix(request.limit))
             return ReadingLibraryPage(
                 documents: pageDocuments,
@@ -226,4 +222,18 @@ public struct ReadingLibraryActions: Sendable {
 
 public enum ReadingLibraryActionError: Error, Equatable, Sendable {
     case unavailable
+}
+
+extension ReadingLibraryPageRequest {
+    /// Mirror the normalized database facets while the next page or filter reload is pending.
+    func matchingRows(in rows: [ReadingLibraryDocumentSummary]) -> [ReadingLibraryDocumentSummary] {
+        let collection = collectionTitle?.lowercased()
+        let tag = tagName?.lowercased()
+        return rows.filter { row in
+            if filter == .favoritesOnly, !row.isFavorite { return false }
+            if let collection, !row.collectionTitles.contains(where: { $0.lowercased() == collection }) { return false }
+            if let tag, !row.tagNames.contains(where: { $0.lowercased() == tag }) { return false }
+            return true
+        }
+    }
 }

@@ -25,12 +25,24 @@ final class ReadingLibraryStore: ObservableObject {
     private var deletedLoadMoreTask: Task<Void, Never>?
 
     @Published private(set) var languageSpace: LanguageSpacePreview
-    @Published private(set) var documents: [ReadingLibraryDocumentSummary] = []
+    @Published private(set) var documents: [ReadingLibraryDocumentSummary] = [] {
+        didSet { filteredSnapshot = nil }
+    }
+
     @Published private(set) var deletedDocuments: [ReadingLibraryDocumentSummary] = []
     @Published private(set) var searchText = ""
-    @Published private(set) var selectedCollectionFilter: String?
-    @Published private(set) var selectedTagFilter: String?
-    @Published private(set) var selectedLibraryFilter: ReadingLibraryFilter = .all
+    @Published private(set) var selectedCollectionFilter: String? {
+        didSet { filteredSnapshot = nil }
+    }
+
+    @Published private(set) var selectedTagFilter: String? {
+        didSet { filteredSnapshot = nil }
+    }
+
+    @Published private(set) var selectedLibraryFilter: ReadingLibraryFilter = .all {
+        didSet { filteredSnapshot = nil }
+    }
+
     @Published private(set) var canLoadMore = false
     @Published private(set) var isLoadingMore = false
     @Published private(set) var canLoadMoreDeleted = false
@@ -40,6 +52,8 @@ final class ReadingLibraryStore: ObservableObject {
     @Published private(set) var failedDocumentID: String?
     @Published private(set) var selectedDocument: ReadingLibraryDocumentContent?
     @Published private(set) var selectedPresentation: ReadingDocumentPresentation?
+    // Reuse the same projection for row rendering and every onAppear pagination check.
+    private var filteredSnapshot: [ReadingLibraryDocumentSummary]?
     private var pageCursor: ReadingLibraryPageCursor?
     private var deletedPageCursor: ReadingDeletedLibraryPageCursor?
     private var facetCollectionFilters: [String] = []
@@ -209,12 +223,7 @@ final class ReadingLibraryStore: ObservableObject {
             return
         }
         selectedLibraryFilter = filter
-        invalidateListForPendingReload()
-        searchReloadTask?.cancel()
-        searchReloadTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            await reload(includeDeleted: false)
-        }
+        scheduleFilterReload()
     }
 
     func loadMore() async {
@@ -262,13 +271,18 @@ final class ReadingLibraryStore: ObservableObject {
     }
 
     func setFavorite(documentID: String, isFavorite: Bool) async {
+        let session = spaceGeneration
         do {
             try await actions.setFavorite(documentID, languageSpace.id, isFavorite)
-            if let idx = documents.firstIndex(where: { $0.id == documentID }) {
-                documents[idx] = documents[idx].withFavorite(isFavorite)
+            guard session == spaceGeneration,
+                  let index = documents.firstIndex(where: { $0.id == documentID }) else { return }
+            documents[index] = documents[index].withFavorite(isFavorite)
+            // No remaining visible row can trigger the next page's onAppear.
+            if !isFavorite, selectedLibraryFilter == .favoritesOnly, canLoadMore, filteredDocuments.isEmpty {
+                await loadMore()
             }
         } catch {
-            loadState = .failed
+            if session == spaceGeneration { loadState = .failed }
         }
     }
 
@@ -651,15 +665,11 @@ extension ReadingLibraryStore {
     }
 
     var filteredDocuments: [ReadingLibraryDocumentSummary] {
-        documents.filter { document in
-            let collectionMatches = selectedCollectionFilter.map {
-                document.collectionTitles.contains($0)
-            } ?? true
-            let tagMatches = selectedTagFilter.map {
-                document.tagNames.contains($0)
-            } ?? true
-            let favoriteMatches = selectedLibraryFilter == .favoritesOnly ? document.isFavorite : true
-            return collectionMatches && tagMatches && favoriteMatches
-        }
+        if let filteredSnapshot { return filteredSnapshot }
+        guard selectedCollectionFilter != nil || selectedTagFilter != nil || selectedLibraryFilter != .all
+        else { return documents }
+        let result = makePageRequest().matchingRows(in: documents)
+        filteredSnapshot = result
+        return result
     }
 }
