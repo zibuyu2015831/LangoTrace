@@ -322,3 +322,59 @@ struct LocalSearchTests {
         #expect(try await repository.search(query: "fresh", spaceID: "space-en", perGroupLimit: 5).isEmpty == false)
     }
 }
+
+extension LocalSearchTests {
+    @Test("An import with only new memories refreshes the target index and leaves other spaces untouched")
+    func searchAfterIncrementalImport() async throws {
+        let source = try makeDatabase()
+        try await source.databaseQueue.write { db in
+            try insertEntry(db, id: "entry", spaceID: "space-en", title: "Breakfast", body: "croissant")
+        }
+        let exporter = GRDBLocalExportService(database: source)
+        let entriesOnly = try await exporter.exportPackageData(spaceID: "space-en")
+        let memory = try await GRDBMemoryItemRepository(database: source).deposit(MemoryDepositInput(
+            spaceID: "space-en", entryID: "entry", sourceCandidateID: "word", kind: .wordPhrase,
+            text: "croissant", note: "pastry", exampleTarget: "bread", exampleNative: "早餐", difficulty: .easy
+        ))
+        let combined = try await exporter.exportPackageData(spaceID: "space-en")
+
+        let target = try makeDatabase()
+        let importer = GRDBLocalExportService(database: target)
+        let search = GRDBLocalSearchRepository(database: target)
+        try await search.ensureSearchIndex(spaceID: "space-en")
+        try await search.ensureSearchIndex(spaceID: "space-ja")
+
+        _ = try await importer.importPackage(packageData: entriesOnly, expectedSpaceID: "space-en")
+        try await search.ensureSearchIndex(spaceID: "space-en")
+        let before = try await search.search(query: "croissant", spaceID: "space-en", perGroupLimit: 5)
+        #expect(before.groups.map(\.kind) == [.entry])
+        let original = try await sourceRevisions(target)
+        #expect(try importer.preview(packageData: combined).memoryCount == 1)
+        #expect(try await sourceRevisions(target) == original)
+
+        let result = try await importer.importPackage(packageData: combined, expectedSpaceID: "space-en")
+        #expect(result.skippedEntries == 1)
+        #expect(result.importedMemories == 1)
+        try await search.ensureSearchIndex(spaceID: "space-en")
+        let after = try await search.search(query: "croissant", spaceID: "space-en", perGroupLimit: 5)
+        #expect(after.groups.map(\.kind) == [.entry, .memoryItem])
+        #expect(after.groups.flatMap(\.hits).map(\.objectID) == ["entry", memory.id])
+        let other = try await search.search(query: "croissant", spaceID: "space-ja", perGroupLimit: 5)
+        #expect(other.isEmpty)
+        let updated = try await sourceRevisions(target)
+        #expect(updated["space-ja"] == original["space-ja"])
+        #expect(updated["space-en"] != original["space-en"])
+
+        _ = try await importer.importPackage(packageData: combined, expectedSpaceID: "space-en")
+        #expect(try await sourceRevisions(target) == updated)
+    }
+
+    private func sourceRevisions(_ database: AppDatabase) async throws -> [String: Int] {
+        try await database.databaseQueue.read { db in
+            let rows = try Row.fetchAll(db, sql: "SELECT space_id, source_revision FROM search_index_space_state")
+            return Dictionary(uniqueKeysWithValues: rows.map { row in
+                (row["space_id"] as String, row["source_revision"] as Int)
+            })
+        }
+    }
+}
