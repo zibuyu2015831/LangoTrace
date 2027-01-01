@@ -25,7 +25,9 @@ struct CompanionConsentPreviewTests {
         AIRequestPreviewProjection(
             capability: .companionConversation, providerPresetID: "provider", modelName: "test",
             promptID: nil, promptVersion: nil, lengthBucket: .medium,
-            includedContent: [.companionConversation] + extra,
+            includedContent: [
+                .companionConversation, .nativeLanguageProfile, .targetLanguageProfile, .proficiencyLevel,
+            ] + extra,
             excludedContent: [.longTermMemory, .photoAttachments, .audioRecordings]
         )
     }
@@ -117,5 +119,65 @@ struct CompanionConsentPreviewTests {
         store.reconnect(actions)
         await store.load()
         #expect(await store.consentPreview() == nil)
+    }
+
+    @Test("Each decision separates optional content from the normal conversation context")
+    func scopedContent() throws {
+        for kind in [CompanionConsentPreview.Kind.memory, .topic] {
+            let extra: [AIRequestContentDescriptor] = kind == .memory
+                ? [.curatedLearnerMemory, .curatedLearnerStyle] : [.broughtInRecords]
+            let preview = try #require(CompanionConsentPreview(
+                kind: kind, generation: 0, projection: Self.projection(extra)
+            ))
+            #expect(preview.model.includedLabels == extra.map(RequestPreviewCardModel.label(for:)))
+            #expect(preview.model.contextLabels.count == 4)
+            #expect(preview.model.contextLabels.contains(localizedString("companion.preview.context")))
+            #expect(!preview.model.contextLabels.contains(RequestPreviewCardModel.label(for: .companionConversation)))
+        }
+    }
+
+    @Test("Reject missing recipients, duplicate categories and mixed scopes before recording consent")
+    func malformed() {
+        let valid = Self.projection([.curatedLearnerMemory, .curatedLearnerStyle])
+        let edits: [(inout AIRequestPreviewProjection) -> Void] = [
+            { $0.providerPresetID = nil }, { $0.modelName = "  " },
+            { $0.includedContent.removeAll { $0 == .proficiencyLevel } },
+            { $0.includedContent.append(.curatedLearnerMemory) },
+            { $0.includedContent.append(.broughtInRecords) },
+            { $0.includedContent.append(.currentEntryBody) },
+            { $0.excludedContent.append(.longTermMemory) },
+            { $0.modelName = "—" }, { $0.providerPresetID = "\n  " },
+        ]
+        for edit in edits {
+            var invalid = valid
+            edit(&invalid)
+            #expect(CompanionConsentPreview(kind: .memory, generation: 0, projection: invalid) == nil)
+        }
+    }
+
+    @Test("Every consent category, scope and choice is translated in each interface language")
+    func consentLanguages() throws {
+        let url = langoTraceUISourceFileURL(named: "Resources/Localizable.xcstrings")
+        let root = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let strings = try #require(root["strings"] as? [String: [String: Any]])
+        let keys = [
+            CompanionChatCopy.memoryPreviewTitleKey, CompanionChatCopy.topicPreviewTitleKey,
+            CompanionChatCopy.memoryPreviewSendsKey, CompanionChatCopy.memoryPreviewNotSendsKey,
+            CompanionChatCopy.memoryDeclineKey, CompanionChatCopy.topicDeclineKey,
+            CompanionChatCopy.memoryUseKey, CompanionChatCopy.memoryToggleKey,
+            "companion.preview.context", "companion.preview.base", "companion.preview.scope",
+            "requestPreview.content.nativeLanguageProfile", "requestPreview.content.targetLanguageProfile",
+            "requestPreview.content.proficiencyLevel", "requestPreview.content.curatedLearnerMemory",
+            "requestPreview.content.curatedLearnerStyle", "requestPreview.content.broughtInRecords",
+            "requestPreview.notSent.longTermMemory", "requestPreview.notSent.photoAttachments",
+            "requestPreview.notSent.audioRecordings",
+        ]
+        for key in keys {
+            let localized = try #require(strings[key]?["localizations"] as? [String: [String: Any]])
+            for code in InterfaceLanguagePreference.supportedLanguageCodes {
+                let unit = try #require(localized[code]?["stringUnit"] as? [String: String], "\(key) \(code)")
+                #expect(unit["value"]?.isEmpty == false)
+            }
+        }
     }
 }
