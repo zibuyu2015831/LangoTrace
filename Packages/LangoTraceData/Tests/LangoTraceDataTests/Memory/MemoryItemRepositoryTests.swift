@@ -2,6 +2,7 @@ import Foundation
 import GRDB
 import LangoTraceCore
 @testable import LangoTraceData
+import SQLite3
 import Testing
 
 /// Covers the E7 memory deposit infrastructure: the v26 schema, idempotent
@@ -368,6 +369,55 @@ extension MemoryItemRepositoryTests {
                 withUnsafeCurrentTask { $0?.cancel() }
                 _ = try await repository.depositedEntryCandidateIDs(spaceID: "space-1")
             }.value
+        }
+    }
+
+    @Test("An imported-only or removed library skips candidate traversal", arguments: [true, false])
+    func badgeFastExit(imported: Bool) async throws {
+        let database = try await makeCandidateDatabase()
+        let repository = GRDBMemoryItemRepository(database: database)
+        _ = try await repository.deposit(input(candidateID: "cand-x"))
+        try await database.databaseQueue.write { db in
+            try db.execute(sql: imported
+                ? "UPDATE memory_items SET source_candidate_id = NULL"
+                : "UPDATE memory_items SET soft_deleted_at = 1")
+            let query = try db.makeStatement(sql: ActiveMemoryCandidateQuery.depositedIDs)
+            func steps() throws -> Int32 {
+                let ids = try String.fetchAll(query, arguments: ["space-1"])
+                #expect(ids.isEmpty)
+                return sqlite3_stmt_status(query.sqliteStatement, SQLITE_STMTSTATUS_VM_STEP, 1)
+            }
+            let baseline = try steps()
+            try db.execute(sql: """
+            WITH RECURSIVE seq(i) AS (VALUES(1) UNION ALL SELECT i + 1 FROM seq WHERE i < 64)
+            INSERT INTO memory_candidates (
+                id, space_id, entry_id, material_id, kind, text, explanation_native,
+                example_target, example_native, difficulty, status, created_at, updated_at
+            )
+            SELECT 'extra-' || i, 'space-1', 'entry-1', 'mat-1', 'phrase', 'text', '', '', '',
+                   'easy', 'candidate', 0, 0 FROM seq
+            """)
+            let afterGrowth = try steps()
+            #expect(afterGrowth == baseline)
+        }
+
+        _ = try await repository.depositCandidate(candidateID: "extra-64", spaceID: "space-1")
+        #expect(try await repository.depositedEntryCandidateIDs(spaceID: "space-1") == ["extra-64"])
+    }
+
+    @Test("Badge reads discard unsaved candidates before checking their entry and material")
+    func sparseBadgePlan() async throws {
+        let database = try await makeCandidateDatabase()
+        try await database.databaseQueue.read { db in
+            let plan = try Row.fetchAll(
+                db, sql: "EXPLAIN QUERY PLAN " + ActiveMemoryCandidateQuery.depositedIDs, arguments: ["space-1"]
+            ).map { $0["detail"] as String }
+            let badge = try #require(plan.firstIndex { $0.contains("SEARCH saved ") })
+            let owner = try #require(plan.firstIndex { $0.contains("SEARCH e ") })
+            let material = try #require(plan.firstIndex { $0.contains("idx_learning_materials_current_per_entry") })
+            #expect(badge < owner)
+            #expect(badge < material)
+            #expect(plan[badge].contains("idx_memory_items_candidate_dedupe"))
         }
     }
 
