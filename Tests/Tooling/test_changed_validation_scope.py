@@ -106,10 +106,19 @@ class ChangedValidationScopeTests(unittest.TestCase):
             "Tests/Tooling/helper.py", "Tests/Tooling/sub/test_nested.py", "Tests/Tooling/test-bad.py",
             "Tests/Tooling/test_bad-name.py",
             "Tests/Tooling/test_readme.md", "Tests/Integration/README.md",
-            "scripts/changed_validation_scope.py", "scripts/probe_openai_compatible_api.py",
+            "scripts/changed_validation_scope.py",
         ):
             with self.subTest(path=path):
                 self.assertTrue(classify(path)["full_validation"])
+
+    def test_tooling_only_probe_skips_macos_validation(self):
+        result = classify("scripts/probe_openai_compatible_api.py")
+        self.assertEqual(result, {
+            "full_validation": False,
+            "packages": [],
+            "needs_app_build": False,
+            "needs_ios_builds": False,
+        })
 
     def test_docs_only_skips_code_validation(self):
         result = classify("docs/README.md", "README.md")
