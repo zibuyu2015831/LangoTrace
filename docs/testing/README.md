@@ -47,6 +47,7 @@
 2. 再实施最小生产代码变更。
 3. 先运行聚焦 package 测试，例如 `swift test --package-path Packages/LangoTraceUI --filter AIProviderSettingsProbeTests`。
 4. 提交后检查 PR 选择的包、平台构建和测试结果。仅在需要完整回归时使用远端全量工作流。本机不重复执行全包或多平台构建。
+5. 报告运行结果时分列实际通过、失败和跳过数。Swift Testing 汇总中的测试总数可能包括跳过的基准，核对逐项结果。分开记录等待运行器和执行任务的耗时。
 
 无法自动化的视觉、真机、权限弹窗或真实 Provider 账号路径，应在任务方案中写明手动验证方法、未自动化原因和剩余风险。
 
