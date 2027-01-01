@@ -36,6 +36,8 @@ Python 开发脚本的聚焦测试可以直接运行：
 python3 -m unittest Tests/Tooling/test_probe_openai_compatible_api.py
 ```
 
+`scripts/probe_openai_compatible_api.py` 是已有离线单元测试覆盖的宿主机诊断脚本。只修改该脚本的 PR 保持在 Ubuntu tooling scope，不启动 macOS Swift 构建。其他未登记脚本仍按未知路径执行完整验证。
+
 ## 运行时日志
 
 运行期问题、人工验证失败或模拟器复现失败时，优先使用仓库脚本采集本地日志：
