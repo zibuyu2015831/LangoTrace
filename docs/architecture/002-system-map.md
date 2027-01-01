@@ -2,7 +2,7 @@
 
 状态：Accepted
 最后核对：2027-01-02
-代码快照：`2112b71dfb037b48763690cc71f2fca9f5bdb287`
+代码快照：`a3b1a135dc0841b82806ac9f0e5f481ad7181766`
 
 本文档是当前工程结构的快速地图，吸收 VMark `dev-docs/architecture.md` 的短路径系统视图，但不替代 ADR、spec、任务方案或代码。本文档只描述当前代码和已明确标记的未来能力；如果代码继续演进，必须更新 `最后核对` 和 `代码快照`。
 
@@ -243,7 +243,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 
 1. `ReadingLibraryStore` 在导入前固定空间和目标语言。`ReadingImportPreparation` 使用 Core 注册表检查适配器，在后台检查文件元数据、解码并释放临时文件访问权。只有仍属于当前空间会话的准备结果可进入写入动作。已送达存储层的写入保留原目标。
 2. `GRDBReadingLibraryRepository` 用游标读取摘要，打开时再加载正文与阅读位置。未筛选的列表复用摘要数组。有筛选时，文档或条件变化使当前筛选结果失效。取消最后一个可见收藏后如有游标则继续取页。
-3. `ReadingLibraryStore.openDocument` 在主线程之外解析正文并建立展示模型，分句共用本次渲染的 `ReadingDocumentContext`。只有最新请求能更新选中文档或显示打开失败。保存和删除也按文档与会话校验，编辑失败不能改写另一个草稿。
+3. `ReadingLibraryStore.openDocument` 在主线程之外解析正文并建立展示模型，分句共用本次渲染的 `ReadingDocumentContext`。只有最新请求能更新选中文档或显示打开失败。保存和删除也按文档与会话校验。编辑开始时保留原始快照，ReadingDocumentChange 在写事务中比对原文和版本。冲突时保留草稿。仅改名不重建句子或推进正文版本，原选区、解释及续读锚点继续有效。
 4. `ReadingProgressScroll` 通过 `ReadingViewportLayout` 记录首个可见正文块，按块高度估算字符偏移。搜索落点只消耗一次，单纯搜索跳转不写入进度。普通续读优先使用内容和结构版本均匹配的位置，否则按百分比恢复。滚动写入约每秒合并一次，离开或切后台时提交余量。强制终止可能丢失末次位置。
 5. 原生控件按块选取文本。手选片段用 Swift Character，分句用 UTF-16。选择本身不会发送请求。`ReadingDocumentStore` 独立处理解释和朗读，切换选区会同时使两者失效。点击播放片段只朗读选中内容。详见[阅读规范](../spec/012-reading-learning-domain.md)和[验收清单](../testing/local-workflow-regression.md)。
 
