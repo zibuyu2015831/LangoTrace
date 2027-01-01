@@ -21754,6 +21754,59 @@
         }
       }
     },
+    "reading.editor.error.conflict": {
+      "comment": "Another edit was saved. Preserve the visible draft before reopening.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This document changed. Copy your edits, then reopen it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文档已更新。请先复制你的修改，再重新打开文档。"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El documento cambió. Copia tus cambios y vuelve a abrirlo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文書が更新されました。編集内容をコピーしてから、開き直してください。"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le document a changé. Copiez vos modifications, puis rouvrez-le."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Dokument wurde geändert. Kopiere deine Änderungen und öffne es erneut."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "문서가 변경되었습니다. 수정 내용을 복사한 후 다시 열어 주세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Документ изменён. Скопируйте свои правки и откройте его заново."
+          }
+        }
+      }
+    },
     "reading.editor.error.emptyBody": {
       "comment": "Reading editor validation error when body is empty.",
       "localizations": {

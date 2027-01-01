@@ -191,7 +191,8 @@ struct ReadingProgressAndFavoriteTests {
         let repository = try GRDBReadingLibraryRepository(database: seededDatabase())
         let doc = try repository.importInlineDocument(.progressSample(spaceID: "space-1", title: "Edited"))
         let edit = try ReadingDocumentUpdateInput(
-            documentID: doc.id, spaceID: doc.spaceID, title: doc.title, body: "Two words", sourceFormat: .plainText
+            original: #require(try repository.documentContent(id: doc.id, spaceID: doc.spaceID)),
+            title: doc.title, body: "Two words"
         )
         _ = try repository.updateDocument(edit)
         #expect(throws: ReadingLibraryRepositoryError.staleReadingPosition) {
@@ -225,7 +226,8 @@ struct ReadingProgressAndFavoriteTests {
         #expect(anchor.structureVersion == 1)
         #expect(position.completedAt == nil)
         let edited = try repository.updateDocument(ReadingDocumentUpdateInput(
-            documentID: doc.id, spaceID: doc.spaceID, title: doc.title, body: "Updated text", sourceFormat: .plainText
+            original: loaded,
+            title: doc.title, body: "Updated text"
         ))
         #expect(edited.readingPosition == position)
         #expect(edited.contentRevision != anchor.contentRevision)
@@ -304,4 +306,135 @@ private func seededDatabase() throws -> AppDatabase {
         )
     }
     return database
+}
+
+extension ReadingProgressAndFavoriteTests {
+    @Test("Rename keeps exact resume, sentence IDs and current explanations usable")
+    func renameKeepsReadingPosition() async throws {
+        let database = try seededDatabase()
+        let repository = GRDBReadingLibraryRepository(database: database)
+        let doc = try repository.importInlineDocument(.progressSample(spaceID: "space-1", title: "Before"))
+        let original = try #require(try repository.documentContent(id: doc.id, spaceID: doc.spaceID))
+        let search = GRDBLocalSearchRepository(database: database)
+        try await search.ensureSearchIndex(spaceID: doc.spaceID)
+        try repository.updateReadingProgress(
+            documentID: doc.id, spaceID: doc.spaceID, percent: 62, blockIndex: 0, characterOffset: 8,
+            structureVersion: 1, contentRevision: 1, completedAt: nil
+        )
+        try await database.writer.write { db in
+            try db.execute(sql: """
+            CREATE TRIGGER keep_sentences BEFORE DELETE ON reading_sentences
+            BEGIN SELECT RAISE(ABORT, 'unexpected structure rebuild'); END
+            """)
+        }
+        let updated = try repository.updateDocument(.init(original: original, title: "After", body: original.body))
+        #expect(updated.title == "After")
+        #expect(updated.contentRevision == original.contentRevision)
+        #expect(updated.structureVersion == original.structureVersion)
+        #expect(updated.readingPosition?.anchor?.characterOffset == 8)
+        for (fresh, old) in [("Af", "Be"), ("After", "Before")] {
+            let results = try await search.search(query: fresh, spaceID: doc.spaceID, perGroupLimit: 1)
+            #expect(results.groups.first?.hits.first?.objectID == doc.id)
+            #expect(try await search.search(query: old, spaceID: doc.spaceID, perGroupLimit: 1).isEmpty)
+        }
+        let matches = try repository.listDocuments(spaceID: doc.spaceID, search: .init(rawValue: "After"))
+        #expect(matches.map(\.id) == [doc.id])
+        try repository.updateReadingProgress(
+            documentID: doc.id, spaceID: doc.spaceID, percent: 65, blockIndex: 0, characterOffset: 9,
+            structureVersion: 1, contentRevision: 1, completedAt: nil
+        )
+    }
+
+    @Test("Stale drafts cannot undo another window's rename or body edit", arguments: [true, false])
+    func competingEdits(rename: Bool) throws {
+        let repository = try GRDBReadingLibraryRepository(database: seededDatabase())
+        let doc = try repository.importInlineDocument(.progressSample(spaceID: "space-1", title: "Before"))
+        let original = try #require(try repository.documentContent(id: doc.id, spaceID: doc.spaceID))
+        let saved = try repository.updateDocument(.init(
+            original: original, title: rename ? "Renamed" : "Before", body: rename ? original.body : "Other body"
+        ))
+        #expect(throws: ReadingDocumentUpdateError.conflict) {
+            try repository.updateDocument(.init(original: original, title: "My edit", body: "My text"))
+        }
+        #expect(try repository.documentContent(id: doc.id, spaceID: doc.spaceID) == saved)
+    }
+
+    @Test("Unchanged saves do not write. Canonically equivalent text with different offsets does rebuild")
+    func exactBodyChange() throws {
+        let database = try seededDatabase()
+        let repository = GRDBReadingLibraryRepository(database: database)
+        let doc = try repository.importInlineDocument(.progressSample(
+            spaceID: "space-1", title: "Original", body: "Café"
+        ))
+        let original = try #require(try repository.documentContent(id: doc.id, spaceID: doc.spaceID))
+        func changes() throws -> Int? {
+            try database.databaseQueue.write { try Int.fetchOne($0, sql: "SELECT total_changes()") }
+        }
+        let before = try changes()
+        let same = try repository.updateDocument(.init(original: original, title: doc.title, body: original.body))
+        #expect(same == original)
+        #expect(try changes() == before)
+        let edited = try repository.updateDocument(.init(original: same, title: doc.title, body: "Cafe\u{301}"))
+        #expect(edited.contentRevision == original.contentRevision + 1)
+        #expect(edited.structureVersion == original.structureVersion + 1)
+        #expect(edited.body.utf16.count == 5)
+    }
+}
+
+extension ReadingProgressAndFavoriteTests {
+    @Test("An editor cannot save a document after its space was deleted")
+    func deletedSpaceWhileEditing() throws {
+        let database = try seededDatabase()
+        let repository = GRDBReadingLibraryRepository(database: database)
+        let doc = try repository.importInlineDocument(.progressSample(spaceID: "space-1", title: "Original"))
+        let original = try #require(try repository.documentContent(id: doc.id, spaceID: doc.spaceID))
+        try database.databaseQueue.write { try $0.execute(sql: "UPDATE language_spaces SET deleted_at = 42") }
+        #expect(throws: ReadingLibraryRepositoryError.documentNotFound) {
+            try repository.updateDocument(.init(original: original, title: "New title", body: original.body))
+        }
+    }
+}
+
+extension ReadingProgressAndFavoriteTests {
+    @Test("A late lifecycle write failure rolls back title, library search and content index changes")
+    func renameRollback() async throws {
+        let database = try seededDatabase()
+        let repository = GRDBReadingLibraryRepository(database: database)
+        let doc = try repository.importInlineDocument(.progressSample(spaceID: "space-1", title: "Before"))
+        let original = try #require(try repository.documentContent(id: doc.id, spaceID: doc.spaceID))
+        let search = GRDBLocalSearchRepository(database: database)
+        try await search.ensureSearchIndex(spaceID: doc.spaceID)
+        try await database.writer.write { db in
+            try db.execute(sql: """
+            CREATE TRIGGER block_lifecycle BEFORE INSERT ON reading_document_lifecycle_events
+            BEGIN SELECT RAISE(ABORT, 'unexpected lifecycle write'); END
+            """)
+        }
+        #expect(throws: DatabaseError.self) {
+            try repository.updateDocument(.init(original: original, title: "After", body: original.body))
+        }
+        #expect(try repository.documentContent(id: doc.id, spaceID: doc.spaceID) == original)
+        let matches = try repository.listDocuments(spaceID: doc.spaceID, search: .init(rawValue: "Before"))
+        #expect(matches.map(\.id) == [doc.id])
+        #expect(try await search.search(query: "After", spaceID: doc.spaceID, perGroupLimit: 1).isEmpty)
+        #expect(try await !search.search(query: "Before", spaceID: doc.spaceID, perGroupLimit: 1).isEmpty)
+    }
+}
+
+extension ReadingProgressAndFavoriteTests {
+    @Test("Equal version numbers cannot conceal a byte-level change to the stored source")
+    func changedWithoutRevision() throws {
+        let database = try seededDatabase()
+        let repository = GRDBReadingLibraryRepository(database: database)
+        let doc = try repository.importInlineDocument(.progressSample(
+            spaceID: "space-1", title: "Original", body: "Café"
+        ))
+        let original = try #require(try repository.documentContent(id: doc.id, spaceID: doc.spaceID))
+        try database.databaseQueue.write { db in
+            try db.execute(sql: "UPDATE reading_documents SET body = ?", arguments: ["Cafe\u{301}"])
+        }
+        #expect(throws: ReadingDocumentUpdateError.conflict) {
+            try repository.updateDocument(.init(original: original, title: "Renamed", body: original.body))
+        }
+    }
 }

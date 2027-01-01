@@ -270,34 +270,29 @@ public struct ReadingLibraryDocumentContent: Equatable, Sendable {
 }
 
 public struct ReadingDocumentUpdateInput: Equatable, Sendable {
-    public let documentID: String
-    public let spaceID: String
+    /// Keep the snapshot from when editing began, even if the selection reloads.
+    public let original: ReadingLibraryDocumentContent
     public let title: String
     public let body: String
-    public let sourceFormat: ReadingSourceFormat
+    public var documentID: String { original.id }
+    public var spaceID: String { original.spaceID }
+    public var sourceFormat: ReadingSourceFormat { original.sourceFormat }
 
-    public init(
-        documentID: String,
-        spaceID: String,
-        title: String,
-        body: String,
-        sourceFormat: ReadingSourceFormat
-    ) throws {
+    public init(original: ReadingLibraryDocumentContent, title: String, body: String) throws {
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedBody.isEmpty else {
             throw ReadingDocumentUpdateError.emptyBody
         }
-        self.documentID = documentID
-        self.spaceID = spaceID
+        self.original = original
         self.title = trimmedTitle.isEmpty ? String(trimmedBody.prefix(40)) : trimmedTitle
         self.body = body
-        self.sourceFormat = sourceFormat
     }
 }
 
 public enum ReadingDocumentUpdateError: Error, Equatable, Sendable {
     case emptyBody
+    case conflict
 }
 
 public struct ReadingInlineDocumentImportInput: Equatable, Sendable {

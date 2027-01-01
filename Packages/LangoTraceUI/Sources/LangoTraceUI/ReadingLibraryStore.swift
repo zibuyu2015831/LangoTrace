@@ -414,14 +414,16 @@ final class ReadingLibraryStore: ObservableObject {
         try checkSelection()
         let updated = try await actions.updateDocument(input)
         try checkSelection()
-        guard updated.id == input.documentID, updated.spaceID == input.spaceID else {
-            throw ReadingLibraryActionError.unavailable
+        guard updated.id.utf8.elementsEqual(input.documentID.utf8),
+              updated.spaceID.utf8.elementsEqual(input.spaceID.utf8)
+        else { throw ReadingLibraryActionError.unavailable }
+        if selectedPresentation == nil || selectedDocument?.hasSameReadingSource(as: updated) != true {
+            let (presentation, _) = await Self.renderPresentation(document: updated, platform: platform)
+            try checkSelection()
+            searchAnchor = nil
+            selectedPresentation = presentation
         }
-        let (presentation, _) = await Self.renderPresentation(document: updated, platform: platform)
-        try checkSelection()
-        searchAnchor = nil
         selectedDocument = updated
-        selectedPresentation = presentation
         await reload()
         try checkSelection()
         return updated

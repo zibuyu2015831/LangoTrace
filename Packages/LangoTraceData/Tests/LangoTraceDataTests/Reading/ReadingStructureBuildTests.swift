@@ -130,11 +130,9 @@ struct ReadingStructureBuildTests {
         }
 
         let updateInput = try ReadingDocumentUpdateInput(
-            documentID: document.id,
-            spaceID: "space-1",
+            original: #require(try repository.documentContent(id: document.id, spaceID: document.spaceID)),
             title: "Update",
-            body: "Completely new content. With two sentences.",
-            sourceFormat: .plainText
+            body: "Completely new content. With two sentences."
         )
         _ = try repository.updateDocument(updateInput)
 

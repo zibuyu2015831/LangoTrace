@@ -83,7 +83,7 @@ extension InterfaceLanguageReactivityTests {
         #expect(reader.contains("LocalizedText(saveFailure.messageKey)"))
         #expect(reader.contains("LocalizedText(\"reading.import.error.generic\")"))
         for key in [
-            "reading.editor.error.generic", "reading.editor.error.emptyBody",
+            "reading.editor.error.generic", "reading.editor.error.emptyBody", "reading.editor.error.conflict",
             "reading.library.metadata.error", "reading.panel.failed",
         ] {
             let english = localizedString(key, locale: Locale(identifier: "en"))
