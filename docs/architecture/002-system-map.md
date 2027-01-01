@@ -228,6 +228,13 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 
 - 句子列表按练习方式进入单句页。`GRDBPracticeRepository` 保存文本作答，听写记录本地差异，回译仅展示参考。用户另行请求回译点评时必须先确认语言空间、目标语和水平仍可用，失败时保留本地答案。
 - iPhone 练习列表返回时只刷新进度，读取失败保留上次快照。`PracticeProgressQuery` 统一按当前材料和句子匹配。记录卡片、时间线筛选、句子续练分别使用跨方式去重计数、跟读完成录音引用、当前方式的句子集合。三者的口径见[练习学习域规范 §7](../spec/013-practice-learning-domain.md)。
+- 重新分析替换句子后，续练优先使用精确关联。旧句子引用被清空时，按当前语言空间、记录、材料、练习方式、句子位置和目标文本匹配，在写事务内重新关联。保留原录音和作答。文本改变或会话已删除时不复用。
+
+#### 时间线、记忆和本地搜索
+
+- `groupEntriesByDay` 接收按时间倒序的记录，每组计算一次本地午夜，用 `ArraySlice` 保留原顺序。筛选需保持降序，不能按固定 24 小时推算本地日界线。
+- `LearningContentStore` 为当前空间持有 `MemoryWorkspace`。加入记忆成功或确认导入后使相关读取失效，复习后更新列表与统计。各读取独立保留上次成功快照并允许重试，丢弃已取消或已过期的回调。仅比较记录总数会错过只新增记忆的导入。
+- 三端共用 `SearchPaletteView` 和 `SearchPaletteStore`，本地索引准备成功后启用输入。查询变化立即清空旧选择。仅当前空间内类型匹配、具有目标 ID 的命中可导航。选择记录打开详情，阅读打开文档，记忆在列表中临时置顶。搜索词和命中都不发给 Provider。参见[导航规范](../spec/002-navigation-and-routing.md#本地搜索结果导航)。
 
 ### 4.7 同步、导出、权限和 StoreKit
 
@@ -369,7 +376,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 - `AppDatabase.currentSchemaVersion` 统一作为导出 manifest 的 schema 事实源，当前迁移头为 `v36`。持久数据库启用 WAL、5 秒 busy timeout、外键、`synchronous=NORMAL`、有界 WAL checkpoint 和 journal size，内存数据库保持独立配置。
 - 新增 guarded hot-read indexes，覆盖阅读文档列表、练习文本尝试、AI 日志、诊断事件、memory 列表 / due、当前 learning material、阅读 source anchor、生命周期、AI operation 和语伴消息。
 - 阅读文档列表改用元数据窄投影，标签和合集改为按文档集合批量预取。全文正文不会在列表查询中载入。
-- FTS / LIKE 搜索在 SQL 内按 `object_kind` 应用 `perGroupLimit`，重建时通过 cursor 读取 entries、active deposited memory 和当前 active 文档结构，并排除历史 `structure_version`。v36 通过 `search_index_space_state` 和 SQLite source-revision triggers 让搜索面板只在来源变化或状态缺失时执行 ensure rebuild，同一 store 的重复 prepare 不启动重复写任务，准备失败显示 Retry。Mac / iPad 的 memory hit 进入已有 Memory workspace。
+- FTS / LIKE 搜索在 SQL 内按 `object_kind` 应用 `perGroupLimit`，重建时通过 cursor 读取 entries、active deposited memory 和当前 active 文档结构，并排除历史 `structure_version`。v36 通过 `search_index_space_state` 和 SQLite source-revision triggers 让搜索面板只在来源变化或状态缺失时执行 ensure rebuild，同一 store 的重复 prepare 不启动重复写任务，准备失败显示 Retry。导入仅新增记忆时，下一次打开搜索也会按当前空间修订号更新。重复导入跳过已有 ID，不触发无效更新。
 - 阅读页面 reload 同时发起 active / deleted-only 查询，删除列表通过 `ReadingLibraryActions.listDeletedDocuments` 直接走 `library_status = 'softDeleted'`，不会重新读取并过滤 active 文档；搜索输入和 `.favoritesOnly` 收藏筛选只刷新 active 列表，收藏条件通过 action seam 下推到 repository SQL，减少收藏视图的 summary、关系预取和 SwiftUI diff 工作。阅读库标签和合集 relation 预取复用同一筛选条件的 `visible_documents` CTE，不再拼接文档 ID `IN` 参数，避免 SQLite bind-limit，并以 cursor 映射关系行。长文档 Markdown parse / render 转移到 detached user-initiated task，并通过 generation token 丢弃过期结果。Markdown renderer 对每个 block 只分割一次句子，选择上下文复用同一批 `ReadingSentenceSegment`，避免按句子重复扫描段落。
 - 阅读 active library 使用 `ReadingLibraryPageRequest` 的 bounded keyset cursor，排序固定为 `last_opened_at DESC, updated_at DESC, title ASC, id ASC`，favorite、search、collection 和 tag 条件均在 Data SQL 下推。首屏独立查询 collection/tag facets，后续页复用 Store 中的 facet，避免每次触底重复 DISTINCT scan。`ReadingLibraryStore` 以 page cursor、generation、取消和文档 ID 去重保护 append，iPhone、iPad、macOS 都在最后可见行触发下一页。回收站使用独立 `ReadingDeletedLibraryPageRequest` / `ReadingDeletedLibraryPageCursor`，按 `deleted_at DESC, updated_at DESC, title ASC, id ASC` 进行 NULL-safe keyset 分页。Store 维护 deleted cursor、load-more、取消、generation stale guard 和去重，恢复或空间切换会重置分页。v35 增加对应排序索引，旧 `listDeletedDocuments` 仅保留兼容 fallback。
 - 阅读文件导入先执行 metadata preflight，再由 utility detached loader 完成文件读取和 UTF 文本解码。security-scoped access 覆盖 loader 的完整 await 生命周期，取消检查阻止旧任务进入 repository 写入。
@@ -382,7 +389,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 - 学习内容首屏通过 `LearningContentStore.loadState` 区分 `loading`、`ready` 和 `failed`。`LangoTraceRootView` 仅在没有旧 snapshot 时显示共享 loading / failed overlay，失败提供 Store retry action，后台刷新失败继续保留旧内容。
 - `scripts/verify.sh` 和 CI 当前覆盖 Core、Data、AI、Speech、Sync、LearnerModel、UI 以及 Python tooling unit tests。真实 Provider probe 仍是显式开发动作。
 
-本轮已完成流式导出基础设施。`GRDBLocalExportService.writeExportPackage` 在单个 `DatabaseReader.read` 快照内执行 checksum / count cursor pass 和 JSON cursor pass，通过 bounded byte sink 写出，保留旧 `exportPackageData`、导入 API 与 v1 checksum 语义。macOS file panel、附件打包、加密备份、其余主数据表和流式 import 仍属于后续 deferred slices。`DatabasePool` 持久化读写并发基础设施和照片展示下采样 / 缩略图回退已分别完成并通过专项测试。学习内容仍有少数 practice session 和写后即时读取使用同步兼容 seam，后续可在独立方案中继续收敛。
+`GRDBLocalExportService.writeExportPackage` 在单个 `DatabaseReader.read` 快照内执行 checksum / count cursor pass 和 JSON cursor pass，通过 bounded byte sink 写出，保留旧 `exportPackageData`、导入 API 与 v1 checksum 语义。流式导出按 ID 校验时使用 GRDB 的 `swiftCompare`，使 Unicode 组合字符的排序与 v1 整包实现一致。导入按类型在同一写事务内复用预编译语句，跳过已有 ID，写入失败则整体回滚。附件打包、加密备份、其余主数据表和流式导入仍未实现。`DatabasePool` 持久化读写并发基础设施和照片展示下采样 / 缩略图回退已分别完成并通过专项测试。学习内容仍有少数 practice session 和写后即时读取使用同步兼容 seam，后续可在独立方案中继续收敛。
 
 ## 5. 模块依赖方向
 

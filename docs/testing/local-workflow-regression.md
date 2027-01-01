@@ -12,7 +12,7 @@
 | 重新分析和练习记录 | `swift test --package-path Packages/LangoTraceData --jobs 3 --filter 'GRDBPracticeRepositoryTests|PracticeTextAttemptRepositoryTests|GRDBPracticeReadinessTests'` |
 | 文件选择、确认和多语言提示 | `swift test --package-path Packages/LangoTraceUI --jobs 3 --filter 'PortableTransferTests|ThreePlatformPresentationCopyTests'` |
 | 记忆与筛选 | `swift test --package-path Packages/LangoTraceUI --jobs 3 --filter 'TimelineDepositTests|EntryTimeline|MemoryReviewSessionTests'` |
-| 查询与导航 | `swift test --package-path Packages/LangoTraceUI --jobs 3 --filter 'SearchPaletteStoreTests|SearchNavigationTests|PhoneTabNavigationModelTests'` |
+| 查询与导航 | `swift test --package-path Packages/LangoTraceUI --jobs 3 --filter 'SearchPaletteStoreTests|SearchNavigationTests|PhoneTabNavigationModelTests|InterfaceLanguageReactivityTests'` |
 | 仅复测批量导入 | `LANGOTRACE_IMPORT_BENCHMARK=1 swift test --package-path Packages/LangoTraceData --jobs 3 --filter benchmarkImport` |
 | 仅复测日期分组 | `LANGOTRACE_TIMELINE_BENCHMARK=1 swift test --package-path Packages/LangoTraceUI --jobs 3 --filter benchmarkGrouping` |
 
@@ -34,6 +34,7 @@
 | 时间线 | 核对全部、照片写作、待练习、已入记忆。iPad 数量和可见记录一致。导入只新增记忆时，无需切换空间即可在筛选中看到关联记录。日历跨夏令时边界时以当地午夜分组。 |
 | 记忆与重试 | iPhone 连续点击加入记忆，核对仅提交一次。读取失败时保留旧快照并可重试。候选写入失败时仍能重试加入。复习结束更新列表和统计。 |
 | 搜索 | iPhone 点时间线筛选条旁的放大镜，iPad 点工具栏，Mac 依次从工具栏、菜单和今日页打开。试短词、长词和中文，确保 A 查不到 B 的结果。更改查询后立即回车，不能打开上一轮命中。取消后重新打开，清除旧选择。 |
+| 窗口语言与重试 | 保持搜索面板打开，从 Mac 设置切换界面语言。范围提示、操作、分组与辅助标签应随窗口更新，输入及命中原文不变。模拟索引准备失败后重试，成功时应可直接继续输入。 |
 | 跳转 | 记录命中进入详情，阅读命中打开对应文档，记忆命中临时置顶。退出记忆列表恢复原顺序。阅读验收到文档级，段落定位未实现。 |
 | 练习历史 | 在同一句完成跟读、听写和回译，卡片按句去重。重新分析后相同位置且目标文本一致的句子应能找回匹配历史。修改目标句、软删记录或切换空间后不可误用。录音回放依赖设备上的可用文件。 |
 | 交互与可访问性 | iPhone 窄屏、iPad 分屏与 Mac 窄窗口分别验证长文案、动态字体、按钮可达性和 VoiceOver。Mac 验证方向键跨组选择、滚动跟随、回车和 Esc。抽查八种界面语言的隐私提示和两个计数。 |

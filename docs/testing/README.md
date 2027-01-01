@@ -256,20 +256,21 @@ xcodebuild test -scheme LangoTrace-macOS -destination 'platform=macOS,arch=arm64
 - 真实 iPhone：重复 iOS Simulator 主路径，确认系统麦克风弹窗、录音文件生成、停止时长、示范播放与录音互斥、录音回放音量 / 路由和前后台切换行为；模拟器不能替代真实设备验收。
 - macOS：首次录音弹出麦克风授权；拒绝后不创建 ready recording；允许后可听示范、录音、回放并继续重录单句 session；App Sandbox audio input entitlement 生效。
 - 隐私扫描：日志、测试输出和诊断事件不得包含完整句子、Entry 正文、音频 bytes、波形、绝对路径、API Key 或 Provider 请求体。
-- 未接线菜单、Command Palette、多窗口和快捷键不作为已完成项验收。
+- Mac 搜索面板和已接线的菜单按[搜索场景](local-workflow-regression.md#三端验收)验证。通用命令面板、多窗口和其他快捷键单独验收。
 
 ## 界面国际化基础验证清单
 
-国际化基础落地阶段至少覆盖：
+核对存储值、运行时切换和三端入口。
 
-- Core 测试：界面语言偏好支持 `system / en / zh-Hans` 稳定存储值。
+- `InterfaceLanguagePreference` 的稳定存储值涵盖 `system / en / zh-Hans / es / ja / fr / de / ko / ru`。
 - Core 测试：跟随系统时，支持的系统语言解析为对应界面语言，不支持时回退英文。
 - Core 测试：修改界面语言偏好不会改变 `LanguageSpacePreview` 的母语、目标语言或水平。
 - Data 测试：设置能力列表包含“界面语言”入口，并明确它不改变用户母语、目标语言或已生成内容。
 - UI 测试：新增设置能力项后，iPad 和 macOS footer 的 AI Provider、同步和设置路由仍指向正确页面；同名 enum case 必须使用显式类型避免误解析。
 
-后续进入 String Catalog 和真实设置页时，还需要补充：
+使用真实设置页切换语言，核对 String Catalog 和设备显示。
 
+- 检查搜索、导入导出的操作和错误提示随窗口语言变化。原始内容、搜索词和文件名保持原文。
 - 英文和简体中文截图，覆盖 Welcome、Onboarding、iPhone Tab、iPad workspace、macOS workspace 和 Settings。
 - Dynamic Type、较窄 iPhone、iPad Split View / Stage Manager、macOS 窄窗口下的长文本检查。
 - 至少一轮 RTL 或伪本地化 smoke，确认没有明显 left / right 硬编码导致布局方向错误。
