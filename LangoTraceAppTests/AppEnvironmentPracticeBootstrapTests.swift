@@ -90,6 +90,29 @@ final class AppEnvironmentPracticeBootstrapTests: XCTestCase {
         }
     }
 
+    func testReviewChecksActiveSpaceBeforeProviderLookup() async throws {
+        let database = try AppDatabase.inMemory()
+        _ = try seedPracticeSessionPrerequisites(in: database)
+        let actions = try PracticeActionsAssembly.makeActions(
+            database: database,
+            mediaArtifactsRoot: temporaryDirectory.appendingPathComponent("MediaArtifacts")
+        )
+        let submission = PracticeBacktranslationReviewSubmission(
+            nativeSentence: "原意", userAttempt: "Attempt", referenceSentence: "Reference"
+        )
+        for id in ["missing", "space-1"] {
+            if id == "space-1" {
+                _ = try GRDBLanguageSpaceRepository(database: database).deleteLanguageSpace(id: id)
+            }
+            do {
+                _ = try await actions.reviewBacktranslation(id, submission)
+                XCTFail("Expected unavailable language context")
+            } catch let failure as PracticeBacktranslationReviewFailure {
+                XCTAssertEqual(failure.category, .languageContextUnavailable)
+            }
+        }
+    }
+
     func testPracticeActionsAssemblyRefreshesSessionAfterRecordingStop() async throws {
         let database = try AppDatabase.inMemory()
         let material = try seedPracticeSessionPrerequisites(in: database)

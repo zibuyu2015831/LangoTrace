@@ -11997,6 +11997,22 @@
         }
       }
     },
+    "practice.backtranslation.review.failed.languageContext": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No request was sent. Check your language space and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取语言空间，未发送点评请求。请检查语言空间后重试。"
+          }
+        }
+      }
+    },
     "practice.backtranslation.review.failed.network": {
       "localizations": {
         "en": {

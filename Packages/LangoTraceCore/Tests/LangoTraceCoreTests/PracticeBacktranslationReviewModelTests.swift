@@ -27,6 +27,7 @@ struct PracticeBacktranslationReviewModelTests {
     @Test("failure categories map onto the standing log buckets")
     func failureMapping() {
         typealias Category = PracticeBacktranslationReviewFailureCategory
+        #expect(AIRequestLogFailureBucket(Category.languageContextUnavailable) == .unknown)
         #expect(AIRequestLogFailureBucket(Category.providerNotConfigured) == .providerNotConfigured)
         #expect(AIRequestLogFailureBucket(Category.authenticationFailed) == .credentialMissing)
         #expect(AIRequestLogFailureBucket(Category.networkUnavailable) == .network)

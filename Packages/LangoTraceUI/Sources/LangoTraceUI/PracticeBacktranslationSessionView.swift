@@ -243,6 +243,7 @@ struct PracticeBacktranslationSessionView: View {
 
     private func reviewFailureSummaryKey(_ category: PracticeBacktranslationReviewFailureCategory) -> String {
         switch category {
+        case .languageContextUnavailable: "practice.backtranslation.review.failed.languageContext"
         case .providerNotConfigured: "practice.backtranslation.review.failed.providerNotConfigured"
         case .unsupportedProvider, .unsupportedModel: "practice.backtranslation.review.failed.unsupported"
         case .authenticationFailed: "practice.backtranslation.review.failed.authentication"
