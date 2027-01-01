@@ -171,6 +171,11 @@ public struct DepositedMemoryItem: Equatable, Identifiable, Sendable {
     }
 }
 
+/// The displayed card is no longer eligible. Reload instead of replaying its answer.
+public enum MemoryReviewError: Error, Equatable, Sendable {
+    case changed
+}
+
 /// Persistence boundary for deposited memory items (E7). Deposits are idempotent
 /// per source candidate; reads exclude soft-deleted rows.
 public protocol MemoryItemRepository: Sendable {
@@ -194,14 +199,13 @@ public protocol MemoryItemRepository: Sendable {
     /// Items due for review (state `new`/`scheduled`, due now or with no due
     /// date), oldest-due first, capped at `limit`.
     func dueItems(spaceID: String, limit: Int, now: Date) async throws -> [DepositedMemoryItem]
-    /// Applies the learner's feedback through `MemoryReviewScheduler` in one
-    /// transaction, advancing the review columns. Returns the updated item (nil
-    /// if missing/soft-deleted).
-    func recordReviewOutcome(id: String, outcome: MemoryReviewOutcome, now: Date) async throws -> DepositedMemoryItem?
-    /// Manually marks an item mastered.
-    func markMastered(id: String, now: Date) async throws
-    /// Resumes review for a mastered item.
-    func resumeReview(id: String, now: Date) async throws
+    /// Compare the displayed card with the active, due row before changing it.
+    /// All review mutations throw MemoryReviewError.changed on conflict.
+    func recordReviewOutcome(
+        item: DepositedMemoryItem, outcome: MemoryReviewOutcome, now: Date
+    ) async throws -> DepositedMemoryItem
+    func markMastered(item: DepositedMemoryItem, now: Date) async throws
+    func resumeReview(item: DepositedMemoryItem, now: Date) async throws
     /// Low-pressure dashboard counts for a space.
     func memoryStatistics(spaceID: String, now: Date) async throws -> MemoryStatistics
 }

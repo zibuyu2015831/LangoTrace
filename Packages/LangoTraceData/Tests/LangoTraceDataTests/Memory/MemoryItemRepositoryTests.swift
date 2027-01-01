@@ -15,7 +15,8 @@ struct MemoryItemRepositoryTests {
             try db.execute(
                 sql: """
                 INSERT INTO language_spaces
-                (id, native_language_code, target_language_code, level, display_name, display_name_normalized, created_at, updated_at)
+                (id, native_language_code, target_language_code, level, display_name,
+                 display_name_normalized, created_at, updated_at)
                 VALUES ('space-1', 'zh-Hans', 'en', 'b1', 's', 's', 0, 0)
                 """
             )
@@ -49,7 +50,9 @@ struct MemoryItemRepositoryTests {
         let columns = try await database.databaseQueue.read { db in
             try Row.fetchAll(db, sql: "PRAGMA table_info(memory_items)").map { $0["name"] as String }
         }
-        for required in ["review_state", "review_rung", "review_due_at", "last_reviewed_at", "review_count", "mastered_at"] {
+        for required in [
+            "review_state", "review_rung", "review_due_at", "last_reviewed_at", "review_count", "mastered_at",
+        ] {
             #expect(columns.contains(required))
         }
     }
@@ -83,7 +86,9 @@ struct MemoryItemRepositoryTests {
 
     // MARK: - Companion conversation candidate deposit (LM03-S3b-2)
 
-    private func companionCandidate(id: String = "ccand-1", kind: LearningMemoryCandidate.Kind = .word) -> CompanionMemoryCandidate {
+    private func companionCandidate(
+        id: String = "ccand-1", kind: LearningMemoryCandidate.Kind = .word
+    ) -> CompanionMemoryCandidate {
         CompanionMemoryCandidate(
             id: id, kind: kind, text: " via the chat", explanationNative: "来自聊天",
             exampleTarget: "We chatted.", exampleNative: "我们聊了天。", createdAt: .init(timeIntervalSince1970: 0)
@@ -187,19 +192,99 @@ struct MemoryItemRepositoryTests {
         let now = Date(timeIntervalSince1970: 1_000_000)
         let repository = try GRDBMemoryItemRepository(database: makeDatabase())
         let deposited = try await repository.deposit(input())
-        let updated = try await repository.recordReviewOutcome(id: deposited.id, outcome: .remembered, now: now)
-        #expect(updated?.reviewState == .scheduled)
-        #expect(updated?.reviewCount == 1)
+        let updated = try await repository.recordReviewOutcome(item: deposited, outcome: .remembered, now: now)
+        #expect(updated.reviewState == .scheduled)
+        #expect(updated.reviewCount == 1)
         #expect(try await repository.dueItems(spaceID: "space-1", limit: 10, now: now).isEmpty)
+    }
+
+    @Test("The same card cannot be reviewed twice or mastered after another window scheduled it")
+    func staleCard() async throws {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let repository = try GRDBMemoryItemRepository(database: makeDatabase())
+        let item = try await repository.deposit(input())
+        let saved = try await repository.recordReviewOutcome(item: item, outcome: .remembered, now: now)
+        let later = now.addingTimeInterval(2 * 86400)
+        await #expect(throws: MemoryReviewError.changed) {
+            try await repository.recordReviewOutcome(item: item, outcome: .needsAnotherLook, now: later)
+        }
+        await #expect(throws: MemoryReviewError.changed) {
+            try await repository.markMastered(item: item, now: later)
+        }
+        await #expect(throws: MemoryReviewError.changed) {
+            try await repository.recordReviewOutcome(item: saved, outcome: .remembered, now: now)
+        }
+        #expect(try await repository.listMemoryItems(spaceID: "space-1") == [saved])
+        let next = try await repository.recordReviewOutcome(item: saved, outcome: .remembered, now: later)
+        #expect(next.reviewCount == 2)
+        #expect(next.reviewRung == 1)
+    }
+
+    @Test("Two simultaneous answers commit once even when both use the same timestamp")
+    func concurrentAnswers() async throws {
+        let repository = try GRDBMemoryItemRepository(database: makeDatabase())
+        let item = try await repository.deposit(input())
+        let now = Date()
+        let saves = try await withThrowingTaskGroup(of: Int.self) { group in
+            for outcome in MemoryReviewOutcome.allCases {
+                group.addTask {
+                    do {
+                        _ = try await repository.recordReviewOutcome(item: item, outcome: outcome, now: now)
+                        return 1
+                    } catch MemoryReviewError.changed {
+                        return 0
+                    }
+                }
+            }
+            var total = 0
+            for try await count in group { total += count }
+            return total
+        }
+        #expect(saves == 1)
+        let current = try #require(try await repository.listMemoryItems(spaceID: item.spaceID).first)
+        #expect(current.reviewCount == 1)
+        #expect(current.reviewRung == 0)
+    }
+
+    @Test("Deleted items, inactive spaces and edited cards cannot be counted as reviewed")
+    func invalidatedReview() async throws {
+        let database = try makeDatabase()
+        let repository = GRDBMemoryItemRepository(database: database)
+        let now = Date()
+        let item = try await repository.deposit(input())
+        var edited = item
+        edited.note = "changed"
+        await #expect(throws: MemoryReviewError.changed) {
+            try await repository.markMastered(item: edited, now: now)
+        }
+        let removed = try await repository.deposit(input(candidateID: "gone"))
+        try await repository.softDelete(id: removed.id)
+        try await Self.rejectReview(removed, in: repository, at: now)
+        try await database.databaseQueue.write { db in
+            try db.execute(sql: "UPDATE language_spaces SET deleted_at = 42 WHERE id = 'space-1'")
+        }
+        try await Self.rejectReview(item, in: repository, at: now)
+        #expect(try await repository.dueItems(spaceID: item.spaceID, limit: 10, now: now).isEmpty)
+    }
+
+    private static func rejectReview(
+        _ item: DepositedMemoryItem, in repository: GRDBMemoryItemRepository, at now: Date
+    ) async throws {
+        await #expect(throws: MemoryReviewError.changed) {
+            try await repository.recordReviewOutcome(item: item, outcome: .remembered, now: now)
+        }
+        await #expect(throws: MemoryReviewError.changed) {
+            try await repository.markMastered(item: item, now: now)
+        }
     }
 
     @Test("statistics report deposited-this-week, due and mastered counts")
     func statistics() async throws {
         let now = Date(timeIntervalSince1970: 1_000_000)
         let repository = try GRDBMemoryItemRepository(database: makeDatabase(), clock: { now })
-        let a = try await repository.deposit(input(candidateID: "c-a"))
+        let first = try await repository.deposit(input(candidateID: "c-a"))
         _ = try await repository.deposit(input(candidateID: "c-b"))
-        try await repository.markMastered(id: a.id, now: now)
+        try await repository.markMastered(item: first, now: now)
 
         let stats = try await repository.memoryStatistics(spaceID: "space-1", now: now)
         #expect(stats.depositedThisWeek == 2)
@@ -212,9 +297,13 @@ struct MemoryItemRepositoryTests {
         let now = Date(timeIntervalSince1970: 1_000_000)
         let repository = try GRDBMemoryItemRepository(database: makeDatabase())
         let deposited = try await repository.deposit(input())
-        try await repository.markMastered(id: deposited.id, now: now)
+        try await repository.markMastered(item: deposited, now: now)
         #expect(try await repository.dueItems(spaceID: "space-1", limit: 10, now: now).isEmpty)
-        try await repository.resumeReview(id: deposited.id, now: now)
+        let completed = try #require(try await repository.listMemoryItems(spaceID: "space-1").first)
+        try await repository.resumeReview(item: completed, now: now)
+        await #expect(throws: MemoryReviewError.changed) {
+            try await repository.resumeReview(item: completed, now: now)
+        }
         let later = now.addingTimeInterval(2 * 86400)
         #expect(try await repository.dueItems(spaceID: "space-1", limit: 10, now: later).map(\.id) == [deposited.id])
     }
