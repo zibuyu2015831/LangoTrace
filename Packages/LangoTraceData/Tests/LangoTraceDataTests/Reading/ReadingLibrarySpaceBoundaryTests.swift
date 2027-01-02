@@ -66,6 +66,9 @@ struct ReadingLibrarySpaceBoundaryTests {
         let repository = GRDBReadingLibraryRepository(database: database)
         let document = try repository.importInlineDocument(input())
         let original = try #require(try repository.documentContent(id: document.id, spaceID: "s"))
+        let deletedSpaceBatch = try repository.createImportBatch(
+            .init(spaceID: "s", adapterID: "markdown-file.v1", adapterVersion: 1, itemCount: 1)
+        )
 
         try database.writer.write { db in
             try db.execute(sql: "UPDATE language_spaces SET deleted_at = 1 WHERE id = 's'")
@@ -82,6 +85,20 @@ struct ReadingLibrarySpaceBoundaryTests {
             )
         }
         #expect(try repository.importBatch(id: "missing", spaceID: "s") == nil)
+        #expect(throws: ReadingLibraryRepositoryError.documentNotFound) {
+            try repository.recordImportItem(
+                ReadingImportItemRecordInput(
+                    batchID: deletedSpaceBatch.id, spaceID: "other", documentID: nil,
+                    sourceFormat: .markdown, adapterID: "markdown-file.v1", adapterVersion: 1,
+                    originalFilename: nil, originalFileExtension: nil, originalMimeType: nil,
+                    originalUTI: nil, originalByteSize: nil, byteSizeBucket: nil,
+                    status: .failed, failureCategory: "wrongSpace"
+                )
+            )
+        }
+        #expect(throws: ReadingLibraryRepositoryError.documentNotFound) {
+            try repository.completeImportBatch(id: deletedSpaceBatch.id, spaceID: "other")
+        }
         #expect(throws: ReadingLibraryRepositoryError.documentNotFound) {
             try repository.setFavorite(documentID: document.id, spaceID: "s", isFavorite: true)
         }
