@@ -138,7 +138,7 @@ private extension TTSAudioPlaybackService {
                     try session.setActive(true)
                 } catch {
                     Self.sessionLogger.warning(
-                            "TTS session activation failed: sessionActivationFailed category=\(session.category.rawValue, privacy: .public)"
+                        "TTS session activation failed: sessionActivationFailed category=\(session.category.rawValue, privacy: .public)"
                     )
                 }
             #endif
