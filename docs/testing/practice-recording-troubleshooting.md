@@ -26,6 +26,14 @@
 6. `GRDBPracticeRepository.session(id:)` 仅从两边都 ready、未失效且归属相符的录音中选取 `latestReadyRecordingID`。回放时再检查文件存在和字节数，不重算哈希。
 7. `PracticeControlBar` 根据 `session.latestReadyRecordingID != nil` 启用 `回放录音`。
 
+### 中断后重新打开练习
+
+若在停止录音后的保存阶段退出，重新启动 App 并进入原空间、原材料的同一句跟读。进入已有会话才会核对旧预约。只启动 App、查看列表或切换窗口均不会触发全库修复。
+
+1. 已成功预约的 M4A 可以位于正式目录或同录音编号的 staging 目录。若两处都有文件，优先检查正式文件，内容异常时不会用另一个文件覆盖它。
+2. 确认录音仍是 pending、没有被标为失效，预约早于本进程首次装配练习的时间。目标句、空间、归属、字节数及内容哈希必须一致。请勿手工修改状态、移动文件或清空容器。
+3. 成功后可回放，不自动播放、申请麦克风权限或完成练习。重新进入已完成会话，原完成时间和录音引用应保持不变。恢复失败保留原状态供下次重试。没有有效预约时不推断文件来源。
+
 ## 3. 快速定位顺序
 
 先采集最新日志：
@@ -133,7 +141,7 @@ LANGOTRACE_LOG_LEVEL=debug
 ```bash
 swift test --package-path Packages/LangoTraceUI --filter PracticeSessionViewModelTests
 swift test --package-path Packages/LangoTraceData --filter AppDatabaseTests
-swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'RecordingCommitTests|MediaArtifactRepositoryTests|GRDBPracticeRepositoryTests|LocalMediaArtifactStoreTests|LocalMediaArtifactFileStoreTests|MediaArtifactPlaybackSourceResolverTests'
+swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'PracticeRecordingRecoveryTests|RecordingCommitTests|MediaArtifactRepositoryTests|GRDBPracticeRepositoryTests|LocalMediaArtifactStoreTests|LocalMediaArtifactFileStoreTests|MediaArtifactPlaybackSourceResolverTests'
 xcodebuild test -scheme LangoTrace-macOS -destination 'platform=macOS,arch=arm64' -only-testing:LangoTraceAppTests/AppEnvironmentPracticeBootstrapTests
 ```
 

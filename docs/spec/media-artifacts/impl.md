@@ -31,6 +31,7 @@
 - Core practice recording artifact key：`Packages/LangoTraceCore/Sources/LangoTraceCore/PracticeRecordingArtifact.swift`
 - Core photo attachment model：`Packages/LangoTraceCore/Sources/LangoTraceCore/EntryPhotoAttachment.swift`
 - Data metadata repository：`Packages/LangoTraceData/Sources/LangoTraceData/GRDBMediaArtifactRepository.swift`
+- Data 中断的跟读录音恢复：`Packages/LangoTraceData/Sources/LangoTraceData/PracticeRecordingRecovery.swift`
 - Data 录音预约校验与状态提交：`Packages/LangoTraceData/Sources/LangoTraceData/PracticeRecordingPublication.swift`
 - Data file store：`Packages/LangoTraceData/Sources/LangoTraceData/LocalMediaArtifactFileStore.swift`
 - Data facade：`Packages/LangoTraceData/Sources/LangoTraceData/LocalMediaArtifactStore.swift`
@@ -39,7 +40,7 @@
 - Data photo import pipeline：`Packages/LangoTraceData/Sources/LangoTraceData/PhotoImportPipeline.swift`
 - UI photo display actions environment key：`Packages/LangoTraceUI/Sources/LangoTraceUI/PhotoDisplayActions.swift`
 - DB schema：`Packages/LangoTraceData/Sources/LangoTraceData/AppDatabase.swift`
-- Test coverage：`Packages/LangoTraceData/Tests/LangoTraceDataTests/AppDatabaseTests.swift`、`MediaCleanupBoundaryTests.swift`、`RecordingCommitTests.swift`、`MediaArtifactRepositoryTests.swift`、`LocalMediaArtifactStoreTests.swift`、`LocalMediaArtifactFileStoreTests.swift`、`MediaArtifactPlaybackSourceResolverTests.swift`、`MediaArtifactPhotoMigrationTests.swift`、`PhotoAttachmentRepositoryTests.swift`、`PhotoImportPipelineTests.swift`；UI 照片写作保存闭环：`Packages/LangoTraceUI/Tests/LangoTraceUITests/PhotoWriting/PhotoWritingSaveFlowTests.swift`
+- Test coverage：`Packages/LangoTraceData/Tests/LangoTraceDataTests/AppDatabaseTests.swift`、`MediaCleanupBoundaryTests.swift`、`PracticeRecordingRecoveryTests.swift`、`RecordingCommitTests.swift`、`MediaArtifactRepositoryTests.swift`、`LocalMediaArtifactStoreTests.swift`、`LocalMediaArtifactFileStoreTests.swift`、`MediaArtifactPlaybackSourceResolverTests.swift`、`MediaArtifactPhotoMigrationTests.swift`、`PhotoAttachmentRepositoryTests.swift`、`PhotoImportPipelineTests.swift`；UI 照片写作保存闭环：`Packages/LangoTraceUI/Tests/LangoTraceUITests/PhotoWriting/PhotoWritingSaveFlowTests.swift`
 
 当前已经实现：
 
@@ -62,17 +63,23 @@
 - `PhotoDisplayActions`：SwiftUI `@Environment` key（`\.photoDisplayActions`），封装 `loadPhotoData(entryID:) async -> Data?`；`AppEnvironment` 在启动时通过 `GRDBEntryPhotoAttachmentRepository` + `LocalMediaArtifactFileStore` 装配真实实现；App 根视图通过 `.environment(\.photoDisplayActions, ...)` 注入；UI 层不直接持有文件路径。
 - 照片主资产和派生资产均默认 `local-only`、`excluded from system backup`、`excluded by default from export`，不进入普通 LRU 清理，不进入同步。
 
+### 跟读录音中断恢复
+
+- `PracticeActionsAssembly` 在本进程首次装配练习时记录截止时间。重新进入已有句子后，`GRDBPracticeRepository` 查找属于本会话、早于截止时间且仍为 pending 的录音。启动不遍历文件库，不自动播放、请求麦克风或改变练习完成证据。
+- `PracticeRecordingRecovery` 要求空间、记录、当前材料和会话有效，核实录音与媒体归属、尝试编号、目标句、格式、标准路径以及三处内容哈希。仅接受 App 约定的 UUID 和 M4A 文件，限制为单句录音上限。先检查正式目录，文件不存在时才检查 `staging/<recordingID>.m4a`。路径重定向或内容不符时不覆盖现存文件。
+- 在事务外读取文件计算哈希，写事务内复核候选、文件标识、大小、修改时间，必要时移动文件，再提交两处 ready。若移动后数据库回滚，保留正式文件以便下次重试。缺失、损坏或无法确认归属时跳过该录音，其他可用录音仍可恢复。仅在恢复过程中重算哈希，普通播放的检查范围不变。
+
 ### 普通清理
 
 - 仅匹配 TTS 音频缓存和照片缩略图，排除练习录音引用及一小时内的 pending 预约。无音频扩展只有在 TTS 缓存中才构成孤立证据。原图始终排除在默认与容量清理外。
 - 容量清理先选出允许回收的失效和过期项，再按最后访问时间和 ID 从新到旧保留预算内的连续记录。排除失效项的请求不会把它们计入限额。缩略图删除后清空对应引用，照片仍可展示原图。
-- 先验证全部媒体编号与筛选条件，限定空间、归属或类型时不扫描共用 staging。文件删除在数据库事务外。详见[专项复核](../../review/rounds/2027-01-02-media-cleanup-boundaries/README.md)。
+- 先验证全部媒体编号与筛选条件，限定空间、归属或类型时不扫描共用 staging。全局暂存清理保留仍有关联 pending 录音且录音未失效的 M4A。文件删除在数据库事务外。详见[专项复核](../../review/rounds/2027-01-02-media-cleanup-boundaries/README.md)。
 
 ## 4. 已知偏差
 
 - public facade 仍保留 TTS convenience wrapper，并新增 practice recording wrapper；底层 commit / lookup 已按通用 `MediaArtifactRepository` / `LocalMediaArtifactStoring` contract 扩展，但尚未抽出完全类型擦除的 generic public API。
 - cleanup 已排除 completed practice recording，但仍缺少面向用户的存储管理 UI 和显式删除 recording / session 的完整文件删除补偿流程。
-- pending recovery 目前只通过 cleanup / metadata delete 间接处理；练习录音需要区分可删除的 TTS cache pending 和被 session 引用的用户录音 pending / missing 状态。
+- 未预约的孤立文件、旧格式或内容无法确认的录音无法自动恢复。本机时钟发生变化时可能需要下次重启再进入练习。
 - completed recording missing / unavailable 已在单句练习页通过回放失败状态暴露；仍需要后续存储管理 UI 定义用户主动删除、重新录制后是否清理旧录音、以及删除 session 时的文件补偿策略。
 
 ## 5. 复查方法
@@ -82,7 +89,7 @@
 照片不显示、图片数据返回 nil 或 `photoRelativePath` 返回 nil 时，检查 `entry_photo_attachments` 是否有对应行、`media_artifacts` 的 `file_state` 是否为 ready，以及 `LocalMediaArtifactFileStore` 是否能找到对应相对路径文件。若只有 `MediaArtifacts/entryPhotoOriginal` 文件、但没有 `media_artifacts` metadata，不能安全自动恢复到具体 entry；应显示缺失态并避免后续导入继续产生孤立文件。
 
 ```bash
-swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'RecordingCommitTests|MediaArtifactRepositoryTests|GRDBPracticeRepositoryTests|LocalMediaArtifactStoreTests|LocalMediaArtifactFileStoreTests|MediaArtifactPlaybackSourceResolverTests'
+swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'PracticeRecordingRecoveryTests|RecordingCommitTests|MediaArtifactRepositoryTests|GRDBPracticeRepositoryTests|LocalMediaArtifactStoreTests|LocalMediaArtifactFileStoreTests|MediaArtifactPlaybackSourceResolverTests'
 swift test --package-path Packages/LangoTraceUI --jobs 2 --filter 'PracticeSessionViewModelTests|PhotoWritingSaveFlowTests'
 rg "MediaArtifact|LocalMediaArtifactStore|ttsAudioArtifact|commitTTSAudioArtifact|derivation_kind|practiceRecording|entryPhotoOriginal|entryPhotoThumbnail|PhotoImportPipeline|PhotoDisplayActions|photoRelativePath" Packages/LangoTraceCore Packages/LangoTraceData Packages/LangoTraceUI docs/spec docs/plans
 git diff --check

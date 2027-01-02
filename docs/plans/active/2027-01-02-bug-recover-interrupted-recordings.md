@@ -1,6 +1,6 @@
 # 重新进入跟读时恢复中断的本地录音
 
-状态：In Progress
+状态：Implemented
 自审核状态：Reviewed
 类型：bug
 创建日期：2027-01-02
@@ -17,3 +17,11 @@
 - 文件读取与分块哈希在数据库事务外。提交前在写事务重新核对预约和文件身份，只在必要时执行一次同目录树移动，再按 #174 同一事务标记 ready。意外失败留下可重试的正式文件。并发重入不重复创建，既有完成证据不变。恢复失败不阻止本次练习，取消应传播。不触发录音、权限、上传、同步、导出、自动播放或完成，不新增敏感日志或迁移。
 - 先用内存数据库及仓库内隔离目录覆盖移动前后、历史单侧就绪、同长损坏、失效、并发、当前进程预约、失败后重试与完成记录，再补持久化重开和 App 实际装配用例。运行 `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'PracticeRecordingRecoveryTests|RecordingCommitTests|GRDBPracticeRepositoryTests|LocalMediaArtifactStoreTests|MediaArtifactRepositoryTests'`。macOS 仅运行录音装配测试，不触发 CI 或全量验证。复查规范、系统地图、媒体实现地图、录音排障及交接。
 - 风险包括本机时钟变更、只剩文件没有可核对元数据、用户数据被外部修改。保守保留原状态，不猜测或清空。App 管理目录内的暂存文件清理必须考虑仍有预约的录音。合并主干前保留 Build & Test。
+
+## 实施与验证
+
+代码快照 `585dd8c61862d3e15c4b4c4a6661cf81a4398380`。重开会话时用 `PracticeRecordingRecovery` 处理旧预约，数据库读写与文件哈希分离。Core 的 `MediaArtifactRepository` 增加待提交录音 ID 查询，仓库中唯一实现为 GRDB。全局暂存清理保留仍待提交的录音。
+
+- Data 红测先复现 5 项失败，App 重开练习测试先复现三个断言失败。加入磁盘重开、并发、撤销及路径对抗测试后，原过滤表达式追加 `|MediaCleanupBoundaryTests|LocalMediaArtifactFileStoreTests`，7 组共 70 项通过。
+- 组合版本 macOS 仅测试 `AppEnvironmentPracticeBootstrapTests` 中的 `testReopeningPracticeRestoresInterruptedRecording`、`testPracticeActionsAssemblyRefreshesSessionAfterRecordingStop` 和 `testPracticeActionsAssemblyRecordsFailureDiagnosticsWhenRecordingStopFails`。三项通过。使用模拟录音文件，没有测试音频解码。
+- [专项审查](../../review/rounds/2027-01-02-recover-interrupted-recordings/README.md)记录失败边界，启动检查详见[交接](2027-01-02-docs-development-handoff.md)。未改变权限、同步、导出或 schema。
