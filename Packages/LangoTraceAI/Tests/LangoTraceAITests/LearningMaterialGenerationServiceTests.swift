@@ -524,3 +524,57 @@ private func expectGenerationHTTPStatus(
         Issue.record("Unexpected error: \(error)")
     }
 }
+
+@Test("Model text containing escaped NUL is rejected at every response level")
+func learningMaterialGenerationServiceRejectsEmbeddedNUL() async {
+    let generation = generationJSON(inputKind: "targetWriting")
+    let analysis = analysisJSON(memoryCandidateCount: 1, practiceCandidateCount: 1)
+    for key in ["learning_text", "original_text", "revised_text", "reason_native"] {
+        let prefix = "\"\(key)\": \""
+        #expect(generation.contains(prefix))
+        await expectGenerationRejects(generation.replacingOccurrences(of: prefix, with: prefix + "ok\\u0000"))
+    }
+    for key in [
+        "native_sentence", "target_sentence", "literal_translation", "natural_translation", "point_native",
+        "explanation_native", "text", "example_target", "example_native", "title_native", "prompt_text", "answer_text",
+    ] {
+        let prefix = "\"\(key)\": \""
+        #expect(analysis.contains(prefix))
+        await expectAnalysisRejects(analysis.replacingOccurrences(of: prefix, with: prefix + "ok\\u0000"))
+    }
+}
+
+@Test("Analysis rejects ambiguous positions and references to absent sentences")
+func learningMaterialGenerationServiceRejectsAmbiguousReferences() async {
+    let original = analysisJSON(sentenceCount: 2)
+    for position in [-1, 0, 20] {
+        await expectAnalysisRejects(
+            original.replacingOccurrences(of: "\"position\": 1", with: "\"position\": \(position)")
+        )
+    }
+    for original in [analysisJSON(memoryCandidateCount: 1), analysisJSON(practiceCandidateCount: 1)] {
+        await expectAnalysisRejects(
+            original.replacingOccurrences(of: "\"sentence_position\": 0", with: "\"sentence_position\": 1")
+        )
+    }
+}
+
+@Test("Optional references, non-contiguous positions and literal escapes survive parsing")
+func learningMaterialGenerationServicePreservesUnambiguousReferences() async throws {
+    let unlinked = practiceCandidateJSON().replacingOccurrences(
+        of: "\"sentence_position\": 0", with: "\"sentence_position\": null"
+    )
+    let payload = analysisJSON(sentenceCount: 2, memoryCandidateCount: 1, practiceCandidateCount: 1)
+        .replacingOccurrences(of: practiceCandidateJSON(), with: unlinked)
+        .replacingOccurrences(of: "\"position\": 1", with: "\"position\": 19")
+        .replacingOccurrences(of: "\"sentence_position\": 0", with: "\"sentence_position\": 19")
+        .replacingOccurrences(of: "\"text\": \"went to\"", with: "\"text\": \"\\\\u0000\"")
+    let client = try CapturingLearningMaterialHTTPClient(responses: [
+        .success(.init(statusCode: 200, body: chatResponse(payload))),
+    ])
+    let result = try await LearningMaterialGenerationService(httpClient: client).analyze(sampleAnalysisRequest())
+    #expect(result.analysis.memoryCandidates.first?.sentenceID == "sentence-1")
+    #expect(result.analysis.memoryCandidates.first?.text == "\\u0000")
+    #expect(result.analysis.practiceCandidates.count == 1)
+    #expect(result.analysis.practiceCandidates.first?.sentenceID == nil)
+}
