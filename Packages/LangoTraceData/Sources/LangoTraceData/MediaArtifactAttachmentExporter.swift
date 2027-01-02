@@ -55,7 +55,7 @@ public struct MediaArtifactAttachmentExporter: Sendable {
             files.reserveCapacity(candidates.count)
             for candidate in candidates {
                 try Task.checkCancellation()
-                files.append(try Self.writeCandidate(candidate, to: directory, fileStore: fileStore))
+                try files.append(Self.writeCandidate(candidate, to: directory, fileStore: fileStore))
             }
             let manifestURL = directory.appendingPathComponent("attachments-manifest.json")
             try writeManifest(spaceID: spaceID, files: files, to: manifestURL)
@@ -111,12 +111,12 @@ private extension MediaArtifactAttachmentExporter {
                 if index > 0 {
                     try writer.write(Data(",".utf8))
                 }
-                try writer.write(try encoder.encode(file))
+                try writer.write(encoder.encode(file))
             }
             try writer.write(Data("],\"formatVersion\":".utf8))
-            try writer.write(try encoder.encode(MediaArtifactExportManifest.currentVersion))
+            try writer.write(encoder.encode(MediaArtifactExportManifest.currentVersion))
             try writer.write(Data(",\"spaceID\":".utf8))
-            try writer.write(try encoder.encode(spaceID))
+            try writer.write(encoder.encode(spaceID))
             try writer.write(Data("}".utf8))
             try handle.close()
             try FileManager.default.moveItem(at: partialURL, to: manifestURL)
@@ -241,12 +241,12 @@ private extension MediaArtifactAttachmentExporter {
 
     static func fileExtension(for mimeType: String, artifactType: String) -> String {
         switch mimeType.lowercased() {
-        case "image/jpeg": return "jpg"
-        case "image/png": return "png"
-        case "image/heic": return "heic"
-        case "audio/mp4": return "m4a"
-        case "audio/mpeg": return "mp3"
-        default: return artifactType == "entryPhotoOriginal" ? "image" : "bin"
+        case "image/jpeg": "jpg"
+        case "image/png": "png"
+        case "image/heic": "heic"
+        case "audio/mp4": "m4a"
+        case "audio/mpeg": "mp3"
+        default: artifactType == "entryPhotoOriginal" ? "image" : "bin"
         }
     }
 

@@ -117,7 +117,7 @@ private extension MediaArtifactAttachmentPackageValidator {
                   StorageText.hasContent(file.mimeType),
                   file.byteSize >= 0,
                   file.contentHash.count == 64,
-                  file.contentHash.allSatisfy({ $0.isHexDigit }),
+                  file.contentHash.allSatisfy(\.isHexDigit),
                   artifactIDs.insert(file.artifactID).inserted,
                   relativePaths.insert(file.relativePath).inserted
             else {

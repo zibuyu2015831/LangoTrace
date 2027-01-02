@@ -310,7 +310,7 @@ struct MediaArtifactAttachmentExporterTests {
 }
 
 private struct AttachmentExportValidationStub: TTSAudioFileValidating {
-    func validateTTSAudioFile(_ input: TTSAudioFileValidationInput) async -> TTSAudioFileValidationResult {
+    func validateTTSAudioFile(_: TTSAudioFileValidationInput) async -> TTSAudioFileValidationResult {
         TTSAudioFileValidationResult(status: .succeeded, metadata: nil)
     }
 }
@@ -355,7 +355,7 @@ private func insertArtifact(_ artifact: ArtifactSeed, into db: Database) throws 
         """,
         arguments: [
             artifact.id, artifact.spaceID, artifact.type, artifact.derivationKind, "key-\(artifact.id)",
-            artifact.relativePath, artifact.mimeType, artifact.byteSize, artifact.contentHash
+            artifact.relativePath, artifact.mimeType, artifact.byteSize, artifact.contentHash,
         ]
     )
 }

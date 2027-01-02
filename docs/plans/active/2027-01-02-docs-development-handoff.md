@@ -10,9 +10,15 @@
 
 本文件按时间区分最新核对结果与此前的检查记录。它用于用户手动检查，不替代各功能方案、spec、ADR 或 CI 合并纪律。
 
-## 当前暂停点（2027-01-02）
+## 47 项集成检查入口（2027-01-02）
 
-- 手动检查前 26 项请打开 `worktrees/local-integration/LangoTrace.xcodeproj`，选择 `LangoTrace-macOS`。当前本地组合 `87cf2290` 与已验证的 `f04385ce` 在 docs 之外无差异。该组合已验证 macOS 隔离空库启动、模拟升级和重启。此前将启动范围递增到 31 项的说法有误。
+集成代码快照 `c4382e4eb13d95679c588523f3dda1161d663713` 包含 #156、#158 至 #203 的原始提交。新增 [#203](https://github.com/zibuyu2015831/LangoTrace/pull/203) 修复欢迎页进入设置时的会话刷新及 Mac 初始窗口布局，见[验证记录](../../review/rounds/2027-01-02-welcome-session-refresh/README.md)。#184 的基底和 #183 的来源在集成时指向同一提交。使用合并提交保留两条分支的历史。具体合并状态与构建结果以 GitHub 集成 PR 为准。
+
+手检时打开仓库根目录的 `LangoTrace.xcodeproj`，Mac 选择 `LangoTrace-macOS`。以下各节是当时的分支、测试和风险记录。旧工作树路径只用于追溯，清理后不再作为启动入口。构建和自动测试不覆盖三端人工点击、真实历史库升级或签名发布。
+
+## 原暂停点（2027-01-02）
+
+- 前 26 项曾使用 `worktrees/local-integration/LangoTrace.xcodeproj`，选择 `LangoTrace-macOS`。当前本地组合 `87cf2290` 与已验证的 `f04385ce` 在 docs 之外无差异。该组合已验证 macOS 隔离空库启动、模拟升级和重启。此前将启动范围递增到 31 项的说法有误。
 - 主工作树为 `feat/attachment-package-staging-import`，最新代码 `e65f6a9c`，对应 [#202](https://github.com/zibuyu2015831/LangoTrace/pull/202) → #201。交接时有 46 个开放 PR。#202 可与基底合并，未运行远端检查。未合并 main。
 - #183 至 #202 共 20 项增量不在上述 26 项组合内。#183 另有仅本地的 `worktrees/learning-scope` 组合，做过静态检查。主工作树沿阅读与数据分支推进，未集成生成风格和日志两条独立分支。没有覆盖全部 46 项的启动验证。
 - #184 的目标分支 `fix/learning-projection-scope` 与 #183 的来源分支 `fix/learning-projection-space-scope` 名称不同。交接时两者均为 `3216d366`。#183 更新或合并时须复核 #184 的基底与差异。
@@ -49,7 +55,7 @@
 
 ## 交接时的手动检查入口（26 项组合，2027-01-02，新加坡时间）
 
-交接时远端 main 为 `3fdd4547`。以下 26 个 PR 均未合并。**手工检查这 26 项功能请用仓库内的 `worktrees/local-integration`**，分支为仅本地的 `verify/local-integration`。当时主工作树 `perf/learning-analysis-child-indexes` 包含从 #159 起、经 #176 → #179 → #180 → #181 → #182 的阅读与数据分支链，不含生成风格链（#156、#161、#177、#178）和独立日志分支 #158。表内为审查用代码或分支快照，后续纯文档提交不改变验证范围。
+交接时远端 main 为 `3fdd4547`。以下 26 个 PR 均未合并。**这 26 项功能当时使用仓库内的 `worktrees/local-integration`**，分支为仅本地的 `verify/local-integration`。当时主工作树 `perf/learning-analysis-child-indexes` 包含从 #159 起、经 #176 → #179 → #180 → #181 → #182 的阅读与数据分支链，不含生成风格链（#156、#161、#177、#178）和独立日志分支 #158。表内为审查用代码或分支快照，后续纯文档提交不改变验证范围。
 
 | PR | 审查快照 | 工作内容和验证范围 |
 | --- | --- | --- |
@@ -85,7 +91,7 @@
 
 ### 最新组合与验证范围
 
-二十六项组合代码快照 `f04385ce4b773d47da55bec96b5419d1ec341be6`。手动检查请打开 `worktrees/local-integration/LangoTrace.xcodeproj`，Mac 选择 `LangoTrace-macOS`。XcodeGen 再生成无差异，组合分支未推送。相对 main 变更的 110 个 Swift 文件通过 SwiftFormat，SwiftLint 117 条警告，无错误。用 iOS SDK 对 #181 和 #182 生产文件做语法解析，未构建 iOS。两项均在本机验证，未新增 CI。
+二十六项组合代码快照 `f04385ce4b773d47da55bec96b5419d1ec341be6`。当时的手动检查入口为 `worktrees/local-integration/LangoTrace.xcodeproj`，Mac 选择 `LangoTrace-macOS`。XcodeGen 再生成无差异，组合分支未推送。相对 main 变更的 110 个 Swift 文件通过 SwiftFormat，SwiftLint 117 条警告，无错误。用 iOS SDK 对 #181 和 #182 生产文件做语法解析，未构建 iOS。两项均在本机验证，未新增 CI。
 
 macOS arm64 Debug 使用独立标识并关闭签名。取消和失效响应、风格预览及拦截、操作摘要和文件交换装配共 6 项通过。系统仍有 `com.apple.linkd.autoShortcut` 连接日志。空库、模拟 v40 双空间升级至 v42、同库重启均出现可见窗口。两轮检查均保留当前空间、两个空间、测试记录、「简单入门」偏好、10 句、10 个记忆候选、6 个练习候选和 6 条仍有关联和快照的练习会话。v41、v42 迁移和对应索引存在，SQLite quick_check 正常，外键无异常。已清理临时构建、启动工具和隔离库。未使用真实用户库，未验证签名沙盒或实际交互。
 

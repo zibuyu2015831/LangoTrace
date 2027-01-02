@@ -96,8 +96,8 @@ struct MediaArtifactPackageValidatorTests {
             [
                 "artifactID": "file-1", "artifactType": "entryPhotoOriginal",
                 "relativePath": "attachments/file-1.jpg", "mimeType": "image/jpeg",
-                "byteSize": 10, "contentHash": String(repeating: "0", count: 64)
-            ]
+                "byteSize": 10, "contentHash": String(repeating: "0", count: 64),
+            ],
         ]
         let data = try JSONSerialization.data(withJSONObject: object)
         try data.write(to: manifestURL, options: .atomic)
