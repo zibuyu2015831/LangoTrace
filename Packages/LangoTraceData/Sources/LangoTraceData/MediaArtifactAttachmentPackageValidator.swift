@@ -63,29 +63,18 @@ public struct MediaArtifactAttachmentPackageValidator: Sendable {
             try Task.checkCancellation()
             let handle = try source.openAttachment(file.relativePath)
             defer { try? handle.close() }
-            let output = try root.map { directory -> FileHandle in
-                let url = directory.appendingPathComponent(file.relativePath)
-                try Data().write(to: url, options: .withoutOverwriting)
-                return try FileHandle(forWritingTo: url)
-            }
-            do {
-                try verify(file, input: handle, output: output)
-                try output?.close()
-            } catch {
-                try? output?.close()
-                throw error
-            }
+            try Self.verify(file, input: handle, copyingTo: root?.appendingPathComponent(file.relativePath))
         }
     }
 }
 
-private extension MediaArtifactAttachmentPackageValidator {
+extension MediaArtifactAttachmentPackageValidator {
     static func isSafeIdentifier(_ value: String) -> Bool {
         StorageText.isBindable(value) && StorageText.hasContent(value) &&
-            !value.contains(where: { $0 == "/" || $0 == "\\" || $0 == "." })
+            !value.unicodeScalars.contains(where: { $0 == "/" || $0 == "\\" || $0 == "." })
     }
 
-    func validateManifestHeader(
+    private func validateManifestHeader(
         _ manifest: MediaArtifactExportManifest,
         expectedSpaceID: String?
     ) throws {
@@ -105,7 +94,7 @@ private extension MediaArtifactAttachmentPackageValidator {
         }
     }
 
-    func validateManifestEntries(_ files: [MediaArtifactExportFile]) throws {
+    private func validateManifestEntries(_ files: [MediaArtifactExportFile]) throws {
         var artifactIDs = Set<String>()
         var relativePaths = Set<String>()
         var declaredTotalBytes: Int64 = 0
@@ -145,7 +134,21 @@ private extension MediaArtifactAttachmentPackageValidator {
         }
     }
 
-    func verify(_ file: MediaArtifactExportFile, input: FileHandle, output: FileHandle?) throws {
+    static func verify(_ file: MediaArtifactExportFile, input: FileHandle, copyingTo destination: URL?) throws {
+        let output = try destination.map { url -> FileHandle in
+            try Data().write(to: url, options: .withoutOverwriting)
+            return try FileHandle(forWritingTo: url)
+        }
+        do {
+            try verifyBytes(file, input: input, output: output)
+            try output?.close()
+        } catch {
+            try? output?.close()
+            throw error
+        }
+    }
+
+    private static func verifyBytes(_ file: MediaArtifactExportFile, input: FileHandle, output: FileHandle?) throws {
         var remaining = file.byteSize
         var hasher = SHA256()
         while true {
@@ -171,7 +174,7 @@ private extension MediaArtifactAttachmentPackageValidator {
         }
     }
 
-    func manifestData(from handle: FileHandle) throws -> Data {
+    private func manifestData(from handle: FileHandle) throws -> Data {
         guard maxManifestBytes > 0 else {
             throw MediaArtifactPackageValidationError.invalidManifest
         }
@@ -225,13 +228,24 @@ struct AttachmentPackageSource {
         guard !name.isEmpty, !name.unicodeScalars.contains("/"), !name.utf8.contains(0) else {
             throw MediaArtifactPackageValidationError.unsafePath
         }
-        let descriptor = openat(root.fileDescriptor, "attachments", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        guard descriptor >= 0 else {
-            if errno == ENOENT { throw MediaArtifactPackageValidationError.missingFile }
-            throw MediaArtifactPackageValidationError.unsafePath
+        return try openRelativeFile(path)
+    }
+
+    func openRelativeFile(_ path: String) throws -> FileHandle {
+        let components = path.components(separatedBy: "/")
+        guard !path.utf8.contains(0), let name = components.last,
+              components.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." && !$0.unicodeScalars.contains("/") })
+        else { throw MediaArtifactPackageValidationError.unsafePath }
+        var directory = root
+        for component in components.dropLast() {
+            let flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+            let descriptor = openat(directory.fileDescriptor, component, flags)
+            guard descriptor >= 0 else {
+                if errno == ENOENT { throw MediaArtifactPackageValidationError.missingFile }
+                throw MediaArtifactPackageValidationError.unsafePath
+            }
+            directory = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         }
-        let directory = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-        defer { try? directory.close() }
         return try openRegular(name, in: directory)
     }
 

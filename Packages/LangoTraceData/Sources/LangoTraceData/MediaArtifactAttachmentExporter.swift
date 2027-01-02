@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import GRDB
 import LangoTraceCore
@@ -36,7 +35,7 @@ public struct MediaArtifactAttachmentExporter: Sendable {
     }
 
     public func export(spaceID: String, to destinationDirectory: URL) async throws -> MediaArtifactExportManifest {
-        guard StorageText.isBindable(spaceID), StorageText.hasContent(spaceID) else {
+        guard MediaArtifactAttachmentPackageValidator.isSafeIdentifier(spaceID) else {
             throw MediaArtifactAttachmentExportError.invalidSpace
         }
         guard !FileManager.default.fileExists(atPath: destinationDirectory.path) else {
@@ -70,10 +69,6 @@ private extension MediaArtifactAttachmentExporter {
         let type: String
         let mimeType: String
         let sourcePath: String
-        let byteSize: Int64
-    }
-
-    struct FileInfo {
         let byteSize: Int64
         let contentHash: String
     }
@@ -161,7 +156,7 @@ private extension MediaArtifactAttachmentExporter {
             return try Row.fetchAll(
                 db,
                 sql: """
-                SELECT media_artifacts.*
+                SELECT media_artifacts.id, artifact_type, mime_type, relative_file_path, byte_size, content_hash
                 FROM media_artifacts
                 JOIN language_spaces space
                   ON space.id = media_artifacts.language_space_id
@@ -174,7 +169,10 @@ private extension MediaArtifactAttachmentExporter {
                       media_artifacts.artifact_type = 'entryPhotoOriginal'
                       AND EXISTS (
                         SELECT 1 FROM entry_photo_attachments attachment
+                        JOIN entries e ON e.id = attachment.entry_id AND e.deleted_at IS NULL
                         WHERE attachment.original_artifact_id = media_artifacts.id
+                          AND e.space_id = attachment.language_space_id
+                          AND media_artifacts.owner_type = 'entry' AND media_artifacts.owner_id = e.id
                           AND attachment.language_space_id = media_artifacts.language_space_id
                           AND attachment.status = 'ready'
                       )
@@ -182,8 +180,18 @@ private extension MediaArtifactAttachmentExporter {
                     OR (
                       media_artifacts.artifact_type IN ('shadowingRecording', 'dictationRecording')
                       AND EXISTS (
-                        SELECT 1 FROM practice_recording_artifacts recording
-                        WHERE recording.artifact_id = media_artifacts.id
+                        SELECT 1 FROM practice_recording_artifacts link
+                        JOIN practice_recordings r ON r.id = link.recording_id
+                          AND r.session_id = link.session_id AND r.attempt_number = link.attempt_number
+                          AND r.media_artifact_id = link.artifact_id
+                          AND r.status = 'ready' AND r.invalidated_at IS NULL
+                        JOIN practice_sessions s ON s.id = r.session_id AND s.soft_deleted_at IS NULL
+                          AND s.language_space_id = r.language_space_id
+                        JOIN entries e ON e.id = s.entry_id AND e.space_id = s.language_space_id
+                          AND e.deleted_at IS NULL
+                        WHERE link.artifact_id = media_artifacts.id
+                          AND r.language_space_id = media_artifacts.language_space_id
+                          AND media_artifacts.owner_type = 'practiceSession' AND media_artifacts.owner_id = s.id
                       )
                     )
                   )
@@ -193,7 +201,7 @@ private extension MediaArtifactAttachmentExporter {
             ).map {
                 Candidate(
                     id: $0["id"], type: $0["artifact_type"], mimeType: $0["mime_type"],
-                    sourcePath: $0["relative_file_path"], byteSize: $0["byte_size"]
+                    sourcePath: $0["relative_file_path"], byteSize: $0["byte_size"], contentHash: $0["content_hash"]
                 )
             }
         }
@@ -204,38 +212,31 @@ private extension MediaArtifactAttachmentExporter {
         to destinationDirectory: URL,
         fileStore: LocalMediaArtifactFileStore
     ) throws -> MediaArtifactExportFile {
-        guard isSafeArtifactID(candidate.id) else {
+        guard MediaArtifactAttachmentPackageValidator.isSafeIdentifier(candidate.id) else {
             throw MediaArtifactAttachmentExportError.invalidArtifactID
         }
         let extensionName = fileExtension(for: candidate.mimeType, artifactType: candidate.type)
         let relativePath = "attachments/\(candidate.id).\(extensionName)"
         let destination = destinationDirectory.appendingPathComponent(relativePath)
-        let temporary = destination.appendingPathExtension("partial")
+        guard candidate.sourcePath.hasPrefix(candidate.type + "/"),
+              StorageText.isBindable(candidate.mimeType), StorageText.hasContent(candidate.mimeType)
+        else { throw MediaArtifactAttachmentExportError.copyFailed }
+        let file = MediaArtifactExportFile(
+            artifactID: candidate.id, artifactType: candidate.type, relativePath: relativePath,
+            mimeType: candidate.mimeType, byteSize: candidate.byteSize, contentHash: candidate.contentHash
+        )
         do {
-            try fileStore.copyManagedFile(relativePath: candidate.sourcePath, to: temporary)
-            let info = try fileInfo(at: temporary)
-            guard info.byteSize == candidate.byteSize else {
-                throw MediaArtifactAttachmentExportError.copyFailed
-            }
-            try FileManager.default.moveItem(at: temporary, to: destination)
-            return MediaArtifactExportFile(
-                artifactID: candidate.id,
-                artifactType: candidate.type,
-                relativePath: relativePath,
-                mimeType: candidate.mimeType,
-                byteSize: info.byteSize,
-                contentHash: info.contentHash
-            )
+            let source = try AttachmentPackageSource(fileStore.rootDirectory)
+            let input = try source.openRelativeFile(candidate.sourcePath)
+            defer { try? input.close() }
+            try MediaArtifactAttachmentPackageValidator.verify(file, input: input, copyingTo: destination)
+            return file
         } catch is CancellationError {
             throw CancellationError()
-        } catch let error as MediaArtifactAttachmentExportError {
-            try? FileManager.default.removeItem(at: temporary)
-            throw error
+        } catch MediaArtifactPackageValidationError.missingFile {
+            throw MediaArtifactAttachmentExportError.missingSourceFile
         } catch {
-            try? FileManager.default.removeItem(at: temporary)
-            throw error is LocalMediaArtifactFileStoreError
-                ? MediaArtifactAttachmentExportError.missingSourceFile
-                : MediaArtifactAttachmentExportError.copyFailed
+            throw MediaArtifactAttachmentExportError.copyFailed
         }
     }
 
@@ -248,27 +249,5 @@ private extension MediaArtifactAttachmentExporter {
         case "audio/mpeg": "mp3"
         default: artifactType == "entryPhotoOriginal" ? "image" : "bin"
         }
-    }
-
-    static func isSafeArtifactID(_ value: String) -> Bool {
-        StorageText.isBindable(value) && StorageText.hasContent(value) &&
-            !value.contains(where: { $0 == "/" || $0 == "\\" || $0 == "." })
-    }
-
-    static func fileInfo(at url: URL) throws -> FileInfo {
-        guard FileManager.default.fileExists(atPath: url.path) else {
-            throw MediaArtifactAttachmentExportError.missingSourceFile
-        }
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        var hasher = SHA256()
-        var size: Int64 = 0
-        while let chunk = try handle.read(upToCount: 1024 * 1024), !chunk.isEmpty {
-            try Task.checkCancellation()
-            hasher.update(data: chunk)
-            size += Int64(chunk.count)
-        }
-        let hash = hasher.finalize().map { String(format: "%02x", $0) }.joined()
-        return FileInfo(byteSize: size, contentHash: hash)
     }
 }

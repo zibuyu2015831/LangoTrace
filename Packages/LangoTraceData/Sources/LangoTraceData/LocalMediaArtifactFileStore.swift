@@ -121,15 +121,6 @@ public struct LocalMediaArtifactFileStore: TTSAudioStagingWriting, @unchecked Se
         return try byteSize(at: url)
     }
 
-    public func copyManagedFile(relativePath: String, to destination: URL) throws {
-        let source = try url(for: relativePath)
-        guard fileManager.fileExists(atPath: source.path) else {
-            throw LocalMediaArtifactFileStoreError.missingStagedFile
-        }
-        try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try fileManager.copyItem(at: source, to: destination)
-    }
-
     public func removeStagingFiles(
         preservingRecordingIDs recordingIDs: Set<String> = []
     ) throws -> MediaArtifactCleanupResult {
