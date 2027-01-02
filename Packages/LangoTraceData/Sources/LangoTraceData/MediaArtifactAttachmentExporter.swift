@@ -5,6 +5,7 @@ import LangoTraceCore
 
 public enum MediaArtifactAttachmentExportError: Error, Equatable, Sendable {
     case invalidSpace
+    case invalidArtifactID
     case missingSourceFile
     case copyFailed
 }
@@ -22,7 +23,55 @@ public struct MediaArtifactAttachmentExporter: Sendable {
         guard StorageText.isBindable(spaceID), StorageText.hasContent(spaceID) else {
             throw MediaArtifactAttachmentExportError.invalidSpace
         }
-        let candidates = try await databaseQueue.read { db -> [Candidate] in
+        let candidates = try await fetchCandidates(spaceID: spaceID)
+
+        let attachmentDirectory = destinationDirectory.appendingPathComponent("attachments", isDirectory: true)
+        try FileManager.default.createDirectory(at: attachmentDirectory, withIntermediateDirectories: true)
+        var files: [MediaArtifactExportFile] = []
+        var writtenFiles: [URL] = []
+        files.reserveCapacity(candidates.count)
+        let manifestURL = destinationDirectory.appendingPathComponent("attachments-manifest.json")
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
+        do {
+            for candidate in candidates {
+                try Task.checkCancellation()
+                let exported = try Self.writeCandidate(candidate, to: destinationDirectory, fileStore: fileStore)
+                writtenFiles.append(exported.url)
+                files.append(exported.file)
+            }
+            let manifest = MediaArtifactExportManifest(spaceID: spaceID, files: files)
+            let data = try encoder.encode(manifest)
+            try data.write(to: manifestURL, options: .atomic)
+        } catch {
+            for file in writtenFiles { try? FileManager.default.removeItem(at: file) }
+            throw error
+        }
+        return MediaArtifactExportManifest(spaceID: spaceID, files: files)
+    }
+}
+
+private extension MediaArtifactAttachmentExporter {
+    struct Candidate: Sendable {
+        let id: String
+        let type: String
+        let mimeType: String
+        let sourcePath: String
+        let byteSize: Int64
+    }
+
+    struct FileInfo {
+        let byteSize: Int64
+        let contentHash: String
+    }
+
+    struct CandidateExport {
+        let url: URL
+        let file: MediaArtifactExportFile
+    }
+
+    func fetchCandidates(spaceID: String) async throws -> [Candidate] {
+        try await databaseQueue.read { db -> [Candidate] in
             guard try db.hasActiveLanguageSpace(spaceID) else {
                 throw MediaArtifactAttachmentExportError.invalidSpace
             }
@@ -65,82 +114,49 @@ public struct MediaArtifactAttachmentExporter: Sendable {
                 )
             }
         }
+    }
 
-        let attachmentDirectory = destinationDirectory.appendingPathComponent("attachments", isDirectory: true)
-        try FileManager.default.createDirectory(at: attachmentDirectory, withIntermediateDirectories: true)
-        var files: [MediaArtifactExportFile] = []
-        var writtenFiles: [URL] = []
-        files.reserveCapacity(candidates.count)
-        for candidate in candidates {
-            try Task.checkCancellation()
-            let artifactID = candidate.id
-            let artifactType = candidate.type
-            let mimeType = candidate.mimeType
-            let sourcePath = candidate.sourcePath
-            let extensionName = Self.fileExtension(for: mimeType, artifactType: artifactType)
-            let relativePath = "attachments/\(artifactID).\(extensionName)"
-            let destination = destinationDirectory.appendingPathComponent(relativePath)
-            let temporary = destination.appendingPathExtension("partial")
-            try? FileManager.default.removeItem(at: temporary)
-            do {
-                try fileStore.copyManagedFile(relativePath: sourcePath, to: temporary)
-                let info = try Self.fileInfo(at: temporary)
-                guard info.byteSize == candidate.byteSize else {
-                    throw MediaArtifactAttachmentExportError.copyFailed
-                }
-                try? FileManager.default.removeItem(at: destination)
-                try FileManager.default.moveItem(at: temporary, to: destination)
-                writtenFiles.append(destination)
-                files.append(
-                    MediaArtifactExportFile(
-                        artifactID: artifactID,
-                        artifactType: artifactType,
-                        relativePath: relativePath,
-                        mimeType: mimeType,
-                        byteSize: info.byteSize,
-                        contentHash: info.contentHash
-                    )
-                )
-            } catch let error as MediaArtifactAttachmentExportError {
-                try? FileManager.default.removeItem(at: temporary)
-                for file in writtenFiles { try? FileManager.default.removeItem(at: file) }
-                throw error
-            } catch {
-                try? FileManager.default.removeItem(at: temporary)
-                for file in writtenFiles { try? FileManager.default.removeItem(at: file) }
-                throw error is LocalMediaArtifactFileStoreError
-                    ? MediaArtifactAttachmentExportError.missingSourceFile
-                    : MediaArtifactAttachmentExportError.copyFailed
-            }
+    static func writeCandidate(
+        _ candidate: Candidate,
+        to destinationDirectory: URL,
+        fileStore: LocalMediaArtifactFileStore
+    ) throws -> CandidateExport {
+        guard isSafeArtifactID(candidate.id) else {
+            throw MediaArtifactAttachmentExportError.invalidArtifactID
         }
-
-        let manifest = MediaArtifactExportManifest(spaceID: spaceID, files: files)
-        let manifestURL = destinationDirectory.appendingPathComponent("attachments-manifest.json")
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
+        let extensionName = fileExtension(for: candidate.mimeType, artifactType: candidate.type)
+        let relativePath = "attachments/\(candidate.id).\(extensionName)"
+        let destination = destinationDirectory.appendingPathComponent(relativePath)
+        let temporary = destination.appendingPathExtension("partial")
+        try? FileManager.default.removeItem(at: temporary)
         do {
-            let data = try encoder.encode(manifest)
-            try data.write(to: manifestURL, options: .atomic)
-        } catch {
-            for file in writtenFiles { try? FileManager.default.removeItem(at: file) }
+            try fileStore.copyManagedFile(relativePath: candidate.sourcePath, to: temporary)
+            let info = try fileInfo(at: temporary)
+            guard info.byteSize == candidate.byteSize else {
+                throw MediaArtifactAttachmentExportError.copyFailed
+            }
+            try? FileManager.default.removeItem(at: destination)
+            try FileManager.default.moveItem(at: temporary, to: destination)
+            return CandidateExport(
+                url: destination,
+                file: MediaArtifactExportFile(
+                    artifactID: candidate.id,
+                    artifactType: candidate.type,
+                    relativePath: relativePath,
+                    mimeType: candidate.mimeType,
+                    byteSize: info.byteSize,
+                    contentHash: info.contentHash
+                )
+            )
+        } catch let error as MediaArtifactAttachmentExportError {
+            try? FileManager.default.removeItem(at: temporary)
             throw error
+        } catch {
+            try? FileManager.default.removeItem(at: temporary)
+            throw error is LocalMediaArtifactFileStoreError
+                ? MediaArtifactAttachmentExportError.missingSourceFile
+                : MediaArtifactAttachmentExportError.copyFailed
         }
-        return manifest
-    }
-}
-
-private extension MediaArtifactAttachmentExporter {
-    struct Candidate: Sendable {
-        let id: String
-        let type: String
-        let mimeType: String
-        let sourcePath: String
-        let byteSize: Int64
-    }
-
-    struct FileInfo {
-        let byteSize: Int64
-        let contentHash: String
     }
 
     static func fileExtension(for mimeType: String, artifactType: String) -> String {
@@ -154,6 +170,11 @@ private extension MediaArtifactAttachmentExporter {
         }
     }
 
+    static func isSafeArtifactID(_ value: String) -> Bool {
+        StorageText.isBindable(value) && StorageText.hasContent(value) &&
+            !value.contains(where: { $0 == "/" || $0 == "\\" || $0 == "." })
+    }
+
     static func fileInfo(at url: URL) throws -> FileInfo {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw MediaArtifactAttachmentExportError.missingSourceFile
@@ -163,6 +184,7 @@ private extension MediaArtifactAttachmentExporter {
         var hasher = SHA256()
         var size: Int64 = 0
         while let chunk = try handle.read(upToCount: 1024 * 1024), !chunk.isEmpty {
+            try Task.checkCancellation()
             hasher.update(data: chunk)
             size += Int64(chunk.count)
         }
