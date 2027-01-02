@@ -6,6 +6,9 @@ import LangoTraceSpeech
 import LangoTraceUI
 
 enum PracticeActionsAssembly {
+    /// All windows share this boundary, including when the environment is rebuilt.
+    private static let recoveryCutoff = Date()
+
     static func makeActions(
         database: AppDatabase,
         mediaArtifactsRoot: URL,
@@ -20,7 +23,13 @@ enum PracticeActionsAssembly {
             fileStore: fileStore,
             audioFileValidator: TTSAudioFileValidator(mediaArtifactsRoot: mediaArtifactsRoot)
         )
-        let repository = GRDBPracticeRepository(database: database)
+        let repository = GRDBPracticeRepository(
+            database: database,
+            recordingRecovery: PracticeRecordingRecovery(
+                fileStore: fileStore, before: recoveryCutoff,
+                maxByteSize: PracticeRecordingLimits.singleSentenceDefault.maxByteSize
+            )
+        )
         let learningContentRepository = GRDBLearningContentRepository(database: database)
         let playbackSourceResolver = LocalMediaArtifactPlaybackSourceResolver(fileStore: fileStore)
         let recordingPlayer = TTSAudioPlaybackService()

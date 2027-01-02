@@ -4,17 +4,20 @@ import LangoTraceCore
 
 public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
     private let databaseQueue: any DatabaseWriter
+    private let recordingRecovery: PracticeRecordingRecovery?
     private let diagnosticLogger: any DiagnosticLogging
     private let clock: @Sendable () -> Date
     private let idGenerator: @Sendable () -> String
 
     public init(
         database: AppDatabase,
+        recordingRecovery: PracticeRecordingRecovery? = nil,
         diagnosticLogger: any DiagnosticLogging = DisabledDiagnosticLogger(),
         clock: @escaping @Sendable () -> Date = Date.init,
         idGenerator: @escaping @Sendable () -> String = { UUID().uuidString }
     ) {
         databaseQueue = database.databaseQueue
+        self.recordingRecovery = recordingRecovery
         self.diagnosticLogger = diagnosticLogger
         self.clock = clock
         self.idGenerator = idGenerator
@@ -24,20 +27,16 @@ public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
         languageSpaceID: String,
         snapshot: PracticeSentenceSnapshot
     ) async throws -> PracticeSession {
-        guard StorageText.isBindable(
-            languageSpaceID, snapshot.entryID, snapshot.learningMaterialID, snapshot.sentenceID
-        ) else { throw PracticeRepositoryError.sessionNotFound }
-        try StorageText.requireBindable(
-            snapshot.targetTextSnapshot, snapshot.targetTextHash, snapshot.targetLanguageCode,
-            snapshot.translationSnapshot, snapshot.noteSnapshot, snapshot.sourceEntryBodyHash,
-            snapshot.materialAnalysisSourceHash
-        )
-        return try await databaseQueue.write { db in
+        try validateSessionInput(languageSpaceID: languageSpaceID, snapshot: snapshot)
+        typealias Opened = (session: PracticeSession, pending: [PracticeRecordingRecovery.Candidate])
+        let opened = try await databaseQueue.write { db -> Opened in
             let sentenceID = try currentSentenceID(for: snapshot, spaceID: languageSpaceID, db: db)
             if let existing = try restoreSession(
                 for: snapshot, spaceID: languageSpaceID, sentenceID: sentenceID, db: db
             ) {
-                return try practiceSession(from: existing, db: db)
+                let session = try practiceSession(from: existing, db: db)
+                let pending = try recordingRecovery?.candidates(for: session.id, in: db) ?? []
+                return (session, pending)
             }
 
             let id = idGenerator()
@@ -77,8 +76,16 @@ public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
             guard let inserted = try session(id: id, db: db) else {
                 throw PracticeRepositoryError.sessionNotFound
             }
-            return try practiceSession(from: inserted, db: db)
+            return try (practiceSession(from: inserted, db: db), [])
         }
+        guard let recordingRecovery, !opened.pending.isEmpty else { return opened.session }
+        try await recordingRecovery.recover(
+            opened.pending, sessionID: opened.session.id, writer: databaseQueue, now: clock()
+        )
+        guard let refreshed = try await session(id: opened.session.id) else {
+            throw PracticeRepositoryError.sessionNotFound
+        }
+        return refreshed
     }
 
     public func session(id: String) async throws -> PracticeSession? {
@@ -261,6 +268,17 @@ public enum PracticeRepositoryError: Error, Equatable, Sendable {
 }
 
 private extension GRDBPracticeRepository {
+    func validateSessionInput(languageSpaceID: String, snapshot: PracticeSentenceSnapshot) throws {
+        guard StorageText.isBindable(
+            languageSpaceID, snapshot.entryID, snapshot.learningMaterialID, snapshot.sentenceID
+        ) else { throw PracticeRepositoryError.sessionNotFound }
+        try StorageText.requireBindable(
+            snapshot.targetTextSnapshot, snapshot.targetTextHash, snapshot.targetLanguageCode,
+            snapshot.translationSnapshot, snapshot.noteSnapshot, snapshot.sourceEntryBodyHash,
+            snapshot.materialAnalysisSourceHash
+        )
+    }
+
     func session(id: String, db: Database) throws -> Row? {
         try Row.fetchOne(
             db,

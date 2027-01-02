@@ -248,6 +248,7 @@ public protocol MediaArtifactRepository: Sendable {
     func invalidateArtifact(artifactID: String, at date: Date) async throws
     func invalidateArtifacts(_ request: MediaArtifactInvalidationRequest) async throws
     func artifactsForCleanup(_ request: MediaArtifactCleanupRequest) async throws -> [MediaArtifact]
+    func pendingPracticeRecordingIDs() async throws -> Set<String>
     func deleteArtifactMetadata(artifactIDs: [String]) async throws
     func markAccessed(artifactID: String, at date: Date) async throws
 }

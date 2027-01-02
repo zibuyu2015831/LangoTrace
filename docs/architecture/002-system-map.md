@@ -2,7 +2,7 @@
 
 状态：Accepted
 最后核对：2027-01-02
-代码快照：`82fcc43e1c8e627aa58416db24af3358d2b082f5`
+代码快照：`585dd8c61862d3e15c4b4c4a6661cf81a4398380`
 
 本文档是当前工程结构的快速地图，吸收 VMark `dev-docs/architecture.md` 的短路径系统视图，但不替代 ADR、spec、任务方案或代码。本文档只描述当前代码和已明确标记的未来能力；如果代码继续演进，必须更新 `最后核对` 和 `代码快照`。
 
@@ -194,6 +194,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 4. 单句页的听示范按钮复用 `LearningContentStore` 的 `SentenceAudioPlaybackActions` 和 `SentenceAudioPlaybackCoordinator`，以 route seed 构造单句 TTS 请求，不复制 TTS 生成 / artifact cache 路径。
 5. 用户显式点击开始录音后，ViewModel 先停止当前示范播放，并在本地 playback flag 活跃时拒绝开始录音；`PracticeRecordingService` 调用 `AppPracticeRecordingEngine` 请求麦克风权限并写入 staging 文件。
 6. 停止录音后，`PracticeActionsAssembly` 读取当前会话已存尝试的最大编号，避免复用失效或未提交完成的序号。`LocalMediaArtifactStore` 预约后移动文件，核对大小，再按本次媒体 ID 标记就绪。`PracticeRecordingPublication` 在媒体更新的同一事务中核对归属、更新录音并检查受影响行数。文件在事务外，失败时尝试补偿。
+   - 若上次保存中断，App 在再次进入已有会话时通过 `PracticeRecordingRecovery` 核对早于本进程首次装配练习时间的未完成预约。仅在有效归属、路径、长度和文件哈希吻合时恢复。全局暂存清理会先查询待提交录音 ID。详见[中断恢复复核](../review/rounds/2027-01-02-recover-interrupted-recordings/README.md)。
 7. `GRDBPracticeRepository` 对列表、回放和完成采用同一组可用条件，要求媒体与录音均就绪、未失效且归属一致。`LocalMediaArtifactPlaybackSourceResolver` 在回放前检查文件存在和字节数，不重新计算哈希。详见[录音提交复核](../review/rounds/2027-01-02-recording-ready-transaction/README.md)。
 8. 用户点击完成时，repository 在事务中校验 ready recording，并把 `practice_sessions.completed_recording_id` 固定到该次录音，后续重录不会自动漂移完成证据。
 

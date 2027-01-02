@@ -114,6 +114,47 @@ final class AppEnvironmentPracticeBootstrapTests: XCTestCase {
         }
     }
 
+    func testReopeningPracticeRestoresInterruptedRecording() async throws {
+        let database = try AppDatabase.inMemory()
+        let material = try seedPracticeSessionPrerequisites(in: database)
+        let mediaRoot = temporaryDirectory.appendingPathComponent("MediaArtifacts")
+        let fileStore = try LocalMediaArtifactFileStore(rootDirectory: mediaRoot)
+        let snapshot = practiceSnapshot(entryID: material.entryID, materialID: material.id)
+        let session = try await GRDBPracticeRepository(database: database).createOrRestoreSession(
+            languageSpaceID: "space-1", snapshot: snapshot
+        )
+        let id = UUID().uuidString
+        let bytes = Data("interrupted".utf8)
+        let path = "staging/\(id).m4a"
+        let url = try fileStore.absoluteURLForInternalUse(relativePath: path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try bytes.write(to: url)
+        let input = PracticeRecordingArtifactCommitInput(
+            key: PracticeRecordingArtifactKey(
+                sessionID: session.id, recordingID: id, attemptNumber: 1,
+                targetTextHash: snapshot.targetTextHash, targetLanguageCode: snapshot.targetLanguageCode,
+                recordingFormat: .m4a, createdAtBucket: "2026-01-01T00"
+            ),
+            languageSpaceID: "space-1", sessionID: session.id, recordingID: id, attemptNumber: 1,
+            stagedFile: MediaArtifactStagedFileReference(
+                relativeStagingPath: path, byteSize: Int64(bytes.count), contentHash: StableHashing.sha256Hex(bytes)
+            ),
+            mimeType: "audio/mp4", durationSeconds: 1, sampleRate: 44100, channelCount: 1,
+            createdAt: Date(timeIntervalSince1970: 400)
+        )
+        let media = GRDBMediaArtifactRepository(database: database)
+        let reserved = try await media.reservePracticeRecordingArtifact(input)
+        let actions = try PracticeActionsAssembly.makeActions(
+            database: database, mediaArtifactsRoot: mediaRoot, recordingEngine: FailingAppPracticeRecordingEngine()
+        )
+        let restored = try await actions.createOrRestoreSession("space-1", snapshot)
+        XCTAssertEqual(restored.latestReadyRecordingID, id)
+        XCTAssertNil(restored.completedRecordingID)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        let file = try fileStore.fileInfo(relativePath: reserved.artifact.relativeFilePath)
+        XCTAssertEqual(file?.contentHash, input.stagedFile.contentHash)
+    }
+
     func testPracticeActionsAssemblyRefreshesSessionAfterRecordingStop() async throws {
         let database = try AppDatabase.inMemory()
         let material = try seedPracticeSessionPrerequisites(in: database)
