@@ -24,7 +24,15 @@ public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
         languageSpaceID: String,
         snapshot: PracticeSentenceSnapshot
     ) async throws -> PracticeSession {
-        try await databaseQueue.write { db in
+        guard StorageText.isBindable(
+            languageSpaceID, snapshot.entryID, snapshot.learningMaterialID, snapshot.sentenceID
+        ) else { throw PracticeRepositoryError.sessionNotFound }
+        try StorageText.requireBindable(
+            snapshot.targetTextSnapshot, snapshot.targetTextHash, snapshot.targetLanguageCode,
+            snapshot.translationSnapshot, snapshot.noteSnapshot, snapshot.sourceEntryBodyHash,
+            snapshot.materialAnalysisSourceHash
+        )
+        return try await databaseQueue.write { db in
             let sentenceID = try currentSentenceID(for: snapshot, spaceID: languageSpaceID, db: db)
             if let existing = try restoreSession(
                 for: snapshot, spaceID: languageSpaceID, sentenceID: sentenceID, db: db
@@ -33,6 +41,7 @@ public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
             }
 
             let id = idGenerator()
+            try StorageText.requireBindable(id)
             let now = clock()
             try db.execute(
                 sql: """
@@ -73,7 +82,8 @@ public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
     }
 
     public func session(id: String) async throws -> PracticeSession? {
-        try await databaseQueue.read { db in
+        guard StorageText.isBindable(id) else { return nil }
+        return try await databaseQueue.read { db in
             guard let row = try session(id: id, db: db) else {
                 return nil
             }
@@ -82,7 +92,8 @@ public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
     }
 
     public func completeSession(id: String, recordingID: String) async throws -> PracticeSession {
-        try await databaseQueue.write { db in
+        guard StorageText.isBindable(id, recordingID) else { throw PracticeRepositoryError.recordingNotReady }
+        return try await databaseQueue.write { db in
             guard try readyRecordingExists(sessionID: id, recordingID: recordingID, db: db) else {
                 throw PracticeRepositoryError.recordingNotReady
             }
@@ -112,7 +123,8 @@ public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
     }
 
     public func readyRecordingArtifact(sessionID: String, recordingID: String) async throws -> MediaArtifact? {
-        try await databaseQueue.read { db -> MediaArtifact? in
+        guard StorageText.isBindable(sessionID, recordingID) else { return nil }
+        return try await databaseQueue.read { db -> MediaArtifact? in
             guard let row = try Row.fetchOne(
                 db,
                 sql: """
@@ -149,7 +161,10 @@ public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
     }
 
     public func recordTextAttempt(draft: PracticeTextAttemptDraft) async throws -> PracticeTextAttempt {
-        try await databaseQueue.write { db in
+        guard StorageText.isBindable(draft.sessionID, draft.languageSpaceID) else {
+            throw PracticeRepositoryError.sessionNotFound
+        }
+        return try await databaseQueue.write { db in
             guard try Int.fetchOne(
                 db,
                 sql: """
@@ -162,14 +177,6 @@ public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
                 throw PracticeRepositoryError.sessionNotFound
             }
 
-            let nextAttemptNumber = try (Int.fetchOne(
-                db,
-                sql: "SELECT MAX(attempt_number) FROM practice_text_attempts WHERE session_id = ?",
-                arguments: [draft.sessionID]
-            ) ?? 0) + 1
-            let id = idGenerator()
-            let now = clock()
-
             // Repository-level invariant (E5-D3): backtranslation never judges
             // right/wrong (North-Star product boundary), and has no listen step.
             // `recordTextAttempt` is the sole write path for practice_text_attempts,
@@ -179,6 +186,16 @@ public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
             let diffDifferenceCount = isBacktranslation ? nil : draft.diffDifferenceCount
             let diffSummaryJSON = isBacktranslation ? nil : draft.diffSummaryJSON
             let listenCount = isBacktranslation ? 0 : draft.listenCount
+            try StorageText.requireBindable(draft.attemptText, draft.referenceTextSnapshot, diffSummaryJSON)
+
+            let nextAttemptNumber = try (Int.fetchOne(
+                db,
+                sql: "SELECT MAX(attempt_number) FROM practice_text_attempts WHERE session_id = ?",
+                arguments: [draft.sessionID]
+            ) ?? 0) + 1
+            let id = idGenerator()
+            try StorageText.requireBindable(id)
+            let now = clock()
 
             try db.execute(
                 sql: """
@@ -210,7 +227,8 @@ public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
     }
 
     public func latestTextAttempt(sessionID: String) async throws -> PracticeTextAttempt? {
-        try await databaseQueue.read { db in
+        guard StorageText.isBindable(sessionID) else { return nil }
+        return try await databaseQueue.read { db in
             guard let row = try Row.fetchOne(
                 db,
                 sql: """

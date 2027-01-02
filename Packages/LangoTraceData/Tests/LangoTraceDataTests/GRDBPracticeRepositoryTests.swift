@@ -332,3 +332,22 @@ private extension MediaArtifactTestFixtures {
         }
     }
 }
+
+extension GRDBPracticeRepositoryTests {
+    @Test("A malformed recording or session ID cannot play or complete the prefix recording")
+    func recordingIntegrity() async throws {
+        let database = try AppDatabase.inMemory()
+        try await MediaArtifactTestFixtures.seedPrerequisites(in: database)
+        try await MediaArtifactTestFixtures.seedPracticeSession(in: database)
+        let repository = GRDBPracticeRepository(database: database)
+        let media = GRDBMediaArtifactRepository(database: database, idGenerator: MediaArtifactIDGenerator().next)
+        _ = try await media.commitPracticeRecordingArtifact(MediaArtifactTestFixtures.practiceRecordingCommitInput())
+        for (session, recording) in [("session-1\0after", "recording-1"), ("session-1", "recording-1\0after")] {
+            #expect(try await repository.readyRecordingArtifact(sessionID: session, recordingID: recording) == nil)
+            await #expect(throws: PracticeRepositoryError.recordingNotReady) {
+                try await repository.completeSession(id: session, recordingID: recording)
+            }
+        }
+        #expect(try await repository.session(id: "session-1")?.completedRecordingID == nil)
+    }
+}

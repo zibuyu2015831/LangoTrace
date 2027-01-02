@@ -17,6 +17,10 @@ enum StorageText {
         return !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    static func requireBindable(_ values: String?...) throws {
+        guard values.allSatisfy(isBindable) else { throw StorageTextError.embeddedNUL }
+    }
+
     static func isBindable(_ values: String?...) -> Bool {
         values.allSatisfy(isBindable)
     }
