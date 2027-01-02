@@ -41,6 +41,21 @@ public struct GRDBReadingExplanationCacheRepository: ReadingExplanationCacheRepo
             updatedAt: entry.updatedAt.timeIntervalSince1970
         )
         try await databaseQueue.write { db in
+            try StorageText.requireBindable(
+                record.id, record.documentID, record.spaceID, record.sourceAnchorID,
+                record.sentenceID, record.blockID, record.selectedText, record.selectedTextHash
+            )
+            guard try db.hasActiveLanguageSpace(record.spaceID), try Bool.fetchOne(
+                db,
+                sql: """
+                SELECT 1
+                FROM reading_documents d
+                WHERE d.id = ? AND d.space_id = ? AND d.deleted_at IS NULL
+                """,
+                arguments: [record.documentID, record.spaceID]
+            ) == true else {
+                throw LanguageSpaceError.notFound
+            }
             try record.insert(db, onConflict: .replace)
         }
     }
@@ -51,13 +66,20 @@ public struct GRDBReadingExplanationCacheRepository: ReadingExplanationCacheRepo
         mode: ExplanationLanguageMode
     ) async throws -> ReadingExplanationCacheEntry? {
         try await databaseQueue.read { db in
-            let record = try ReadingExplanationCacheRecord
-                .filter(
-                    Column("document_id") == documentID &&
-                        Column("source_anchor_id") == sourceAnchorID &&
-                        Column("explanation_language_mode") == mode.rawValue
-                )
-                .fetchOne(db)
+            guard StorageText.isBindable(documentID, sourceAnchorID) else { return nil }
+            let record = try ReadingExplanationCacheRecord.fetchOne(
+                db,
+                sql: """
+                SELECT c.* FROM reading_explanation_cache c
+                JOIN reading_documents d
+                  ON d.id = c.document_id AND d.space_id = c.space_id
+                 AND d.deleted_at IS NULL
+                JOIN language_spaces s ON s.id = d.space_id AND s.deleted_at IS NULL
+                WHERE c.document_id = ? AND c.source_anchor_id = ?
+                  AND c.explanation_language_mode = ?
+                """,
+                arguments: [documentID, sourceAnchorID, mode.rawValue]
+            )
             return record.flatMap { toEntry($0) }
         }
     }
@@ -68,13 +90,19 @@ public struct GRDBReadingExplanationCacheRepository: ReadingExplanationCacheRepo
         sentenceID: String
     ) async throws -> ReadingExplanationCacheEntry? {
         try await databaseQueue.read { db in
-            let record = try ReadingExplanationCacheRecord
-                .filter(
-                    Column("document_id") == documentID &&
-                        Column("content_revision") == contentRevision &&
-                        Column("sentence_id") == sentenceID
-                )
-                .fetchOne(db)
+            guard StorageText.isBindable(documentID, sentenceID) else { return nil }
+            let record = try ReadingExplanationCacheRecord.fetchOne(
+                db,
+                sql: """
+                SELECT c.* FROM reading_explanation_cache c
+                JOIN reading_documents d
+                  ON d.id = c.document_id AND d.space_id = c.space_id
+                 AND d.deleted_at IS NULL
+                JOIN language_spaces s ON s.id = d.space_id AND s.deleted_at IS NULL
+                WHERE c.document_id = ? AND c.content_revision = ? AND c.sentence_id = ?
+                """,
+                arguments: [documentID, contentRevision, sentenceID]
+            )
             return record.flatMap { toEntry($0) }
         }
     }
@@ -84,31 +112,55 @@ public struct GRDBReadingExplanationCacheRepository: ReadingExplanationCacheRepo
         contentRevision: Int
     ) async throws -> Set<String> {
         try await databaseQueue.read { db in
-            let records = try ReadingExplanationCacheRecord
-                .filter(
-                    Column("document_id") == documentID &&
-                        Column("content_revision") == contentRevision
-                )
-                .fetchAll(db)
+            guard StorageText.isBindable(documentID) else { return [] }
+            let records = try ReadingExplanationCacheRecord.fetchAll(
+                db,
+                sql: """
+                SELECT c.* FROM reading_explanation_cache c
+                JOIN reading_documents d
+                  ON d.id = c.document_id AND d.space_id = c.space_id
+                 AND d.deleted_at IS NULL
+                JOIN language_spaces s ON s.id = d.space_id AND s.deleted_at IS NULL
+                WHERE c.document_id = ? AND c.content_revision = ?
+                """,
+                arguments: [documentID, contentRevision]
+            )
             return Set(records.map(\.sentenceID))
         }
     }
 
     public func delete(id: String) async throws {
+        guard StorageText.isBindable(id) else { return }
         try await databaseQueue.write { db in
             try db.execute(
-                sql: "DELETE FROM reading_explanation_cache WHERE id = ?",
+                sql: """
+                DELETE FROM reading_explanation_cache
+                WHERE id = ? AND EXISTS (
+                    SELECT 1 FROM reading_documents d
+                    JOIN language_spaces s ON s.id = d.space_id AND s.deleted_at IS NULL
+                    WHERE d.id = reading_explanation_cache.document_id
+                      AND d.space_id = reading_explanation_cache.space_id
+                      AND d.deleted_at IS NULL
+                )
+                """,
                 arguments: [id]
             )
         }
     }
 
     public func pruneStale(documentID: String, currentContentRevision: Int) async throws {
+        guard StorageText.isBindable(documentID) else { return }
         try await databaseQueue.write { db in
             try db.execute(
                 sql: """
                 DELETE FROM reading_explanation_cache
-                WHERE document_id = ? AND content_revision != ?
+                WHERE document_id = ? AND content_revision != ? AND EXISTS (
+                    SELECT 1 FROM reading_documents d
+                    JOIN language_spaces s ON s.id = d.space_id AND s.deleted_at IS NULL
+                    WHERE d.id = reading_explanation_cache.document_id
+                      AND d.space_id = reading_explanation_cache.space_id
+                      AND d.deleted_at IS NULL
+                )
                 """,
                 arguments: [documentID, currentContentRevision]
             )

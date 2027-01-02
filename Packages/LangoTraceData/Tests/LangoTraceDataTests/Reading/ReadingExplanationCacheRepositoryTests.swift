@@ -60,6 +60,30 @@ struct ReadingExplanationCacheRepositoryTests {
         #expect(unwrapped.explanationLanguageMode == .bilingualBridge)
     }
 
+    @Test("cache entries require an active document space")
+    func cacheEntriesRequireActiveDocumentSpace() async throws {
+        let database = try makeTestDatabase()
+        let repo = GRDBReadingExplanationCacheRepository(database: database)
+        let entry = makeSampleEntry(documentID: "doc-1", sourceAnchorID: "anchor-1", mode: .bilingualBridge)
+
+        try await repo.insert(entry)
+        try await database.databaseQueue.write { db in
+            try db.execute(sql: "UPDATE language_spaces SET deleted_at = 2 WHERE id = 'space-1'")
+        }
+
+        #expect(try await repo.lookup(documentID: "doc-1", sourceAnchorID: "anchor-1", mode: .bilingualBridge) == nil)
+        #expect(try await repo.lookupBySentenceID(documentID: "doc-1", contentRevision: 1, sentenceID: "sentence-1") == nil)
+        #expect(try await repo.loadExplainedSentenceIDs(documentID: "doc-1", contentRevision: 1).isEmpty)
+        await #expect(throws: LanguageSpaceError.notFound) {
+            try await repo.insert(makeSampleEntry(id: "entry-deleted", documentID: "doc-1", sourceAnchorID: "anchor-2", mode: .bilingualBridge))
+        }
+        try await repo.pruneStale(documentID: "doc-1", currentContentRevision: 99)
+        let storedCount = try await database.databaseQueue.read { db in
+            try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM reading_explanation_cache") ?? 0
+        }
+        #expect(storedCount == 1)
+    }
+
     @Test("lookup with different sourceAnchorID returns nil")
     func lookupWithDifferentAnchorReturnsNil() async throws {
         let database = try makeTestDatabase()
