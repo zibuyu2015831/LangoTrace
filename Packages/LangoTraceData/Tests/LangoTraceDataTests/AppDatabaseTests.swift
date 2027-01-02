@@ -52,7 +52,7 @@ func appDatabaseCurrentSchemaVersionAndPersistentPragmas() throws {
         .appendingPathComponent("LangoTrace.sqlite")
     let database = try AppDatabase.persistent(at: databaseURL)
 
-    #expect(AppDatabase.currentSchemaVersion == "v40")
+    #expect(AppDatabase.currentSchemaVersion == "v41")
     // DatabasePool uses a separate readonly connection for `reader`. Inspect
     // the writer here so this assertion continues to cover the application's
     // configured five-second busy policy instead of GRDB's reader fallback.
