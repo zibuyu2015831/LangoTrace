@@ -66,13 +66,21 @@ public struct LocalMediaArtifactFileStore: TTSAudioStagingWriting, @unchecked Se
     }
 
     public func moveStagedFile(_ stagedFile: MediaArtifactStagedFileReference, to relativePath: String) throws {
+        try moveStagedFile(stagedFile, to: relativePath, replacingExisting: true)
+    }
+
+    func moveStagedFile(
+        _ stagedFile: MediaArtifactStagedFileReference,
+        to relativePath: String,
+        replacingExisting: Bool
+    ) throws {
         let source = try url(for: stagedFile.relativeStagingPath)
         let destination = try url(for: relativePath)
         guard fileManager.fileExists(atPath: source.path) else {
             throw LocalMediaArtifactFileStoreError.missingStagedFile
         }
         try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if fileManager.fileExists(atPath: destination.path) {
+        if replacingExisting, fileManager.fileExists(atPath: destination.path) {
             try fileManager.removeItem(at: destination)
         }
         try fileManager.moveItem(at: source, to: destination)

@@ -85,6 +85,14 @@ public extension GRDBMediaArtifactRepository {
                 FROM media_artifacts
                 JOIN practice_recording_artifacts
                   ON practice_recording_artifacts.artifact_id = media_artifacts.id
+                JOIN practice_recordings recording
+                  ON recording.id = practice_recording_artifacts.recording_id
+                 AND recording.media_artifact_id = media_artifacts.id
+                 AND recording.session_id = practice_recording_artifacts.session_id
+                 AND recording.status = 'ready' AND recording.invalidated_at IS NULL
+                 AND recording.attempt_number = practice_recording_artifacts.attempt_number
+                 AND recording.language_space_id = media_artifacts.language_space_id
+                 AND media_artifacts.owner_type = 'practiceSession' AND media_artifacts.owner_id = recording.session_id
                 WHERE media_artifacts.artifact_type = ?
                   AND media_artifacts.derivation_kind = ?
                   AND media_artifacts.derivation_key_hash = ?
@@ -172,11 +180,17 @@ public extension GRDBMediaArtifactRepository {
         _ input: PracticeRecordingArtifactCommitInput
     ) async throws -> MediaArtifactCommitReservation {
         try await databaseQueue.write { db in
+            try PracticeRecordingPublication.validate(input, in: db)
             if let existing = try activePracticeRecordingArtifact(for: input.key, db: db) {
+                guard existing.contentHash.utf8.elementsEqual(input.stagedFile.contentHash.utf8),
+                      existing.byteSize == input.stagedFile.byteSize,
+                      existing.languageSpaceID.utf8.elementsEqual(input.languageSpaceID.utf8)
+                else { throw MediaArtifactRepositoryError.commitFailed }
                 return MediaArtifactCommitReservation(artifact: existing, wasCreated: false)
             }
 
             let artifactID = idGenerator()
+            guard StorageText.isBindable(artifactID) else { throw MediaArtifactRepositoryError.commitFailed }
             let relativePath = relativePath(for: input.key, artifactID: artifactID)
             let now = input.createdAt
             let policy = MediaArtifactPolicy.defaultDerivedMediaPolicy
@@ -231,35 +245,24 @@ public extension GRDBMediaArtifactRepository {
     func commitPracticeRecordingArtifact(_ input: PracticeRecordingArtifactCommitInput) async throws -> MediaArtifact {
         let reservation = try await reservePracticeRecordingArtifact(input)
         try await markArtifactFileReady(artifactID: reservation.artifact.id, at: input.createdAt)
-        try await databaseQueue.write { db in
-            try db.execute(
-                sql: """
-                UPDATE practice_recordings
-                SET status = 'ready', ready_at = ?
-                WHERE id = ? AND media_artifact_id = ?
-                """,
-                arguments: [
-                    input.createdAt.timeIntervalSince1970,
-                    input.recordingID,
-                    reservation.artifact.id,
-                ]
-            )
-        }
         return reservation.artifact
     }
 
     func markArtifactFileReady(artifactID: String, at date: Date) async throws {
+        guard StorageText.isBindable(artifactID) else { throw MediaArtifactRepositoryError.fileReadyUpdateFailed }
         try await databaseQueue.write { db in
-            try db.execute(
+            guard let type = try String.fetchOne(
+                db,
                 sql: """
                 UPDATE media_artifacts
                 SET file_state = 'ready', last_accessed_at = ?
                 WHERE id = ? AND invalidated_at IS NULL
+                RETURNING artifact_type
                 """,
                 arguments: [date.timeIntervalSince1970, artifactID]
-            )
-            guard db.changesCount > 0 else {
-                throw MediaArtifactRepositoryError.fileReadyUpdateFailed
+            ) else { throw MediaArtifactRepositoryError.fileReadyUpdateFailed }
+            if type == MediaArtifactType.shadowingRecording.rawValue {
+                try PracticeRecordingPublication.publish(artifactID: artifactID, at: date, in: db)
             }
         }
     }
