@@ -12,6 +12,19 @@ public struct CompanionHistoryRevision: Sendable, Equatable {
     fileprivate let lastMessageID: String?
     public let spaceID: String
     public let usesLearnerProfile: Bool
+
+    /// Database IDs use SQLite BINARY equality. Swift String equality would
+    /// treat canonically equivalent replacement messages as the old tail.
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        guard lhs.threadID.utf8.elementsEqual(rhs.threadID.utf8),
+              lhs.spaceID.utf8.elementsEqual(rhs.spaceID.utf8),
+              lhs.usesLearnerProfile == rhs.usesLearnerProfile else { return false }
+        switch (lhs.lastMessageID, rhs.lastMessageID) {
+        case (nil, nil): return true
+        case let (left?, right?): return left.utf8.elementsEqual(right.utf8)
+        default: return false
+        }
+    }
 }
 
 public struct CompanionExtractionWindow: Sendable {
@@ -57,7 +70,9 @@ public extension GRDBCompanionRepository {
     func extractionWindow(
         threadID: String, spaceID: String, messageIDs: [String]
     ) throws -> CompanionExtractionWindow {
-        guard let end = messageIDs.last, messageIDs.count <= CompanionMessagePage.size else {
+        guard let end = messageIDs.last, messageIDs.count <= CompanionMessagePage.size,
+              StorageText.isBindable(threadID, spaceID, end)
+        else {
             throw CompanionLoadFailure.unavailable
         }
         return try writer.read { db in
@@ -88,12 +103,13 @@ public extension GRDBCompanionRepository {
     internal static func requireCurrent(
         _ expected: CompanionHistoryRevision?, threadID: String, in db: Database
     ) throws {
+        guard StorageText.isBindable(threadID) else { throw CompanionMutationFailure.unavailable }
         guard let expected else { return }
         guard try revision(db, threadID: threadID) == expected else { throw CompanionMutationFailure.unavailable }
     }
 
     private static func revision(_ db: Database, threadID: String) throws -> CompanionHistoryRevision {
-        guard let row = try Row.fetchOne(
+        guard StorageText.isBindable(threadID), let row = try Row.fetchOne(
             db,
             sql: """
             SELECT t.space_id, t.uses_learner_profile,
@@ -114,6 +130,7 @@ public extension GRDBCompanionRepository {
     func deleteMessageAndSubsequent(
         messageID: String, threadID: String, in spaceID: String, expectingLastMessageID lastID: String
     ) throws {
+        guard StorageText.isBindable(messageID) else { throw CompanionDeletionConflict() }
         try writer.write { db in
             try Self.requireTail(db, spaceID: spaceID, threadID: threadID, lastID: lastID)
             guard let sequence = try Int.fetchOne(
@@ -147,7 +164,8 @@ public extension GRDBCompanionRepository {
 
     /// All messages of a thread, ordered by sequence.
     func messages(threadID: String) throws -> [CompanionMessage] {
-        try writer.read { db in
+        guard StorageText.isBindable(threadID) else { return [] }
+        return try writer.read { db in
             try Self.messages(db, threadID: threadID, after: nil)
         }
     }
@@ -175,7 +193,8 @@ public extension GRDBCompanionRepository {
 
     /// Returns the persisted message count without materializing message bodies.
     func messageCount(threadID: String) throws -> Int {
-        try writer.read { db in try Self.messageCount(db, threadID: threadID) }
+        guard StorageText.isBindable(threadID) else { return 0 }
+        return try writer.read { db in try Self.messageCount(db, threadID: threadID) }
     }
 
     private static func messageCount(_ db: Database, threadID: String) throws -> Int {
@@ -190,7 +209,7 @@ public extension GRDBCompanionRepository {
     /// as `messages(threadID:)`. The SQL reads the tail first so callers that
     /// only need the provider context avoid materializing older message bodies.
     func recentMessages(threadID: String, limit: Int) throws -> [CompanionMessage] {
-        guard limit > 0 else { return [] }
+        guard limit > 0, StorageText.isBindable(threadID) else { return [] }
         return try writer.read { db in
             try Self.messageRows(db, threadID: threadID, beforeSequence: nil, limit: limit)
                 .reversed().compactMap(Self.message(from:))
@@ -203,7 +222,9 @@ public extension GRDBCompanionRepository {
         beforeSequence: Int? = nil,
         limit: Int = CompanionMessagePage.size
     ) throws -> CompanionMessagePage {
-        guard limit > 0 else { return CompanionMessagePage(messages: [], hasEarlierMessages: false) }
+        guard limit > 0, StorageText.isBindable(threadID) else {
+            return CompanionMessagePage(messages: [], hasEarlierMessages: false)
+        }
         let size = min(limit, CompanionMessagePage.size)
         let rows = try writer.read { db in
             try Self.messageRows(db, threadID: threadID, beforeSequence: beforeSequence, limit: size + 1)
@@ -241,7 +262,8 @@ public extension GRDBCompanionRepository {
     /// Loads the thread's rolling summary, or nil when none is stored / it was
     /// invalidated (any of the three columns NULL ⇒ no usable summary).
     func loadRollingSummary(threadID: String) throws -> CompanionRollingSummary? {
-        try writer.read { db in try Self.loadRollingSummary(db, threadID: threadID) }
+        guard StorageText.isBindable(threadID) else { return nil }
+        return try writer.read { db in try Self.loadRollingSummary(db, threadID: threadID) }
     }
 
     private static func loadRollingSummary(_ db: Database, threadID: String) throws -> CompanionRollingSummary? {
