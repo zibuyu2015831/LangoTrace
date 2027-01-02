@@ -10,6 +10,16 @@
 
 本文件按时间区分最新核对结果与此前的检查记录。它用于用户手动检查，不替代各功能方案、spec、ADR 或 CI 合并纪律。
 
+## 当前暂停点（2027-01-02）
+
+- 当前分支：`feat/attachment-export-foundation`
+- 当前 HEAD：`0ca8a3374f511743ef8541e6b2cabea6b66299ee`
+- 工作树：干净，已推送到远端。
+- 当前 PR：[ #193 Attachment export foundation](https://github.com/zibuyu2015831/LangoTrace/pull/193)，基于 #192，状态为 open、mergeable，尚无远端检查结果。
+- 远端开放 PR：37 个。没有本轮手动触发 CI。
+- 本轮本地验证：Data 聚焦测试 9 项通过，SwiftLint、iOS SDK 语法解析、`scripts/check-docs.sh` 和 `git diff --check` 通过。
+- 本轮没有运行全量验证、App 构建或远端 `Build & Test`。这属于节省 CI 额度的有意选择，不代表三端构建已经复验。
+
 ## 恢复开发后的增量
 
 保留下方已启动验证的 26 项组合，供手工检查。#183 的增量组合在另一个本地工作树 `worktrees/learning-scope`，分支 `verify/learning-scope`，仅本地。#184 的代码和聚焦测试在 `fix/memory-snapshot-boundaries`，#185 在 `fix/reading-library-space-scope`，#186 在 `fix/dictionary-lookup-space-scope`，#187 在 `fix/photo-attachment-space-scope`，#188 在 `fix/media-artifact-space-scope`，#189 在 `fix/reading-explanation-cache-space-scope`，#190 在 `fix/practice-session-space-scope`，#191 在 `fix/pending-recording-space-scope`，#192 在 `fix/pending-recording-recovery-scope`，#193 在当前主工作树 `feat/attachment-export-foundation`。远端开放 PR 共 37 个。组合工作树仍是 `worktrees/local-integration` 的 26 项版本。#183、#184、#185、#186、#187、#188、#189、#190、#191、#192 和 #193 采用本地单包聚焦验证。新增 PR 均以功能分支为基底，只做本机聚焦验证。
