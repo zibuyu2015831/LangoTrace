@@ -29,6 +29,7 @@ enum PracticeProgressQuery {
     static func completedSentenceIDs(
         db: Database, materialID: String, exerciseType: PracticeExerciseType
     ) throws -> Set<String> {
+        guard StorageText.isBindable(materialID) else { return [] }
         let cursor = try String.fetchCursor(
             db,
             sql: """
@@ -57,6 +58,7 @@ enum PracticeProgressQuery {
 
     /// The timeline tracks a completed shadowing session even if playback later fails.
     static func readiness(db: Database, spaceID: String) throws -> [String: Bool] {
+        guard StorageText.isBindable(spaceID) else { return [:] }
         let cursor = try Row.fetchCursor(
             db,
             sql: """
@@ -92,6 +94,7 @@ enum PracticeProgressQuery {
     /// Check the mode on the session. Filtering the inner attempts by space and
     /// mode can cause SQLite to scan every dictation in that space per session.
     static func fetch(db: Database, spaceID: String) throws -> [String: PracticeProgress] {
+        guard StorageText.isBindable(spaceID) else { return [:] }
         let cursor = try Row.fetchCursor(
             db,
             sql: """
