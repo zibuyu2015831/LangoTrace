@@ -79,7 +79,7 @@
     @MainActor
     final class PortableTransferStore: ObservableObject {
         enum Phase: Equatable {
-            case idle, preparing, saving, reading, importing
+            case idle, preparing, saving, reading, importing, cancelling, cancelled
             case exported(PortableTransferMode)
             case preview(ImportResult)
             case imported(added: Int, skipped: Int)
@@ -87,7 +87,7 @@
 
             var allowsNewOperation: Bool {
                 switch self {
-                case .idle, .exported, .imported, .failed: true
+                case .idle, .exported, .imported, .failed, .cancelled: true
                 case let .preview(estimate): !estimate.hasAdditions
                 default: false
                 }
@@ -102,11 +102,14 @@
         private var target: PortableTransferTarget { PortableTransferTarget(spaceID: spaceID, mode: mode) }
         private var pendingImport: PortableTransferPlan?
         private var generation = 0
+        private var operation: Task<Void, Never>?
 
         init(spaceID: String, languages: TransferLanguages? = nil) {
             self.spaceID = spaceID
             self.languages = languages
         }
+
+        var canStartTransfer: Bool { operation == nil && phase.allowsNewOperation }
 
         func setMigration(_ enabled: Bool) {
             guard mode.isMigration != enabled else { return }
@@ -119,17 +122,49 @@
         }
 
         func selectMode(_ mode: PortableTransferMode) {
-            guard phase.allowsNewOperation, mode != self.mode else { return }
+            guard canStartTransfer, mode != self.mode else { return }
             reset()
             self.mode = mode
         }
 
+        /// Reserve the handle synchronously, before SwiftUI can deliver a second tap.
+        @discardableResult
+        func startOperation(_ perform: @escaping @MainActor () async -> Void) -> Task<Void, Never>? {
+            guard operation == nil else { return nil }
+            let token = generation
+            let task = Task {
+                guard generation == token else { return }
+                await perform()
+                if generation == token { operation = nil }
+            }
+            operation = task
+            return task
+        }
+
+        func cancelOperation() {
+            guard let operation else { return }
+            switch phase {
+            case .preparing, .reading, .importing:
+                // A commit may already have succeeded. Keep the panel locked until we know.
+                phase = .cancelling
+                operation.cancel()
+            default:
+                break
+            }
+        }
+
         func reset() {
+            operation?.cancel()
+            clear(to: .idle)
+        }
+
+        private func clear(to next: Phase) {
             generation += 1
+            operation = nil
             mode = .sameSpace
             exportFile = nil
             pendingImport = nil
-            phase = .idle
+            phase = next
         }
 
         func prepareExport(using actions: PortableTransferActions, limit: Int = PortableTransferFile.byteLimit) async {
@@ -155,6 +190,11 @@
             } catch {
                 fail(error, token: token, fallback: .save)
             }
+        }
+
+        func cancelExport() {
+            guard phase == .saving else { return }
+            reset()
         }
 
         func finishExport(success: Bool) {
@@ -229,7 +269,7 @@
         private func fail(_ error: any Error, token: Int, fallback: PortableTransferFailure) {
             guard token == generation else { return }
             if error is CancellationError || Task.isCancelled {
-                reset()
+                clear(to: phase == .cancelling ? .cancelled : .idle)
             } else {
                 phase = .failed(error as? PortableTransferFailure ?? fallback)
             }

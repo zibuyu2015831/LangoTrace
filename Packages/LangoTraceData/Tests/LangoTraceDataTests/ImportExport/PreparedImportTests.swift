@@ -2,6 +2,7 @@ import Foundation
 import GRDB
 import LangoTraceCore
 @testable import LangoTraceData
+import Synchronization
 import Testing
 
 extension LocalExportServiceTests {
@@ -98,6 +99,62 @@ extension LocalExportServiceTests {
         try await database.databaseQueue.write { db in try db.execute(sql: "DELETE FROM entries") }
         await #expect(throws: ImportError(reason: .previewChanged)) { try await pending.confirm() }
         #expect(try await service.exportPackage(spaceID: "space-1").entries.isEmpty)
+    }
+
+    @Test("Cancellation after inserting both rows rolls back the entire import and permits a fresh preview")
+    func cancelDuringPreparedWrite() async throws {
+        let source = try makeDatabase()
+        try await seedDeposit(in: source)
+        let bytes = try await GRDBLocalExportService(database: source).exportPackageData(spaceID: "space-1")
+        let database = try makeDatabase()
+        let target = GRDBLocalExportService(database: database)
+        let plan = try await target.prepareImport(packageData: bytes, expectedSpaceID: "space-1")
+        let writes = Mutex(0)
+        try await database.databaseQueue.write { db in
+            db.add(function: DatabaseFunction("cancel_import", argumentCount: 0) { _ in
+                let first = writes.withLock { count in
+                    count += 1
+                    return count == 1
+                }
+                if first { withUnsafeCurrentTask { $0?.cancel() } }
+                return 1
+            })
+            try db.execute(sql: """
+            CREATE TEMP TRIGGER cancel_after_insert AFTER INSERT ON memory_items
+            BEGIN SELECT cancel_import(); END
+            """)
+        }
+
+        let task = Task { try await plan.confirm() }
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(writes.withLock { $0 } == 1)
+        let after = try await target.exportPackage(spaceID: "space-1")
+        #expect(after.entries.isEmpty && after.memories.isEmpty)
+        await #expect(throws: ImportError(reason: .previewChanged)) { try await plan.confirm() }
+        let next = try await target.prepareImport(packageData: bytes, expectedSpaceID: "space-1")
+        let result = try await next.confirm()
+        #expect(result.importedEntries == 1 && result.importedMemories == 1)
+    }
+
+    @Test("Cancellation from the commit callback preserves both the persisted rows and the success result")
+    func cancelAfterPreparedCommit() async throws {
+        let source = try makeDatabase()
+        try await seedDeposit(in: source)
+        let bytes = try await GRDBLocalExportService(database: source).exportPackageData(spaceID: "space-1")
+        let database = try makeDatabase()
+        let target = GRDBLocalExportService(database: database)
+        let plan = try await target.prepareImport(packageData: bytes, expectedSpaceID: "space-1")
+        try await database.databaseQueue.writeWithoutTransaction { db in
+            db.afterNextTransaction(onCommit: { _ in
+                withUnsafeCurrentTask { $0?.cancel() }
+            })
+        }
+        let task = Task { try await plan.confirm() }
+        let result = try await task.value
+        #expect(task.isCancelled)
+        #expect(result.importedEntries == 1 && result.importedMemories == 1)
+        let after = try await target.exportPackage(spaceID: "space-1")
+        #expect(after.entries.count == 1 && after.memories.count == 1)
     }
 
     @Test("A mismatched destination, cancelled confirmation or empty preview cannot write")

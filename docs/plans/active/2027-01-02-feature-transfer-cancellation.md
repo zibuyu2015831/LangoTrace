@@ -19,3 +19,9 @@
 ## TDD 与检查
 
 在 LangoTraceUI 的 ImportExport/TransferCancellationTests 内先验证现有交互缺失和取消反馈缺失，再用注入的异步动作复现重复点击、取消后迟到的导出与预览、旧任务重入、提交前取消及已提交后的晚到取消。测试固定调度点，不依赖睡眠。以独立反例检查退出与重试的竞争及完成回调。运行 `swift test --package-path Packages/LangoTraceUI --jobs 2 --no-parallel --filter 'TransferCancellationTests|PortableTransferTests|PreparedTransferTests|ReviewTransferControlsTests'`，检查 SwiftFormat、SwiftLint、String Catalog 与文档。保留最终主干 Build & Test，当前堆叠 PR 不触发 CI。更新页面清单、手工回归、交接。本次沿用既有事务与数据边界，在此记录专项复核。
+
+## 独立对抗复查
+
+控件与缺失翻译先出现 12 处失败。初版通过 26 项后，检查迟到的系统保存面板取消回调与任务启动前的连续点击。旧回调无条件清空新预览。原先只看 phase 也允许在任务保留后、执行前再次打开选择器。新增反例出现 5 处失败。现在保存面板只能取消待保存的文件，任务保留期间阻止第二次选择文件与修改模式，退出后旧任务不能释放替代任务的句柄。UI 复测 28 项通过。
+
+模拟事务测试不足以证明实际 GRDB 回滚。补充 Data 的 LocalExportServiceTests.cancelDuringPreparedWrite，用临时数据库触发器在确认写入后、提交前取消，复核两类数据都未残留、旧确认失效、重新选择成功。测试不改变生产库或迁移。另检查已提交后取消及导入页面退出后的回调。
