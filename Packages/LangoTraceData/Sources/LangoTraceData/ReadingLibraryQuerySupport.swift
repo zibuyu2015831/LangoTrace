@@ -123,7 +123,7 @@ extension GRDBReadingLibraryRepository {
             sql: """
             SELECT DISTINCT c.title
             FROM reading_collections c
-            JOIN reading_document_collections dc ON dc.collection_id = c.id
+            JOIN reading_document_collections dc ON dc.collection_id = c.id AND dc.space_id = c.space_id
             JOIN reading_documents d ON d.id = dc.document_id AND d.space_id = dc.space_id
             WHERE c.space_id = ? AND c.deleted_at IS NULL AND d.library_status = 'active'
             ORDER BY c.title COLLATE NOCASE ASC
@@ -135,7 +135,7 @@ extension GRDBReadingLibraryRepository {
             sql: """
             SELECT DISTINCT t.name
             FROM reading_tags t
-            JOIN reading_document_tags dt ON dt.tag_id = t.id
+            JOIN reading_document_tags dt ON dt.tag_id = t.id AND dt.space_id = t.space_id
             JOIN reading_documents d ON d.id = dt.document_id AND d.space_id = dt.space_id
             WHERE t.space_id = ? AND t.deleted_at IS NULL AND d.library_status = 'active'
             ORDER BY t.name COLLATE NOCASE ASC

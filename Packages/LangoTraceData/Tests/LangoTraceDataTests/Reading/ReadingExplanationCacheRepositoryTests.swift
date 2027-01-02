@@ -8,6 +8,18 @@ import Testing
 struct ReadingExplanationCacheRepositoryTests {
     // MARK: - timestamp storage
 
+    @Test("A reused cache ID cannot evict a different anchor")
+    func protectsUnrelatedAnchor() async throws {
+        let database = try makeTestDatabase()
+        let repo = GRDBReadingExplanationCacheRepository(database: database)
+        try await repo.insert(makeSampleEntry(documentID: "doc-1", sourceAnchorID: "one", mode: .bilingualBridge))
+        await #expect(throws: ReadingExplanationCacheError.self) {
+            try await repo.insert(makeSampleEntry(documentID: "doc-1", sourceAnchorID: "two", mode: .bilingualBridge))
+        }
+        let saved = try await repo.lookup(documentID: "doc-1", sourceAnchorID: "one", mode: .bilingualBridge)
+        #expect(saved != nil)
+    }
+
     @Test("insert stores Unix epoch timestamps consistent with other tables")
     func insertStoresUnixEpochTimestamps() async throws {
         let database = try makeTestDatabase()

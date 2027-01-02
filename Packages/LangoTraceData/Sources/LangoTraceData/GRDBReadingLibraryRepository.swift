@@ -766,6 +766,7 @@ private extension GRDBReadingLibraryRepository {
             SELECT t.name
             FROM reading_tags t
             JOIN reading_document_tags dt ON dt.tag_id = t.id
+              AND dt.space_id = t.space_id AND t.deleted_at IS NULL
             WHERE dt.document_id = ? AND dt.space_id = ?
             ORDER BY t.name ASC
             """,
@@ -777,6 +778,7 @@ private extension GRDBReadingLibraryRepository {
             SELECT c.title
             FROM reading_collections c
             JOIN reading_document_collections dc ON dc.collection_id = c.id
+              AND dc.space_id = c.space_id AND c.deleted_at IS NULL
             WHERE dc.document_id = ? AND dc.space_id = ?
             ORDER BY c.title ASC
             """,
@@ -813,6 +815,7 @@ private extension GRDBReadingLibraryRepository {
             JOIN visible_documents v
               ON v.id = dt.document_id AND v.space_id = dt.space_id
             JOIN reading_tags t ON t.id = dt.tag_id
+              AND t.space_id = dt.space_id AND t.deleted_at IS NULL
             ORDER BY t.name ASC
             """,
             arguments: arguments
@@ -831,6 +834,7 @@ private extension GRDBReadingLibraryRepository {
             JOIN visible_documents v
               ON v.id = dc.document_id AND v.space_id = dc.space_id
             JOIN reading_collections c ON c.id = dc.collection_id
+              AND c.space_id = dc.space_id AND c.deleted_at IS NULL
             ORDER BY c.title ASC
             """,
             arguments: arguments

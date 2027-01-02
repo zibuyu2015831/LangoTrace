@@ -14,6 +14,7 @@ public struct GRDBDictionaryLookupEventRepository: Sendable {
     }
 
     public func record(_ event: DictionaryLookupEvent) throws {
+        try StorageText.requireBindable(event.id, event.lookedUpTerm, event.sourceContentID)
         try writer.write { db in
             guard try db.hasActiveLanguageSpace(event.languageSpaceID) else {
                 throw LanguageSpaceError.notFound
@@ -61,6 +62,7 @@ public struct GRDBDictionaryLookupEventRepository: Sendable {
     }
 
     public func softDelete(id: String, now: Date = Date()) throws {
+        try StorageText.requireBindable(id)
         try writer.write { db in
             try db.execute(
                 sql: "UPDATE dictionary_lookup_events SET soft_deleted_at = ? WHERE id = ? AND soft_deleted_at IS NULL",

@@ -56,6 +56,16 @@ public struct GRDBReadingExplanationCacheRepository: ReadingExplanationCacheRepo
             ) == true else {
                 throw LanguageSpaceError.notFound
             }
+            // REPLACE also deletes rows that conflict on the primary key.
+            // Only the same document, anchor and mode may reuse an ID.
+            if try Bool.fetchOne(db, sql: """
+            SELECT 1 FROM reading_explanation_cache WHERE id = ?
+              AND (space_id != ? OR document_id != ? OR source_anchor_id != ? OR explanation_language_mode != ?)
+            """, arguments: [
+                record.id, record.spaceID, record.documentID, record.sourceAnchorID, record.explanationLanguageMode,
+            ]) == true {
+                throw ReadingExplanationCacheError.identifierConflict
+            }
             try record.insert(db, onConflict: .replace)
         }
     }
@@ -216,6 +226,7 @@ private extension GRDBReadingExplanationCacheRepository {
 
 public enum ReadingExplanationCacheError: Error {
     case encodingFailed
+    case identifierConflict
 }
 
 // MARK: - GRDB record

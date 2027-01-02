@@ -37,6 +37,21 @@ struct AnalysisLedgerMigrationAndRepositoryTests {
 
     // MARK: - Migration structure
 
+    @Test("Malformed lookup IDs cannot delete a prefix and terms cannot be truncated")
+    func rejectsMalformedLookupText() throws {
+        let (database, _) = try makeDatabase()
+        let repository = GRDBDictionaryLookupEventRepository(writer: database.writer)
+        try database.writer.write { try seedSpace($0) }
+        try repository.record(event("e1", term: "word", at: 1))
+        #expect(throws: StorageTextError.embeddedNUL) {
+            try repository.softDelete(id: "e1\0suffix")
+        }
+        #expect(throws: StorageTextError.embeddedNUL) {
+            try repository.record(event("e2", term: "word\0suffix", at: 2))
+        }
+        #expect(try repository.events(spaceID: "s1", after: nil).map(\.id) == ["e1"])
+    }
+
     @Test("v28/v29 create the lookup-event and analysis-ledger tables")
     func migrationCreatesLookupEventAndLedgerTables() throws {
         let (_, queue) = try makeDatabase()

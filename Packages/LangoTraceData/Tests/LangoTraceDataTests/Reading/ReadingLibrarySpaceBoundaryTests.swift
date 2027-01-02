@@ -37,6 +37,31 @@ struct ReadingLibrarySpaceBoundaryTests {
         )
     }
 
+    @Test("Foreign or deleted labels do not leak into summaries or filter choices", arguments: [true, false])
+    func rejectsForeignLabels(foreign: Bool) throws {
+        let database = try database()
+        let repository = GRDBReadingLibraryRepository(database: database)
+        let document = try repository.importInlineDocument(input())
+        try repository.assignCollection(documentID: document.id, spaceID: "s", title: "Private")
+        try repository.tagDocument(documentID: document.id, spaceID: "s", name: "private")
+        try database.writer.write { db in
+            if foreign {
+                try db.execute(sql: "UPDATE reading_tags SET space_id = 'other'")
+                try db.execute(sql: "UPDATE reading_collections SET space_id = 'other'")
+            } else {
+                try db.execute(sql: "UPDATE reading_tags SET deleted_at = 2")
+                try db.execute(sql: "UPDATE reading_collections SET deleted_at = 2")
+            }
+        }
+        let page = try repository.listDocumentsPage(spaceID: "s", request: .init())
+        let summary = try #require(page.documents.first)
+        #expect(summary.tagNames.isEmpty)
+        #expect(summary.collectionTitles.isEmpty)
+        let other = try repository.listDocumentsPage(spaceID: "other", request: .init())
+        #expect(other.availableTagFilters.isEmpty)
+        #expect(other.availableCollectionFilters.isEmpty)
+    }
+
     @Test("Every read path rejects an invalid or deleted space")
     func readsRequireActiveSpace() throws {
         let database = try database()
