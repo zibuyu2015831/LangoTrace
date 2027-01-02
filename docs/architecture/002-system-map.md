@@ -250,7 +250,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 ### 4.7 同步、导出、权限和 StoreKit
 
 - `SyncEngine` 通过 `SyncAdapter` 和本地存储协议处理修订与删除，由 `SyncConflictResolver` 处理冲突。`FakeSyncAdapter` 用于测试。App 和设置页均装配 `DisabledSyncService`，尚无真实远端同步。
-- `GRDBLocalExportService` 支持记录、沉淀记忆和 inline TXT / Markdown 阅读文档的明文 JSON 包、校验后导入和分块导出。阅读文档会携带正文、结构版本和阅读位置，导入后在同一事务重建结构、句子和本地搜索索引。即使排除凭证，正文仍属于私人数据。三端通过 `PortableTransferActions` 接入原生文件面板，`PortableTransferStore` 管理预览、确认和取消。只授权用户所选文件，输入与输出均限制 32 MiB。选择文件后读取一次，校验后每批最多绑定 400 个 ID，在同一个只读快照内分开核对记录、记忆和阅读文档的冲突 ID。零条目或全重复时释放文件数据。有新增时 `PreparedLocalImport` 绑定待新增内容、跳过的 ID、目标和预计结果，`PortableTransferPlan` 向 UI 提供统计和一次性确认操作。放弃预览时释放内容，确认不再读取文件或重复解析。默认只合并同空间 v1 文件。普通换机模式单独读写 v2，附母语和目标语，明确确认目标后保留对象 ID 并映射空间 ID。写事务内复核目标空间、换机语言对和原冲突 ID 是否仍在，仅插入预计新增项并核实写入数，成功后刷新内容投影。在两端都开启换机和携带复习进度时，v3 格式由 `PortableMemoryRows` 选择当前复习进度，`PortableReviewProgress` 校验调度状态，仅新卡恢复。附件包与可恢复备份尚未完成。
+- `GRDBLocalExportService` 支持记录、沉淀记忆和 inline TXT / Markdown 阅读文档的明文 JSON 包、校验后导入和分块导出。阅读文档会携带正文、结构版本和阅读位置，导入后在同一事务重建结构、句子和本地搜索索引。即使排除凭证，正文仍属于私人数据。三端通过 `PortableTransferActions` 接入原生文件面板，`PortableTransferStore` 管理预览、确认和取消。只授权用户所选文件，输入与输出均限制 32 MiB。选择文件后，`PortableTransferFile.withSelection` 只在预览准备期间持有文件句柄与安全作用域。`PortablePackageReader` 按需读取 UTF-8，每批在完整对象间结束。UTF-16/32 先整包转码。成功、失败或取消均在退出准备时关闭文件。校验后每批最多绑定 400 个 ID，在同一个只读快照内分开核对记录、记忆和阅读文档的冲突 ID。零条目或全重复时释放文件数据。有新增时 `PreparedLocalImport` 绑定待新增内容、跳过的 ID、目标和预计结果，`PortableTransferPlan` 向 UI 提供统计和一次性确认操作。放弃预览时释放内容，确认不再读取文件或重复解析。默认只合并同空间 v1 文件。普通换机模式单独读写 v2，附母语和目标语，明确确认目标后保留对象 ID 并映射空间 ID。写事务内复核目标空间、换机语言对和原冲突 ID 是否仍在，仅插入预计新增项并核实写入数，成功后刷新内容投影。在两端都开启换机和携带复习进度时，v3 格式由 `PortableMemoryRows` 选择当前复习进度，`PortableReviewProgress` 校验调度状态，仅新卡恢复。附件包与可恢复备份尚未完成。
 - 跟读接入麦克风授权。照片通过系统选择器导入，不要求完整相册访问。相机、语音识别与 OCR 仍待接入。
 - StoreKit 购买和恢复、发布材料和隐私标签仍待完成。
 
@@ -408,7 +408,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 - 学习内容首屏通过 `LearningContentStore.loadState` 区分 `loading`、`ready` 和 `failed`。`LangoTraceRootView` 仅在没有旧 snapshot 时显示共享 loading / failed overlay，失败提供 Store retry action，后台刷新失败继续保留旧内容。
 - `scripts/verify.sh` 和 CI 当前覆盖 Core、Data、AI、Speech、Sync、LearnerModel、UI 以及 Python tooling unit tests。真实 Provider probe 仍是显式开发动作。
 
-`GRDBLocalExportService.writeExportPackage` 在单个 `DatabaseReader.read` 快照内执行 checksum / count cursor pass 和 JSON cursor pass，通过 bounded byte sink 写出，保留旧 `exportPackageData`、导入 API 与 v1 checksum 语义。流式导出按 ID 校验时使用 GRDB 的 `swiftCompare`，使 Unicode 组合字符的排序与 v1 整包实现一致。导入按类型在同一写事务内复用预编译语句，跳过已有 ID，阅读文档在事务内重建结构和搜索索引，写入失败则整体回滚。附件打包、加密备份、learning materials / practice 主数据和流式导入仍未实现。`DatabasePool` 持久化读写并发基础设施和照片展示下采样 / 缩略图回退已分别完成并通过专项测试。学习内容仍有少数 practice session 和写后即时读取使用同步兼容 seam，后续可在独立方案中继续收敛。
+`GRDBLocalExportService.writeExportPackage` 在单个 `DatabaseReader.read` 快照内执行 checksum / count cursor pass 和 JSON cursor pass，通过 bounded byte sink 写出，保留旧 `exportPackageData`、导入 API 与 v1 checksum 语义。流式导出按 ID 校验时使用 GRDB 的 `swiftCompare`，使 Unicode 组合字符的排序与 v1 整包实现一致。导入按类型在同一写事务内复用预编译语句，跳过已有 ID，阅读文档在事务内重建结构和搜索索引，写入失败则整体回滚。附件打包、加密备份、学习材料和练习主数据的完整导入导出仍未实现。`DatabasePool` 持久化读写并发基础设施和照片展示下采样 / 缩略图回退已分别完成并通过专项测试。学习内容仍有少数 practice session 和写后即时读取使用同步兼容 seam，后续可在独立方案中继续收敛。
 
 ## 5. 模块依赖方向
 
