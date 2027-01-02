@@ -59,7 +59,9 @@ public extension GRDBReadingLibraryRepository {
             let id = idGenerator()
             let now = clock()
             let hash = StableHashing.sha256Hex(input.body)
-            let wordCount = ReadingWordCounter.wordCount(for: input.body, languageCode: input.targetLanguageCode)
+            let wordCount = try ReadingWordCounter.cancellableWordCount(
+                for: input.body, languageCode: input.targetLanguageCode
+            )
             try db.execute(
                 sql: """
                 INSERT INTO reading_documents (
@@ -683,7 +685,7 @@ private extension GRDBReadingLibraryRepository {
                 StableHashing.sha256Hex(input.body),
                 nextContentRevision,
                 nextStructureVersion,
-                ReadingWordCounter.wordCount(for: input.body, languageCode: languageCode),
+                ReadingWordCounter.cancellableWordCount(for: input.body, languageCode: languageCode),
                 now,
                 input.documentID,
                 input.spaceID,
