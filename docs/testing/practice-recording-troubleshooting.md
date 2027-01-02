@@ -2,7 +2,7 @@
 
 状态：Current Runbook
 
-最后更新：2026-05-26
+最后更新：2027-01-02
 
 ## 1. 适用场景
 
@@ -21,13 +21,9 @@
 1. `PracticeSessionViewModel.stopRecording()` 调用 `PracticeActions.stopRecording`。
 2. `PracticeActionsAssembly.stopRecording` 依次执行 `recordingService.stop`、`mediaStore.commitPracticeRecordingArtifact`、`repository.session(id:)`。
 3. `AppPracticeRecordingEngine.stop` 读取 staging `.m4a`，返回 `MediaArtifactStagedFileReference`。
-4. `LocalMediaArtifactStore.commitPracticeRecordingArtifact` 将 staging 文件移动到 `shadowingRecording/<language>/<artifactID>.m4a`。
-5. `GRDBMediaArtifactRepository` 写入并标记：
-   - `media_artifacts.file_state = 'ready'`
-   - `media_artifacts.derivation_kind = 'practiceRecording'`
-   - `practice_recordings.status = 'ready'`
-   - `practice_recording_artifacts` typed metadata
-6. `GRDBPracticeRepository.session(id:)` 读回 `latestReadyRecordingID`。
+4. 读取当前会话全部已存尝试中的最大序号，新序号加一。失效与 pending 的录音仍占号。预约成功后，`LocalMediaArtifactStore` 把本次 staging 文件移至 `shadowingRecording/<language>/<artifactID>.m4a`，不覆盖已有文件。
+5. 核对文件大小后，`GRDBMediaArtifactRepository` 在同一事务内标记 `media_artifacts.file_state` 和 `practice_recordings.status` 为 ready。写入时再次核对会话、空间、目标句和录音归属。
+6. `GRDBPracticeRepository.session(id:)` 仅从两边都 ready、未失效且归属相符的录音中选取 `latestReadyRecordingID`。回放时再检查文件存在和字节数，不重算哈希。
 7. `PracticeControlBar` 根据 `session.latestReadyRecordingID != nil` 启用 `回放录音`。
 
 ## 3. 快速定位顺序
@@ -92,8 +88,8 @@ sqlite3 -header -column "$DB" "select id, status, completed_recording_id, create
 判断：
 
 - `practice_recordings` 和 `practice_recording_artifacts` 为空，但 staging 文件存在：commit 前或 INSERT 阶段失败。
-- `media_artifacts.file_state = 'pending'`：文件 move 或 ready 标记失败。
-- `practice_recordings.status != 'ready'`：ready 标记失败。
+- 仍为 pending 时先排除正在提交的录音。文件移动或状态提交失败会尝试补偿，异常退出或补偿失败可能留下 pending。不要手工改为 ready。
+- 仅一侧 ready、任一侧失效或归属不匹配时，该次录音不提供回放。重录后检查新编号是否大于所有已存尝试的编号。对已经完成的会话，原完成记录应保留。
 - `latestReadyRecordingID` 未刷新但 metadata ready：查 `GRDBPracticeRepository.session(id:)` 查询条件和 App assembly postcondition。
 
 ### 4.4 Schema 层
@@ -137,16 +133,11 @@ LANGOTRACE_LOG_LEVEL=debug
 ```bash
 swift test --package-path Packages/LangoTraceUI --filter PracticeSessionViewModelTests
 swift test --package-path Packages/LangoTraceData --filter AppDatabaseTests
-swift test --package-path Packages/LangoTraceData --filter 'GRDBPracticeRepositoryTests|LocalMediaArtifactStoreTests|MediaArtifactRepositoryTests'
+swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'RecordingCommitTests|MediaArtifactRepositoryTests|GRDBPracticeRepositoryTests|LocalMediaArtifactStoreTests|LocalMediaArtifactFileStoreTests|MediaArtifactPlaybackSourceResolverTests'
 xcodebuild test -scheme LangoTrace-macOS -destination 'platform=macOS,arch=arm64' -only-testing:LangoTraceAppTests/AppEnvironmentPracticeBootstrapTests
 ```
 
-涉及 schema、App assembly 或资源变更时继续运行：
-
-```bash
-git diff --check
-scripts/verify.sh
-```
+按改动范围选择上述命令，并运行 `git diff --check`。日常排障无需全量构建。合入主干前按 [CI 流程](../development/002-ci-and-branch-workflow.md) 检查 Build & Test。
 
 ## 7. 相关文档
 

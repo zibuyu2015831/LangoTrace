@@ -2,7 +2,7 @@
 
 状态：Current Implementation Map
 
-最后更新：2026-06-17
+最后更新：2027-01-02
 
 ## 1. 对应规范
 
@@ -16,7 +16,7 @@
 
 - `media_artifacts` 是长期通用主表，不是 TTS 专属表。TTS、跟读录音、听写录音、OCR 中间文件、导出临时产物等都应共享 language space、owner、artifact type、derivation kind / key hash、相对路径、MIME、byte size、duration、content hash、file state、created / last accessed、invalidated / delete after、backup / sync / export policy 等通用字段。
 - typed metadata 必须放在扩展表中。TTS 继续使用 `tts_audio_artifacts`；练习录音应新增 `practice_recording_artifacts` 或等价 typed extension metadata，不能写入 `tts_audio_artifacts`。
-- 代码 public surface 当前仍偏 TTS：`MediaArtifactRepository`、`LocalMediaArtifactStoring` 和 `LocalMediaArtifactStore` 暴露 `ttsAudioArtifact` / `reserveTTSAudioArtifact` / `commitTTSAudioArtifact` 等方法。练习录音落地前应提升出通用 `MediaArtifactCommitInput`、`MediaArtifactCommitReservation`、`MediaArtifactLookupKey`、ready 标记、resolver 和 cleanup contract；TTS convenience wrapper 可以保留，但底层必须走通用 commit / lookup / resolver。
+- 阶段零时的 public surface 偏 TTS：`MediaArtifactRepository`、`LocalMediaArtifactStoring` 和 `LocalMediaArtifactStore` 暴露 `ttsAudioArtifact` / `reserveTTSAudioArtifact` / `commitTTSAudioArtifact` 等方法。当时建议提升出通用 `MediaArtifactCommitInput`、`MediaArtifactCommitReservation`、`MediaArtifactLookupKey`、ready 标记、resolver 和 cleanup contract；TTS convenience wrapper 可以保留，但底层必须走通用 commit / lookup / resolver。
 - 数据库 `derivation_kind` CHECK 必须允许 `ttsAudio` 和 `practiceRecording`。既有旧库可能仍停留在只允许 `ttsAudio` 的 schema，`v10_allow_practice_recording_media_derivation_kind` 负责重建 `media_artifacts` 表并保留既有 metadata。
 - 通用 commit contract 的职责边界是：repository 只创建 / 查询 / 标记 metadata；file store 只管理 App 管理目录、staging、hash、原子 move 和删除；facade / service 负责编排验证、reservation、move、ready 标记、失败补偿和 cleanup。
 - `file_state = pending` 的 metadata 不得被 lookup 当作 ready hit；文件 move 成功但 ready 标记失败时必须由 recovery / cleanup 处理，不得向 UI 暴露 ready 录音。
@@ -31,6 +31,7 @@
 - Core practice recording artifact key：`Packages/LangoTraceCore/Sources/LangoTraceCore/PracticeRecordingArtifact.swift`
 - Core photo attachment model：`Packages/LangoTraceCore/Sources/LangoTraceCore/EntryPhotoAttachment.swift`
 - Data metadata repository：`Packages/LangoTraceData/Sources/LangoTraceData/GRDBMediaArtifactRepository.swift`
+- Data 录音预约校验与状态提交：`Packages/LangoTraceData/Sources/LangoTraceData/PracticeRecordingPublication.swift`
 - Data file store：`Packages/LangoTraceData/Sources/LangoTraceData/LocalMediaArtifactFileStore.swift`
 - Data facade：`Packages/LangoTraceData/Sources/LangoTraceData/LocalMediaArtifactStore.swift`
 - Data playback resolver：`Packages/LangoTraceData/Sources/LangoTraceData/LocalMediaArtifactPlaybackSourceResolver.swift`
@@ -38,7 +39,7 @@
 - Data photo import pipeline：`Packages/LangoTraceData/Sources/LangoTraceData/PhotoImportPipeline.swift`
 - UI photo display actions environment key：`Packages/LangoTraceUI/Sources/LangoTraceUI/PhotoDisplayActions.swift`
 - DB schema：`Packages/LangoTraceData/Sources/LangoTraceData/AppDatabase.swift`
-- Test coverage：`Packages/LangoTraceData/Tests/LangoTraceDataTests/AppDatabaseTests.swift`、`MediaArtifactRepositoryTests.swift`、`LocalMediaArtifactStoreTests.swift`、`LocalMediaArtifactFileStoreTests.swift`、`MediaArtifactPlaybackSourceResolverTests.swift`、`MediaArtifactPhotoMigrationTests.swift`、`PhotoAttachmentRepositoryTests.swift`、`PhotoImportPipelineTests.swift`；UI 照片写作保存闭环：`Packages/LangoTraceUI/Tests/LangoTraceUITests/PhotoWriting/PhotoWritingSaveFlowTests.swift`
+- Test coverage：`Packages/LangoTraceData/Tests/LangoTraceDataTests/AppDatabaseTests.swift`、`RecordingCommitTests.swift`、`MediaArtifactRepositoryTests.swift`、`LocalMediaArtifactStoreTests.swift`、`LocalMediaArtifactFileStoreTests.swift`、`MediaArtifactPlaybackSourceResolverTests.swift`、`MediaArtifactPhotoMigrationTests.swift`、`PhotoAttachmentRepositoryTests.swift`、`PhotoImportPipelineTests.swift`；UI 照片写作保存闭环：`Packages/LangoTraceUI/Tests/LangoTraceUITests/PhotoWriting/PhotoWritingSaveFlowTests.swift`
 
 当前已经实现：
 
@@ -52,8 +53,10 @@
 - Practice recording derivation key lookup、reservation、commit、ready 标记和与 `practice_recordings` / `practice_sessions.completed_recording_id` 的 cleanup exclusion。
 - 按 session id / recording id 解析 ready practice recording artifact metadata，用于用户录音回放前的 repository 级校验。
 - App 管理的 `MediaArtifacts` 目录、staging 写入、相对路径校验、hash、move、删除和 staging cleanup。
-- TTS 和 practice recording facade 编排文件验证、reservation、move、ready 标记和失败补偿。
-- playback source resolver 校验 metadata 与文件 byte size / hash 一致后才返回本地 URL；单句练习页已接入录音回放入口，文件缺失或 hash mismatch 时保持 completed session 并向 UI 返回不可播放失败。
+- TTS 和跟读录音各用专用输入与查询，共享预约结果、文件管理、ready 标记和回放解析。录音引擎停止时读取 staging 文件的内容哈希与字节数。装配层从同一会话所有已存尝试的最大编号推算新编号，唯一索引阻止并发占用。
+- 跟读预约先核对空间、会话、录音、尝试序号和目标句。仅创建本次预约的调用可移动文件。目标已存在时保留原文件并撤销新预约。相同内容的重复提交仅在已有录音可用时复用。未完成预约不算命中。
+- 文件移动并核对大小后，按本次媒体 ID 在同一数据库写事务中核对归属并将媒体、录音同时标为 ready。任一更新未命中或出错则回滚。文件操作在事务外，失败时尝试撤销本次写入。异常退出或补偿失败仍可能遗留文件或预约。
+- 列表、回放与完成均检查两侧状态和归属。回放解析仅检查文件存在和大小，不重算哈希，无法识别等长字节变化。文件缺失或长度异常时不返回播放源，保留已完成状态和原录音编号。
 - `PhotoImportPipeline`：从用户选择的原始 `PHAsset` 出发，经过 EXIF GPS 元数据剥离、内容 hash 计算、缩略图生成、staging 写入、原子 move 和 `GRDBEntryPhotoAttachmentRepository` 元数据事务的完整写入流水线；metadata 事务失败时清理已经 move 到永久目录的 original / thumbnail 文件，避免产生无 metadata / attachment 的孤立照片文件；原始照片（`entryPhotoOriginal`）是用户主资产，`delete_after = NULL`，不进入 LRU 或派生缓存清理；缩略图（`entryPhotoThumbnail`）是可重建派生资产，可精确失效。照片字节不得发送给任何 AI Provider。
 - `GRDBEntryPhotoAttachmentRepository.photoRelativePath(forEntryID:)`：通过 SQL JOIN `media_artifacts`，以 `COALESCE(thumbnail_artifact_id, original_artifact_id)` 为优先策略返回最佳可用照片的 `relative_file_path`，供 `PhotoDisplayActions` 加载显示用。
 - `PhotoDisplayActions`：SwiftUI `@Environment` key（`\.photoDisplayActions`），封装 `loadPhotoData(entryID:) async -> Data?`；`AppEnvironment` 在启动时通过 `GRDBEntryPhotoAttachmentRepository` + `LocalMediaArtifactFileStore` 装配真实实现；App 根视图通过 `.environment(\.photoDisplayActions, ...)` 注入；UI 层不直接持有文件路径。
@@ -73,8 +76,8 @@
 照片不显示、图片数据返回 nil 或 `photoRelativePath` 返回 nil 时，检查 `entry_photo_attachments` 是否有对应行、`media_artifacts` 的 `file_state` 是否为 ready，以及 `LocalMediaArtifactFileStore` 是否能找到对应相对路径文件。若只有 `MediaArtifacts/entryPhotoOriginal` 文件、但没有 `media_artifacts` metadata，不能安全自动恢复到具体 entry；应显示缺失态并避免后续导入继续产生孤立文件。
 
 ```bash
-swift test --package-path Packages/LangoTraceData
-swift test --package-path Packages/LangoTraceUI
+swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'RecordingCommitTests|MediaArtifactRepositoryTests|GRDBPracticeRepositoryTests|LocalMediaArtifactStoreTests|LocalMediaArtifactFileStoreTests|MediaArtifactPlaybackSourceResolverTests'
+swift test --package-path Packages/LangoTraceUI --jobs 2 --filter 'PracticeSessionViewModelTests|PhotoWritingSaveFlowTests'
 rg "MediaArtifact|LocalMediaArtifactStore|ttsAudioArtifact|commitTTSAudioArtifact|derivation_kind|practiceRecording|entryPhotoOriginal|entryPhotoThumbnail|PhotoImportPipeline|PhotoDisplayActions|photoRelativePath" Packages/LangoTraceCore Packages/LangoTraceData Packages/LangoTraceUI docs/spec docs/plans
-scripts/verify.sh
+git diff --check
 ```
