@@ -12,7 +12,7 @@
 
 ## 恢复开发后的增量
 
-保留下方已启动验证的 26 项组合，供手工检查。#183 的增量组合在另一个本地工作树 `worktrees/learning-scope`，分支 `verify/learning-scope`，仅本地。#184 的代码和聚焦测试在 `fix/memory-snapshot-boundaries`，#185 在 `fix/reading-library-space-scope`，#186 在 `fix/dictionary-lookup-space-scope`，#187 在 `fix/photo-attachment-space-scope`，#188 在 `fix/media-artifact-space-scope`，#189 在 `fix/reading-explanation-cache-space-scope`，#190 在 `fix/practice-session-space-scope`，#191 在 `fix/pending-recording-space-scope`，#192 在当前主工作树 `fix/pending-recording-recovery-scope`。远端开放 PR 共 36 个。组合工作树仍是 `worktrees/local-integration` 的 26 项版本。#183、#184、#185、#186、#187、#188、#189、#190、#191 和 #192 采用本地单包聚焦验证。新增 PR 均以功能分支为基底，只做本机聚焦验证。
+保留下方已启动验证的 26 项组合，供手工检查。#183 的增量组合在另一个本地工作树 `worktrees/learning-scope`，分支 `verify/learning-scope`，仅本地。#184 的代码和聚焦测试在 `fix/memory-snapshot-boundaries`，#185 在 `fix/reading-library-space-scope`，#186 在 `fix/dictionary-lookup-space-scope`，#187 在 `fix/photo-attachment-space-scope`，#188 在 `fix/media-artifact-space-scope`，#189 在 `fix/reading-explanation-cache-space-scope`，#190 在 `fix/practice-session-space-scope`，#191 在 `fix/pending-recording-space-scope`，#192 在 `fix/pending-recording-recovery-scope`，#193 在当前主工作树 `feat/attachment-export-foundation`。远端开放 PR 共 37 个。组合工作树仍是 `worktrees/local-integration` 的 26 项版本。#183、#184、#185、#186、#187、#188、#189、#190、#191、#192 和 #193 采用本地单包聚焦验证。新增 PR 均以功能分支为基底，只做本机聚焦验证。
 
 | PR | 代码快照 | 变更与验证 |
 | --- | --- | --- |
@@ -25,6 +25,7 @@
 | [#189](https://github.com/zibuyu2015831/LangoTrace/pull/189) → #188 | `2424566d` | [阅读解释缓存空间边界](2027-01-02-bug-reading-explanation-cache-space-scope.md)核对文档和有效空间，隐藏失效缓存并阻止绕过写入。Data 聚焦 37 项通过，SwiftFormat、SwiftLint、iOS SDK 语法解析和 `check-docs` 通过。未构建 App。 |
 | [#190](https://github.com/zibuyu2015831/LangoTrace/pull/190) → #189 | `c00b1225` | [练习会话空间边界](2027-01-02-bug-practice-session-space-scope.md)核对会话、录音准备、听写和回译作答的有效空间，隐藏已删除空间投影并保留条目删除后的会话快照。Data 聚焦 33 项通过，SwiftLint、iOS SDK 语法解析和 `check-docs` 通过。未构建 App。 |
 | [#191](https://github.com/zibuyu2015831/LangoTrace/pull/191) → #190 | `6fd4c20c` | [pending 录音清理空间边界](2027-01-02-bug-pending-recording-space-scope.md)只保留有效空间且会话未软删除的 pending 录音暂存保护，避免失效预约阻止孤立 staging 文件回收。Data 聚焦 34 项通过，SwiftLint、iOS SDK 语法解析和 `check-docs` 通过。未构建 App。 |
+| [#193](https://github.com/zibuyu2015831/LangoTrace/pull/193) → #192 | `877f1d5f` | [附件导出基础](2027-01-02-feature-attachment-export-foundation.md)筛选当前有效空间的照片原图和练习录音，排除缩略图与 TTS，生成 SHA-256 manifest，并在失败时清理本次写入。Data 聚焦 9 项通过，SwiftLint、iOS SDK 语法解析、`check-docs` 和 `git diff --check` 通过。未构建 App，未触发 CI。 |
 | [#192](https://github.com/zibuyu2015831/LangoTrace/pull/192) → #191 | `f005fa09` | [pending 录音恢复资格](2027-01-02-bug-pending-recording-recovery-scope.md)让暂存保护复用恢复器的 entry、current material、会话和空间校验，删除记录或旧材料后允许回收不可恢复预约。Data 聚焦 35 项通过，SwiftLint、iOS SDK 语法解析和 `check-docs` 通过。未构建 App。 |
 
 增量手检时在另一个窗口删除正在查看的语言空间，刷新后检查列表、已加入标记、练习候选、练习会话及进度。旧材料对应的已保存卡片仍应可在有效空间查看。
