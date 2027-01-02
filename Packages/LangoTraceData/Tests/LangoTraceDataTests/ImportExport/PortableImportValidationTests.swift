@@ -2,6 +2,7 @@ import Darwin
 import Foundation
 import LangoTraceCore
 @testable import LangoTraceData
+import Synchronization
 import Testing
 
 @Suite("Portable import validation")
@@ -210,5 +211,71 @@ extension PortableImportValidationTests {
             #expect(plan.preview.entryCount + plan.preview.readingDocumentCount == count)
         }
         print("INPUT_SAMPLE kind=\(sample) before=\(initial) peak=\(peakRSS()) median=\(times.dropFirst().sorted()[1])")
+    }
+}
+
+extension PortableImportValidationTests {
+    @Test("Opt-in short record phase comparison",
+          .enabled(if: ProcessInfo.processInfo.environment["LANGOTRACE_SHORT_PHASES"] == "1"))
+    func measureShortPhases() async throws {
+        let count = 20000
+        let input = try makeSample(count: count, long: false)
+        let service = try GRDBLocalExportService(database: LocalExportServiceTests().makeDatabase())
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .secondsSince1970
+        let package = try decoder.decode(PortableExportPackage.self, from: input)
+        let clock = ContinuousClock()
+        func measure(_ name: String, _ operation: () async throws -> Void) async rethrows {
+            var times = [Duration]()
+            for _ in 0 ..< 6 {
+                let start = clock.now
+                try await operation()
+                times.append(start.duration(to: clock.now))
+            }
+            print("PHASE \(name) median=\(times.dropFirst().sorted()[2])")
+        }
+        @Sendable func source() -> @Sendable (Int) -> Data? {
+            let offset = Mutex(0)
+            return { size in
+                offset.withLock { position in
+                    guard position < input.count else { return nil }
+                    let end = min(input.count, position + size)
+                    defer { position = end }
+                    return input[position ..< end]
+                }
+            }
+        }
+        try await measure("whole-decode") {
+            _ = try decoder.decode(PortableExportPackage.self, from: input)
+        }
+        try await measure("batch-decode") {
+            _ = try PortablePackageReader(byteLimit: input.count, read: source()).decode()
+        }
+        try await measure("checksum") { _ = try PortableImportChecksum.compute(package) }
+        await measure("trim") {
+            var nonempty = 0
+            for row in package.entries {
+                if !row.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                   !row.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { nonempty += 1 }
+            }
+            #expect(nonempty == count)
+        }
+        await measure("content") {
+            var nonempty = 0
+            for row in package.entries where StorageText.hasContent(row.id) && StorageText.hasContent(row.body) {
+                nonempty += 1
+            }
+            #expect(nonempty == count)
+        }
+        try await measure("no-database") { _ = try service.preview(packageData: input) }
+        for occupied in [false, true] {
+            if occupied { _ = try await service.importPackage(packageData: input) }
+            try await measure(occupied ? "occupied" : "empty") {
+                let plan = try await service.prepareImport(
+                    byteLimit: input.count, expectedSpaceID: "space-1", read: source()
+                )
+                #expect(plan.preview.estimate?.skippedEntries == (occupied ? count : 0))
+            }
+        }
     }
 }
