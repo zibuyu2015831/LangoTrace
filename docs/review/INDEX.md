@@ -4,7 +4,7 @@
 
 ## 最新状态摘要
 
-- 最近审查轮次：`2027-01-02-learning-content-integrity`。
+- 最近审查轮次：`2027-01-02-learning-analysis-indexes`。
 - 最近完成时间：2027-01-02。
 - 待用户澄清的问题数：0。
 - 延后项：1。
@@ -13,6 +13,7 @@
 
 | 轮次 ID | 类型 | 启动时间 | 完成时间 | 状态 | 当前事实源 | 后续覆盖记录 | 可作为依据 | 链接 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `2027-01-02-learning-analysis-indexes` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、系统地图、学习材料实现地图、本地回归手册 | none | Yes | [README](rounds/2027-01-02-learning-analysis-indexes/README.md) |
 | `2027-01-02-learning-content-integrity` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 005、007、学习材料实现地图、历史备忘录 | none | Yes | [README](rounds/2027-01-02-learning-content-integrity/README.md) |
 | `2027-01-02-learning-result-ownership` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、学习材料实现地图、本地回归手册 | none | Yes | [README](rounds/2027-01-02-learning-result-ownership/README.md) |
 | `2027-01-02-space-and-preset-integrity` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、本地回归手册 | none | Yes | [README](rounds/2027-01-02-space-and-preset-integrity/README.md) |

@@ -97,3 +97,26 @@ extension AppDatabase {
         }
     }
 }
+
+extension AppDatabase {
+    static func createLearningAnalysisIndexes(_ db: Database) throws {
+        // Legacy media-only migration fixtures omit the learning domain. Never
+        // treat a partial learning schema as a successful upgrade.
+        let tables = ["learning_materials", "learning_material_sentences", "memory_candidates", "practice_candidates"]
+        let domain = tables + ["learning_material_revision_notes", "learning_material_operations"]
+        guard try domain.contains(where: { try db.tableExists($0) }) else { return }
+        let required = tables + ["practice_sessions"]
+        guard try required.allSatisfy({ try db.tableExists($0) }) else {
+            throw DatabaseError(resultCode: .SQLITE_ERROR, message: "Incomplete learning analysis schema")
+        }
+        // Reanalysis removes candidates by material. Each subsequent sentence
+        // deletion still has to resolve all three ON DELETE SET NULL actions.
+        try db.execute(sql: """
+        CREATE INDEX idx_memory_candidates_material ON memory_candidates(material_id);
+        CREATE INDEX idx_practice_candidates_material ON practice_candidates(material_id);
+        CREATE INDEX idx_memory_candidates_sentence ON memory_candidates(sentence_id) WHERE sentence_id IS NOT NULL;
+        CREATE INDEX idx_practice_candidates_sentence ON practice_candidates(sentence_id) WHERE sentence_id IS NOT NULL;
+        CREATE INDEX idx_practice_sessions_sentence ON practice_sessions(sentence_id) WHERE sentence_id IS NOT NULL;
+        """)
+    }
+}
