@@ -80,3 +80,5 @@ swift test --package-path Packages/LangoTraceData --jobs 2 --filter 'MemoryItemR
 ```
 
 跨包与三端构建走 [CI 工作流](../../development/002-ci-and-branch-workflow.md)。
+
+- 阅读库入口先核对有效语言空间。空间软删除或异常标识时，列表、正文、分页、导入批次与生命周期写入返回空或 notFound，不重建阅读结构和搜索索引。
