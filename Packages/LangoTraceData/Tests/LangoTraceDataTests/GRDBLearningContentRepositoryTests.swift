@@ -179,7 +179,7 @@ func savingGeneratedMaterialPersistsSucceededOperationAtomically() throws {
 
     let material = try repository.saveGeneratedMaterial(
         result,
-        for: entry.id,
+        for: entry.id, sourceText: entry.body,
         operationSummary: LearningMaterialOperationSummary(
             operationID: operationID,
             entryID: entry.id,
@@ -234,7 +234,7 @@ func savingGeneratedMaterialSkippedWhenOperationAlreadyCancelled() throws {
     #expect(throws: LearningContentRepositoryError.operationCancelled) {
         _ = try repository.saveGeneratedMaterial(
             result,
-            for: entry.id,
+            for: entry.id, sourceText: entry.body,
             operationSummary: LearningMaterialOperationSummary(
                 operationID: operationID,
                 entryID: entry.id,
@@ -339,7 +339,7 @@ func replacingAnalysisPersistsSucceededOperationAtomically() throws {
 
     let refreshed = try repository.replaceAnalysis(
         result,
-        materialID: material.id,
+        materialID: material.id, sourceText: material.learningText,
         operationSummary: LearningMaterialOperationSummary(
             operationID: operationID,
             entryID: entry.id,
@@ -852,4 +852,169 @@ func staleEntryScene() throws {
     try database.writer.write { db in try db.execute(sql: "UPDATE language_spaces SET deleted_at = 1") }
     #expect(throws: LearningContentRepositoryError.languageSpaceNotFound) { try repo.updateEntryScene(label, to: "") }
     #expect(try repo.entry(id: label.id)?.scene == label.scene)
+}
+
+private func completion(
+    for entry: LearningEntry,
+    analyzing material: LearningMaterial? = nil
+) -> LearningMaterialOperationSummary {
+    var summary = LearningMaterialOperationSummary.started(
+        operationID: DiagnosticOperationID(rawValue: "request"), entryID: entry.id,
+        kind: material == nil ? .generate : .analyze, bucket: .short, createdAt: Date(timeIntervalSince1970: 100)
+    )
+    summary.status = .succeeded
+    summary.materialID = material?.id
+    summary.completedAt = Date(timeIntervalSince1970: 110)
+    return summary
+}
+
+@Test("Cancelled analysis cannot replace sentences or candidates even when the provider returns later")
+func lateLearningCancelledAnalysis() throws {
+    let repo = try makeRepository()
+    let entry = try repo.createEntry(sampleDraft(), in: "space-1")
+    let generated = sampleGenerationResult(entryID: entry.id, spaceID: entry.spaceID)
+    let material = try repo.saveGeneratedMaterial(generated, for: entry.id)
+    let summary = completion(for: entry, analyzing: material)
+    let cancelled = LearningMaterialOperationSummary.cancelled(
+        operationID: summary.operationID, entryID: entry.id, materialID: material.id, kind: .analyze,
+        bucket: .short, createdAt: summary.createdAt, completedAt: Date(timeIntervalSince1970: 105)
+    )
+    try repo.recordOperation(cancelled)
+    #expect(throws: LearningContentRepositoryError.operationCancelled) {
+        try repo.replaceAnalysis(
+            sampleAnalysisResult(materialID: material.id), materialID: material.id,
+            sourceText: material.learningText, operationSummary: summary
+        )
+    }
+    #expect(try repo.currentMaterial(for: entry.id) == material)
+    #expect(try repo.operations(for: entry.id) == [cancelled])
+}
+
+@Test("Successful generation cannot be undone by late cancellation or a duplicate response")
+func lateLearningCompletedOperation() throws {
+    let repo = try makeRepository()
+    let entry = try repo.createEntry(sampleDraft(), in: "space-1")
+    let result = sampleGenerationResult(entryID: entry.id, spaceID: entry.spaceID)
+    let summary = completion(for: entry)
+    var started = summary
+    started.status = .started
+    started.completedAt = nil
+    try repo.recordOperation(started)
+    let first = try repo.saveGeneratedMaterial(result, for: entry.id, sourceText: entry.body, operationSummary: summary)
+    #expect(throws: LearningContentRepositoryError.staleOperation) {
+        try repo.saveGeneratedMaterial(result, for: entry.id, sourceText: entry.body, operationSummary: summary)
+    }
+    try repo.recordOperation(.cancelled(
+        operationID: summary.operationID, entryID: entry.id, materialID: nil, kind: .generate,
+        bucket: .short, createdAt: summary.createdAt, completedAt: Date(timeIntervalSince1970: 111)
+    ))
+    let records = try repo.operations(for: entry.id)
+    #expect(records.count == 1)
+    #expect(records.first?.status == .succeeded)
+    #expect(records.first?.materialID == first.id)
+    #expect(try repo.currentMaterial(for: entry.id) == first)
+}
+
+@Test("Generation rejects an edited source even when the strings are canonically equivalent")
+func lateLearningChangedEntry() throws {
+    let repo = try makeRepository()
+    let entry = try repo.createEntry(sampleDraft(body: "Café"), in: "space-1")
+    let result = sampleGenerationResult(entryID: entry.id, spaceID: entry.spaceID)
+    let summary = completion(for: entry)
+    let original = try repo.saveGeneratedMaterial(result, for: entry.id)
+    _ = try repo.updateEntryBody(entryID: entry.id, spaceID: entry.spaceID, body: "Cafe\u{301}")
+    #expect(throws: LearningContentRepositoryError.staleOperation) {
+        try repo.saveGeneratedMaterial(result, for: entry.id, sourceText: entry.body, operationSummary: summary)
+    }
+    #expect(try repo.currentMaterial(for: entry.id) == original)
+    #expect(try repo.operations(for: entry.id).isEmpty)
+}
+
+@Test("Analysis requires its original text, current material and owner")
+func lateLearningChangedMaterial() throws {
+    let repo = try makeRepository()
+    let entry = try repo.createEntry(sampleDraft(), in: "space-1")
+    let result = sampleGenerationResult(entryID: entry.id, spaceID: entry.spaceID)
+    let original = try repo.saveGeneratedMaterial(result, for: entry.id)
+    let summary = completion(for: entry, analyzing: original)
+    let analysis = sampleAnalysisResult(materialID: original.id)
+    let edited = try repo.updateLearningText(materialID: original.id, learningText: "Edited elsewhere.")
+    #expect(throws: LearningContentRepositoryError.staleOperation) {
+        try repo.replaceAnalysis(
+            analysis, materialID: original.id, sourceText: original.learningText, operationSummary: summary
+        )
+    }
+    #expect(try repo.currentMaterial(for: entry.id) == edited)
+    let other = try repo.createEntry(sampleDraft(), in: "space-1")
+    let wrong = completion(for: other, analyzing: edited)
+    #expect(throws: LearningContentRepositoryError.staleOperation) {
+        try repo.replaceAnalysis(
+            analysis, materialID: original.id, sourceText: edited.learningText, operationSummary: wrong
+        )
+    }
+    let next = try repo.saveGeneratedMaterial(result, for: entry.id)
+    #expect(throws: LearningContentRepositoryError.staleOperation) {
+        try repo.replaceAnalysis(
+            analysis, materialID: original.id, sourceText: edited.learningText, operationSummary: summary
+        )
+    }
+    #expect(try repo.currentMaterial(for: entry.id) == next)
+    #expect(try repo.material(id: original.id)?.analysis == edited.analysis)
+    #expect(try repo.operations(for: entry.id).isEmpty)
+    #expect(try repo.operations(for: other.id).isEmpty)
+}
+
+@Test("An operation cannot finish a different entry or a soft-deleted space")
+func lateLearningWrongOwner() throws {
+    let database = try AppDatabase.inMemory()
+    try database.databaseQueue.write { db in try insertLanguageSpace(id: "space-1", db: db) }
+    let repo = GRDBLearningContentRepository(database: database)
+    let first = try repo.createEntry(sampleDraft(), in: "space-1")
+    let entry = try repo.createEntry(sampleDraft(), in: "space-1")
+    let summary = completion(for: entry)
+    let started = LearningMaterialOperationSummary.started(
+        operationID: summary.operationID, entryID: first.id, kind: .generate,
+        bucket: .short, createdAt: summary.createdAt
+    )
+    try repo.recordOperation(started)
+    let result = sampleGenerationResult(entryID: entry.id, spaceID: entry.spaceID)
+    #expect(throws: LearningContentRepositoryError.staleOperation) {
+        try repo.saveGeneratedMaterial(result, for: entry.id, sourceText: entry.body, operationSummary: summary)
+    }
+    #expect(try repo.operations(for: first.id) == [started])
+    _ = try GRDBLanguageSpaceRepository(database: database).deleteLanguageSpace(id: entry.spaceID)
+    var fresh = summary
+    fresh.operationID = DiagnosticOperationID(rawValue: "second")
+    #expect(throws: LearningContentRepositoryError.staleOperation) {
+        try repo.saveGeneratedMaterial(result, for: entry.id, sourceText: entry.body, operationSummary: fresh)
+    }
+    #expect(try repo.currentMaterial(for: entry.id) == nil)
+    #expect(try repo.operations(for: entry.id).isEmpty)
+}
+
+@Test("Provider cancellation observed before the UI cancellation still retains the original analysis")
+func lateLearningCancellationOrder() throws {
+    let repo = try makeRepository()
+    let entry = try repo.createEntry(sampleDraft(), in: "space-1")
+    let result = sampleGenerationResult(entryID: entry.id, spaceID: entry.spaceID)
+    let original = try repo.saveGeneratedMaterial(result, for: entry.id)
+    let summary = completion(for: entry, analyzing: original)
+    try repo.recordOperation(.failed(
+        operationID: summary.operationID, entryID: entry.id, kind: .analyze, failureCategory: .cancelled,
+        bucket: .short, createdAt: summary.createdAt, completedAt: Date(timeIntervalSince1970: 101)
+    ))
+    try repo.recordOperation(.cancelled(
+        operationID: summary.operationID, entryID: entry.id, materialID: original.id, kind: .analyze,
+        bucket: .short, createdAt: summary.createdAt, completedAt: Date(timeIntervalSince1970: 102)
+    ))
+    let stored = try #require(try repo.operations(for: entry.id).first)
+    #expect(stored.status == .cancelled)
+    #expect(stored.materialID == original.id)
+    #expect(throws: LearningContentRepositoryError.operationCancelled) {
+        try repo.replaceAnalysis(
+            sampleAnalysisResult(materialID: original.id), materialID: original.id,
+            sourceText: original.learningText, operationSummary: summary
+        )
+    }
+    #expect(try repo.currentMaterial(for: entry.id) == original)
 }

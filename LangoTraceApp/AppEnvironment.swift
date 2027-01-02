@@ -932,29 +932,32 @@ private func makeLearningMaterialGenerationActions(
                         lengthBucket: bucket
                     )
                 )
-                let material = try learningRepository.saveGeneratedMaterial(
-                    result,
-                    for: input.entryID,
-                    operationSummary: LearningMaterialOperationSummary(
-                        operationID: operationID,
-                        entryID: input.entryID,
-                        materialID: nil,
-                        kind: .generate,
-                        status: .succeeded,
-                        failureCategory: nil,
-                        promptID: result.metadata.promptID,
-                        promptVersion: result.metadata.promptVersion,
-                        providerProfileID: result.metadata.providerProfileID,
-                        providerEndpointID: result.metadata.providerEndpointID,
-                        providerPresetID: result.metadata.providerPresetID,
-                        modelName: result.metadata.modelName,
-                        inputKind: result.inputKind,
-                        estimatedTokenBucket: bucket,
-                        durationMilliseconds: nil,
-                        createdAt: result.metadata.generatedAt,
-                        completedAt: Date()
+                let material = try persistLearningResult {
+                    try learningRepository.saveGeneratedMaterial(
+                        result,
+                        for: input.entryID,
+                        sourceText: input.sourceText,
+                        operationSummary: LearningMaterialOperationSummary(
+                            operationID: operationID,
+                            entryID: input.entryID,
+                            materialID: nil,
+                            kind: .generate,
+                            status: .succeeded,
+                            failureCategory: nil,
+                            promptID: result.metadata.promptID,
+                            promptVersion: result.metadata.promptVersion,
+                            providerProfileID: result.metadata.providerProfileID,
+                            providerEndpointID: result.metadata.providerEndpointID,
+                            providerPresetID: result.metadata.providerPresetID,
+                            modelName: result.metadata.modelName,
+                            inputKind: result.inputKind,
+                            estimatedTokenBucket: bucket,
+                            durationMilliseconds: nil,
+                            createdAt: result.metadata.generatedAt,
+                            completedAt: Date()
+                        )
                     )
-                )
+                }
                 await aiRequestLogRecorder.recordLearningMaterial(
                     operationID: operationID,
                     endpoint: endpoint,
@@ -1092,29 +1095,32 @@ private func makeLearningMaterialGenerationActions(
                         lengthBucket: bucket
                     )
                 )
-                let material = try learningRepository.replaceAnalysis(
-                    result,
-                    materialID: input.materialID,
-                    operationSummary: LearningMaterialOperationSummary(
-                        operationID: operationID,
-                        entryID: existingMaterial.entryID,
-                        materialID: existingMaterial.id,
-                        kind: .analyze,
-                        status: .succeeded,
-                        failureCategory: nil,
-                        promptID: input.promptPresetID ?? LearningMaterialPromptRegistry.analysisPromptID,
-                        promptVersion: LearningMaterialPromptRegistry.promptVersion,
-                        providerProfileID: existingMaterial.metadata.providerProfileID,
-                        providerEndpointID: existingMaterial.metadata.providerEndpointID,
-                        providerPresetID: existingMaterial.metadata.providerPresetID,
-                        modelName: existingMaterial.metadata.modelName,
-                        inputKind: existingMaterial.inputKind,
-                        estimatedTokenBucket: bucket,
-                        durationMilliseconds: nil,
-                        createdAt: existingMaterial.updatedAt,
-                        completedAt: Date()
+                let material = try persistLearningResult {
+                    try learningRepository.replaceAnalysis(
+                        result,
+                        materialID: input.materialID,
+                        sourceText: input.learningText,
+                        operationSummary: LearningMaterialOperationSummary(
+                            operationID: operationID,
+                            entryID: existingMaterial.entryID,
+                            materialID: existingMaterial.id,
+                            kind: .analyze,
+                            status: .succeeded,
+                            failureCategory: nil,
+                            promptID: input.promptPresetID ?? LearningMaterialPromptRegistry.analysisPromptID,
+                            promptVersion: LearningMaterialPromptRegistry.promptVersion,
+                            providerProfileID: existingMaterial.metadata.providerProfileID,
+                            providerEndpointID: existingMaterial.metadata.providerEndpointID,
+                            providerPresetID: existingMaterial.metadata.providerPresetID,
+                            modelName: existingMaterial.metadata.modelName,
+                            inputKind: existingMaterial.inputKind,
+                            estimatedTokenBucket: bucket,
+                            durationMilliseconds: nil,
+                            createdAt: existingMaterial.updatedAt,
+                            completedAt: Date()
+                        )
                     )
-                )
+                }
                 await aiRequestLogRecorder.recordLearningMaterial(
                     operationID: operationID,
                     endpoint: endpoint,
@@ -1225,6 +1231,17 @@ private func makeLearningMaterialGenerationActions(
             } catch {}
         }
     )
+}
+
+func persistLearningResult(_ write: () throws -> LearningMaterial) throws -> LearningMaterial {
+    guard !Task.isCancelled else { throw LearningMaterialGenerationServiceError(category: .cancelled) }
+    do {
+        return try write()
+    } catch LearningContentRepositoryError.operationCancelled {
+        throw LearningMaterialGenerationServiceError(category: .cancelled)
+    } catch {
+        throw LearningMaterialGenerationServiceError(category: .persistenceFailed)
+    }
 }
 
 func resolveLearningMaterialSecret(
