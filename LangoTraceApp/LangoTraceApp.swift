@@ -104,7 +104,7 @@ struct LangoTraceApp: App {
             id: LearningMaterialPromptRegistry.simpleGenerationPromptID,
             titleKey: "promptPreset.learningMaterial.simple.title",
             summaryKey: "promptPreset.learningMaterial.simple.summary"
-        )
+        ),
     ]
 
     private func readyRootContent(environment: AppEnvironment, session: AppSessionState) -> some View {
