@@ -68,7 +68,7 @@ public struct LearningContentProjectionReader: @unchecked Sendable {
         do {
             return try await databaseQueue.read { db in
                 try Task.checkCancellation()
-                guard try db.hasActiveLearningSpace(spaceID) else { return .empty }
+                guard try db.hasActiveLanguageSpace(spaceID) else { return .empty }
                 let entryCursor = try Row.fetchCursor(
                     db,
                     sql: """
