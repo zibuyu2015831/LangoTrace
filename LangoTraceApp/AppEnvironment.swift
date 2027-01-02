@@ -1016,7 +1016,7 @@ private func makeLearningMaterialGenerationActions(
                 )
                 return .failed(error.category)
             } catch let error as AIProviderCredentialStoreError {
-                generationLogger.error("generate failed: credentialMissing — \(String(describing: error), privacy: .public)")
+                generationLogger.error("generate failed: credentialMissing")
                 let category: LearningMaterialGenerationFailureCategory = switch error {
                 case .missingCredential, .credentialInaccessible, .credentialCorrupted, .userInteractionRequired:
                     .credentialMissing
@@ -1039,7 +1039,7 @@ private func makeLearningMaterialGenerationActions(
                 )
                 return .failed(category)
             } catch {
-                generationLogger.error("generate failed: unknown — \(String(describing: error), privacy: .public)")
+                generationLogger.error("generate failed: unknown")
                 try? recordLearningMaterialFailure(
                     .unknown,
                     operationID: operationID,
@@ -1182,7 +1182,7 @@ private func makeLearningMaterialGenerationActions(
                 )
                 return .failed(error.category)
             } catch let error as AIProviderCredentialStoreError {
-                generationLogger.error("analyze failed: credentialMissing — \(String(describing: error), privacy: .public)")
+                generationLogger.error("analyze failed: credentialMissing")
                 let category: LearningMaterialGenerationFailureCategory = switch error {
                 case .missingCredential, .credentialInaccessible, .credentialCorrupted, .userInteractionRequired:
                     .credentialMissing
@@ -1205,7 +1205,7 @@ private func makeLearningMaterialGenerationActions(
                 )
                 return .failed(category)
             } catch {
-                generationLogger.error("analyze failed: unknown — \(String(describing: error), privacy: .public)")
+                generationLogger.error("analyze failed: unknown")
                 try? recordLearningMaterialFailure(
                     .unknown,
                     operationID: operationID,
