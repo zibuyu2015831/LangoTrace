@@ -149,6 +149,37 @@ struct MediaArtifactAttachmentExporterTests {
         #expect(!FileManager.default.fileExists(atPath: destination.appendingPathComponent("attachments-manifest.json").path))
         #expect(!FileManager.default.fileExists(atPath: destination.appendingPathComponent("attachments/a-valid-photo.jpg").path))
     }
+
+    @Test("Unsafe artifact identifiers fail before creating an export path")
+    func rejectsUnsafeArtifactIdentifier() async throws {
+        let database = try AppDatabase.inMemory()
+        try await MediaArtifactTestFixtures.seedPrerequisites(in: database)
+        try await database.databaseQueue.write { db in
+            try insertArtifact(
+                id: "unsafe/id", spaceID: "space-1", type: "entryPhotoOriginal",
+                derivationKind: "photoImage", relativePath: "entryPhotoOriginal/space-1/photo.jpg",
+                mimeType: "image/jpeg", byteSize: 1, contentHash: "unsafe-hash", db: db
+            )
+            try db.execute(
+                sql: """
+                INSERT INTO entry_photo_attachments (
+                    id, entry_id, language_space_id, original_artifact_id, thumbnail_artifact_id,
+                    status, width, height, exif_stripped, created_at, sort_order
+                ) VALUES ('unsafe-attachment', 'entry-1', 'space-1', 'unsafe/id', NULL, 'ready', 1, 1, 1, 1, 0)
+                """
+            )
+        }
+        let root = temporaryAttachmentRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fileStore = try LocalMediaArtifactFileStore(rootDirectory: root)
+        let destination = root.appendingPathComponent("export", isDirectory: true)
+
+        await #expect(throws: MediaArtifactAttachmentExportError.invalidArtifactID) {
+            _ = try await MediaArtifactAttachmentExporter(database: database, fileStore: fileStore)
+                .export(spaceID: "space-1", to: destination)
+        }
+        #expect(!FileManager.default.fileExists(atPath: destination.appendingPathComponent("attachments-manifest.json").path))
+    }
 }
 
 private struct AttachmentExportValidationStub: TTSAudioFileValidating {

@@ -1,0 +1,157 @@
+import CryptoKit
+import Foundation
+import LangoTraceCore
+
+public enum MediaArtifactPackageValidationError: Error, Equatable, Sendable {
+    case invalidManifest
+    case unsupportedManifestVersion
+    case invalidSpace
+    case unsafePath
+    case missingFile
+    case notRegularFile
+    case byteSizeMismatch
+    case checksumMismatch
+    case readFailed
+}
+
+/// Read-only validation for an attachment directory produced by
+/// `MediaArtifactAttachmentExporter`.
+public struct MediaArtifactAttachmentPackageValidator: Sendable {
+    public init() {}
+
+    public func validate(spaceID: String? = nil, at packageDirectory: URL) async throws -> MediaArtifactExportManifest {
+        try Task.checkCancellation()
+        let manifestURL = packageDirectory.appendingPathComponent("attachments-manifest.json")
+        let manifest: MediaArtifactExportManifest
+        do {
+            let data = try Data(contentsOf: manifestURL)
+            manifest = try JSONDecoder().decode(MediaArtifactExportManifest.self, from: data)
+        } catch {
+            throw MediaArtifactPackageValidationError.invalidManifest
+        }
+
+        guard manifest.formatVersion == MediaArtifactExportManifest.currentVersion else {
+            throw MediaArtifactPackageValidationError.unsupportedManifestVersion
+        }
+        guard Self.isSafeIdentifier(manifest.spaceID), spaceID == nil || spaceID == manifest.spaceID else {
+            throw MediaArtifactPackageValidationError.invalidSpace
+        }
+
+        var artifactIDs = Set<String>()
+        var relativePaths = Set<String>()
+        for file in manifest.files {
+            try Task.checkCancellation()
+            guard Self.isSafeIdentifier(file.artifactID),
+                  StorageText.isBindable(file.artifactType, file.mimeType, file.relativePath, file.contentHash),
+                  StorageText.hasContent(file.artifactType),
+                  StorageText.hasContent(file.mimeType),
+                  file.byteSize >= 0,
+                  file.contentHash.count == 64,
+                  file.contentHash.allSatisfy({ $0.isHexDigit }),
+                  artifactIDs.insert(file.artifactID).inserted,
+                  relativePaths.insert(file.relativePath).inserted
+            else {
+                throw MediaArtifactPackageValidationError.invalidManifest
+            }
+            guard file.relativePath.hasPrefix("attachments/"),
+                  file.relativePath.split(separator: "/").allSatisfy({ $0 != "." && $0 != ".." }),
+                  file.relativePath.last != "/",
+                  URL(fileURLWithPath: file.relativePath).deletingPathExtension().lastPathComponent == file.artifactID
+            else {
+                throw MediaArtifactPackageValidationError.unsafePath
+            }
+        }
+
+        for file in manifest.files {
+            try Task.checkCancellation()
+
+            let fileURL = try Self.regularFileURL(for: file.relativePath, in: packageDirectory)
+            let info = try Self.fileInfo(at: fileURL)
+            guard info.byteSize == file.byteSize else {
+                throw MediaArtifactPackageValidationError.byteSizeMismatch
+            }
+            guard info.contentHash.caseInsensitiveCompare(file.contentHash) == .orderedSame else {
+                throw MediaArtifactPackageValidationError.checksumMismatch
+            }
+        }
+        return manifest
+    }
+}
+
+private extension MediaArtifactAttachmentPackageValidator {
+    struct FileInfo {
+        let byteSize: Int64
+        let contentHash: String
+    }
+
+    static func isSafeIdentifier(_ value: String) -> Bool {
+        StorageText.isBindable(value) && StorageText.hasContent(value) &&
+            !value.contains(where: { $0 == "/" || $0 == "\\" || $0 == "." })
+    }
+
+    static func regularFileURL(for relativePath: String, in root: URL) throws -> URL {
+        guard !relativePath.hasPrefix("/"), !relativePath.contains("\0") else {
+            throw MediaArtifactPackageValidationError.unsafePath
+        }
+        var url = root
+        let components = relativePath.split(separator: "/")
+        guard !components.isEmpty else {
+            throw MediaArtifactPackageValidationError.unsafePath
+        }
+        for (index, component) in components.enumerated() {
+            url.appendPathComponent(String(component))
+            let attributes: [FileAttributeKey: Any]
+            do {
+                attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+            } catch CocoaError.fileReadNoSuchFile {
+                throw MediaArtifactPackageValidationError.missingFile
+            } catch {
+                throw MediaArtifactPackageValidationError.readFailed
+            }
+            let type = attributes[.type] as? FileAttributeType
+            if index < components.count - 1 {
+                guard type == .typeDirectory else {
+                    throw MediaArtifactPackageValidationError.unsafePath
+                }
+            } else {
+                guard type == .typeRegular else {
+                    if type == .typeSymbolicLink {
+                        throw MediaArtifactPackageValidationError.unsafePath
+                    }
+                    throw MediaArtifactPackageValidationError.notRegularFile
+                }
+            }
+        }
+        let rootPath = root.resolvingSymlinksInPath().standardizedFileURL.path
+        let resolvedPath = url.resolvingSymlinksInPath().standardizedFileURL.path
+        guard resolvedPath == rootPath || resolvedPath.hasPrefix(rootPath + "/") else {
+            throw MediaArtifactPackageValidationError.unsafePath
+        }
+        return url
+    }
+
+    static func fileInfo(at url: URL) throws -> FileInfo {
+        let handle: FileHandle
+        do {
+            handle = try FileHandle(forReadingFrom: url)
+        } catch {
+            throw MediaArtifactPackageValidationError.readFailed
+        }
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        var size: Int64 = 0
+        do {
+            while let chunk = try handle.read(upToCount: 1024 * 1024), !chunk.isEmpty {
+                try Task.checkCancellation()
+                hasher.update(data: chunk)
+                size += Int64(chunk.count)
+            }
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw MediaArtifactPackageValidationError.readFailed
+        }
+        let hash = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        return FileInfo(byteSize: size, contentHash: hash)
+    }
+}
