@@ -9,7 +9,9 @@ public extension GRDBCompanionRepository {
     func depositCandidates(spaceID: String, candidateIDs: [String]) async throws -> Int {
         try Task.checkCancellation()
         guard !candidateIDs.isEmpty else { return 0 }
-        guard Set(candidateIDs.map { Data($0.utf8) }).count == candidateIDs.count else {
+        guard StorageText.isBindable(spaceID), candidateIDs.allSatisfy({ StorageText.isBindable($0) }),
+              Set(candidateIDs.map { Data($0.utf8) }).count == candidateIDs.count
+        else {
             throw CompanionMutationFailure.unavailable
         }
 

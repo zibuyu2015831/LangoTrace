@@ -41,3 +41,19 @@ struct PromptPresetPreferenceTests {
         }
     }
 }
+
+extension PromptPresetPreferenceTests {
+    @Test("Opaque identifiers cannot carry hidden suffixes")
+    func preferenceValidationRejectsNUL() throws {
+        for (space, preset) in [("space\0x", "p"), ("space", "p\0x"), ("space", "\0")] {
+            let value = PromptPresetPreference(
+                spaceID: space, task: .learningMaterialGeneration, promptPresetID: preset, updatedAt: Date()
+            )
+            #expect(throws: PromptPresetPreferenceError.invalidInput) { try value.validated() }
+        }
+        let opaque = PromptPresetPreference(
+            spaceID: "space", task: .learningMaterialGeneration, promptPresetID: "custom\\0é", updatedAt: Date()
+        )
+        #expect(try opaque.validated() == opaque)
+    }
+}

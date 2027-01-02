@@ -42,12 +42,12 @@
         func readsBoundedLocalFile() async throws {
             let file = URL(fileURLWithPath: #filePath)
             let bytes = try Data(contentsOf: file)
-            #expect(try await PortableTransferFile.read(file, limit: bytes.count) == bytes)
+            #expect(try await PortableTransferFile.readSelection([file], limit: bytes.count) == bytes)
             await #expect(throws: PortableTransferFailure.tooLarge) {
-                try await PortableTransferFile.read(file, limit: bytes.count - 1)
+                try await PortableTransferFile.readSelection([file], limit: bytes.count - 1)
             }
             await #expect(throws: PortableTransferFailure.read) {
-                try await PortableTransferFile.read(file.deletingLastPathComponent())
+                try await PortableTransferFile.readSelection([file.deletingLastPathComponent()])
             }
         }
 
@@ -136,6 +136,32 @@
             #expect(await !store.confirm())
             #expect(calls.withLock { $0 } == [Data([2])])
             #expect(store.phase == .imported(added: 2, skipped: 1))
+        }
+
+        @Test("A reading-only preview can be confirmed and includes skipped documents in the result")
+        func readingOnlyPreview() async {
+            let estimate = ImportResult(
+                importedEntries: 0, skippedEntries: 0, importedMemories: 0, skippedMemories: 0,
+                importedReadingDocuments: 1, skippedReadingDocuments: 2
+            )
+            let actions = PortableTransferActions.stub(
+                export: { _, _ in },
+                preview: { _, target in
+                    ImportPreview(
+                        entryCount: 0, memoryCount: 0, spaceID: target.spaceID,
+                        estimate: estimate, readingDocumentCount: 3
+                    )
+                },
+                merge: { _, _, expected in
+                    #expect(expected == estimate)
+                    return estimate
+                }
+            )
+            let store = PortableTransferStore(spaceID: "space")
+            await store.preview(using: actions) { Data([1]) }
+            #expect(store.phase == .preview(estimate))
+            #expect(await store.confirm())
+            #expect(store.phase == .imported(added: 1, skipped: 2))
         }
 
         @Test("Empty and fully skipped previews never trigger writes or block another selection")
@@ -283,9 +309,11 @@
         @Test("Export is byte bounded and completion waits for the native panel")
         func exportLifecycle() async {
             let store = PortableTransferStore(spaceID: "space")
+            let limits = Mutex<[Int]>([])
             let actions = PortableTransferActions.stub(
                 export: { space, write in
                     #expect(space.spaceID == "space" && space.mode == .sameSpace)
+                    limits.withLock { $0.append(space.exportByteLimit) }
                     try write(Data([1, 2]))
                     try write(Data([3]))
                 },
@@ -296,6 +324,7 @@
             #expect(store.phase == .failed(.tooLarge))
             #expect(store.exportFile == nil)
             await store.prepareExport(using: actions, limit: 3)
+            #expect(limits.withLock { $0 } == [2, 3])
             #expect(store.exportFile?.data == Data([1, 2, 3]))
             #expect(store.phase == .saving)
             store.finishExport(success: true)

@@ -25,10 +25,17 @@ public struct PromptPresetPreference: Equatable, Sendable {
         self.updatedAt = updatedAt
     }
 
+    public static func validateSpaceID(_ spaceID: String) throws {
+        guard isValidIdentifier(spaceID) else { throw PromptPresetPreferenceError.invalidInput }
+    }
+
+    private static func isValidIdentifier(_ value: String) -> Bool {
+        !value.utf8.contains(0) && !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     public func validated() throws -> PromptPresetPreference {
-        guard !spaceID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              !promptPresetID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        else {
+        try Self.validateSpaceID(spaceID)
+        guard Self.isValidIdentifier(promptPresetID) else {
             throw PromptPresetPreferenceError.invalidInput
         }
         return self

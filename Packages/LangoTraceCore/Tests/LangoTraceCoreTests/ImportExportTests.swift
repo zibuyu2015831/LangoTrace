@@ -46,6 +46,34 @@ struct ImportExportTests {
         let hasher = LangoTraceExportPayloadHasher()
         #expect(hasher.finalize() == LangoTraceExportFormat.payloadChecksum(entries: [], memories: []))
     }
+
+    @Test("streaming checksum includes inline reading documents")
+    func streamingChecksumIncludesReadingDocuments() throws {
+        let document = PortableReadingDocumentSnapshot(
+            id: "reading-1", spaceID: "space-1", title: "Story", body: "A paragraph.",
+            sourceFormat: "markdown", targetLanguageCode: "en", contentRevision: 1, structureVersion: 1,
+            readingProgressPercent: 10, lastReadBlockIndex: 0, lastReadCharacterOffset: 2,
+            lastReadStructureVersion: 1, lastReadContentRevision: 1, readCompletedAt: nil,
+            createdAt: Date(timeIntervalSince1970: 1), updatedAt: Date(timeIntervalSince1970: 2)
+        )
+        var hasher = LangoTraceExportPayloadHasher()
+        try hasher.appendReadingDocument(document)
+        #expect(
+            hasher.finalize() == LangoTraceExportFormat.payloadChecksum(
+                entries: [], memories: [], readingDocuments: [document]
+            )
+        )
+    }
+
+    @Test("older packages decode without reading document fields")
+    func olderPackageDefaultsReadingDocumentsToEmpty() throws {
+        let json = Data("""
+        {"manifest":{"formatVersion":1,"schemaVersion":"v1","spaceID":"space-1","entryCount":0,"memoryCount":0,"payloadChecksum":"x"},"entries":[],"memories":[]}
+        """.utf8)
+        let package = try JSONDecoder().decode(PortableExportPackage.self, from: json)
+        #expect(package.readingDocuments.isEmpty)
+        #expect(package.manifest.readingDocumentCount == 0)
+    }
 }
 
 extension ImportExportTests {
@@ -62,5 +90,26 @@ extension ImportExportTests {
         #expect(try checksum != reverse.migrationChecksum(spaceID: "a", payload: "1"))
         let json = Data(#"{"native":"en","target":"unknown"}"#.utf8)
         #expect(throws: DecodingError.self) { try JSONDecoder().decode(TransferLanguages.self, from: json) }
+    }
+}
+
+extension ImportExportTests {
+    @Test("Copied incremental writers preserve independent histories and canonical escaping")
+    func independentPayloads() throws {
+        let date = Date(timeIntervalSince1970: -1234.125)
+        let first = PortableEntrySnapshot(
+            id: "a", spaceID: "s", title: "Line / \"one\"", body: "日\n\t\u{2028}🌃",
+            source: "typedText", scene: "e\u{301}", createdAt: date, updatedAt: date
+        )
+        var second = first
+        second.id = "b"
+        second.body = "🌏\r\n\\"
+        var original = LangoTraceExportPayloadHasher()
+        try original.appendEntry(first)
+        var copy = original
+        try copy.appendEntry(second)
+        #expect(original.finalize() == LangoTraceExportFormat.payloadChecksum(entries: [first], memories: []))
+        #expect(copy.finalize() == LangoTraceExportFormat.payloadChecksum(entries: [first, second], memories: []))
+        #expect(copy.finalize() == copy.finalize())
     }
 }

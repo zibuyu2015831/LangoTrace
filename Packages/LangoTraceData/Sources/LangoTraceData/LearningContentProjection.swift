@@ -37,6 +37,12 @@ public struct LearningContentProjection: Equatable, Sendable {
     /// Settings capability rows are static projection data, so keep one source
     /// of truth for both the synchronous bridge and the async reader.
     public static let defaultSettingsCapabilities = SettingsCapabilityCatalog.live
+
+    static let empty = LearningContentProjection(
+        entries: [], selectedEntry: nil, memoryItems: [],
+        settingsCapabilities: defaultSettingsCapabilities,
+        practiceReadiness: [:], practiceItemsByEntryID: [:], renderingsByEntryID: [:]
+    )
 }
 
 /// Reads the complete learning-surface projection in one SQLite read
@@ -61,6 +67,8 @@ public struct LearningContentProjectionReader: @unchecked Sendable {
     public func load(spaceID: String) async throws -> LearningContentProjection {
         do {
             return try await databaseQueue.read { db in
+                try Task.checkCancellation()
+                guard try db.hasActiveLanguageSpace(spaceID) else { return .empty }
                 let entryCursor = try Row.fetchCursor(
                     db,
                     sql: """
@@ -95,8 +103,10 @@ public struct LearningContentProjectionReader: @unchecked Sendable {
                     arguments: [spaceID, spaceID]
                 )
                 var sentencesByMaterialID: [String: [RenderingSentence]] = [:]
+                let decoder = JSONDecoder()
                 while let row = try sentenceCursor.next() {
-                    try Self.appendSentence(from: row, to: &sentencesByMaterialID)
+                    try Task.checkCancellation()
+                    try Self.appendSentence(from: row, decoder: decoder, to: &sentencesByMaterialID)
                 }
 
                 let materialCursor = try Row.fetchCursor(
@@ -145,28 +155,13 @@ public struct LearningContentProjectionReader: @unchecked Sendable {
 
                 let practiceCursor = try Row.fetchCursor(
                     db,
-                    sql: """
-                    SELECT practice_candidates.id, practice_candidates.entry_id,
-                           practice_candidates.kind, practice_candidates.title,
-                           practice_candidates.prompt_text
-                    FROM practice_candidates
-                    JOIN entries ON entries.id = practice_candidates.entry_id
-                    JOIN learning_materials ON learning_materials.id = practice_candidates.material_id
-                    WHERE practice_candidates.space_id = ?
-                      AND entries.space_id = ?
-                      AND learning_materials.space_id = ?
-                      AND learning_materials.entry_id = entries.id
-                      AND entries.deleted_at IS NULL
-                      AND learning_materials.deleted_at IS NULL
-                      AND learning_materials.is_current = 1
-                    ORDER BY practice_candidates.entry_id ASC, practice_candidates.created_at DESC
-                    """,
-                    arguments: [spaceID, spaceID, spaceID]
+                    sql: ActivePracticeCandidateQuery.bySpace,
+                    arguments: [spaceID]
                 )
                 var practiceItemsByEntryID: [String: [PracticeItem]] = [:]
                 while let row = try practiceCursor.next() {
                     try Self.checkCancellation()
-                    let item = Self.practiceItem(
+                    let item = ActivePracticeCandidateQuery.item(
                         from: row,
                         diagnosticLogger: diagnosticLogger,
                         clock: clock
@@ -249,9 +244,9 @@ private extension LearningContentProjectionReader {
 
     static func appendSentence(
         from row: Row,
+        decoder: JSONDecoder,
         to result: inout [String: [RenderingSentence]]
     ) throws {
-        let decoder = JSONDecoder()
         let notes = try decoder.decode(
             VersionedStringList.self,
             from: Data((row["grammar_notes_json"] as String).utf8)
@@ -264,27 +259,6 @@ private extension LearningContentProjectionReader {
                 targetText: row["target_sentence"],
                 note: notes.joined(separator: "\n")
             )
-        )
-    }
-
-    static func practiceItem(
-        from row: Row,
-        diagnosticLogger: any DiagnosticLogging,
-        clock: @escaping @Sendable () -> Date
-    ) -> PracticeItem {
-        PracticeItem(
-            id: row["id"],
-            entryID: row["entry_id"],
-            title: row["title"],
-            kind: StoredEnumDecoding.decode(
-                PracticeItem.Kind.self,
-                from: row["kind"],
-                fallback: .backTranslation,
-                context: "practice_candidates.kind",
-                diagnosticLogger: diagnosticLogger,
-                clock: clock
-            ),
-            summary: row["prompt_text"]
         )
     }
 }

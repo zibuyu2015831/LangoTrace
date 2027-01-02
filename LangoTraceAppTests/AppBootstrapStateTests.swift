@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 @testable import LangoTrace
 import LangoTraceData
@@ -5,6 +6,37 @@ import XCTest
 
 @MainActor
 final class AppBootstrapStateTests: XCTestCase {
+    func testCompleteWelcomeNotifiesBootstrapObservers() async throws {
+        let state = AppBootstrapState(openDatabase: { _ in try AppDatabase.inMemory() })
+        await state.start()
+        let session = try XCTUnwrap(state.session)
+        XCTAssertEqual(session.recoveryState, .restored)
+        XCTAssertEqual(session.phase, .welcome)
+        var changes = 0
+        let subscription = state.objectWillChange.sink { changes += 1 }
+        defer { subscription.cancel() }
+
+        session.completeWelcome()
+
+        XCTAssertEqual(session.phase, .onboarding)
+        XCTAssertEqual(changes, 1)
+    }
+
+    func testCancelledBootstrapStopsObservingOldSession() async throws {
+        let state = AppBootstrapState(openDatabase: { _ in try AppDatabase.inMemory() })
+        await state.start()
+        let session = try XCTUnwrap(state.session)
+        state.cancel()
+        var changes = 0
+        let subscription = state.objectWillChange.sink { changes += 1 }
+        defer { subscription.cancel() }
+
+        session.completeWelcome()
+
+        XCTAssertEqual(session.phase, .onboarding)
+        XCTAssertEqual(changes, 0)
+    }
+
     func testStartsLoadingAndPublishesEnvironmentAndSessionAtomically() async {
         let state = AppBootstrapState(openDatabase: { _ in
             try AppDatabase.inMemory()

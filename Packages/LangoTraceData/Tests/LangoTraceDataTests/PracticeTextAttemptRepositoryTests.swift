@@ -68,6 +68,29 @@ struct PracticeTextAttemptRepositoryTests {
         #expect(latest?.diffDifferenceCount == 2)
     }
 
+    @Test("Text attempts disappear when their language space is deleted")
+    func hidesTextAttemptsForDeletedLanguageSpace() async throws {
+        let database = try await makeSeededDatabase()
+        let repository = GRDBPracticeRepository(
+            database: database, idGenerator: SequentialIDGenerator(prefix: "attempt").next
+        )
+        let session = try await repository.createOrRestoreSession(
+            languageSpaceID: "space-1",
+            snapshot: dictationSnapshot()
+        )
+        let draft = attemptDraft(sessionID: session.id, text: "I booked the train this morning", differenceCount: 0)
+        _ = try await repository.recordTextAttempt(draft: draft)
+
+        try await database.databaseQueue.write { db in
+            try db.execute(sql: "UPDATE language_spaces SET deleted_at = 2 WHERE id = 'space-1'")
+        }
+
+        #expect(try await repository.latestTextAttempt(sessionID: session.id) == nil)
+        await #expect(throws: PracticeRepositoryError.sessionNotFound) {
+            _ = try await repository.recordTextAttempt(draft: draft)
+        }
+    }
+
     @Test("Dictation completed sentences derive from a submitted attempt, not a recording")
     func dictationCompletedSentencesDeriveFromAttempt() async throws {
         let database = try await makeSeededDatabase()
@@ -415,4 +438,142 @@ private func replacementAnalysis(target: String) -> LearningMaterialAnalysisResu
             practiceCandidates: []
         )
     )
+}
+
+extension PracticeTextAttemptRepositoryTests {
+    @Test("A truncated text attempt must not advance progress or replace the latest answer",
+          arguments: [PracticeExerciseType.dictation, .backtranslation])
+    func evidenceIntegrity(mode: PracticeExerciseType) async throws {
+        let database = try await makeSeededDatabase()
+        let repository = GRDBPracticeRepository(database: database)
+        let session = try await repository.createOrRestoreSession(
+            languageSpaceID: "space-1", snapshot: dictationSnapshot(exerciseType: mode)
+        )
+        let original = "前\r\nCafe\u{301} 🧑🏽‍💻\\0"
+        var draft = attemptDraft(sessionID: session.id, text: original, differenceCount: 2)
+        draft.exerciseType = mode
+        var invalid = draft
+        invalid.attemptText += "\0after"
+        await #expect(throws: StorageTextError.embeddedNUL) { try await repository.recordTextAttempt(draft: invalid) }
+        #expect(try await repository.latestTextAttempt(sessionID: session.id) == nil)
+        #expect(try await repository.completedSentenceIDs(materialID: "material-1", exerciseType: mode).isEmpty)
+        let first = try await repository.recordTextAttempt(draft: draft)
+        #expect(first.attemptNumber == 1 && first.attemptText.utf8.elementsEqual(original.utf8))
+        invalid = draft
+        invalid.referenceTextSnapshot += "\0after"
+        await #expect(throws: StorageTextError.embeddedNUL) { try await repository.recordTextAttempt(draft: invalid) }
+        invalid = draft
+        invalid.diffSummaryJSON = "a\0after"
+        if mode == .dictation {
+            await #expect(throws: StorageTextError.embeddedNUL) {
+                try await repository.recordTextAttempt(draft: invalid)
+            }
+        } else {
+            draft = invalid
+        }
+        #expect(try await repository.latestTextAttempt(sessionID: session.id) == first)
+        let next = try await repository.recordTextAttempt(draft: draft)
+        #expect(next.attemptNumber == 2)
+        if mode == .backtranslation { #expect(next.diffSummaryJSON == nil && next.listenCount == 0) }
+    }
+
+    @Test("Malformed practice keys cannot access or update the matching prefix")
+    func keyIntegrity() async throws {
+        let database = try await makeSeededDatabase()
+        let repository = GRDBPracticeRepository(database: database)
+        let session = try await repository.createOrRestoreSession(
+            languageSpaceID: "space-1", snapshot: dictationSnapshot()
+        )
+        let draft = attemptDraft(sessionID: session.id, text: "valid", differenceCount: 0)
+        _ = try await repository.recordTextAttempt(draft: draft)
+        let invalid = session.id + "\0after"
+        #expect(try await repository.latestTextAttempt(sessionID: invalid) == nil)
+        #expect(try await repository.session(id: invalid) == nil)
+        let completed = try await repository.completedSentenceIDs(
+            materialID: "material-1\0after", exerciseType: .dictation
+        )
+        #expect(completed.isEmpty)
+        let projection = GRDBLearningContentRepository(database: database)
+        #expect(try projection.learningPracticeProgress(for: "space-1\0after").isEmpty)
+        #expect(try projection.learningPracticeReadiness(for: "space-1\0after").isEmpty)
+        for key in [\PracticeTextAttemptDraft.sessionID, \.languageSpaceID] {
+            var changed = draft
+            changed[keyPath: key] += "\0after"
+            await #expect(throws: PracticeRepositoryError.sessionNotFound) {
+                try await repository.recordTextAttempt(draft: changed)
+            }
+        }
+        #expect(try await repository.latestTextAttempt(sessionID: session.id)?.attemptNumber == 1)
+    }
+
+    @Test("Invalid snapshot fields must be rejected before creation or restoration")
+    func snapshotIntegrity() async throws {
+        let database = try await makeSeededDatabase()
+        let repository = GRDBPracticeRepository(database: database)
+        let optionalFields = [
+            \PracticeSentenceSnapshot.translationSnapshot, \.noteSnapshot,
+            \.sourceEntryBodyHash, \.materialAnalysisSourceHash,
+        ]
+        for field in optionalFields {
+            var snapshot = dictationSnapshot()
+            snapshot[keyPath: field] = "text\0after"
+            await #expect(throws: StorageTextError.embeddedNUL) {
+                try await repository.createOrRestoreSession(languageSpaceID: "space-1", snapshot: snapshot)
+            }
+        }
+        for field in [\PracticeSentenceSnapshot.targetTextSnapshot, \.targetTextHash, \.targetLanguageCode] {
+            var snapshot = dictationSnapshot()
+            snapshot[keyPath: field] += "\0after"
+            await #expect(throws: StorageTextError.embeddedNUL) {
+                try await repository.createOrRestoreSession(languageSpaceID: "space-1", snapshot: snapshot)
+            }
+        }
+        for field in [\PracticeSentenceSnapshot.entryID, \.learningMaterialID] {
+            var snapshot = dictationSnapshot()
+            snapshot[keyPath: field] += "\0after"
+            await #expect(throws: PracticeRepositoryError.sessionNotFound) {
+                try await repository.createOrRestoreSession(languageSpaceID: "space-1", snapshot: snapshot)
+            }
+        }
+        await #expect(throws: PracticeRepositoryError.sessionNotFound) {
+            try await repository.createOrRestoreSession(
+                languageSpaceID: "space-1\0after", snapshot: dictationSnapshot()
+            )
+        }
+        let count = try await database.writer.read { db in
+            try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM practice_sessions")
+        }
+        #expect(count == 0)
+        let session = try await repository.createOrRestoreSession(
+            languageSpaceID: "space-1", snapshot: dictationSnapshot()
+        )
+        var changed = dictationSnapshot()
+        changed.targetTextSnapshot += "\0after"
+        await #expect(throws: StorageTextError.embeddedNUL) {
+            try await repository.createOrRestoreSession(languageSpaceID: "space-1", snapshot: changed)
+        }
+        changed = dictationSnapshot()
+        changed.sentenceID = "sentence-1\0after"
+        await #expect(throws: PracticeRepositoryError.sessionNotFound) {
+            try await repository.createOrRestoreSession(languageSpaceID: "space-1", snapshot: changed)
+        }
+        #expect(try await repository.session(id: session.id) == session)
+    }
+}
+
+extension PracticeTextAttemptRepositoryTests {
+    @Test("Invalid generated IDs never create truncated evidence")
+    func generatedKeyIntegrity() async throws {
+        let database = try await makeSeededDatabase()
+        let invalid = GRDBPracticeRepository(database: database, idGenerator: { "prefix\0suffix" })
+        await #expect(throws: StorageTextError.embeddedNUL) {
+            try await invalid.createOrRestoreSession(languageSpaceID: "space-1", snapshot: dictationSnapshot())
+        }
+        let valid = GRDBPracticeRepository(database: database)
+        #expect(try await valid.session(id: "prefix") == nil)
+        let session = try await valid.createOrRestoreSession(languageSpaceID: "space-1", snapshot: dictationSnapshot())
+        let draft = attemptDraft(sessionID: session.id, text: "value", differenceCount: 0)
+        await #expect(throws: StorageTextError.embeddedNUL) { try await invalid.recordTextAttempt(draft: draft) }
+        #expect(try await valid.latestTextAttempt(sessionID: session.id) == nil)
+    }
 }

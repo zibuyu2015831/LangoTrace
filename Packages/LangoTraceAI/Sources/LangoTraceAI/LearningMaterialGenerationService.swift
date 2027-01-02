@@ -400,7 +400,7 @@ private extension LearningMaterialGenerationService {
         guard response.schemaVersion == LearningMaterialPromptRegistry.schemaVersion,
               let inputKind = LearningMaterialInputKind(rawValue: response.inputKind),
               !response.learningText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              response.learningText.count <= ResponseLimit.maximumLearningTextLength,
+              isWithinLimit(response.learningText, maximumLength: ResponseLimit.maximumLearningTextLength),
               response.revisionNotes.count <= ResponseLimit.maximumRevisionNotes
         else {
             throw LearningMaterialGenerationServiceError(category: .invalidStructuredResponse)
@@ -511,7 +511,7 @@ private extension LearningMaterialGenerationService {
     }
 
     func isWithinLimit(_ value: String, maximumLength: Int) -> Bool {
-        !value.isEmpty && value.count <= maximumLength
+        !value.isEmpty && !value.utf8.contains(0) && value.count <= maximumLength
     }
 
     func materialAnalysis(from response: AnalysisResponse) throws -> LearningMaterialAnalysis {
@@ -523,17 +523,24 @@ private extension LearningMaterialGenerationService {
         else {
             throw LearningMaterialGenerationServiceError(category: .invalidStructuredResponse)
         }
+        var sentenceIDs: [Int: String] = [:]
+        let sentences = try response.sentences.enumerated().map { index, sentence in
+            guard (0 ..< ResponseLimit.maximumSentences).contains(sentence.position),
+                  sentenceIDs[sentence.position] == nil
+            else { throw LearningMaterialGenerationServiceError(category: .invalidStructuredResponse) }
+            let parsed = try validatedSentenceAnalysis(sentence, index: index)
+            sentenceIDs[sentence.position] = parsed.id
+            return parsed
+        }
         return try LearningMaterialAnalysis(
             status: .fresh,
             sourceTextHash: "",
-            sentences: response.sentences.enumerated().map { index, sentence in
-                try validatedSentenceAnalysis(sentence, index: index)
-            },
+            sentences: sentences,
             memoryCandidates: response.memoryCandidates.enumerated().map { index, candidate in
-                try validatedMemoryCandidate(candidate, index: index, sentences: response.sentences)
+                try validatedMemoryCandidate(candidate, index: index, sentenceIDs: sentenceIDs)
             },
             practiceCandidates: response.practiceCandidates.enumerated().map { index, candidate in
-                try validatedPracticeCandidate(candidate, index: index, sentences: response.sentences)
+                try validatedPracticeCandidate(candidate, index: index, sentenceIDs: sentenceIDs)
             }
         )
     }
@@ -574,7 +581,7 @@ private extension LearningMaterialGenerationService {
     func validatedMemoryCandidate(
         _ candidate: MemoryCandidateResponse,
         index: Int,
-        sentences: [SentenceResponse]
+        sentenceIDs: [Int: String]
     ) throws -> LearningMemoryCandidate {
         guard let kind = LearningMemoryCandidate.Kind(rawValue: candidate.kind),
               let difficulty = LearningMemoryCandidate.Difficulty(rawValue: candidate.difficulty),
@@ -585,9 +592,9 @@ private extension LearningMaterialGenerationService {
         else {
             throw LearningMaterialGenerationServiceError(category: .invalidStructuredResponse)
         }
-        return LearningMemoryCandidate(
+        return try LearningMemoryCandidate(
             id: "memory-\(index)",
-            sentenceID: sentenceID(for: candidate.sentencePosition, in: sentences),
+            sentenceID: sentenceID(for: candidate.sentencePosition, in: sentenceIDs),
             kind: kind,
             text: candidate.text,
             explanationNative: candidate.explanationNative,
@@ -600,7 +607,7 @@ private extension LearningMaterialGenerationService {
     func validatedPracticeCandidate(
         _ candidate: PracticeCandidateResponse,
         index: Int,
-        sentences: [SentenceResponse]
+        sentenceIDs: [Int: String]
     ) throws -> LearningPracticeCandidate {
         guard let kind = LearningPracticeCandidate.Kind(rawValue: candidate.kind),
               isWithinLimit(candidate.titleNative, maximumLength: ResponseLimit.maximumTitleLength),
@@ -609,9 +616,9 @@ private extension LearningMaterialGenerationService {
         else {
             throw LearningMaterialGenerationServiceError(category: .invalidStructuredResponse)
         }
-        return LearningPracticeCandidate(
+        return try LearningPracticeCandidate(
             id: "practice-\(index)",
-            sentenceID: sentenceID(for: candidate.sentencePosition, in: sentences),
+            sentenceID: sentenceID(for: candidate.sentencePosition, in: sentenceIDs),
             kind: kind,
             title: candidate.titleNative,
             promptText: candidate.promptText,
@@ -619,13 +626,12 @@ private extension LearningMaterialGenerationService {
         )
     }
 
-    func sentenceID(for position: Int?, in sentences: [SentenceResponse]) -> String? {
-        guard let position,
-              let index = sentences.firstIndex(where: { $0.position == position })
-        else {
-            return nil
+    func sentenceID(for position: Int?, in sentenceIDs: [Int: String]) throws -> String? {
+        guard let position else { return nil }
+        guard let id = sentenceIDs[position] else {
+            throw LearningMaterialGenerationServiceError(category: .invalidStructuredResponse)
         }
-        return "sentence-\(index)"
+        return id
     }
 
     func serviceError(for error: AIProviderProbeHTTPClientError) -> LearningMaterialGenerationServiceError {

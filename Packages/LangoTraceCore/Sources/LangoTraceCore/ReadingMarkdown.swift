@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 public struct ReadingMarkdownDocument: Equatable, Sendable {
@@ -46,101 +47,22 @@ public enum ReadingInlineRunKind: Equatable, Hashable, Sendable {
 public enum ReadingMarkdownParser {
     public static func parse(_ markdown: String, sourceFormat: ReadingSourceFormat) -> ReadingMarkdownDocument {
         var blocks: [ReadingMarkdownBlock] = []
-        var currentIndex = markdown.startIndex
-        var blockCounter = 0
-        var codeFenceLanguage: String?
-        var codeFenceStart: String.Index?
-        var codeLines: [String] = []
         var plainTextParts: [String] = []
-
-        func appendBlock(
-            kind: ReadingMarkdownBlockKind,
-            text: String,
-            sourceRange: Range<String.Index>?,
-            inlineRuns: [ReadingInlineRun]? = nil
-        ) {
-            blockCounter += 1
-            let convertedRange = sourceRange.map { TextUnitRange($0, in: markdown) }
-            let blockRuns = inlineRuns ?? parseInlineRuns(text, baseRange: convertedRange)
+        scanBlocks(in: markdown, check: {}, emit: { kind, text, range, style in
+            let runs: [ReadingInlineRun] = switch style {
+            case .empty: []
+            case .literal: [ReadingInlineRun(kind: .plain, text: text, sourceRange: range)]
+            case .formatted: parseInlineRuns(text, baseRange: range)
+            }
             blocks.append(ReadingMarkdownBlock(
-                id: "block-\(blockCounter)",
+                id: "block-\(blocks.count + 1)",
                 kind: kind,
                 text: text,
-                inlineRuns: blockRuns,
-                sourceRange: convertedRange
+                inlineRuns: runs,
+                sourceRange: range
             ))
-            if !text.isEmpty {
-                plainTextParts.append(text)
-            }
-        }
-
-        // Split on "\n", "\r\n", and lone "\r" so CRLF documents keep their line structure.
-        // "\r\n" is a single grapheme cluster, so each separator is exactly one Character and
-        // all source ranges keep pointing into the original input string.
-        for rawLine in markdown.split(omittingEmptySubsequences: false, whereSeparator: isLineBreak) {
-            let lineStart = currentIndex
-            let lineEnd = markdown.index(lineStart, offsetBy: rawLine.count)
-            let nextIndex = lineEnd < markdown.endIndex ? markdown.index(after: lineEnd) : lineEnd
-            defer { currentIndex = nextIndex }
-
-            let line = String(rawLine)
-            let range = lineStart ..< lineEnd
-
-            if let start = codeFenceStart {
-                if line.hasPrefix("```") {
-                    let codeText = codeLines.joined(separator: "\n")
-                    appendBlock(
-                        kind: .codeBlock(language: codeFenceLanguage),
-                        text: codeText,
-                        sourceRange: start ..< lineEnd,
-                        inlineRuns: [ReadingInlineRun(kind: .plain, text: codeText, sourceRange: TextUnitRange(start ..< lineEnd, in: markdown))]
-                    )
-                    codeFenceStart = nil
-                    codeFenceLanguage = nil
-                    codeLines = []
-                } else {
-                    codeLines.append(line)
-                }
-                continue
-            }
-
-            if line.hasPrefix("```") {
-                codeFenceStart = lineStart
-                let language = line.dropFirst(3).trimmingCharacters(in: .whitespacesAndNewlines)
-                codeFenceLanguage = language.isEmpty ? nil : language
-                continue
-            }
-
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            guard !trimmed.isEmpty else {
-                continue
-            }
-
-            if trimmed == "---" || trimmed == "***" {
-                appendBlock(kind: .horizontalRule, text: "", sourceRange: range, inlineRuns: [])
-            } else if trimmed.hasPrefix("#") {
-                let level = min(trimmed.prefix { $0 == "#" }.count, 6)
-                let text = trimmed.dropFirst(level).trimmingCharacters(in: .whitespaces)
-                appendBlock(kind: .heading(level: level), text: text, sourceRange: range)
-            } else if trimmed.hasPrefix(">") {
-                let text = trimmed.dropFirst().trimmingCharacters(in: .whitespaces)
-                appendBlock(kind: .blockquote, text: text, sourceRange: range)
-            } else if isOrderedListLine(trimmed) {
-                appendBlock(kind: .orderedList, text: stripOrderedMarker(trimmed), sourceRange: range)
-            } else if trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") {
-                appendBlock(kind: .unorderedList, text: String(trimmed.dropFirst(2)), sourceRange: range)
-            } else if trimmed.hasPrefix("<"), trimmed.contains(">") {
-                appendBlock(kind: .unsupported, text: stripSimpleHTML(trimmed), sourceRange: range)
-            } else {
-                appendBlock(kind: .paragraph, text: line, sourceRange: range)
-            }
-        }
-
-        if let start = codeFenceStart {
-            let codeText = codeLines.joined(separator: "\n")
-            appendBlock(kind: .codeBlock(language: codeFenceLanguage), text: codeText, sourceRange: start ..< markdown.endIndex)
-        }
-
+            if !text.isEmpty { plainTextParts.append(text) }
+        })
         return ReadingMarkdownDocument(
             sourceFormat: sourceFormat,
             blocks: blocks,
@@ -148,12 +70,91 @@ public enum ReadingMarkdownParser {
         )
     }
 
-    private static func isLineBreak(_ character: Character) -> Bool {
-        character == "\n" || character == "\r\n" || character == "\r"
+    /// Visits structure in display order without materializing inline runs or
+    /// a second, joined document. A failed write stops parsing immediately.
+    public static func forEachBlock(
+        in source: String,
+        _ visit: (ReadingMarkdownBlockKind, String, TextUnitRange) throws -> Void
+    ) throws {
+        try scanBlocks(in: source, check: Task<Never, Never>.checkCancellation) { kind, text, range, _ in
+            try visit(kind, text, range)
+        }
+        try Task.checkCancellation()
+    }
+
+    private enum InlineStyle { case empty, literal, formatted }
+
+    private static func scanBlocks(
+        in source: String,
+        check: () throws -> Void,
+        emit: (ReadingMarkdownBlockKind, String, TextUnitRange, InlineStyle) throws -> Void
+    ) rethrows {
+        var fenceStart: Int?
+        var language: String?
+        var code = ""
+        var hasCodeLine = false
+        try ReadingMarkdownLines.scan(source, check: check) { line, range in
+            try check()
+            if let start = fenceStart {
+                if line.hasPrefix("```") {
+                    let span = TextUnitRange(lowerBound: start, upperBound: range.upperBound)
+                    try emit(.codeBlock(language: language), code, span, .literal)
+                    fenceStart = nil
+                    code = ""
+                    hasCodeLine = false
+                } else {
+                    if hasCodeLine { code.append("\n") }
+                    code.append(line)
+                    hasCodeLine = true
+                }
+                return
+            }
+
+            if line.hasPrefix("```") {
+                fenceStart = range.lowerBound
+                let tag = line.dropFirst(3).trimmingCharacters(in: .whitespacesAndNewlines)
+                language = tag.isEmpty ? nil : tag
+                return
+            }
+
+            try emitLine(line, range: range, emit: emit)
+        }
+
+        if let start = fenceStart {
+            let span = TextUnitRange(lowerBound: start, upperBound: source.utf16.count)
+            try emit(.codeBlock(language: language), code, span, .formatted)
+        }
+    }
+
+    private static func emitLine(
+        _ line: String,
+        range: TextUnitRange,
+        emit: (ReadingMarkdownBlockKind, String, TextUnitRange, InlineStyle) throws -> Void
+    ) rethrows {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return }
+        if trimmed == "---" || trimmed == "***" {
+            try emit(.horizontalRule, "", range, .empty)
+        } else if trimmed.hasPrefix("#") {
+            let level = trimmed.prefix(6).prefix { $0 == "#" }.count
+            let text = trimmed.dropFirst(level).trimmingCharacters(in: .whitespaces)
+            try emit(.heading(level: level), text, range, .formatted)
+        } else if trimmed.hasPrefix(">") {
+            let text = trimmed.dropFirst().trimmingCharacters(in: .whitespaces)
+            try emit(.blockquote, text, range, .formatted)
+        } else if isOrderedListLine(trimmed) {
+            try emit(.orderedList, stripOrderedMarker(trimmed), range, .formatted)
+        } else if trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") {
+            try emit(.unorderedList, String(trimmed.dropFirst(2)), range, .formatted)
+        } else if trimmed.hasPrefix("<"), trimmed.contains(">") {
+            try emit(.unsupported, stripSimpleHTML(trimmed), range, .formatted)
+        } else {
+            try emit(.paragraph, line, range, .formatted)
+        }
     }
 
     private static func isOrderedListLine(_ line: String) -> Bool {
-        guard let dot = line.firstIndex(of: "."), !line[..<dot].isEmpty else {
+        guard line.first?.isNumber == true, let dot = line.firstIndex(of: ".") else {
             return false
         }
         return line[..<dot].allSatisfy(\.isNumber)
@@ -192,6 +193,19 @@ public enum ReadingMarkdownParser {
         baseRange: TextUnitRange?
     ) -> [ReadingInlineRun] {
         var runs = [ReadingInlineRun(kind: .plain, text: text, sourceRange: baseRange)]
+
+        // A long ASCII paragraph with no possible opening delimiter needs
+        // no canonical string searches. Keep Unicode matching unchanged.
+        if text.utf8.count >= 1024, text.utf8.count == text.utf16.count {
+            var copy = text
+            let plain = copy.withUTF8 { bytes in
+                guard let start = bytes.baseAddress else { return true }
+                return memchr(start, 42, bytes.count) == nil // *
+                    && memchr(start, 96, bytes.count) == nil // backtick
+                    && memchr(start, 91, bytes.count) == nil // [
+            }
+            if plain { return runs }
+        }
 
         func appendDelimited(_ delimiter: String, kind: ReadingInlineRunKind) {
             var searchStart = text.startIndex

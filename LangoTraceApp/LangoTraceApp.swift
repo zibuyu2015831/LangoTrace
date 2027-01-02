@@ -63,9 +63,16 @@ struct LangoTraceApp: App {
     @SceneBuilder
     private var mainWindowScene: some Scene {
         #if os(macOS)
+            let session = bootstrapState.session
+            let needsSetupSize = session?.phase != .main || session?.currentLanguageSpace == nil
             WindowGroup {
                 rootContent
+                    .frame(
+                        minWidth: needsSetupSize ? 1100 : nil,
+                        minHeight: needsSetupSize ? 720 : nil
+                    )
             }
+            .defaultSize(width: 1200, height: 760)
             .windowResizability(.contentSize)
             .commands {
                 LangoTraceCommands()
@@ -92,6 +99,20 @@ struct LangoTraceApp: App {
         .task {
             await ensureBootstrap()
         }
+    }
+
+    static let learningMaterialPromptPresetOptions = LearningMaterialGenerationStyle.allCases.map { style in
+        let name = switch style {
+        case .natural: "natural"
+        case .simple: "simple"
+        case .spoken: "spoken"
+        case .formal: "formal"
+        }
+        return LearningMaterialPromptPresetOption(
+            id: style.rawValue,
+            titleKey: "promptPreset.learningMaterial.\(name).title",
+            summaryKey: "promptPreset.learningMaterial.\(name).summary"
+        )
     }
 
     private func readyRootContent(environment: AppEnvironment, session: AppSessionState) -> some View {
@@ -134,6 +155,8 @@ struct LangoTraceApp: App {
             }
         )
         .environment(\.locale, Locale(identifier: resolvedInterfaceLanguageCode))
+        .environment(\.promptPresetPreferenceRepository, environment.promptPresetPreferenceRepository)
+        .environment(\.learningMaterialPromptPresetOptions, Self.learningMaterialPromptPresetOptions)
         .environment(\.aiProviderSettingsActions, environment.aiProviderSettingsActions)
         .environment(\.photoDisplayActions, environment.photoDisplayActions)
         .environment(\.aiRequestPreviewActions, environment.aiRequestPreviewActions)
@@ -193,6 +216,8 @@ struct LangoTraceApp: App {
             }
         )
         .environment(\.locale, Locale(identifier: resolvedInterfaceLanguageCode))
+        .environment(\.promptPresetPreferenceRepository, environment.promptPresetPreferenceRepository)
+        .environment(\.learningMaterialPromptPresetOptions, Self.learningMaterialPromptPresetOptions)
         .environment(\.aiProviderSettingsActions, environment.aiProviderSettingsActions)
         .environment(\.aiRequestPreviewActions, environment.aiRequestPreviewActions)
         .environment(\.aiRequestLogActions, environment.aiRequestLogActions)

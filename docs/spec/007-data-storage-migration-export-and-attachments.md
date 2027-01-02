@@ -93,16 +93,19 @@
 - `language_spaces`：稳定 `id` 主键、母语、目标语言、水平、展示名、规范化展示名、创建/更新/最近打开/软删除时间。
 - `app_state`：本设备当前空间状态，例如 `current_language_space_id`。该状态用于启动恢复和本机最近上下文，不等同于未来默认跨设备同步对象。
 - 数据库位置：App 私有容器的 `Application Support/LangoTrace/LangoTrace.sqlite`。
+- 语言空间正式名称、空间标识符与生成偏好 ID 不允许 U+0000。创建、修改和查重不得用截断后的名称。列出记录和候选、搜索与索引维护不能用异常空间 ID 命中前缀空间。
+- 生成偏好保存和清除在同一写事务确认空间仍活跃。软删除保留原偏好供恢复，物理删除按外键级联。读取时须在解码前检查库中预设 ID 的完整性，异常值不能按前缀执行。预设目录仍由 AI 层校验。
 - 删除语义：首版为 soft delete，active 查询、当前空间候选和同名提示排除 deleted 空间；真实 Entry、附件、导出和隐私删除仍需后续任务定义级联行为。
 - 学习内容：`entries` 采用 soft delete，并允许在详情页更新 Entry body；该更新只修改 `entries.body` / `updated_at`，不得自动修改或删除派生 `learning_materials`。`learning_materials` 支持 current material 唯一约束、生成时的 `source_entry_body_hash`、学习文本编辑后的 analysis stale 状态、重新分析替换 analysis 和候选内容；memory / practice candidates 的 active 查询必须受 Entry 与 current material 删除状态约束。
 - Operation 摘要：`learning_material_operations` 采用单行 operation 摘要语义，同一 `operation_id` 只保留一行状态，记录 started / succeeded / failed / cancelled、Prompt id / version、Provider / model 非敏感元数据、长度分桶和失败分类，不记录原文、学习文本、Prompt 全文、请求体、响应体、API Key 或 Authorization header。
-- Reading 主数据：`reading_documents` 必须按 `space_id` 隔离，记录 stable id、title、source kind / format、adapter id/version、body storage kind、inline body 或未来 managed file artifact id、body hash、content revision、structure version、target language code、import status、library status、soft delete / restore 时间和 last opened 时间。`reading_document_search_index` 是可重建索引；collection / tag、import batch / item、lifecycle event、position、source anchor 和 AI explanation operation summary 必须继续保持 space scope，不保存外部绝对路径、完整 AI 请求体、完整响应体或 API Key。`reading_explanation_cache.result_json` 以明文 JSON 存储解析后的解释结果，属于本机可重建派生缓存：不进入导出、不同步、可随时从 AI Provider 重新生成而不丢失用户主数据；清理缓存不影响用户可见的学习状态。
+- Reading 主数据：`reading_documents` 必须按 `space_id` 隔离，记录 stable id、title、source kind / format、adapter id/version、body storage kind、inline body 或未来 managed file artifact id、body hash、content revision、structure version、target language code、import status、library status、soft delete / restore 时间和 last opened 时间。`reading_document_search_index` 是可重建索引；collection / tag、import batch / item、lifecycle event、position、source anchor 和 AI explanation operation summary 必须继续保持 space scope，不保存外部绝对路径、完整 AI 请求体、完整响应体或 API Key。 `reading_explanation_cache` 的插入、读取和清理还必须通过文档与有效 language space 的归属检查，失效空间只能保留不可见的可重建行。`reading_explanation_cache.result_json` 以明文 JSON 存储解析后的解释结果，属于本机可重建派生缓存：不进入导出、不同步、可随时从 AI Provider 重新生成而不丢失用户主数据；清理缓存不影响用户可见的学习状态。
 - 本地 preflight 阻断也可以写入 failed operation 摘要，典型分类包括 `contentEmpty`、`contentTooLong` 和 `operationInProgress`；这些摘要不得暗示已经发送 Provider 请求。
 - 媒体派生资产：`media_artifacts` 记录 language space、owner、artifact type、derivation kind / key hash、相对文件路径、MIME、byte size、duration、content hash、created / last accessed、invalidated / delete_after、`file_state` 和 backup / sync / export policy；`file_state = pending` 的 metadata 不得被 lookup 当作 ready cache hit，文件 move 与校验完成后才能转为 `ready`。`derivation_kind` CHECK 必须允许已落地的 `ttsAudio` 和 `practiceRecording`；旧库 schema 漂移不得要求用户清空容器，而应通过迁移修复。`tts_audio_artifacts` 记录 TTS 专属 sentence source、entry / learning material / temporary operation source、文本 hash、target language、provider profile、endpoint、voice profile、adapter、model、voice hash、format、speed / pitch / volume、instructions hash、provider parameters hash 和 configuration fingerprint。`practice_recording_artifacts` 记录练习录音 typed metadata，包括 session、recording、attempt、target text hash、target language、recording format、sample rate、channel count、duration 和 content hash。`GRDBMediaArtifactRepository` 只管 metadata；`LocalMediaArtifactFileStore` 只管 App 管理的 `MediaArtifacts` 文件目录、staging、原子 move、hash、删除和 staging 清理；`LocalMediaArtifactStore` facade 统一编排 metadata、文件和 Core 校验 / 录音提交 seam，metadata / 文件不一致时必须精确失效当前 artifact，不得按 owner 扩大失效同源其他缓存。
 
 ## 4. 强制规则
 
 - 每条 Entry、Rendering、PracticeSession 和 MemoryItem 必须归属一个 Language Space。
+- 练习会话的文本快照、听写和回译的作答与参考原文、实际保存的听写差异不能含 U+0000。异常作答不得生成记录、占用编号或更新进度。练习仓储及进度查询不能用含 U+0000 的会话、空间、材料或录音 ID 匹配前缀对象。回译仍不保存对错判断与收听计数。
 - 缺少语言空间上下文时，任何真实写入路由都不得创建主数据。
 - 新增主数据对象、导入入口、资料库页面或对象详情页时，任务方案必须显式判断该对象属于用户主数据、派生数据、配置对象还是运行期记录，并写明对应生命周期；若对象属于用户主数据，默认必须设计完整 CRUD，除非在方案中明确记录当前阶段暂缓的项、原因和后续入口。
 - Language Space、Entry、Repository、迁移、导出、删除、恢复和启动恢复属于数据基础设施。一旦进入真实持久化实现，不得只实现单对象或单语言空间的临时版本作为可交付基础设施；可以在 UI 上暂时只开放创建第一个空间，但底层 schema、repository 协议、迁移测试和删除/导出边界必须按多语言空间、可扩展主数据模型建设。
@@ -112,6 +115,9 @@
 - 附件不得散落在临时目录中成为事实主存储；必须通过附件 manifest 或数据库引用关联到主数据。
 - 媒体派生资产不得散落在临时目录、SwiftUI 私有状态或不可索引文件名规则中成为事实主存储；必须通过 GRDB / SQLite metadata 或等价 repository 引用文件，并定义 owner、artifact type、derivation key、相对路径、byte size、duration、created / last accessed、失效、清理、backup policy、sync policy 和 export policy。
 - 可重建但隐私敏感的媒体派生资产，例如 TTS 音频，默认不是用户主数据，也不是普通系统缓存；第一阶段应使用 App 管理目录，默认 local only、excluded from system backup、excluded by default from export，后续同步、备份或导出必须单独设计 manifest、加密、删除传播和恢复策略。
+- 跟读录音的序号须避开同会话中仍占号的所有尝试。预约校验会话、空间、目标句和录音标识。文件移动不得覆盖现存文件。媒体与录音两处 ready 状态须按同一预约在同一数据库事务内提交，更新失败或归属已变化时回滚。文件操作另行补偿。仅一侧 ready、已失效或归属不符的录音不得用于回放或新完成操作。
+- 跟读中断恢复仅在重新进入对应有效会话时检查本进程首次装配练习前的未完成预约。必须能核对原录音、归属、目标句、正式或约定暂存路径、大小和实际内容哈希。不得覆盖已有文件、自动完成练习或把无预约的文件当成用户录音。普通暂存清理须保护有未失效 pending 录音引用的暂存文件。
+- 普通媒体清理仅选择可重建的 TTS 缓存和照片缩略图。原图不得按缺失音频扩展、失效、过期或容量不足清除，原图元数据也不得由通用接口删除。回收缩略图时解除对应附件的缩略图引用，保留原图。限定空间、归属或类型的请求不得清空无归属的暂存文件。含 U+0000 的媒体编号与作用域参数必须在执行前拒绝。
 - 被练习完成态引用的用户录音不是可重建缓存，必须按练习证据处理。普通 LRU、TTS cache cleanup 或派生缓存清理不得静默删除 `practice_sessions.completed_recording_id` 引用的 recording artifact；文件缺失或 hash mismatch 时应保留 completed session，并把 playback source 标为 unavailable / missing。
 - 媒体资产扩展必须采用通用主表加 typed metadata extension table 的形态。TTS typed metadata 属于 `tts_audio_artifacts`；练习录音不得复用 TTS key、TTS extension table 或 TTS 专属 commit method 承载用户录音。
 - 删除主数据时必须定义附件、派生索引、AI 请求元数据和同步 tombstone 的处理方式。
@@ -132,9 +138,11 @@
 - 真实 AI 输出保存为新对象或新版本，不覆盖用户原始 Entry。
 - 练习结果和记忆提取应保留来源引用，用户可以回到原始 Entry 和 Rendering。
 - 学习材料生成成功时，LearningMaterial、analysis、candidate 和 succeeded operation 摘要必须在同一数据库写事务内落库；started、failed 和 cancelled operation 记录不得长时间持有写事务等待网络请求。
+- 生成或重新分析完成时，App 将发起请求使用的原文或学习文本传回材料仓储。写事务核对空间仍活跃、记录归属、操作种类与状态、当前材料及请求正文。正文按发起时的规则去除首尾空白后逐字节比较。已取消、重复、目标已变或文本不匹配的响应不得替换材料、句子或候选，亦不得将旧结果标为新鲜。已提交成功的结果不因迟到的取消而回退。请求快照不额外落库。
 - 学习材料生成落库时必须基于同一事务中读取的 active Entry body 写入 `source_entry_body_hash`，用于后续判断 material 是否基于旧原文；该字段不得由 AI 响应提供。
 - 用户编辑 Entry body 只更新原始 Entry，不自动发送 Provider 请求，不自动把 `analysis_status` 标为 stale。UI / Store 通过当前 Entry body hash 与 current material 的 `source_entry_body_hash` 比较展示“基于旧记录”，并由用户显式触发重新生成。
 - 用户编辑 learning text 只能更新派生 LearningMaterial，不得修改原始 Entry 正文；重新分析只能替换当前 material 的 analysis 和候选内容，不得重新生成 learning text。
+- 修改说明属于最初生成的材料版本。重新分析不删除、不重写修改说明，保留其 ID、顺序与时间。仓储写入前检查文本、内部 ID 和引用的完整性。记忆与练习候选关联的句子必须出自当前分析，不能仅依据拼接后的外键存在就认定归属。
 - 普通导出未来可以包含 Entry、LearningMaterial、句子分析、修改说明和候选项；可恢复备份可以包含稳定 ID、soft delete、current version 和非敏感 Prompt / Provider 元数据；两者都不得包含 API Key、完整请求头、完整请求体、完整响应体、完整 system / user prompt 或诊断日志中的敏感字段。
 
 ## 6. 验证要求
@@ -162,6 +170,31 @@
 - 如果用户取消、失败或重复触发，数据是否会重复、丢失或悬挂？
 
 ## 8. 变更记录
+
+- 2027-01-02 更新附件目录包处理。Data 层暂存要求明确预期空间，依清单复制照片原图和练习录音，核对实际字节数和 SHA-256。源目录、清单和包内附件路径不得使用符号链接。暂存目录排除系统备份。导出与暂存仅在写入完成后排他发布，失败只清理自建的私有工作目录。此规则取代下方直接清理目标目录的旧实现。暂存不恢复数据库关系。
+
+- 2027-01-02：补充阅读解释缓存的有效空间边界。缓存仓储在写入时核对文档和有效 language space，在按锚点、句子和句子标记读取时过滤失效空间，删除和过期清理也不会触碰失效空间的缓存行。
+- 2027-01-02：补充练习投影的有效空间边界。练习会话、录音序号、可用录音、听写和回译作答查询都会核对所属 language space 仍然有效。空间删除后隐藏练习投影并保留历史行，条目删除后继续保留会话快照语义。
+- 2027-01-02：补充 pending 练习录音暂存清理的有效空间边界。全局暂存清理只保留仍属于有效 language space、所属练习会话未软删除且录音未失效的 pending 录音，已删除空间或已删除会话的预约不再阻止孤立 staging 文件回收。
+- 2027-01-02：将 pending 练习录音暂存保护对齐中断恢复资格。已删除记录、非 current 学习材料和其他无法通过恢复器归属校验的预约不再阻止 staging 文件回收。
+
+
+- 2027-01-02：补充媒体派生资产的有效空间边界。TTS artifact 的 reservation、lookup、清理和失效操作会核对 language space 仍然有效。已删除空间不再命中缓存、创建新 reservation、进入清理候选或被批量失效，练习录音继续沿用会话归属校验。
+
+
+- 2027-01-02：附件 manifest 校验支持调用方传入可选总字节数上限。校验在读取附件前以溢出安全的 Int64 累加检查声明总量，超限或溢出立即停止。默认不设总上限，真实导入流程仍需结合磁盘空间和单文件策略。
+- 2027-01-02：附件 manifest 校验支持调用方传入可选单文件字节数上限。校验在读取附件前拒绝声明大小超限的文件，默认不设单文件上限，实际字节数和哈希仍需继续校验。
+- 2027-01-02：附件导出拒绝覆盖已有目标目录，并在本轮失败时清理新建的整个导出目录，避免留下半成品附件和 manifest。ZIP、加密和导入恢复仍未实现。
+- 2027-01-02：阅读库摘要与筛选只展示同空间且未删除的标签和集合。解释缓存允许同一文档、锚点和模式更新，禁止冲突主键覆盖其他缓存。查词事件写入及软删除拒绝含空字符的标识和内容。
+- 2027-01-02：附件目录导出复核有效记录、原图所有者、会话和录音的同空间归属。排除软删除记录、已删除会话及失效录音。源文件逐层拒绝符号链接，限长复制并核对数据库中的 SHA-256，发生变更则中止发布。
+- 2027-01-02：附件导出器增加默认 1 MiB 的 manifest 编码大小上限，支持调用方调整，超限或非正配置会在目标目录完成前失败并清理本轮输出。当前仍未实现流式 manifest 编码。
+- 2027-01-02：附件导出在复制前预检目标卷容量，以候选附件声明总量加 manifest 上限作为最低需求，容量不足或不可读取时提前失败。容量检查支持注入读取器用于测试，仍不替代检查后的失败清理。
+- 2027-01-02：附件导出 manifest 改为分块写入 `.partial` 文件，逐块检查取消和 1 MiB 上限，成功后原子移动，避免一次性生成完整 manifest `Data`。
+- 2027-01-02：为附件 manifest 校验增加默认 1 MiB 字节上限。校验在 JSON 解码前按受控块读取并支持取消，避免异常大或持续增长的 manifest 占用无界内存。附件内容大小和总包大小仍需在导入恢复方案中单独定义。
+- 2027-01-02：新增附件目录包只读校验。`MediaArtifactAttachmentPackageValidator` 在恢复或导入前检查 manifest 版本、空间、重复项、路径边界、普通文件、字节数和 SHA-256，发现篡改、缺失或不匹配时停止且不写入。导出器同步拒绝不安全 artifact ID，避免由数据库值生成越界路径。
+- 2027-01-02：落地附件导出基础切片。`MediaArtifactAttachmentExporter` 只从有效语言空间导出 ready 且未失效的照片原图、跟读录音和听写录音，以 artifact ID 和受控扩展名写入 `attachments/`，并生成包含 MIME、字节数和 SHA-256 的 JSON manifest。缩略图、TTS、凭证、日志和派生缓存继续排除。该切片不包含 ZIP、加密、导入或恢复覆盖，后续可恢复备份需另行定义版本、加密、删除传播和空间映射。
+- 2027-01-02：补充照片附件有效空间边界。`GRDBEntryPhotoAttachmentRepository` 的插入、列表、显示路径和缩略图更新会在同一数据库连接核对 entry 与有效语言空间，拒绝跨空间、空字符和已删除空间访问。`PhotoImportPipeline` 在文件 staging 前和 metadata 写事务内双重核对 entry 归属，避免直接 SQL 写入绕过仓储边界。
+
 
 - 2026-06-17：补充照片附件旧库修复和导入失败补偿事实。原因：运行态发现旧 v17 / v19 数据可能存在缺失 `entry_photo_attachments` 表或已有 `entryPhotoOriginal` media artifact metadata 但缺 attachment row 的漂移状态；新增 `v19_ensure_entry_photo_attachments` 和 `v20_backfill_entry_photo_attachments_from_media_artifacts` repair migration。`PhotoImportPipeline` 在 metadata 事务失败时必须清理已 move 到永久目录的 original / thumbnail 文件，避免继续产生无 metadata / attachment 的孤立照片文件；只有文件、没有 `media_artifacts` metadata 的历史孤立文件不得按文件名或时间猜测绑定回 entry。影响范围：AppDatabase migration、PhotoImportPipeline failure compensation、照片详情缺失态和后续故障排查。是否需要 ADR：否，属于既有 SQLite / GRDB、本地优先和照片主资产边界的实施修正。
 - 2026-06-17：新增照片附件基础设施落地事实。原因：E2（feature-entry-photo-attachment-and-photo-writing）已完成 `entry_photo_attachments` 表（v17 migration）、`entryPhotoOriginal` / `entryPhotoThumbnail` artifact type 扩展、`GRDBEntryPhotoAttachmentRepository`、`PhotoImportPipeline`（EXIF GPS 剥离、缩略图、原子写入）和 `PhotoDisplayActions` 环境值。原始照片是用户主资产（`delete_after = NULL`，不进入 LRU），缩略图是可重建派生资产，两者均默认 local-only、excluded from backup、excluded from export；照片字节绝对不发送 AI Provider。实现地图已更新至 `docs/spec/media-artifacts/impl.md`。影响范围：media_artifacts schema、entry_photo_attachments schema、Data / Core / UI package、AppEnvironment 装配和后续删除 / 同步 / 导出边界。是否需要 ADR：否，沿用本地优先和用户自带 Provider；若未来引入照片同步或默认备份，再评估 ADR。
@@ -201,6 +234,7 @@ E7 落地 `memory_items` 作为用户主数据（§3.1.1），归属语言空间
 - migration `v26_create_memory_item_infrastructure`：`memory_items`（space_id NOT NULL、entry_id ON DELETE SET NULL 使沉淀项在来源记录删除后仍存活、source_kind='candidate'、kind CHECK('wordPhrase','sentence')、difficulty、created_at、soft_deleted_at）+ E8 复习生命周期列（review_state CHECK('new','scheduled','mastered')、review_rung、review_due_at、last_reviewed_at、review_count、mastered_at），候选去重 partial unique index `(space_id, source_candidate_id)`。
 - 记忆库分页接口按有效空间和全部或已掌握筛选读取。按创建时间和 ID 倒序，续页携带原始数据库时间和 ID，每页不超过 50 张。首次读取在同一事务内额外查询当前空间的指定搜索命中，后续页排除该项。查询条件改变需重读首批。分页不会固定长期数据库快照，晚于锚点的新卡下次刷新显示。
 - 记录候选列表和单条加入记忆共用 `ActiveMemoryCandidateQuery`，要求当前有效空间、记录和未删除的当前材料相互匹配。写入事务重新检查来源。已软删除卡片仍占用来源键，不再提供该候选，不自动恢复。有效来源重复点击返回已有卡片。
+- 学习列表与独立练习进度只读有效空间。记忆卡片列表、分页、到期队列、统计和复习提交也先在同一数据库连接核对空间，异常空间标识不能按前缀命中。复习写回比较完整卡片快照，语伴无记录来源仍允许显式沉淀。异步快照先在同一事务核对空间，异常标识、缺失和软删除均返回空内容及静态设置。同步记录列表保留异常标识报错。练习和记忆候选须与当前材料、记录、空间匹配。若有句子引用，句子须属于同一材料。加入标记和候选沉淀复用记忆候选条件，已保存的独立快照保留。
 - 每次写入分析结果都给记忆候选分配新的批次标识。模型输出的位置序号仅在批内有效。同一材料重新分析后，旧操作不能写入新候选，新候选也不会继承原卡的已加入标记。原卡保持独立，即使相同文本再次出现也不会自动合并。
 - 语伴批量沉淀只接收点击时展示的候选 ID。按有效语言空间在一次事务内读取来源并创建记忆快照。已有来源的记忆和复习进度保持不变。批量操作跳过已软删除的记忆。任一来源缺失、空间不符或插入失败均不可提交部分结果。消息来源被删后，合法的独立候选仍可加入。
 - 主数据 vs 派生：沉淀项是**快照**（text/note/example 从候选拷贝），与 `memory_candidates`（派生、reanalysis 时 CASCADE 删除）解耦——候选重生成不影响已沉淀记忆。候选 5 kind→沉淀 2 kind 映射：word/phrase→wordPhrase、sentencePattern/grammarPoint/errorPattern→sentence。
@@ -234,17 +268,20 @@ E8 在 E7 `memory_items`（v26）的 review 列上落地本地固定间隔复习
 
 E10 Slice 1 落地本地明文导出/导入引擎（无新 migration，导出只读、导入仅跳过已有 ID）：
 
-- Core `ImportExport`：`PortableEntrySnapshot`/`PortableMemorySnapshot`/`ExportManifest`/`PortableExportPackage` + 确定性 SHA-256 payload checksum（按 id 排序，与行序无关）+ `formatVersion` 兼容门。
-- Data `GRDBLocalExportService`：`exportPackage(spaceID:)`/`exportPackageData` 导出 entries + deposited memory_items（用户主数据）；`preview`/`importPackage` verify-before-write（先校验受支持版本、校验和及内容，再同 ID 跳过合并）。明文开放格式，**无加密**——secrets 是排除而非保护（核心决策 9）；manifest `schemaVersion` 自动读取 `AppDatabase.currentSchemaVersion`，当前为 `v37`（informational），不会再与迁移头漂移。
+- Core `ImportExport`：`PortableEntrySnapshot`/`PortableMemorySnapshot`/`PortableReadingDocumentSnapshot`/`ExportManifest`/`PortableExportPackage` + 确定性 SHA-256 payload checksum（按 id 排序，与行序无关）+ `formatVersion` 兼容门。
+- Data `GRDBLocalExportService`：`exportPackage(spaceID:)`/`exportPackageData` 导出 entries、deposited memory_items 和 inline TXT / Markdown reading documents（用户主数据）；`preview`/`importPackage` verify-before-write（先校验受支持版本、校验和及内容，再同 ID 跳过合并）。明文开放格式，**无加密**——secrets 是排除而非保护（核心决策 9）；manifest `schemaVersion` 自动读取 `AppDatabase.currentSchemaVersion`（仅作版本记录），格式兼容性仍由 formatVersion 决定。
 - 排除保证（有测试断言导出 JSON 不含 keychain/secret/api_key）：凭证/Keychain 列、provider/TTS 配置、ai_request_logs 与 operation 摘要、search_index/向量/cache/tts artifacts 派生、app_state 设备本地。
-- **已落地的性能基础**：`GRDBLocalExportService.writeExportPackage` 在一个 `DatabaseReader.read` 快照内完成 checksum/count cursor pass 和 bounded JSON byte sink pass，保持 v1 checksum、manifest 和旧 Data API 兼容。
-- 接收文件字节的接口均检查所选格式、载荷校验和、清单计数、记录与记忆的空间归属、同类唯一 ID 和值域。空间、记录和记忆主键拒绝纯空白或含 NUL 的值。同类 ID 仍要求 Swift 字符串唯一，空间归属和来源引用还须按 SQLite 的 UTF-8 字节精确匹配。App 确认导入须绑定预览时的目标空间，写事务内复核空间有效，取消或中途失败回滚。导出仅保留本空间未删除来源，导入仅关联包内且目标空间有效的记录。来源已删除、包内缺失或 ID 被其他空间占用时，沉淀记忆独立保留。JSON 含私人正文，文件需妥善保管。
-- iPhone 设置、iPad 和 macOS 工作台共用原生文件面板。双向 32 MiB 上限防止全包 JSON 预览占用无界内存。确认前在只读快照内按类别统计新增和跳过数量，已软删除和被其他空间占用的 ID 均计为跳过，不展示冲突记录详情。无新增时不保留待确认文件且不执行写入。有新增时由面板持有一次性确认操作，绑定已校验的新增内容、已占用 ID、目标数据库、空间、模式和预估。跳过的正文与进度无需保留。确认不再接收文件或目标参数，不重新解码。等待期间不持有事务或全局缓存。确认开始即取走操作，失败后必须重新预览。App 的一次性确认在写事务中按表复核全部跳过的 ID 仍然存在，只对预计新增项尝试插入。旧冲突消失或有新的 ID 冲突时均回滚并要求重新预览，即使总数没变。此检查固定新增与跳过的 ID 集合，不锁定原有正文和来源状态。直接传字节的底层导入接口没有绑定预览，仅按传入的预计汇总量检查。空间不匹配拒绝导入，退出或取消清除内存状态。v1、v2 不包含附件、学习材料和复习进度。用这两种格式新导入的记忆按新项目进入复习。
-- **deferred**（见 `docs/architecture/notes/2026-06-18-export-backup-deferred-slices.md`）：附件文件打包、加密/口令备份包（依赖不存在的 KDF/安全存储）、其余主数据表（learning materials/reading/practice）导出和流式 import。
+- **已落地的性能基础**：`GRDBLocalExportService.writeExportPackage` 在一个 `DatabaseReader.read` 快照内完成 checksum/count cursor pass 和 bounded JSON byte sink pass，保持 v1 checksum、manifest 和旧 Data API 兼容。阅读文档按 Swift 字符串序导出。大集合仅对标识符和行号排序，按需取正文，行号不能离开当前快照。导出在交付各块前后检查取消。
+- 文件准备入口按需获取至多 64 KiB，按累计字节数执行上限，到达上限后再检查是否有额外字节。UTF-8 按顶层成员和完整对象分批解码，允许任意字段顺序，拒绝重复的顶层业务字段。缺失或为空值的阅读文档按空数组处理。UTF-16/32 在原始输入限额内整包转码，拒绝残缺码元。已有 Data 入口仍整包解码。确认只消费已校验模型，不能重读原文件。
+- 导入预览、准备与直接导入共用增量校验。解码完成后按记录、记忆、非空阅读文档的顺序逐项编码，沿用各类别内的 Swift ID 排序。已排序输入直接遍历，乱序输入仅排序索引。排序与逐项编码之间检查取消，取消原样传播，编码失败拒绝整包。解码、单对象编码与确认前持有的快照仍需内存，文件上限不变。
+- 接收文件字节的接口均检查所选格式、载荷校验和、清单计数、记录与记忆的空间归属、同类唯一 ID 和值域。空间、记录、记忆和阅读文档主键拒绝纯空白或含 NUL 的值。记录标题、场景、正文，卡片词句、备注、例句和来源 ID，以及阅读标题、正文和目标语言均不能含 U+0000。GRDB 绑定这些字符串可能只保留前缀，因此文件必须整包拒绝，不能替换字符或部分写入。相应本地新增、编辑、沉淀操作应在写入前检查。删除记录、卡片、阅读资料或语言空间、批量沉淀语伴候选时，在查找目标前检查标识符，避免误操作同名前缀对象。同类 ID 仍要求 Swift 字符串唯一，空间归属和来源引用还须按 SQLite 的 UTF-8 字节精确匹配。App 确认导入须绑定预览时的目标空间，写事务内复核空间有效，取消或中途失败回滚。导出仅保留本空间未删除来源，导入仅关联包内且目标空间有效的记录。来源已删除、包内缺失或 ID 被其他空间占用时，沉淀记忆独立保留。JSON 含私人正文，文件需妥善保管。
+- 文件面板在准备导出、读取校验和确认写入期间可请求取消。等待结束前不允许重复操作。取消成功后释放待确认内容和导出文件，恢复默认同空间模式。导入在提交前取消须回滚整个事务，若已提交则保留实际结果并刷新。系统保存阶段沿用原生面板的取消行为。
+- iPhone 设置、iPad 和 macOS 工作台共用原生文件面板。双向 32 MiB 上限约束文件大小。App 将上限传入分块导出和导入。选取单个普通文件后检查大小，文件读取和数据层分别核对累计字节数，防止检查后文件增长。支持 octet_length 的 UTF-8 数据库在同一快照内用已选内容必写文本的字节下界提前排除明显超限的文件。转义、清单和可选字段的开销仍由编码后的实际字节检查覆盖。写入端和面板均检查上限，失败时丢弃已输出的前缀。此限制不等同于峰值内存上限。确认前在只读快照内按类别统计新增和跳过数量，已软删除和被其他空间占用的 ID 均计为跳过，不展示冲突记录详情。无新增时不保留待确认文件且不执行写入。有新增时由面板持有一次性确认操作，绑定已校验的新增内容、已占用 ID、目标数据库、空间、模式和预估。跳过的正文与进度无需保留。确认不再接收文件或目标参数，不重新解码。等待期间不持有事务或全局缓存。确认开始即取走操作，失败后必须重新预览。App 的一次性确认在写事务中按表复核全部跳过的 ID 仍然存在，只对预计新增项尝试插入。旧冲突消失或有新的 ID 冲突时均回滚并要求重新预览，即使总数没变。此检查固定新增与跳过的 ID 集合，不锁定原有正文和来源状态。直接传字节的底层导入接口没有绑定预览，仅按传入的预计汇总量检查。空间不匹配拒绝导入，退出或取消清除内存状态。v1、v2 不包含附件、学习材料和复习卡进度。用这两种格式新导入的记忆按新项目进入复习。
+- **deferred**（见 `docs/architecture/notes/2026-06-18-export-backup-deferred-slices.md`）：附件文件打包、加密/口令备份包（依赖不存在的 KDF/安全存储）、其余主数据表（learning materials/practice）导出和超出当前内存预算的大文件导入。阅读文档当前已纳入内联 TXT / Markdown 主数据和阅读位置，managed file 与组织关系仍保留在后续切片。
 
 ### 换机文件 v2（2027-01-01）
 
-- 默认同空间模式继续读写 v1。仅显式选择换机模式才可生成或合并 v2，两个模式不可相互回退。v2 同样只含个人记录和已沉淀记忆，额外包含来源母语与目标语代码。文件没有密码，用户应自行保管且仅导入可信来源。
+- 默认同空间模式继续读写 v1。仅显式选择换机模式才可生成或合并 v2，两个模式不可相互回退。v2 含个人记录、已沉淀记忆和符合范围的内联阅读文档，额外包含来源母语与目标语代码。文件没有密码，用户应自行保管且仅导入可信来源。
 - 在来源快照内取语言对。校验值为 JSON 字符串数组 `["LangoTrace-v2", spaceID, native, target, v1PayloadChecksum]` 的 UTF-8 SHA-256 小写十六进制值，使用 Foundation JSONEncoder 默认转义。该校验只用于发现意外损坏，不能认证来源。语言代码必须受支持且不同。
 - 预览和确认均显式指定目标空间。v2 要求预览统计，写入事务内重新验证空间活跃、母语和目标语方向完全匹配、计数不变。只有空间 ID 被重映射。记录与记忆 ID 保持稳定，已有 ID 一律跳过，来源仅允许关联包内且在目标空间有效的记录。设备间重复搬移不会覆盖本地修改。
 - 不自动创建空间，不更改当前空间，不导入另一空间的复习记录。换机文件不具备完整恢复、合并修订、附件打包或持续同步能力。
@@ -256,6 +293,13 @@ E10 Slice 1 落地本地明文导出/导入引擎（无新 migration，导出只
 - 携带当前状态 `state`、间隔阶梯 `rung`、下次复习时间 `dueAt`、最近复习时间 `lastReviewedAt`、答题次数 `count` 和掌握时间 `masteredAt`。日期使用 Unix 秒，可空日期省略，保留原时刻。仅接受公元 1 至 9999 年，次数为非负 32 位有符号整数，阶梯为当前调度器的有效下标，正阶梯必须有多于阶梯下标的答题次数。
 - 新卡为零阶、零次、无日期。复习中必须有到期与最近复习时间，不能有掌握时间。已掌握卡无到期时间，掌握时间与最近复习时间相同，阶梯为零或最后一阶。手动掌握和恢复允许零次答题。仅新增卡恢复进度，不覆盖本机同 ID 卡或复活已删除卡，不重建逐次作答历史。
 - 沿用换机语言对检查、显式确认、按 ID 复核冲突和原子回滚。源进度异常在第一轮扫描报错，不输出残缺包。文件仍为明文，时间和状态属于个人学习数据。完整备份还需处理附件、其他主数据和系统级画像。
+
+### 阅读文档便携传输（2027-01-02）
+
+- `PortableReadingDocumentSnapshot` 将当前空间内 `inline` 的 `pastedText`、`plainText` 和 `markdown` 阅读文档正文、目标语言、内容 / 结构版本与阅读位置纳入现有 JSON package。导出仍只读取 active 文档，并在 manifest 中声明文档数量。非空时，按 ID 排序的文档数组加入载荷校验和。读取时独立核对清单数量。
+- 导入沿用预览、同 ID 跳过、写事务内复核和原子回滚。新文档保留稳定 ID，导入后在同一事务重建结构块、句子和本地阅读搜索索引，再恢复进度锚点。managed file、PDF、EPUB、HTML、收藏夹、标签、合集、selection anchor、附件、TTS / AI 缓存和凭证继续排除。
+- 阅读 ID 不得为空白或含 NUL。内容和结构版本为正且小于 Int.max。支持只有百分比的旧进度，完整锚点需要百分比、非负段落与偏移，锚点版本须为正且不超过文档对应版本。编辑前的锚点允许按旧版位置回退规则处理。目标空间预览在按 ID 跳过前逐份核对目标语，确认时在写事务再次验证新增文档。
+- 旧 package 缺少 `readingDocuments` 或 `readingDocumentCount` 时按空集合与零计数读取，保持既有 v1 / v2 / v3 文件兼容。该切片不改变导出文件大小上限，也不把搜索索引当作可迁移数据。
 
 ## 变更记录补充：学习者模型 Memory 层落地（LM02 Slice 1，2026-06-25）
 
@@ -317,6 +361,11 @@ LM03-S2b-1 落地语伴 Memory 注入两层隐私控制的第二层（per-conver
 - **非派生、随会话主数据**：该列是 per-conversation 偏好，骑乘 `companion_threads` 既有 sync/backup/export 策略列（local-only、可恢复），不单列策略列。
 - **注入外发边界（决策 #10 首个系统自动注入实例）**：Memory 注入 = 系统自动外发，受**首次开启的一次性预览 + 全局关 + per-conversation 开关**三道控制（spec/008 §2）；注入前对**注入片段 + 历史回放 + 用户输入**统一 PII scrubbing（手机号 / 身份证号，outbound-only，**存原文、发脱敏**，不写 DB / 日志）。`learner_memory_facts` 仍 local-only 主数据、不新增任何同步 / 备份外发。
 
+## 2027-01-02 语伴会话完整性
+
+- 语伴仓储按 SQLite 主键原始 UTF-8 字节核对会话修订的会话、空间与末条消息 ID，并核对画像开关。规范等价但编码不同的尾消息替换会使旧操作失效。含 U+0000 的标识符不能借前缀读取历史或话题、修改设置、追加消息、删除后续内容或清空会话。
+- 单条消息与用户和语伴的成对消息共用入库检查。含 U+0000 的消息、语言字段、摘要或候选文本必须拒绝，成对消息和成批候选各自整体回滚。候选的非空来源消息必须属于同一会话。后续删除时仍由原有弱引用规则置空。
+
 ## 2027-01-01 语伴生活事实读取
 
 `v37_add_companion_memory_index` 为未软删除且可见性为 global 的生活事实建立部分索引 `idx_companion_memory_recency(kind, created_at DESC, id DESC)`。索引不含正文，随单条删除和全局重置自动维护。语伴仅在通过授权后按类别各读至多五条，再轮选合计至多五条。同时间 ID 使用 SQLite 的 UTF-8 字节序决胜。画像总览保留原读取范围。此次迁移只改变索引和导出清单中的数据库版本信息。
@@ -339,3 +388,15 @@ LM03-S2b-1 落地语伴 Memory 注入两层隐私控制的第二层（per-conver
 编辑请求以开始编辑时的文档为基准。写事务内确认有效空间、可编辑文档、来源格式、正文和结构版本、原始标题和正文字节。比对不包含独立变化的收藏或进度。冲突拒绝覆盖，草稿保留在当前编辑器，用户可先复制再重新打开。快照仅随编辑请求在内存中使用，不能进入诊断或外部请求。
 
 相同内容不写库。只改标题更新展示、索引、编辑时间和生命周期，保留原文与结构版本、位置、句子和解释关联。只有改变正文字节才重建正文结构、递增两个版本。原位置沿用旧版本，失配时按百分比恢复。无需新迁移。当前换机文件仍不包含阅读库。
+
+## 阅读段落删除与句子索引（v41，2027-01-02）
+
+`v41_index_reading_sentence_block` 为 `reading_sentences(block_id)` 增加单列索引。修改正文时，资料库在同一事务删除旧锚点、句子与段落，再生成新结构。SQLite 校验段落的级联外键时按 block_id 查找关联句子。依赖 document_id 的唯一索引仍负责文档内顺序。索引只存关联键，跟随行变更自动更新，不进文件交换或同步。
+
+在完整 v40 库上由 GRDB 在独立迁移事务内建索引。历史媒体测试库若从未建阅读域，三个相关表都不存在时跳过。已建阅读域但缺句子表、同名索引冲突或磁盘空间不足导致的建索引失败通过打开数据库路径报告。保留原库，排除故障再重试。
+
+## 学习材料的候选与句子外键索引（v42，2027-01-02）
+
+`v42_index_learning_analysis_children` 在一个迁移事务中为 `memory_candidates` 和 `practice_candidates` 分别建立 `material_id` 索引。重新分析时按材料删除候选，再删除旧句子。两张候选表和 `practice_sessions` 各有一个限定 `sentence_id IS NOT NULL` 的句子索引，用于定位需要解除引用的行。练习会话保留目标文本快照。已有修改说明、已沉淀卡片和其他材料不参与这次替换。
+
+索引只保存关联键。导出清单标记本地库版本 v42，文件交换格式不变，不携带索引。历史媒体测试库缺少全部学习材料表时跳过此步骤。存在学习材料相关表时，材料、句子、两类候选和练习会话五张表必须齐全。缺表、同名索引冲突或创建失败均中止迁移，保留原库。排除原因后重开重试。

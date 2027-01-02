@@ -11,7 +11,8 @@ final class AppEnvironmentPracticeBootstrapTests: XCTestCase {
     private var temporaryDirectory: URL!
 
     override func setUpWithError() throws {
-        temporaryDirectory = FileManager.default.temporaryDirectory
+        temporaryDirectory = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("logs", isDirectory: true)
             .appendingPathComponent("AppEnvironmentPracticeBootstrapTests-\(UUID().uuidString)", isDirectory: true)
     }
 
@@ -113,10 +114,51 @@ final class AppEnvironmentPracticeBootstrapTests: XCTestCase {
         }
     }
 
+    func testReopeningPracticeRestoresInterruptedRecording() async throws {
+        let database = try AppDatabase.inMemory()
+        let material = try seedPracticeSessionPrerequisites(in: database)
+        let mediaRoot = temporaryDirectory.appendingPathComponent("MediaArtifacts")
+        let fileStore = try LocalMediaArtifactFileStore(rootDirectory: mediaRoot)
+        let snapshot = practiceSnapshot(entryID: material.entryID, materialID: material.id)
+        let session = try await GRDBPracticeRepository(database: database).createOrRestoreSession(
+            languageSpaceID: "space-1", snapshot: snapshot
+        )
+        let id = UUID().uuidString
+        let bytes = Data("interrupted".utf8)
+        let path = "staging/\(id).m4a"
+        let url = try fileStore.absoluteURLForInternalUse(relativePath: path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try bytes.write(to: url)
+        let input = PracticeRecordingArtifactCommitInput(
+            key: PracticeRecordingArtifactKey(
+                sessionID: session.id, recordingID: id, attemptNumber: 1,
+                targetTextHash: snapshot.targetTextHash, targetLanguageCode: snapshot.targetLanguageCode,
+                recordingFormat: .m4a, createdAtBucket: "2026-01-01T00"
+            ),
+            languageSpaceID: "space-1", sessionID: session.id, recordingID: id, attemptNumber: 1,
+            stagedFile: MediaArtifactStagedFileReference(
+                relativeStagingPath: path, byteSize: Int64(bytes.count), contentHash: StableHashing.sha256Hex(bytes)
+            ),
+            mimeType: "audio/mp4", durationSeconds: 1, sampleRate: 44100, channelCount: 1,
+            createdAt: Date(timeIntervalSince1970: 400)
+        )
+        let media = GRDBMediaArtifactRepository(database: database)
+        let reserved = try await media.reservePracticeRecordingArtifact(input)
+        let actions = try PracticeActionsAssembly.makeActions(
+            database: database, mediaArtifactsRoot: mediaRoot, recordingEngine: FailingAppPracticeRecordingEngine()
+        )
+        let restored = try await actions.createOrRestoreSession("space-1", snapshot)
+        XCTAssertEqual(restored.latestReadyRecordingID, id)
+        XCTAssertNil(restored.completedRecordingID)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        let file = try fileStore.fileInfo(relativePath: reserved.artifact.relativeFilePath)
+        XCTAssertEqual(file?.contentHash, input.stagedFile.contentHash)
+    }
+
     func testPracticeActionsAssemblyRefreshesSessionAfterRecordingStop() async throws {
         let database = try AppDatabase.inMemory()
         let material = try seedPracticeSessionPrerequisites(in: database)
-        let mediaRoot = temporaryMediaRoot()
+        let mediaRoot = temporaryDirectory.appendingPathComponent("MediaArtifacts")
         let fileStore = try LocalMediaArtifactFileStore(rootDirectory: mediaRoot)
         let actions = try PracticeActionsAssembly.makeActions(
             database: database,
@@ -132,12 +174,26 @@ final class AppEnvironmentPracticeBootstrapTests: XCTestCase {
         let stopped = try await actions.stopRecording(start.session, start.recordingID)
 
         XCTAssertEqual(stopped.latestReadyRecordingID, start.recordingID)
+
+        let practice = GRDBPracticeRepository(database: database)
+        let recording = try await practice.readyRecordingArtifact(sessionID: session.id, recordingID: start.recordingID)
+        let artifact = try XCTUnwrap(recording)
+        try await GRDBMediaArtifactRepository(database: database).invalidateArtifact(
+            artifactID: artifact.id, at: Date()
+        )
+        let restored = try await practice.session(id: session.id)
+        let remaining = try XCTUnwrap(restored)
+        XCTAssertNil(remaining.latestReadyRecordingID)
+
+        let retry = try await actions.startRecording(remaining)
+        let retried = try await actions.stopRecording(retry.session, retry.recordingID)
+        XCTAssertEqual(retried.readyRecordings.map(\.id), [retry.recordingID])
     }
 
     func testPracticeActionsAssemblyRecordsFailureDiagnosticsWhenRecordingStopFails() async throws {
         let database = try AppDatabase.inMemory()
         let material = try seedPracticeSessionPrerequisites(in: database)
-        let mediaRoot = temporaryMediaRoot()
+        let mediaRoot = temporaryDirectory.appendingPathComponent("MediaArtifacts")
         let logger = InMemoryDiagnosticLogger()
         let actions = try PracticeActionsAssembly.makeActions(
             database: database,
@@ -231,12 +287,6 @@ private actor FailingAppPracticeRecordingEngine: PracticeRecordingEngine {
     }
 
     func cancel(recordingID _: String) async {}
-}
-
-private func temporaryMediaRoot() -> URL {
-    FileManager.default.temporaryDirectory
-        .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        .appendingPathComponent("MediaArtifacts", isDirectory: true)
 }
 
 private func practiceSnapshot(entryID: String, materialID: String) -> PracticeSentenceSnapshot {

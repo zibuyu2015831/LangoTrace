@@ -105,27 +105,37 @@ public struct LocalMediaArtifactStore: LocalMediaArtifactStoring, Sendable {
     }
 
     public func commitPracticeRecordingArtifact(_ input: PracticeRecordingArtifactCommitInput) async throws -> MediaArtifact {
-        if case let .hit(existing) = try await practiceRecordingArtifact(for: input.key) {
-            _ = try fileStore.deleteFile(relativePath: input.stagedFile.relativeStagingPath)
+        let stagingPath = input.stagedFile.relativeStagingPath
+        let parts = stagingPath.split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count == 2, parts[0] == "staging", !parts[1].isEmpty, parts[1] != ".", parts[1] != ".." else {
+            throw MediaArtifactRepositoryError.commitFailed
+        }
+        let reservation = try await repository.reservePracticeRecordingArtifact(input)
+        let artifact = reservation.artifact
+        guard reservation.wasCreated else {
+            // An in-flight reservation belongs to its writer. Only a completed,
+            // matching recording can be replayed as an idempotent commit.
+            guard case let .hit(existing) = try await practiceRecordingArtifact(for: input.key),
+                  existing.id.utf8.elementsEqual(artifact.id.utf8)
+            else { throw MediaArtifactRepositoryError.commitFailed }
+            _ = try fileStore.deleteFile(relativePath: stagingPath)
             return existing
         }
 
-        let reservation = try await repository.reservePracticeRecordingArtifact(input)
-        let artifact = reservation.artifact
+        var moved = false
         do {
-            if try fileStore.fileByteSize(relativePath: artifact.relativeFilePath) != nil {
-                _ = try fileStore.deleteFile(relativePath: input.stagedFile.relativeStagingPath)
-            } else {
-                try fileStore.moveStagedFile(input.stagedFile, to: artifact.relativeFilePath)
+            try fileStore.moveStagedFile(input.stagedFile, to: artifact.relativeFilePath, replacingExisting: false)
+            moved = true
+            guard try fileStore.fileByteSize(relativePath: artifact.relativeFilePath) == artifact.byteSize else {
+                throw MediaArtifactRepositoryError.commitFailed
             }
-            return try await repository.commitPracticeRecordingArtifact(input)
+            try await repository.markArtifactFileReady(artifactID: artifact.id, at: input.createdAt)
+            return artifact
         } catch {
-            if reservation.wasCreated {
+            if moved {
                 _ = try? fileStore.deleteFile(relativePath: artifact.relativeFilePath)
-                try await repository.deleteArtifactMetadata(artifactIDs: [artifact.id])
-            } else {
-                _ = try? fileStore.deleteFile(relativePath: input.stagedFile.relativeStagingPath)
             }
+            try await repository.deleteArtifactMetadata(artifactIDs: [artifact.id])
             throw error
         }
     }
@@ -157,12 +167,19 @@ public struct LocalMediaArtifactStore: LocalMediaArtifactStoring, Sendable {
         if !deletedArtifactIDs.isEmpty {
             try await repository.deleteArtifactMetadata(artifactIDs: deletedArtifactIDs)
         }
-        let staging = try fileStore.removeStagingFiles()
+        // Staging names carry no owner, space or artifact type.
+        if request.languageSpaceID == nil, request.owner == nil, request.artifactType == nil {
+            let pendingIDs = try await repository.pendingPracticeRecordingIDs()
+            let staging = try fileStore.removeStagingFiles(preservingRecordingIDs: pendingIDs)
+            deletedFiles += staging.deletedFileCount
+            reclaimedBytes += staging.reclaimedBytes
+            failedFiles += staging.failedFileCount
+        }
         return MediaArtifactCleanupResult(
             deletedArtifactCount: deletedArtifactIDs.count,
-            deletedFileCount: deletedFiles + staging.deletedFileCount,
-            reclaimedBytes: reclaimedBytes + staging.reclaimedBytes,
-            failedFileCount: failedFiles + staging.failedFileCount
+            deletedFileCount: deletedFiles,
+            reclaimedBytes: reclaimedBytes,
+            failedFileCount: failedFiles
         )
     }
 }

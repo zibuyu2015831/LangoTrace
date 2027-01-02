@@ -14,7 +14,11 @@ public struct GRDBDictionaryLookupEventRepository: Sendable {
     }
 
     public func record(_ event: DictionaryLookupEvent) throws {
+        try StorageText.requireBindable(event.id, event.lookedUpTerm, event.sourceContentID)
         try writer.write { db in
+            guard try db.hasActiveLanguageSpace(event.languageSpaceID) else {
+                throw LanguageSpaceError.notFound
+            }
             try db.execute(
                 sql: """
                 INSERT INTO dictionary_lookup_events
@@ -39,6 +43,7 @@ public struct GRDBDictionaryLookupEventRepository: Sendable {
     /// incremental window), oldest-first.
     public func events(spaceID: String, after: Date?) throws -> [DictionaryLookupEvent] {
         try writer.read { db in
+            guard try db.hasActiveLanguageSpace(spaceID) else { return [] }
             var sql = """
             SELECT id, language_space_id, looked_up_term, source_content_id,
                    source_content_origin, occurred_at, soft_deleted_at
@@ -57,6 +62,7 @@ public struct GRDBDictionaryLookupEventRepository: Sendable {
     }
 
     public func softDelete(id: String, now: Date = Date()) throws {
+        try StorageText.requireBindable(id)
         try writer.write { db in
             try db.execute(
                 sql: "UPDATE dictionary_lookup_events SET soft_deleted_at = ? WHERE id = ? AND soft_deleted_at IS NULL",

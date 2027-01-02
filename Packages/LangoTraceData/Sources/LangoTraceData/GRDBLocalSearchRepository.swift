@@ -65,7 +65,7 @@ public struct GRDBLocalSearchRepository: LocalSearchRepository, @unchecked Senda
 
 private extension GRDBLocalSearchRepository {
     func isCurrent(spaceID: String, db: Database) throws -> Bool {
-        guard let state = try Row.fetchOne(
+        guard StorageText.isBindable(spaceID), let state = try Row.fetchOne(
             db,
             sql: """
             SELECT s.deleted_at IS NULL AS active,

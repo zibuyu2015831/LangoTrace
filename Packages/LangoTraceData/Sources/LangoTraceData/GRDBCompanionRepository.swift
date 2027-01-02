@@ -58,6 +58,7 @@ public struct GRDBCompanionRepository: Sendable {
                 createdAt: now,
                 usesLearnerProfile: true
             )
+            try StorageText.requireBindable(thread.id)
             try db.execute(
                 sql: """
                 INSERT INTO companion_threads
@@ -72,7 +73,8 @@ public struct GRDBCompanionRepository: Sendable {
 
     /// Looks up a thread by id (for resolving its space + plan-A seed at send time).
     public func thread(id: String) throws -> CompanionThread? {
-        try writer.read { db in
+        guard StorageText.isBindable(id) else { return nil }
+        return try writer.read { db in
             try Self.thread(from: Row.fetchOne(
                 db,
                 sql: """
@@ -88,6 +90,7 @@ public struct GRDBCompanionRepository: Sendable {
     /// second privacy layer). When false, no Memory is injected for this thread
     /// regardless of the global consent.
     public func setUsesLearnerProfile(threadID: String, _ usesLearnerProfile: Bool) throws {
+        guard StorageText.isBindable(threadID) else { throw CompanionMutationFailure.unavailable }
         try writer.write { db in
             try db.execute(
                 sql: "UPDATE companion_threads SET uses_learner_profile = ? WHERE id = ?",
@@ -111,7 +114,8 @@ public struct GRDBCompanionRepository: Sendable {
         id: @autoclosure () -> String = UUID().uuidString,
         now: Date = Date()
     ) throws -> CompanionMessage {
-        try writer.write { db in
+        guard StorageText.isBindable(threadID) else { throw CompanionMutationFailure.unavailable }
+        return try writer.write { db in
             let nextSequence = try (Int.fetchOne(
                 db,
                 sql: "SELECT MAX(sequence) FROM companion_messages WHERE thread_id = ?",
@@ -129,19 +133,7 @@ public struct GRDBCompanionRepository: Sendable {
                 audioArtifactID: nil,
                 createdAt: now
             )
-            try db.execute(
-                sql: """
-                INSERT INTO companion_messages
-                (id, thread_id, sequence, role, content, detected_language, target_language_code,
-                 input_modality, audio_artifact_id, sync_policy, backup_policy, export_policy, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, 'localOnly', 'includedInSystemBackup', 'includedByDefault', ?)
-                """,
-                arguments: [
-                    message.id, message.threadID, message.sequence, message.role.rawValue,
-                    message.content, message.detectedLanguage, message.targetLanguageCode,
-                    message.inputModality.rawValue, now.timeIntervalSince1970,
-                ]
-            )
+            try insertMessage(message, in: db)
             return message
         }
     }
@@ -156,6 +148,7 @@ public struct GRDBCompanionRepository: Sendable {
     /// Atomic by construction: there is no intermediate state where messages are
     /// gone but the summary still references them.
     func deleteMessageAndSubsequent(messageID: String) throws {
+        guard StorageText.isBindable(messageID) else { return }
         try writer.write { db in
             guard let row = try Row.fetchOne(
                 db,
@@ -178,6 +171,7 @@ public struct GRDBCompanionRepository: Sendable {
 
     /// Removes messages and the rolling summary. The thread and persona survive.
     func clearThread(threadID: String) throws {
+        guard StorageText.isBindable(threadID) else { return }
         try writer.write { try Self.clearThread($0, threadID: threadID) }
     }
 
@@ -198,6 +192,7 @@ public struct GRDBCompanionRepository: Sendable {
     ) throws {
         try writer.write { db in
             try Self.requireCurrent(revision, threadID: threadID, in: db)
+            try StorageText.requireBindable(text)
             try db.execute(
                 sql: """
                 UPDATE companion_threads
@@ -241,7 +236,8 @@ public struct GRDBCompanionRepository: Sendable {
 public extension GRDBCompanionRepository {
     /// Loads the per-space persona, or the recommended default if none is stored.
     func loadPersona(spaceID: String) throws -> CompanionPersona {
-        try writer.read { db in
+        guard StorageText.isBindable(spaceID) else { return .default }
+        return try writer.read { db in
             guard let row = try Row.fetchOne(
                 db,
                 sql: "SELECT tone, formality, correction FROM conversation_companions WHERE space_id = ?",
@@ -252,6 +248,7 @@ public extension GRDBCompanionRepository {
     }
 
     func savePersona(_ persona: CompanionPersona, spaceID: String, now: Date = Date()) throws {
+        guard StorageText.isBindable(spaceID) else { throw CompanionMutationFailure.unavailable }
         try writer.write { db in
             try db.execute(
                 sql: """
@@ -296,7 +293,19 @@ public extension GRDBCompanionRepository {
                 sql: "SELECT space_id FROM companion_threads WHERE id = ?",
                 arguments: [threadID]
             ) else { return }
+            if let messageID {
+                guard StorageText.isBindable(messageID),
+                      try Int.fetchOne(
+                          db, sql: "SELECT 1 FROM companion_messages WHERE thread_id = ? AND id = ?",
+                          arguments: [threadID, messageID]
+                      ) == 1
+                else { throw CompanionMutationFailure.unavailable }
+            }
             for candidate in candidates {
+                try StorageText.requireBindable(
+                    candidate.id, candidate.text, candidate.explanationNative,
+                    candidate.exampleTarget, candidate.exampleNative
+                )
                 let timestamp = candidate.createdAt.timeIntervalSince1970
                 try db.execute(
                     sql: """
@@ -334,7 +343,8 @@ public extension GRDBCompanionRepository {
     /// `after == nil` returns the full history; otherwise only messages strictly
     /// after it. No limit — the window is the caller's decision.
     func productionUtterances(spaceID: String, after: Date?) throws -> [CompanionMessage] {
-        try writer.read { db in
+        guard StorageText.isBindable(spaceID) else { return [] }
+        return try writer.read { db in
             var sql = """
             SELECT m.id, m.thread_id, m.sequence, m.role, m.content, m.detected_language,
                    m.target_language_code, m.input_modality, m.audio_artifact_id, m.created_at

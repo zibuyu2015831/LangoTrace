@@ -37,6 +37,21 @@ struct AnalysisLedgerMigrationAndRepositoryTests {
 
     // MARK: - Migration structure
 
+    @Test("Malformed lookup IDs cannot delete a prefix and terms cannot be truncated")
+    func rejectsMalformedLookupText() throws {
+        let (database, _) = try makeDatabase()
+        let repository = GRDBDictionaryLookupEventRepository(writer: database.writer)
+        try database.writer.write { try seedSpace($0) }
+        try repository.record(event("e1", term: "word", at: 1))
+        #expect(throws: StorageTextError.embeddedNUL) {
+            try repository.softDelete(id: "e1\0suffix")
+        }
+        #expect(throws: StorageTextError.embeddedNUL) {
+            try repository.record(event("e2", term: "word\0suffix", at: 2))
+        }
+        #expect(try repository.events(spaceID: "s1", after: nil).map(\.id) == ["e1"])
+    }
+
     @Test("v28/v29 create the lookup-event and analysis-ledger tables")
     func migrationCreatesLookupEventAndLedgerTables() throws {
         let (_, queue) = try makeDatabase()
@@ -96,6 +111,32 @@ struct AnalysisLedgerMigrationAndRepositoryTests {
         #expect(afterTen.map(\.id) == ["e3"]) // e2 soft-deleted, e1 not after 10
         let all = try repository.events(spaceID: "s1", after: nil)
         #expect(all.map(\.id) == ["e1", "e3"])
+    }
+
+    @Test("lookup events reject missing and deleted language spaces")
+    func lookupEventsRequireActiveLanguageSpace() throws {
+        let (database, queue) = try makeDatabase()
+        let repository = GRDBDictionaryLookupEventRepository(writer: database.writer)
+
+        #expect(throws: LanguageSpaceError.notFound) {
+            try repository.record(event("missing", term: "x", at: 10, space: "missing"))
+        }
+
+        try database.writer.write { db in
+            try seedSpace(db)
+            try db.execute(
+                sql: "UPDATE language_spaces SET deleted_at = 1 WHERE id = ?",
+                arguments: ["s1"]
+            )
+        }
+
+        #expect(throws: LanguageSpaceError.notFound) {
+            try repository.record(event("deleted", term: "x", at: 20))
+        }
+        #expect(try repository.events(spaceID: "s1", after: nil).isEmpty)
+        #expect(try queue.read { db in
+            try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM dictionary_lookup_events")
+        } == 0)
     }
 
     // MARK: - Analysis ledger cursor

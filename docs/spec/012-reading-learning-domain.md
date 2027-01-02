@@ -41,9 +41,13 @@ Future descriptors may exist for EPUB, PDF and HTML clip, but disabled descripto
 
 For new imports, take the format, ID and version from the enabled registry descriptor. Preserve historical provenance. A filename must have an actual supported extension. Bind preparation to the originating space session, even if the same space is selected again later. Reject duplicate submissions while an import is pending. A failed paste stays editable in the current session. Changing spaces closes the importer and clears its transient drafts.
 
+The library derives its approximate word count on import, restoration from an exchange file and body edits. Language codes beginning with lowercase zh, ja or ko count non-whitespace Unicode scalars. Other languages count runs of non-whitespace Swift Characters. Cancellation during counting must abort the write. No word array is retained.
+
 ## 4. Markdown Rendering
 
 Markdown import produces LangoTrace-owned structure: blocks, inline runs, source ranges and plain text. The initial renderer contract covers headings, paragraphs, block quotes, ordered and unordered lists, code blocks, horizontal rules, links, emphasis, strong and inline code.
+
+Rendering and database reconstruction use the same block classification. Storage consumes one block at a time, omitting inline runs and the joined plain-text copy. The scanner preserves original UTF-16 offsets across LF, CRLF and lone CR. A scan window may end inside a UTF-8 scalar or a CRLF pair without creating a block boundary. Cancellation during reconstruction must propagate to the enclosing transaction.
 
 Markdown presentation is controlled by `ReadingAppearanceProfile`. Style is a presentation preference and must not affect body hash, content revision, structure version, source anchor inputs or TTS source keys.
 
@@ -132,7 +136,15 @@ When opening a local search result, resolve the first case-insensitive match in 
 
 Prepare one immutable `ReadingDocumentContext` per render, scoped to that document. For normalized documents of at most 1,200 Swift Characters, reuse the normalized text. For longer documents keep block numbering, including empty blocks. Look up the two immediate neighbours by index and fall back to the current paragraph when either neighbour is unavailable. Use the precomputed sentence index only when the ID matches. Do not persist or share this transient context across documents. Preparing a context never initiates a request.
 
+Dictionary lookup events are analysis input associated with a language space. The Data repository accepts writes only while the referenced space is active and returns no events for a missing or soft-deleted space. This keeps the lookup event stream aligned with the active-space boundary used by reading and learning content repositories.
+
 ## Change Log
+
+- 2027-01-02: Reading explanation cache repository now verifies the document and active language-space boundary for insert, lookup, sentence indicators, deletion and stale pruning. Soft-deleted spaces keep cache rows local but invisible and cannot receive new explanations.
+
+
+- 2027-01-02: Dictionary lookup event recording and windowed reads now verify an active language space in the same database transaction. Missing or soft-deleted spaces cannot add events, and their existing events are hidden from analysis reads. Added focused repository regression coverage.
+
 
 - 2027-01-01: Documented import provenance, session isolation, retry, filtering, mode changes and concurrent playback. Corrected the earlier description of when language settings refresh.
 

@@ -5,6 +5,34 @@
     import Synchronization
     import Testing
 
+    extension PortableTransferStore {
+        func preview(using actions: PortableTransferActions, read: @Sendable () async throws -> Data) async {
+            await preview { target in
+                let data = try await read()
+                try Task.checkCancellation()
+                let offset = Mutex(data.startIndex)
+                return try await actions.prepare({ requested in
+                    offset.withLock { start in
+                        guard start < data.endIndex else { return nil }
+                        let end = min(start + requested, data.endIndex)
+                        defer { start = end }
+                        return data[start ..< end]
+                    }
+                }, target)
+            }
+        }
+    }
+
+    extension PortableTransferFile {
+        static func readSelection(_ urls: [URL], limit: Int = byteLimit) async throws -> Data {
+            try await withSelection(urls, limit: limit) { read in
+                var result = Data()
+                while let bytes = try read(257) { result.append(bytes) }
+                return result
+            }
+        }
+    }
+
     extension PortableTransferActions {
         /// Fixtures can independently inject preview and write failures without a database.
         static func stub(
@@ -12,7 +40,8 @@
             preview: @escaping @Sendable (Data, PortableTransferTarget) async throws -> ImportPreview,
             merge: @escaping @Sendable (Data, PortableTransferTarget, ImportResult) async throws -> ImportResult
         ) -> Self {
-            Self(export: export) { data, target in
+            Self(export: export) { read, target in
+                let data = try read(65536) ?? Data()
                 let summary = try await preview(data, target)
                 return PortableTransferPlan(preview: summary) {
                     guard let estimate = summary.estimate else { throw PortableTransferFailure.unavailable }
@@ -35,7 +64,8 @@
             let writes = Mutex(0)
             let releases = Mutex(0)
             let store = PortableTransferStore(spaceID: "space")
-            let actions = PortableTransferActions(export: { _, _ in }, prepare: { data, target in
+            let actions = PortableTransferActions(export: { _, _ in }, prepare: { read, target in
+                let data = try read(65536) ?? Data()
                 let estimate = ImportResult(
                     importedEntries: data.isEmpty ? 0 : 1, skippedEntries: 0, importedMemories: 0, skippedMemories: 0
                 )

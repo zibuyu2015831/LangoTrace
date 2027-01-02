@@ -426,3 +426,117 @@ private extension LearningContentProjectionReaderTests {
             .lowercased()
     }
 }
+
+extension LearningContentProjectionReaderTests {
+    @Test("A projection cannot read a valid prefix or a removed space")
+    func inactiveLearningSpace() async throws {
+        let database = try AppDatabase.inMemory()
+        try await database.writer.write { db in
+            try insertSpace(id: "s", db: db)
+            try insertEntry(id: "e", spaceID: "s", title: "Entry", createdAt: 1, db: db)
+            try insertMaterial(id: "m", entryID: "e", spaceID: "s", isCurrent: true, db: db)
+            try insertSentence(id: "sentence", materialID: "m", position: 0, db: db)
+            try insertMemory(id: "memory", entryID: "e", spaceID: "s", materialID: "m", db: db)
+            try insertPracticeCandidate(id: "practice", entryID: "e", spaceID: "s", materialID: "m", db: db)
+            try db.execute(sql: """
+            INSERT INTO practice_sessions (
+                id, language_space_id, entry_id, learning_material_id, sentence_id,
+                sentence_index, target_text_snapshot, target_text_hash, target_language_code,
+                exercise_type, status, problem_marked, created_at, updated_at
+            ) VALUES ('ps', 's', 'e', 'm', 'sentence', 0, 'Target 0', 'hash', 'en', 'shadowing', 'completed', 0, 1, 1)
+            """)
+        }
+        let reader = LearningContentProjectionReader(database: database)
+        let repository = GRDBLearningContentRepository(database: database)
+        let active = try await reader.load(spaceID: "s")
+        #expect(active.selectedEntry?.id == "e")
+        #expect(active.practiceProgressByEntryID["e"]?.completedCount == 1)
+        #expect(active.practiceReadiness["e"] == false)
+        #expect(active.memoryItems.count == 1)
+        #expect(try repository.practiceItems(for: "e").count == 1)
+        let empty = LearningContentProjection(
+            entries: [], selectedEntry: nil, memoryItems: [],
+            settingsCapabilities: LearningContentProjection.defaultSettingsCapabilities,
+            practiceReadiness: [:], practiceItemsByEntryID: [:], renderingsByEntryID: [:]
+        )
+        #expect(try await reader.load(spaceID: "s\0tail") == empty)
+        try await database.writer.write { db in
+            try db.execute(sql: "UPDATE language_spaces SET deleted_at = 2 WHERE id = 's'")
+        }
+        #expect(try await reader.load(spaceID: "s") == empty)
+        #expect(try repository.entries(for: "s").isEmpty)
+        #expect(try repository.practiceItems(for: "e").isEmpty)
+        #expect(try repository.learningPracticeReadiness(for: "s").isEmpty)
+        #expect(try repository.learningPracticeProgress(for: "s").isEmpty)
+        #expect(try await repository.refreshedPracticeProgress(for: "s").isEmpty)
+        try await database.writer.write { db in
+            try db.execute(sql: "UPDATE language_spaces SET deleted_at = NULL WHERE id = 's'")
+        }
+        #expect(try await reader.load(spaceID: "s") == active)
+    }
+
+    @Test("Candidates must match the entry, space and optional sentence in both list paths")
+    func practiceCandidateScope() async throws {
+        let database = try AppDatabase.inMemory()
+        try await database.writer.write { db in
+            try insertSpace(id: "s", db: db)
+            try insertSpace(id: "other", db: db)
+            for id in ["one", "two"] {
+                try insertEntry(id: id, spaceID: "s", title: id, createdAt: 1, db: db)
+                try insertMaterial(id: id, entryID: id, spaceID: "s", isCurrent: true, db: db)
+            }
+            try insertSentence(id: "own", materialID: "one", position: 0, db: db)
+            try insertSentence(id: "other-sentence", materialID: "two", position: 0, db: db)
+            try insertPracticeCandidate(id: "cross", entryID: "one", spaceID: "s", materialID: "one", db: db)
+            try db.execute(sql: "UPDATE practice_candidates SET sentence_id = 'other-sentence' WHERE id = 'cross'")
+            try insertPracticeCandidate(id: "good", entryID: "one", spaceID: "s", materialID: "one", db: db)
+            try db.execute(sql: "UPDATE practice_candidates SET sentence_id = 'own' WHERE id = 'good'")
+            for id in ["linked", "unlinked", "saved", "unsaved"] {
+                try insertMemory(id: id, entryID: "one", spaceID: "s", materialID: "one", db: db)
+            }
+            try db.execute(sql: """
+            DELETE FROM memory_items WHERE source_candidate_id = 'unsaved';
+            UPDATE memory_candidates SET sentence_id = 'own' WHERE id = 'linked';
+            UPDATE memory_candidates SET sentence_id = 'other-sentence' WHERE id IN ('saved', 'unsaved');
+            """)
+            try insertPracticeCandidate(id: "foreign", entryID: "one", spaceID: "other", materialID: "one", db: db)
+            try insertPracticeCandidate(id: "wrong", entryID: "one", spaceID: "s", materialID: "two", db: db)
+        }
+        let reader = LearningContentProjectionReader(database: database)
+        let projection = try await reader.load(spaceID: "s")
+        let synchronous = try GRDBLearningContentRepository(database: database).practiceItems(for: "one")
+        #expect(projection.practiceItemsByEntryID["one"]?.map(\.id) == ["good"])
+        #expect(synchronous.map(\.id) == ["good"])
+        let memory = GRDBMemoryItemRepository(database: database)
+        let visible: Set = ["linked", "unlinked"]
+        #expect(try await memory.depositedEntryCandidateIDs(spaceID: "s\0suffix").isEmpty)
+        #expect(Set(projection.memoryItems.map(\.id)) == visible)
+        #expect(try await memory.depositedEntryCandidateIDs(spaceID: "s") == visible)
+        #expect(try await memory.depositCandidate(candidateID: "unsaved", spaceID: "s") == nil)
+        #expect(try await memory.depositCandidate(candidateID: "saved", spaceID: "s") == nil)
+        let saved = try await memory.listMemoryItems(spaceID: "s")
+        #expect(Set(saved.map(\.id)) == ["linked-item", "unlinked-item", "saved-item"])
+    }
+}
+
+extension LearningContentProjectionReaderTests {
+    @Test("An unavailable space never decodes its malformed rows or emits a read failure")
+    func unavailableSpaceSkipsDecoding() async throws {
+        let database = try AppDatabase.inMemory()
+        try await database.writer.write { db in
+            try insertSpace(id: "space", db: db)
+            try insertEntry(id: "entry", spaceID: "space", title: "Private", createdAt: 1, db: db)
+            try insertMaterial(id: "material", entryID: "entry", spaceID: "space", isCurrent: true, db: db)
+            try insertSentence(id: "sentence", materialID: "material", position: 0, db: db)
+            try db.execute(sql: "UPDATE learning_material_sentences SET grammar_notes_json = '{invalid'")
+        }
+        let logger = InMemoryDiagnosticLogger()
+        let reader = LearningContentProjectionReader(database: database, diagnosticLogger: logger)
+        #expect(try await reader.load(spaceID: "space\0").entries.isEmpty)
+        try await database.writer.write { db in
+            try db.execute(sql: "UPDATE language_spaces SET deleted_at = 2")
+        }
+        #expect(try await reader.load(spaceID: "space").renderingsByEntryID.isEmpty)
+        #expect(await logger.events().isEmpty)
+    }
+}

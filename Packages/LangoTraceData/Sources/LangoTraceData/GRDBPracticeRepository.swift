@@ -4,17 +4,20 @@ import LangoTraceCore
 
 public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
     private let databaseQueue: any DatabaseWriter
+    private let recordingRecovery: PracticeRecordingRecovery?
     private let diagnosticLogger: any DiagnosticLogging
     private let clock: @Sendable () -> Date
     private let idGenerator: @Sendable () -> String
 
     public init(
         database: AppDatabase,
+        recordingRecovery: PracticeRecordingRecovery? = nil,
         diagnosticLogger: any DiagnosticLogging = DisabledDiagnosticLogger(),
         clock: @escaping @Sendable () -> Date = Date.init,
         idGenerator: @escaping @Sendable () -> String = { UUID().uuidString }
     ) {
         databaseQueue = database.databaseQueue
+        self.recordingRecovery = recordingRecovery
         self.diagnosticLogger = diagnosticLogger
         self.clock = clock
         self.idGenerator = idGenerator
@@ -24,15 +27,20 @@ public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
         languageSpaceID: String,
         snapshot: PracticeSentenceSnapshot
     ) async throws -> PracticeSession {
-        try await databaseQueue.write { db in
+        try validateSessionInput(languageSpaceID: languageSpaceID, snapshot: snapshot)
+        typealias Opened = (session: PracticeSession, pending: [PracticeRecordingRecovery.Candidate])
+        let opened = try await databaseQueue.write { db -> Opened in
             let sentenceID = try currentSentenceID(for: snapshot, spaceID: languageSpaceID, db: db)
             if let existing = try restoreSession(
                 for: snapshot, spaceID: languageSpaceID, sentenceID: sentenceID, db: db
             ) {
-                return try practiceSession(from: existing, db: db)
+                let session = try practiceSession(from: existing, db: db)
+                let pending = try recordingRecovery?.candidates(for: session.id, in: db) ?? []
+                return (session, pending)
             }
 
             let id = idGenerator()
+            try StorageText.requireBindable(id)
             let now = clock()
             try db.execute(
                 sql: """
@@ -68,12 +76,21 @@ public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
             guard let inserted = try session(id: id, db: db) else {
                 throw PracticeRepositoryError.sessionNotFound
             }
-            return try practiceSession(from: inserted, db: db)
+            return try (practiceSession(from: inserted, db: db), [])
         }
+        guard let recordingRecovery, !opened.pending.isEmpty else { return opened.session }
+        try await recordingRecovery.recover(
+            opened.pending, sessionID: opened.session.id, writer: databaseQueue, now: clock()
+        )
+        guard let refreshed = try await session(id: opened.session.id) else {
+            throw PracticeRepositoryError.sessionNotFound
+        }
+        return refreshed
     }
 
     public func session(id: String) async throws -> PracticeSession? {
-        try await databaseQueue.read { db in
+        guard StorageText.isBindable(id) else { return nil }
+        return try await databaseQueue.read { db in
             guard let row = try session(id: id, db: db) else {
                 return nil
             }
@@ -81,8 +98,31 @@ public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
         }
     }
 
+    /// The unique index covers every attempt, including pending and invalidated
+    /// ones. A concurrent writer can still win the reservation after this read.
+    public func nextRecordingAttemptNumber(sessionID: String) async throws -> Int {
+        guard StorageText.isBindable(sessionID) else { throw PracticeRepositoryError.sessionNotFound }
+        return try await databaseQueue.read { db in
+            guard let last = try Int.fetchOne(
+                db,
+                sql: """
+                SELECT COALESCE((
+                    SELECT MAX(attempt_number) FROM practice_recordings WHERE session_id = s.id
+                ), 0)
+                FROM practice_sessions s
+                JOIN language_spaces space ON space.id = s.language_space_id AND space.deleted_at IS NULL
+                WHERE s.id = ? AND s.soft_deleted_at IS NULL
+                """,
+                arguments: [sessionID]
+            ) else { throw PracticeRepositoryError.sessionNotFound }
+            guard last < Int.max else { throw MediaArtifactRepositoryError.commitFailed }
+            return last + 1
+        }
+    }
+
     public func completeSession(id: String, recordingID: String) async throws -> PracticeSession {
-        try await databaseQueue.write { db in
+        guard StorageText.isBindable(id, recordingID) else { throw PracticeRepositoryError.recordingNotReady }
+        return try await databaseQueue.write { db in
             guard try readyRecordingExists(sessionID: id, recordingID: recordingID, db: db) else {
                 throw PracticeRepositoryError.recordingNotReady
             }
@@ -112,26 +152,15 @@ public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
     }
 
     public func readyRecordingArtifact(sessionID: String, recordingID: String) async throws -> MediaArtifact? {
-        try await databaseQueue.read { db -> MediaArtifact? in
+        guard StorageText.isBindable(sessionID, recordingID) else { return nil }
+        return try await databaseQueue.read { db -> MediaArtifact? in
             guard let row = try Row.fetchOne(
                 db,
                 sql: """
-                SELECT media_artifacts.*
-                FROM practice_recordings
-                JOIN media_artifacts ON media_artifacts.id = practice_recordings.media_artifact_id
-                WHERE practice_recordings.id = ?
-                  AND practice_recordings.session_id = ?
-                  AND practice_recordings.status = 'ready'
-                  AND practice_recordings.invalidated_at IS NULL
-                  AND media_artifacts.artifact_type = 'shadowingRecording'
-                  AND media_artifacts.derivation_kind = 'practiceRecording'
-                  AND media_artifacts.owner_type = 'practiceSession'
-                  AND media_artifacts.owner_id = practice_recordings.session_id
-                  AND media_artifacts.file_state = 'ready'
-                  AND media_artifacts.invalidated_at IS NULL
+                SELECT m.* \(Self.readyRecordingScope) AND r.id = ?
                 LIMIT 1
                 """,
-                arguments: [recordingID, sessionID]
+                arguments: [sessionID, recordingID]
             ) else {
                 return nil
             }
@@ -149,26 +178,25 @@ public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
     }
 
     public func recordTextAttempt(draft: PracticeTextAttemptDraft) async throws -> PracticeTextAttempt {
-        try await databaseQueue.write { db in
+        guard StorageText.isBindable(draft.sessionID, draft.languageSpaceID) else {
+            throw PracticeRepositoryError.sessionNotFound
+        }
+        return try await databaseQueue.write { db in
             guard try Int.fetchOne(
                 db,
                 sql: """
                 SELECT 1 FROM practice_sessions
-                WHERE id = ? AND language_space_id = ? AND exercise_type = ?
-                  AND exercise_type IN ('dictation', 'backtranslation') AND soft_deleted_at IS NULL
+                JOIN language_spaces space ON space.id = practice_sessions.language_space_id
+                  AND space.deleted_at IS NULL
+                WHERE practice_sessions.id = ? AND practice_sessions.language_space_id = ?
+                  AND practice_sessions.exercise_type = ?
+                  AND practice_sessions.exercise_type IN ('dictation', 'backtranslation')
+                  AND practice_sessions.soft_deleted_at IS NULL
                 """,
                 arguments: [draft.sessionID, draft.languageSpaceID, draft.exerciseType.rawValue]
             ) == 1 else {
                 throw PracticeRepositoryError.sessionNotFound
             }
-
-            let nextAttemptNumber = try (Int.fetchOne(
-                db,
-                sql: "SELECT MAX(attempt_number) FROM practice_text_attempts WHERE session_id = ?",
-                arguments: [draft.sessionID]
-            ) ?? 0) + 1
-            let id = idGenerator()
-            let now = clock()
 
             // Repository-level invariant (E5-D3): backtranslation never judges
             // right/wrong (North-Star product boundary), and has no listen step.
@@ -179,6 +207,16 @@ public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
             let diffDifferenceCount = isBacktranslation ? nil : draft.diffDifferenceCount
             let diffSummaryJSON = isBacktranslation ? nil : draft.diffSummaryJSON
             let listenCount = isBacktranslation ? 0 : draft.listenCount
+            try StorageText.requireBindable(draft.attemptText, draft.referenceTextSnapshot, diffSummaryJSON)
+
+            let nextAttemptNumber = try (Int.fetchOne(
+                db,
+                sql: "SELECT MAX(attempt_number) FROM practice_text_attempts WHERE session_id = ?",
+                arguments: [draft.sessionID]
+            ) ?? 0) + 1
+            let id = idGenerator()
+            try StorageText.requireBindable(id)
+            let now = clock()
 
             try db.execute(
                 sql: """
@@ -210,12 +248,19 @@ public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
     }
 
     public func latestTextAttempt(sessionID: String) async throws -> PracticeTextAttempt? {
-        try await databaseQueue.read { db in
+        guard StorageText.isBindable(sessionID) else { return nil }
+        return try await databaseQueue.read { db in
             guard let row = try Row.fetchOne(
                 db,
                 sql: """
-                SELECT * FROM practice_text_attempts
-                WHERE session_id = ? AND soft_deleted_at IS NULL
+                SELECT practice_text_attempts.* FROM practice_text_attempts
+                JOIN practice_sessions session ON session.id = practice_text_attempts.session_id
+                  AND session.language_space_id = practice_text_attempts.language_space_id
+                  AND session.soft_deleted_at IS NULL
+                JOIN language_spaces space ON space.id = session.language_space_id
+                  AND space.deleted_at IS NULL
+                WHERE practice_text_attempts.session_id = ?
+                  AND practice_text_attempts.soft_deleted_at IS NULL
                 ORDER BY attempt_number DESC
                 LIMIT 1
                 """,
@@ -234,10 +279,27 @@ public enum PracticeRepositoryError: Error, Equatable, Sendable {
 }
 
 private extension GRDBPracticeRepository {
+    func validateSessionInput(languageSpaceID: String, snapshot: PracticeSentenceSnapshot) throws {
+        guard StorageText.isBindable(
+            languageSpaceID, snapshot.entryID, snapshot.learningMaterialID, snapshot.sentenceID
+        ) else { throw PracticeRepositoryError.sessionNotFound }
+        try StorageText.requireBindable(
+            snapshot.targetTextSnapshot, snapshot.targetTextHash, snapshot.targetLanguageCode,
+            snapshot.translationSnapshot, snapshot.noteSnapshot, snapshot.sourceEntryBodyHash,
+            snapshot.materialAnalysisSourceHash
+        )
+    }
+
     func session(id: String, db: Database) throws -> Row? {
         try Row.fetchOne(
             db,
-            sql: "SELECT * FROM practice_sessions WHERE id = ? AND soft_deleted_at IS NULL",
+            sql: """
+            SELECT session.*
+            FROM practice_sessions session
+            JOIN language_spaces space ON space.id = session.language_space_id
+              AND space.deleted_at IS NULL
+            WHERE session.id = ? AND session.soft_deleted_at IS NULL
+            """,
             arguments: [id]
         )
     }
@@ -378,16 +440,24 @@ private extension GRDBPracticeRepository {
         return session
     }
 
+    static var readyRecordingScope: String {
+        """
+        FROM practice_recordings r
+        JOIN media_artifacts m ON m.id = r.media_artifact_id AND m.language_space_id = r.language_space_id
+        JOIN language_spaces space ON space.id = r.language_space_id AND space.deleted_at IS NULL
+        WHERE r.session_id = ? AND r.status = 'ready' AND r.invalidated_at IS NULL
+          AND m.file_state = 'ready' AND m.invalidated_at IS NULL
+          AND m.artifact_type = 'shadowingRecording' AND m.derivation_kind = 'practiceRecording'
+          AND m.owner_type = 'practiceSession' AND m.owner_id = r.session_id
+        """
+    }
+
     func readyRecordings(sessionID: String, db: Database) throws -> [PracticeRecordingAttempt] {
         try Row.fetchAll(
             db,
             sql: """
-            SELECT id, duration_seconds
-            FROM practice_recordings
-            WHERE session_id = ?
-              AND status = 'ready'
-              AND invalidated_at IS NULL
-            ORDER BY attempt_number ASC
+            SELECT r.id, r.duration_seconds \(Self.readyRecordingScope)
+            ORDER BY r.attempt_number ASC
             """,
             arguments: [sessionID]
         ).map { row in
@@ -399,22 +469,11 @@ private extension GRDBPracticeRepository {
     }
 
     func readyRecordingExists(sessionID: String, recordingID: String, db: Database) throws -> Bool {
-        let count = try Int.fetchOne(
+        try Int.fetchOne(
             db,
-            sql: """
-            SELECT COUNT(*)
-            FROM practice_recordings
-            JOIN media_artifacts ON media_artifacts.id = practice_recordings.media_artifact_id
-            WHERE practice_recordings.id = ?
-              AND practice_recordings.session_id = ?
-              AND practice_recordings.status = 'ready'
-              AND practice_recordings.invalidated_at IS NULL
-              AND media_artifacts.file_state = 'ready'
-              AND media_artifacts.invalidated_at IS NULL
-            """,
-            arguments: [recordingID, sessionID]
-        ) ?? 0
-        return count > 0
+            sql: "SELECT 1 \(Self.readyRecordingScope) AND r.id = ?",
+            arguments: [sessionID, recordingID]
+        ) == 1
     }
 
     func mediaArtifact(from row: Row) -> MediaArtifact {

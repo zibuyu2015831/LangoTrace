@@ -138,3 +138,18 @@ func deletedLanguageSpacesDoNotMapToActivePreview() {
 
     #expect(space.activePreview == nil)
 }
+
+@Test("Space persistence rejects embedded NUL without truncating the editable draft")
+func languageSpaceNameRejectsEmbeddedNUL() {
+    for name in ["\0First", "Mid\0dle", "End\0"] {
+        let create = CreateLanguageSpaceInput(
+            nativeLanguageCode: "zh-Hans", targetLanguageCode: "en", level: .a1, displayName: name
+        )
+        let update = UpdateLanguageSpaceInput(
+            nativeLanguageCode: "zh-Hans", targetLanguageCode: "en", level: .a1, displayName: name
+        )
+        #expect(create.normalizedDraft().displayName == name)
+        #expect(throws: LanguageSpaceError.invalidInput) { try create.validated() }
+        #expect(throws: LanguageSpaceError.invalidInput) { try update.validated() }
+    }
+}

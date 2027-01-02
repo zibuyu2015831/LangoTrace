@@ -23,7 +23,12 @@ struct PromptPresetCatalogTests {
     @Test("task filtering returns only matching presets")
     func taskFiltering() {
         let learningMaterial = PromptPresetCatalog.builtIns(for: .learningMaterialGeneration)
-        #expect(learningMaterial.map(\.id) == [LearningMaterialPromptRegistry.generationPromptID])
+        #expect(learningMaterial.map(\.id) == [
+            LearningMaterialPromptRegistry.generationPromptID,
+            LearningMaterialPromptRegistry.simpleGenerationPromptID,
+            "builtin.learning_material.generate_spoken.v1",
+            "builtin.learning_material.generate_formal.v1",
+        ])
         #expect(PromptPresetCatalog.builtIns(for: .photoWritingAssist).map(\.id) == [
             PhotoWritingAssistPromptRegistry.promptID,
         ])

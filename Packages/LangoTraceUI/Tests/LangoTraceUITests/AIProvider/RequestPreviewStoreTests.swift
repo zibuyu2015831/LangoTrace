@@ -23,7 +23,7 @@ struct RequestPreviewStoreTests {
         let new = Self.preview("ready")
         let store = AIRequestPreviewStore { new }
         let sized = Mutex(0)
-        let actions = AIRequestPreviewActions { entry in
+        let actions = AIRequestPreviewActions { entry, _ in
             store.projection(length: sized.withLock { count in
                 count += 1
                 return AIRequestLengthBucket(characterCount: entry.body.count)

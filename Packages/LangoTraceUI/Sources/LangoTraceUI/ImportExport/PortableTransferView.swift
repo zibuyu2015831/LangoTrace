@@ -21,7 +21,6 @@
         @State private var choosingFile = false
         @State private var selectionActive = false
         @State private var savingFile = false
-        @State private var operation: Task<Void, Never>?
 
         init(space: LanguageSpacePreview, onImported: @escaping () -> Void) {
             self.space = space
@@ -72,7 +71,7 @@
                     case .failure: store.finishExport(success: false)
                     }
                 },
-                onCancellation: { store.reset() }
+                onCancellation: { store.cancelExport() }
             )
             .fileImporter(
                 isPresented: $choosingFile,
@@ -81,9 +80,9 @@
                 onCompletion: { result in
                     guard let actions, selectionActive else { return }
                     selectionActive = false
-                    operation = Task {
-                        await store.preview(using: actions) {
-                            try await PortableTransferFile.readSelection(result.get())
+                    store.startOperation {
+                        await store.preview { target in
+                            try await actions.prepareSelection(result.get(), target: target)
                         }
                     }
                 },
@@ -91,7 +90,6 @@
             )
             .onDisappear {
                 selectionActive = false
-                operation?.cancel()
                 store.reset()
             }
         }
@@ -108,7 +106,8 @@
                 Divider()
                 option("transfer.export", detail: store.mode.exportDetailKey, icon: "square.and.arrow.up") {
                     Button {
-                        operation = Task {
+                        guard store.canStartTransfer, !selectionActive else { return }
+                        store.startOperation {
                             await store.prepareExport(using: actions)
                             if !Task.isCancelled, store.phase == .saving { savingFile = true }
                         }
@@ -120,12 +119,13 @@
                     icon: "square.and.arrow.down"
                 ) {
                     Button {
+                        guard store.canStartTransfer, !selectionActive else { return }
                         selectionActive = true
                         choosingFile = true
                     } label: { LocalizedText("transfer.choose") }
                 }
             }
-            .disabled(choosingFile)
+            .disabled(choosingFile || selectionActive)
             .langoPanel()
         }
 
@@ -156,8 +156,23 @@
             case .idle, .saving:
                 EmptyView()
             case .preparing, .reading, .importing:
-                ProgressView { LocalizedText("transfer.working") }
+                VStack(alignment: .leading, spacing: 12) {
+                    ProgressView { LocalizedText("transfer.working") }
+                        .controlSize(.small)
+                    Button(role: .cancel) { store.cancelOperation() } label: { LocalizedText("transfer.cancel") }
+                        .keyboardShortcut(.cancelAction)
+                        .buttonStyle(.bordered)
+                    #if os(iOS)
+                        .controlSize(.large)
+                    #endif
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            case .cancelling:
+                ProgressView { LocalizedText("transfer.cancelling") }
                     .controlSize(.small)
+                    .fixedSize(horizontal: false, vertical: true)
+            case .cancelled:
+                message("transfer.cancelled", icon: "xmark.circle")
             case let .preview(estimate):
                 preview(estimate)
             case let .imported(added, skipped):
@@ -179,7 +194,8 @@
                     .accessibilityAddTraits(.isHeader)
                 counts(
                     "transfer.counts", estimate.importedEntries + estimate.skippedEntries,
-                    estimate.importedMemories + estimate.skippedMemories
+                    estimate.importedMemories + estimate.skippedMemories,
+                    estimate.importedReadingDocuments + estimate.skippedReadingDocuments
                 )
                 counts("transfer.estimate", estimate.added, estimate.skipped).fontWeight(.medium)
                 if estimate.hasAdditions {
@@ -205,7 +221,7 @@
                 .keyboardShortcut(.cancelAction)
                 .buttonStyle(.bordered)
             Button {
-                operation = Task {
+                store.startOperation {
                     if await store.confirm() { onImported() }
                 }
             } label: { LocalizedText(migrating ? "transfer.migrationConfirm" : "transfer.confirm") }
@@ -214,6 +230,10 @@
 
         private func counts(_ key: String, _ first: Int, _ second: Int) -> Text {
             Text(verbatim: String(format: localizedString(key, locale: locale), locale: locale, first, second))
+        }
+
+        private func counts(_ key: String, _ first: Int, _ second: Int, _ third: Int) -> Text {
+            Text(verbatim: String(format: localizedString(key, locale: locale), locale: locale, first, second, third))
         }
 
         private func message(_ key: String, icon: String) -> some View {
