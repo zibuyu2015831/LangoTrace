@@ -24,7 +24,7 @@
 | [#188](https://github.com/zibuyu2015831/LangoTrace/pull/188) → #187 | `e4668855` | [媒体派生资产空间边界](2027-01-02-bug-media-artifact-space-scope.md)过滤失效空间的 TTS 缓存命中、reservation、ready 标记、清理候选、批量失效和按 ID maintenance。Data 聚焦 38 项通过，SwiftFormat、SwiftLint、iOS SDK 语法解析和 `check-docs` 通过。未构建 App。 |
 | [#189](https://github.com/zibuyu2015831/LangoTrace/pull/189) → #188 | `2424566d` | [阅读解释缓存空间边界](2027-01-02-bug-reading-explanation-cache-space-scope.md)核对文档和有效空间，隐藏失效缓存并阻止绕过写入。Data 聚焦 37 项通过，SwiftFormat、SwiftLint、iOS SDK 语法解析和 `check-docs` 通过。未构建 App。 |
 | [#190](https://github.com/zibuyu2015831/LangoTrace/pull/190) → #189 | `c00b1225` | [练习会话空间边界](2027-01-02-bug-practice-session-space-scope.md)核对会话、录音准备、听写和回译作答的有效空间，隐藏已删除空间投影并保留条目删除后的会话快照。Data 聚焦 33 项通过，SwiftLint、iOS SDK 语法解析和 `check-docs` 通过。未构建 App。 |
-| [#191](https://github.com/zibuyu2015831/LangoTrace/pull/191) → #190 | `01fce4d7` | [pending 录音清理空间边界](2027-01-02-bug-pending-recording-space-scope.md)只保留有效空间且会话未软删除的 pending 录音暂存保护，避免失效预约阻止孤立 staging 文件回收。Data 聚焦 34 项通过，SwiftLint、iOS SDK 语法解析和 `check-docs` 通过。未构建 App。 |
+| [#191](https://github.com/zibuyu2015831/LangoTrace/pull/191) → #190 | `6fd4c20c` | [pending 录音清理空间边界](2027-01-02-bug-pending-recording-space-scope.md)只保留有效空间且会话未软删除的 pending 录音暂存保护，避免失效预约阻止孤立 staging 文件回收。Data 聚焦 34 项通过，SwiftLint、iOS SDK 语法解析和 `check-docs` 通过。未构建 App。 |
 
 增量手检时在另一个窗口删除正在查看的语言空间，刷新后检查列表、已加入标记、练习候选、练习会话及进度。旧材料对应的已保存卡片仍应可在有效空间查看。
 
