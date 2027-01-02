@@ -24,7 +24,11 @@
 
 - `worktrees/prompt-preset-selector` 对应 #161，`worktrees/speech-log-sanitization` 对应 #158。原 App 日志分支已包含在 #158，诊断类别工作树和 main 同提交，无需另开 PR。
 - 先审 #156 再审 #161，先审 #159 再审 #160，#158 可独立审。基础 PR 合并后复核上层 PR 的目标、差异与提交历史，再核对最终面向 main 的 Build & Test。未直接合并或推送 main。
-- 用 git merge-tree 对 #158、#160、#161 三个快照两两预检，无文本冲突。合成的 #160 与 #161 本地化目录可解析并保留两边文案。尚未在包含全部变更的版本上构建或启动。
+- 用 git merge-tree 对 #158、#160、#161 三个快照两两预检，无文本冲突。合成的 #160 与 #161 本地化目录可解析并保留两边文案。下方补充五个 PR 的本地组合验证。
+
+### 组合验证补充
+
+恢复开发后，本地 `verify/local-integration` 的 `018987ceae9715cb3b3e2df72699172c2e7e6427` 同时包含表内五项，未改 main。XcodeGen 后以 macOS arm64 Debug、独立 bundle ID 和关闭签名构建成功。在仓库内隔离 HOME 和 CFFIXED_USER_HOME，空库启动、模拟双空间 v40 库升级和同库再启动均按进程检测到屏幕上的普通窗口。三次 quick_check 通过，升级重启保留当前空间、测试记录和已选生成风格。模拟库从新建 v41 库移除唯一新增索引和对应迁移标识后填充测试数据。未验证真实历史库、签名沙盒、人工点击、iOS 启动或此后新增的[阅读导出优化](2027-01-02-refactor-portable-reading-cursor.md)。
 
 ### 启动和性能证据
 
