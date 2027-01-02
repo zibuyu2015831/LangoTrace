@@ -5,6 +5,27 @@ import LangoTraceCore
 import Testing
 
 extension MediaArtifactRepositoryTests {
+    @Test("Pending practice recording cleanup protection ignores deleted language spaces")
+    func pendingPracticeRecordingIDsIgnoreDeletedLanguageSpaces() async throws {
+        let database = try AppDatabase.inMemory()
+        try await MediaArtifactTestFixtures.seedPrerequisites(in: database)
+        try await MediaArtifactTestFixtures.seedPracticeSession(in: database)
+        let repository = GRDBMediaArtifactRepository(
+            database: database,
+            idGenerator: MediaArtifactIDGenerator().next
+        )
+        let input = MediaArtifactTestFixtures.practiceRecordingCommitInput()
+        _ = try await repository.reservePracticeRecordingArtifact(input)
+
+        #expect(try await repository.pendingPracticeRecordingIDs() == [input.recordingID])
+
+        try await database.databaseQueue.write { db in
+            try db.execute(sql: "UPDATE language_spaces SET deleted_at = 2 WHERE id = 'space-1'")
+        }
+
+        #expect(try await repository.pendingPracticeRecordingIDs().isEmpty)
+    }
+
     @Test("TTS artifacts stay hidden and immutable after their space is deleted")
     func ttsArtifactsRequireActiveLanguageSpace() async throws {
         let database = try AppDatabase.inMemory()
