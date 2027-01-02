@@ -1,0 +1,98 @@
+import Foundation
+import GRDB
+import LangoTraceCore
+@testable import LangoTraceData
+import Testing
+
+@Suite("Reading library space boundaries")
+struct ReadingLibrarySpaceBoundaryTests {
+    private func database() throws -> AppDatabase {
+        let database = try AppDatabase.inMemory()
+        try database.writer.write { db in
+            try db.execute(sql: """
+            INSERT INTO language_spaces (
+                id, native_language_code, target_language_code, level,
+                display_name, display_name_normalized, created_at, updated_at
+            ) VALUES ('s', 'zh', 'en', 'b1', 'English', 'english', 0, 0),
+                     ('other', 'zh', 'ja', 'a1', 'Japanese', 'japanese', 0, 0)
+            """)
+        }
+        return database
+    }
+
+    private func input(spaceID: String = "s") -> ReadingInlineDocumentImportInput {
+        ReadingInlineDocumentImportInput(
+            spaceID: spaceID,
+            title: "Story",
+            body: "A short story.",
+            sourceFormat: .markdown,
+            adapterID: "markdown-file.v1",
+            adapterVersion: 1,
+            targetLanguageCode: "en",
+            originalFilename: "story.md",
+            originalFileExtension: "md",
+            originalMimeType: "text/markdown",
+            originalUTI: "net.daringfireball.markdown",
+            originalByteSize: 15
+        )
+    }
+
+    @Test("Every read path rejects an invalid or deleted space")
+    func readsRequireActiveSpace() throws {
+        let database = try database()
+        let repository = GRDBReadingLibraryRepository(database: database)
+        let document = try repository.importInlineDocument(input())
+        let malformed = "s\0suffix"
+
+        #expect(try repository.listDocuments(spaceID: malformed).isEmpty)
+        #expect(try repository.listDeletedDocuments(spaceID: malformed).isEmpty)
+        #expect(try repository.listDocumentsPage(spaceID: malformed, request: .init()).documents.isEmpty)
+        #expect(try repository.listDeletedDocumentsPage(spaceID: malformed, request: .init()).documents.isEmpty)
+        #expect(try repository.documentContent(id: document.id, spaceID: malformed) == nil)
+
+        try database.writer.write { db in
+            try db.execute(sql: "UPDATE language_spaces SET deleted_at = 1 WHERE id = 's'")
+        }
+        #expect(try repository.listDocuments(spaceID: "s").isEmpty)
+        #expect(try repository.listDocuments(spaceID: "s", includeDeleted: true).isEmpty)
+        #expect(try repository.listDeletedDocuments(spaceID: "s").isEmpty)
+        #expect(try repository.listDocumentsPage(spaceID: "s", request: .init()).documents.isEmpty)
+        #expect(try repository.documentContent(id: document.id, spaceID: "s") == nil)
+    }
+
+    @Test("Import and mutation cannot use a deleted or foreign space")
+    func writesRequireActiveSpace() throws {
+        let database = try database()
+        let repository = GRDBReadingLibraryRepository(database: database)
+        let document = try repository.importInlineDocument(input())
+        let original = try #require(try repository.documentContent(id: document.id, spaceID: "s"))
+
+        try database.writer.write { db in
+            try db.execute(sql: "UPDATE language_spaces SET deleted_at = 1 WHERE id = 's'")
+        }
+        #expect(throws: LanguageSpaceError.notFound) {
+            try repository.importInlineDocument(input())
+        }
+        #expect(throws: StorageTextError.embeddedNUL) {
+            try repository.importInlineDocument(input(spaceID: "s\0suffix"))
+        }
+        #expect(throws: LanguageSpaceError.notFound) {
+            try repository.createImportBatch(
+                .init(spaceID: "s", adapterID: "markdown-file.v1", adapterVersion: 1, itemCount: 1)
+            )
+        }
+        #expect(try repository.importBatch(id: "missing", spaceID: "s") == nil)
+        #expect(throws: ReadingLibraryRepositoryError.documentNotFound) {
+            try repository.setFavorite(documentID: document.id, spaceID: "s", isFavorite: true)
+        }
+        #expect(throws: ReadingLibraryRepositoryError.documentNotFound) {
+            try repository.softDeleteDocument(id: document.id, spaceID: "s")
+        }
+        #expect(throws: ReadingLibraryRepositoryError.documentNotFound) {
+            try repository.restoreDocument(id: document.id, spaceID: "s")
+        }
+        #expect(try repository.documentContent(id: document.id, spaceID: "s") == nil)
+        #expect(try repository.documentContent(id: document.id, spaceID: "other") == nil)
+        _ = original
+    }
+}

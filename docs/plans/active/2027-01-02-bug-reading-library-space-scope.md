@@ -1,6 +1,6 @@
 # 阅读库入口的有效空间边界
 
-状态：In Progress
+状态：Implemented
 自审核状态：Reviewed
 类型：bug
 创建日期：2027-01-02
@@ -19,3 +19,10 @@
 ## TDD 落点与验证
 
 先在 `Packages/LangoTraceData/Tests/LangoTraceDataTests/Reading/ReadingLibrarySpaceBoundaryTests.swift` 写失败用例。聚焦命令为 `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'ReadingLibrarySpaceBoundaryTests|GRDBReadingLibraryRepositoryTests|GRDBReadingDeletedLibraryRepositoryTests|ReadingProgressAndFavoriteTests|ReadingExplanationCacheRepositoryTests|ReadingBlockCascadeTests|ReadingStructureBuildTests'`。完成后运行 SwiftFormat、SwiftLint、iOS SDK 语法解析和文档检查。未授权触发 CI，不跑全量验证。
+
+
+## 实施与验证结果
+
+阅读库列表、回收站列表、两种分页、正文读取、导入文档、编辑、收藏、删除、恢复、阅读进度、导入批次和 AI 解释的文档归属都在同一数据库连接检查有效空间。带空字符的空间 ID 在绑定前拒绝。阅读文档超过文件长度规则，查询辅助函数移入独立源文件，未改变 SQL 语义。
+
+首轮 2 个 TDD 用例共 13 处失败。修正后阅读聚焦 70 项在 8 个 suite 全部通过。SwiftFormat 3 个文件通过，SwiftLint 无错误，生产文件通过 iOS SDK 语法解析。未跑 CI、全量验证或 App 构建。

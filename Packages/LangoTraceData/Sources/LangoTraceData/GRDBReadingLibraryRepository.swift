@@ -56,6 +56,7 @@ public extension GRDBReadingLibraryRepository {
             input.originalFilename, input.originalFileExtension, input.originalMimeType, input.originalUTI
         ) else { throw StorageTextError.embeddedNUL }
         return try databaseQueue.write { db in
+            guard try db.hasActiveLanguageSpace(input.spaceID) else { throw LanguageSpaceError.notFound }
             let id = idGenerator()
             let now = clock()
             let hash = StableHashing.sha256Hex(input.body)
@@ -147,6 +148,9 @@ public extension GRDBReadingLibraryRepository {
         request: ReadingDeletedLibraryPageRequest
     ) throws -> ReadingDeletedLibraryPage {
         try databaseQueue.read { db in
+            guard try db.hasActiveLanguageSpace(spaceID) else {
+                return ReadingDeletedLibraryPage(documents: [], nextCursor: nil)
+            }
             var conditions = ["d.space_id = ?", "d.library_status = 'softDeleted'"]
             var arguments: StatementArguments = [spaceID]
             if let cursor = request.cursor {
@@ -234,6 +238,7 @@ public extension GRDBReadingLibraryRepository {
         requiredStatus: ReadingLibraryStatus?
     ) throws -> [ReadingLibraryDocumentSummary] {
         try databaseQueue.read { db in
+            guard try db.hasActiveLanguageSpace(spaceID) else { return [] }
             var conditions = ["d.space_id = ?"]
             var arguments: StatementArguments = [spaceID]
             if let requiredStatus {
@@ -289,6 +294,9 @@ public extension GRDBReadingLibraryRepository {
     /// page, so a large library never materializes every card in memory.
     func listDocumentsPage(spaceID: String, request: ReadingLibraryPageRequest) throws -> ReadingLibraryPage {
         try databaseQueue.read { db in
+            guard try db.hasActiveLanguageSpace(spaceID) else {
+                return ReadingLibraryPage(documents: [], nextCursor: nil)
+            }
             let query = readingLibraryQueryParts(spaceID: spaceID, request: request)
             let pageArguments = query.arguments + [request.limit + 1]
             let rows = try Row.fetchAll(
@@ -338,7 +346,8 @@ public extension GRDBReadingLibraryRepository {
 
     func documentContent(id: String, spaceID: String) throws -> ReadingLibraryDocumentContent? {
         try databaseQueue.read { db in
-            try documentContent(id: id, spaceID: spaceID, db: db)
+            guard try db.hasActiveLanguageSpace(spaceID) else { return nil }
+            return try documentContent(id: id, spaceID: spaceID, db: db)
         }
     }
 
@@ -347,6 +356,9 @@ public extension GRDBReadingLibraryRepository {
             throw StorageTextError.embeddedNUL
         }
         return try databaseQueue.write { db in
+            guard try db.hasActiveLanguageSpace(input.spaceID) else {
+                throw ReadingLibraryRepositoryError.documentNotFound
+            }
             let change = try ReadingDocumentChange(
                 checking: input, in: db, diagnosticLogger: diagnosticLogger, clock: clock
             )
@@ -399,6 +411,9 @@ public extension GRDBReadingLibraryRepository {
         guard (0 ... 100).contains(percent), blockIndex >= 0, characterOffset >= 0 else {
             throw ReadingLibraryRepositoryError.invalidReadingPosition
         }
+        guard StorageText.isBindable(documentID, spaceID) else {
+            throw ReadingLibraryRepositoryError.documentNotFound
+        }
         // Progress must not move a row across an active keyset pagination cursor.
         try databaseQueue.write { db in
             try db.execute(
@@ -411,6 +426,7 @@ public extension GRDBReadingLibraryRepository {
                     last_read_content_revision = content_revision,
                     read_completed_at = COALESCE(read_completed_at, ?)
                 WHERE id = ? AND space_id = ? AND library_status = 'active'
+                  AND EXISTS (SELECT 1 FROM language_spaces WHERE id = reading_documents.space_id AND deleted_at IS NULL)
                   AND structure_version = ? AND content_revision = ?
                 """,
                 arguments: [
@@ -508,6 +524,7 @@ public extension GRDBReadingLibraryRepository {
 
     func createImportBatch(_ input: ReadingImportBatchCreateInput) throws -> ReadingImportBatchSummary {
         try databaseQueue.write { db in
+            guard try db.hasActiveLanguageSpace(input.spaceID) else { throw LanguageSpaceError.notFound }
             let id = idGenerator()
             try db.execute(
                 sql: """
@@ -538,6 +555,7 @@ public extension GRDBReadingLibraryRepository {
 
     func recordImportItem(_ input: ReadingImportItemRecordInput) throws {
         try databaseQueue.write { db in
+            guard try db.hasActiveLanguageSpace(input.spaceID) else { throw LanguageSpaceError.notFound }
             if let documentID = input.documentID {
                 try requireDocument(id: documentID, spaceID: input.spaceID, db: db)
             }
@@ -575,6 +593,7 @@ public extension GRDBReadingLibraryRepository {
 
     func completeImportBatch(id: String, spaceID: String) throws {
         try databaseQueue.write { db in
+            guard try db.hasActiveLanguageSpace(spaceID) else { throw LanguageSpaceError.notFound }
             let success = try Int.fetchOne(
                 db,
                 sql: """
@@ -613,7 +632,8 @@ public extension GRDBReadingLibraryRepository {
 
     func importBatch(id: String, spaceID: String) throws -> ReadingImportBatchSummary? {
         try databaseQueue.read { db in
-            try Row.fetchOne(
+            guard try db.hasActiveLanguageSpace(spaceID) else { return nil }
+            return try Row.fetchOne(
                 db,
                 sql: """
                 SELECT id, space_id, status, item_count, success_count, failure_count
@@ -839,7 +859,7 @@ private extension GRDBReadingLibraryRepository {
     }
 
     func requireDocumentRow(id: String, spaceID: String, db: Database) throws -> Row {
-        guard StorageText.isBindable(id, spaceID), let row = try Row.fetchOne(
+        guard try db.hasActiveLanguageSpace(spaceID), StorageText.isBindable(id, spaceID), let row = try Row.fetchOne(
             db,
             sql: "SELECT * FROM reading_documents WHERE id = ? AND space_id = ?",
             arguments: [id, spaceID]
@@ -1271,12 +1291,5 @@ extension GRDBReadingLibraryRepository {
             successCount: row["success_count"],
             failureCount: row["failure_count"]
         )
-    }
-
-    private func escapedLikePattern(_ value: String) -> String {
-        value
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "%", with: "\\%")
-            .replacingOccurrences(of: "_", with: "\\_")
     }
 }
