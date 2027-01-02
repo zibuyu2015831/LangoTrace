@@ -47,6 +47,8 @@ struct LocalExportServiceReadingTests {
         )
         #expect(restored?.body == "First paragraph.\n\nSecond paragraph.")
         #expect(restored?.readingPosition?.percent == 42)
+        let summary = try GRDBReadingLibraryRepository(database: target).listDocuments(spaceID: "space-1").first
+        #expect(summary?.bodyWordCount == 4)
 
         let repeated = try await GRDBLocalExportService(database: target).importPackage(packageData: data)
         #expect(repeated.importedReadingDocuments == 0)

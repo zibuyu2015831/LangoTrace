@@ -12,7 +12,7 @@
 
 ## 本次手动检查入口（2027-01-02，新加坡时间）
 
-远端 main 为 `3fdd4547`。11 个 PR 均未合并。**手工检查全部功能请用仓库内的 `worktrees/local-integration`**，分支为仅本地的 `verify/local-integration`。主工作树 `perf/stream-reading-blocks` 只包含下表的阅读与文件系列。表内为审查用代码或分支快照，后续纯文档提交不改变验证范围。
+远端 main 为 `3fdd4547`。12 个 PR 均未合并。**手工检查全部功能请用仓库内的 `worktrees/local-integration`**，分支为仅本地的 `verify/local-integration`。主工作树 `perf/reading-word-count` 只包含下表的阅读与文件系列。表内为审查用代码或分支快照，后续纯文档提交不改变验证范围。
 
 | PR | 审查快照 | 工作内容和验证范围 |
 | --- | --- | --- |
@@ -27,13 +27,20 @@
 | [#165](https://github.com/zibuyu2015831/LangoTrace/pull/165) → #164 | `22581c29` | [导入校验](2027-01-02-refactor-portable-import-validation.md)逐项编码并支持排序取消。Core 9 项、Data 66 项通过，另跳过 6 个按需样本。 |
 | [#166](https://github.com/zibuyu2015831/LangoTrace/pull/166) → #165 | `f884b05d` | [文件处理取消](2027-01-02-feature-transfer-cancellation.md)支持处理中取消、等待事务结果和重试。UI 35 项（含文案与窗口测试）和 Data 6 项通过。 |
 | [#167](https://github.com/zibuyu2015831/LangoTrace/pull/167) → #166 | `268944b5` | [按段构建阅读结构](2027-01-02-refactor-stream-reading-blocks.md)，分段时可取消。Core 25、Data 17、UI 4 项通过，另跳过 3 个基准。 |
+| [#168](https://github.com/zibuyu2015831/LangoTrace/pull/168) → #167 | `9ed7b207` | [计词与取消](2027-01-02-refactor-reading-word-count.md)，不再为每个词创建切片。Core 9 项、Data 16 项通过，另以三个样本独立测量计词。 |
 
-- 审查顺序为 #156 → #161，#158 独立，#159 → #160 → #162 → #163 → #164 → #165 → #166 → #167。#156、#158、#159 对应的 Build & Test 已通过。其余八项以功能分支为基底，采用本地聚焦验证。保留人工检查，合并前复核各层目标、差异、提交历史及最终面向 main 的 Build & Test。
+- 审查顺序为 #156 → #161，#158 独立，#159 → #160 → #162 → #163 → #164 → #165 → #166 → #167 → #168。#156、#158、#159 对应的 Build & Test 已通过。其余九项以功能分支为基底，采用本地聚焦验证。保留人工检查，合并前复核各层目标、差异、提交历史及最终面向 main 的 Build & Test。
 - `worktrees/prompt-preset-selector` 对应 #161，`worktrees/speech-log-sanitization` 对应 #158。原 App 日志分支已包含在 #158，诊断类别工作树和 main 同提交，无需另开 PR。
 
 ### 最新组合与验证范围
 
-十一项组合代码快照 `1030d40fe6befae9bb29358f218f5686473344d0` 包含 #167。1 MiB 英文单段的 Debug 内存库导入从约 215 ms 降到 97–99 ms。单段计词仍是主要开销。新增代码以本地聚焦单测验证，首屏启动证据仍只覆盖前九项。
+十二项组合代码快照 `f3601f73391d7b9ed0b78fcd1f43e9a240ff75c0`。已逐一确认上表 12 个分支的代码都在组合提交内。macOS arm64 Debug 单项装配测试 `AppEnvironmentBootstrapTests/testPortableTransferActionsShareCurrentDatabaseAndRespectConfirmedSpace` 通过。按下方隔离库方法用独立应用标识和未签名构建，空库、模拟 v40 双空间升级、同库重启均检测到前台进程的可见窗口。SQLite quick_check、v41 索引与迁移标识通过，升级和重启两次检查的外键无异常，空间数、当前空间、测试记录与简单入门偏好均保留。已清理临时应用和测试库。55 个改动 Swift 文件通过格式检查，SwiftLint 77 条警告，无错误。真实历史数据、签名、VoiceOver、原生文件面板与 iOS/iPadOS 启动仍未实测。
+
+同样的 1 MiB 单段英文在 Debug 内存库完整导入约 6.25 ms，相比两轮前的 214.93 ms 约快 34 倍。独立优化编译的 4 MiB 英文计词从 147.11 ms 降到 0.442 ms，混合语言只从 103.47 ms 降到 92.79 ms。不能推断应用整体提升 100 倍。
+
+### #166 与 #167 阶段记录
+
+十一项组合代码快照 `1030d40fe6befae9bb29358f218f5686473344d0` 包含 #167。1 MiB 英文单段的 Debug 内存库导入从约 215 ms 降到 97–99 ms。当时单段计词仍是主要开销。新增代码以本地聚焦单测验证，当时首屏启动证据只覆盖前九项。
 
 十项组合代码快照为 `a6d133269fae3d1487df373ad0693085fae2d950`。#166 增加了文件处理取消控件和八种语言反馈。本地核对了组合版本的文件交换目录、翻译和文档。用真实 GRDB 内存库测试了提交前取消时回滚、提交后取消仍返回成功。后续测试提交 `87d57ee0` 在 macOS 测试窗口触发导出、投递 Esc 并验证取消后入口恢复。iOS 侧只做语法解析。尚未在十项组合上重跑 App 启动、原生文件选择器和 VoiceOver。
 

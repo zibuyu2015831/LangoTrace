@@ -14,7 +14,7 @@ extension GRDBReadingLibraryRepository {
             throw ReadingLibraryRepositoryError.sourceFormatChangeNotAllowed
         }
         let bodyHash = StableHashing.sha256Hex(snapshot.body)
-        let wordCount = ReadingWordCounter.wordCount(
+        let wordCount = try ReadingWordCounter.cancellableWordCount(
             for: snapshot.body,
             languageCode: snapshot.targetLanguageCode
         )
