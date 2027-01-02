@@ -140,6 +140,9 @@ Dictionary lookup events are analysis input associated with a language space. Th
 
 ## Change Log
 
+- 2027-01-02: Reading explanation cache repository now verifies the document and active language-space boundary for insert, lookup, sentence indicators, deletion and stale pruning. Soft-deleted spaces keep cache rows local but invisible and cannot receive new explanations.
+
+
 - 2027-01-02: Dictionary lookup event recording and windowed reads now verify an active language space in the same database transaction. Missing or soft-deleted spaces cannot add events, and their existing events are hidden from analysis reads. Added focused repository regression coverage.
 
 
