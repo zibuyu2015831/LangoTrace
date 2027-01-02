@@ -265,7 +265,16 @@ public extension GRDBMediaArtifactRepository {
     }
 
     internal static func markFileReady(artifactID: String, at date: Date, in db: Database) throws {
-        guard let type = try String.fetchOne(
+        guard try Bool.fetchOne(
+            db,
+            sql: """
+            SELECT 1
+            FROM media_artifacts m
+            JOIN language_spaces s ON s.id = m.language_space_id AND s.deleted_at IS NULL
+            WHERE m.id = ?
+            """,
+            arguments: [artifactID]
+        ) == true, let type = try String.fetchOne(
             db,
             sql: """
             UPDATE media_artifacts

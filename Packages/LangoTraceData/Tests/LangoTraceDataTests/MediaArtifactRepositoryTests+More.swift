@@ -16,6 +16,9 @@ extension MediaArtifactRepositoryTests {
         )
         let input = MediaArtifactTestFixtures.commitInput()
         let artifact = try await repository.commitTTSAudioArtifact(input)
+        let pending = try await repository.reserveTTSAudioArtifact(
+            MediaArtifactTestFixtures.commitInput(key: MediaArtifactTestFixtures.key(modelName: "tts-2"))
+        ).artifact
 
         try await database.databaseQueue.write { db in
             try db.execute(sql: "UPDATE language_spaces SET deleted_at = 2 WHERE id = 'space-1'")
@@ -24,6 +27,9 @@ extension MediaArtifactRepositoryTests {
         #expect(try await repository.ttsAudioArtifactMetadata(for: input.key) == .miss)
         await #expect(throws: MediaArtifactRepositoryError.commitFailed) {
             try await repository.reserveTTSAudioArtifact(input)
+        }
+        await #expect(throws: MediaArtifactRepositoryError.fileReadyUpdateFailed) {
+            try await repository.markArtifactFileReady(artifactID: pending.id, at: Date(timeIntervalSince1970: 700))
         }
         #expect(try await repository.artifactsForCleanup(
             MediaArtifactCleanupRequest(
