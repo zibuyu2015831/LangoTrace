@@ -8,6 +8,10 @@ public enum MediaArtifactAttachmentExportError: Error, Equatable, Sendable {
     case destinationExists
     case invalidManifestLimit
     case manifestTooLarge
+    case insufficientDiskSpace
+    case diskCapacityUnavailable
+    case invalidArtifactSize
+    case sizeOverflow
     case invalidArtifactID
     case missingSourceFile
     case copyFailed
@@ -17,15 +21,18 @@ public struct MediaArtifactAttachmentExporter: Sendable {
     private let databaseQueue: any DatabaseWriter
     private let fileStore: LocalMediaArtifactFileStore
     private let maxManifestBytes: Int
+    private let diskCapacityProvider: (@Sendable (URL) throws -> Int64?)?
 
     public init(
         database: AppDatabase,
         fileStore: LocalMediaArtifactFileStore,
-        maxManifestBytes: Int = 1024 * 1024
+        maxManifestBytes: Int = 1024 * 1024,
+        diskCapacityProvider: (@Sendable (URL) throws -> Int64?)? = nil
     ) {
         databaseQueue = database.databaseQueue
         self.fileStore = fileStore
         self.maxManifestBytes = maxManifestBytes
+        self.diskCapacityProvider = diskCapacityProvider
     }
 
     public func export(spaceID: String, to destinationDirectory: URL) async throws -> MediaArtifactExportManifest {
@@ -39,6 +46,7 @@ public struct MediaArtifactAttachmentExporter: Sendable {
             throw MediaArtifactAttachmentExportError.invalidManifestLimit
         }
         let candidates = try await fetchCandidates(spaceID: spaceID)
+        try preflightDiskCapacity(candidates: candidates, destinationDirectory: destinationDirectory)
 
         let attachmentDirectory = destinationDirectory.appendingPathComponent("attachments", isDirectory: true)
         try FileManager.default.createDirectory(at: attachmentDirectory, withIntermediateDirectories: true)
@@ -84,6 +92,32 @@ private extension MediaArtifactAttachmentExporter {
     struct CandidateExport {
         let url: URL
         let file: MediaArtifactExportFile
+    }
+
+    func preflightDiskCapacity(candidates: [Candidate], destinationDirectory: URL) throws {
+        var requiredBytes = Int64(maxManifestBytes)
+        for candidate in candidates {
+            guard candidate.byteSize >= 0 else {
+                throw MediaArtifactAttachmentExportError.invalidArtifactSize
+            }
+            let (next, overflowed) = requiredBytes.addingReportingOverflow(candidate.byteSize)
+            guard !overflowed else {
+                throw MediaArtifactAttachmentExportError.sizeOverflow
+            }
+            requiredBytes = next
+        }
+        let provider = diskCapacityProvider ?? Self.systemAvailableCapacity
+        guard let availableBytes = try provider(destinationDirectory.deletingLastPathComponent()) else {
+            throw MediaArtifactAttachmentExportError.diskCapacityUnavailable
+        }
+        guard availableBytes >= requiredBytes else {
+            throw MediaArtifactAttachmentExportError.insufficientDiskSpace
+        }
+    }
+
+    static func systemAvailableCapacity(for url: URL) throws -> Int64? {
+        try url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+            .volumeAvailableCapacityForImportantUsage
     }
 
     func fetchCandidates(spaceID: String) async throws -> [Candidate] {
