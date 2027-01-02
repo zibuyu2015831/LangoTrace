@@ -4,6 +4,7 @@ import LangoTraceCore
 
 public enum MediaArtifactPackageValidationError: Error, Equatable, Sendable {
     case invalidManifest
+    case manifestTooLarge
     case unsupportedManifestVersion
     case invalidSpace
     case unsafePath
@@ -17,18 +18,16 @@ public enum MediaArtifactPackageValidationError: Error, Equatable, Sendable {
 /// Read-only validation for an attachment directory produced by
 /// `MediaArtifactAttachmentExporter`.
 public struct MediaArtifactAttachmentPackageValidator: Sendable {
-    public init() {}
+    private let maxManifestBytes: Int
+
+    public init(maxManifestBytes: Int = 1024 * 1024) {
+        self.maxManifestBytes = maxManifestBytes
+    }
 
     public func validate(spaceID: String? = nil, at packageDirectory: URL) async throws -> MediaArtifactExportManifest {
         try Task.checkCancellation()
         let manifestURL = packageDirectory.appendingPathComponent("attachments-manifest.json")
-        let manifest: MediaArtifactExportManifest
-        do {
-            let data = try Data(contentsOf: manifestURL)
-            manifest = try JSONDecoder().decode(MediaArtifactExportManifest.self, from: data)
-        } catch {
-            throw MediaArtifactPackageValidationError.invalidManifest
-        }
+        let manifest = try readManifest(at: manifestURL)
 
         guard manifest.formatVersion == MediaArtifactExportManifest.currentVersion else {
             throw MediaArtifactPackageValidationError.unsupportedManifestVersion
@@ -87,6 +86,72 @@ private extension MediaArtifactAttachmentPackageValidator {
     static func isSafeIdentifier(_ value: String) -> Bool {
         StorageText.isBindable(value) && StorageText.hasContent(value) &&
             !value.contains(where: { $0 == "/" || $0 == "\\" || $0 == "." })
+    }
+
+    func readManifest(at url: URL) throws -> MediaArtifactExportManifest {
+        do {
+            return try JSONDecoder().decode(
+                MediaArtifactExportManifest.self,
+                from: manifestData(at: url)
+            )
+        } catch let error as MediaArtifactPackageValidationError {
+            throw error
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw MediaArtifactPackageValidationError.invalidManifest
+        }
+    }
+
+    func manifestData(at url: URL) throws -> Data {
+        guard maxManifestBytes > 0 else {
+            throw MediaArtifactPackageValidationError.invalidManifest
+        }
+        let size = try manifestFileSize(at: url)
+        guard size <= Int64(maxManifestBytes) else {
+            throw MediaArtifactPackageValidationError.manifestTooLarge
+        }
+        let handle: FileHandle
+        do {
+            handle = try FileHandle(forReadingFrom: url)
+        } catch {
+            throw MediaArtifactPackageValidationError.invalidManifest
+        }
+        defer { try? handle.close() }
+        var data = Data()
+        do {
+            while true {
+                try Task.checkCancellation()
+                let requestSize = data.count < maxManifestBytes
+                    ? min(64 * 1024, maxManifestBytes - data.count)
+                    : 1
+                guard let chunk = try handle.read(upToCount: requestSize), !chunk.isEmpty else { break }
+                data.append(chunk)
+                if data.count > maxManifestBytes {
+                    throw MediaArtifactPackageValidationError.manifestTooLarge
+                }
+            }
+            return data
+        } catch {
+            if error is CancellationError || error is MediaArtifactPackageValidationError {
+                throw error
+            }
+            throw MediaArtifactPackageValidationError.invalidManifest
+        }
+    }
+
+    func manifestFileSize(at url: URL) throws -> Int64 {
+        do {
+            let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+            guard let value = attributes[.size] as? NSNumber else {
+                throw MediaArtifactPackageValidationError.invalidManifest
+            }
+            return value.int64Value
+        } catch let error as MediaArtifactPackageValidationError {
+            throw error
+        } catch {
+            throw MediaArtifactPackageValidationError.invalidManifest
+        }
     }
 
     static func regularFileURL(for relativePath: String, in root: URL) throws -> URL {

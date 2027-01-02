@@ -180,6 +180,7 @@
 - 2027-01-02：补充媒体派生资产的有效空间边界。TTS artifact 的 reservation、lookup、清理和失效操作会核对 language space 仍然有效。已删除空间不再命中缓存、创建新 reservation、进入清理候选或被批量失效，练习录音继续沿用会话归属校验。
 
 
+- 2027-01-02：为附件 manifest 校验增加默认 1 MiB 字节上限。校验在 JSON 解码前按受控块读取并支持取消，避免异常大或持续增长的 manifest 占用无界内存。附件内容大小和总包大小仍需在导入恢复方案中单独定义。
 - 2027-01-02：新增附件目录包只读校验。`MediaArtifactAttachmentPackageValidator` 在恢复或导入前检查 manifest 版本、空间、重复项、路径边界、普通文件、字节数和 SHA-256，发现篡改、缺失或不匹配时停止且不写入。导出器同步拒绝不安全 artifact ID，避免由数据库值生成越界路径。
 - 2027-01-02：落地附件导出基础切片。`MediaArtifactAttachmentExporter` 只从有效语言空间导出 ready 且未失效的照片原图、跟读录音和听写录音，以 artifact ID 和受控扩展名写入 `attachments/`，并生成包含 MIME、字节数和 SHA-256 的 JSON manifest。缩略图、TTS、凭证、日志和派生缓存继续排除。该切片不包含 ZIP、加密、导入或恢复覆盖，后续可恢复备份需另行定义版本、加密、删除传播和空间映射。
 - 2027-01-02：补充照片附件有效空间边界。`GRDBEntryPhotoAttachmentRepository` 的插入、列表、显示路径和缩略图更新会在同一数据库连接核对 entry 与有效语言空间，拒绝跨空间、空字符和已删除空间访问。`PhotoImportPipeline` 在文件 staging 前和 metadata 写事务内双重核对 entry 归属，避免直接 SQL 写入绕过仓储边界。

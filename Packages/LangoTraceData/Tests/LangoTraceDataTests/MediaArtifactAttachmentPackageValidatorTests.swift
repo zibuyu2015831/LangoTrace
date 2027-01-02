@@ -73,6 +73,22 @@ struct MediaArtifactPackageValidatorTests {
         }
     }
 
+    @Test("Rejects a manifest larger than the configured limit before decoding")
+    func rejectsOversizedManifest() async throws {
+        let root = try makePackage(content: Data("content".utf8))
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manifestURL = root.appendingPathComponent("attachments-manifest.json")
+        var object = try #require(
+            JSONSerialization.jsonObject(with: Data(contentsOf: manifestURL)) as? [String: Any]
+        )
+        object["padding"] = String(repeating: "x", count: 512)
+        try JSONSerialization.data(withJSONObject: object).write(to: manifestURL, options: .atomic)
+
+        await #expect(throws: MediaArtifactPackageValidationError.manifestTooLarge) {
+            _ = try await MediaArtifactAttachmentPackageValidator(maxManifestBytes: 128).validate(at: root)
+        }
+    }
+
     @Test("Rejects unsupported versions and duplicate artifact entries")
     func rejectsUnsupportedVersionAndDuplicates() async throws {
         let root = temporaryValidatorRoot()
