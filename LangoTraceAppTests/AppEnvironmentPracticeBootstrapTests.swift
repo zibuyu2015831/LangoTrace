@@ -137,7 +137,9 @@ final class AppEnvironmentPracticeBootstrapTests: XCTestCase {
         let practice = GRDBPracticeRepository(database: database)
         let recording = try await practice.readyRecordingArtifact(sessionID: session.id, recordingID: start.recordingID)
         let artifact = try XCTUnwrap(recording)
-        try await GRDBMediaArtifactRepository(database: database).invalidateArtifact(artifactID: artifact.id, at: Date())
+        try await GRDBMediaArtifactRepository(database: database).invalidateArtifact(
+            artifactID: artifact.id, at: Date()
+        )
         let restored = try await practice.session(id: session.id)
         let remaining = try XCTUnwrap(restored)
         XCTAssertNil(remaining.latestReadyRecordingID)
