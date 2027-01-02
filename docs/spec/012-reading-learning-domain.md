@@ -136,7 +136,12 @@ When opening a local search result, resolve the first case-insensitive match in 
 
 Prepare one immutable `ReadingDocumentContext` per render, scoped to that document. For normalized documents of at most 1,200 Swift Characters, reuse the normalized text. For longer documents keep block numbering, including empty blocks. Look up the two immediate neighbours by index and fall back to the current paragraph when either neighbour is unavailable. Use the precomputed sentence index only when the ID matches. Do not persist or share this transient context across documents. Preparing a context never initiates a request.
 
+Dictionary lookup events are analysis input associated with a language space. The Data repository accepts writes only while the referenced space is active and returns no events for a missing or soft-deleted space. This keeps the lookup event stream aligned with the active-space boundary used by reading and learning content repositories.
+
 ## Change Log
+
+- 2027-01-02: Dictionary lookup event recording and windowed reads now verify an active language space in the same database transaction. Missing or soft-deleted spaces cannot add events, and their existing events are hidden from analysis reads. Added focused repository regression coverage.
+
 
 - 2027-01-01: Documented import provenance, session isolation, retry, filtering, mode changes and concurrent playback. Corrected the earlier description of when language settings refresh.
 

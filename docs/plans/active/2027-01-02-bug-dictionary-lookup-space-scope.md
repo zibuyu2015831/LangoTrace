@@ -1,6 +1,10 @@
 # Dictionary lookup event language-space boundary
 
-- Status: Implemented
+状态：Implemented
+自审核状态：Reviewed
+类型：bug
+创建日期：2027-01-02
+最后更新日期：2027-01-02
 - Branch: `fix/dictionary-lookup-space-scope`
 - Base: `fix/reading-library-space-scope`
 - Scope: ensure dictionary lookup event recording and reads honor the active language-space lifecycle.

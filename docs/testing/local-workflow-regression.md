@@ -109,3 +109,5 @@
 | 交互与可访问性 | iPhone 窄屏、iPad 分屏与 Mac 窄窗口分别验证长文案、动态字体、按钮可达性和 VoiceOver。Mac 验证方向键跨组选择、滚动跟随、回车和 Esc。抽查八种界面语言的隐私提示和两个计数。 |
 
 记录设备型号、系统版本、界面语言、验证的 commit、通过与未通过场景和复现步骤。记录本地文件提供者或其他提供者的差异。系统面板的语言由系统决定。故障定位沿用[日志采集流程](README.md#运行时日志采集)。
+
+| 字典查询事件空间边界 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'AnalysisLedgerMigrationAndRepositoryTests'`。覆盖缺失或已删除空间的拒绝写入和空读取。 |
