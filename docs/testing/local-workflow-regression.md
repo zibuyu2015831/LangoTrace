@@ -10,6 +10,7 @@
 | --- | --- |
 | 文件读写、目标空间、回滚和本地检索 | `swift test --package-path Packages/LangoTraceData --jobs 3 --filter 'LocalExportServiceTests|LocalExportServiceReadingTests|ExportByteLimitTests|PortableReadingCursorTests|LocalSearchTests'` |
 | 文本与标识符完整性 | `swift test --package-path Packages/LangoTraceData --jobs 2 --filter 'PortableTextIntegrityTests|CompanionBatchDepositTests.invalidSelection'`。粘贴或导入含 U+0000 的内容应失败并保留旧值。正常换行、组合字符、表情和字面反斜线加零应保留。 |
+| 导入占用查询与绑定 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter ImportPartitionTests`。检查空表、其他空间和软删除、批次重绑、冲突变化与判空。按需设置 `LANGOTRACE_SHORT_PHASES=1` 并改用 `PortableImportValidationTests.measureShortPhases` 测量分批准备。 |
 | 分批读取和确认 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter PortablePackageReaderTests`。测量时改用 `PortableImportValidationTests.measurePreparation`，分别设置 `LANGOTRACE_INPUT_SAMPLE` 为 `old-long`、`new-long`、`old-short`、`new-short`，独立进程比较从打开合成文件到生成确认操作的时间和整个进程峰值 RSS。 |
 | 导入排序、校验和取消 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter PortableImportValidationTests`。单独测量时给命令设置 `LANGOTRACE_IMPORT_SAMPLE=long` 或 `LANGOTRACE_IMPORT_SAMPLE=short`，过滤为 `PortableImportValidationTests.measurePreview`。分开启动进程，分别记录预览耗时与整个测试进程的峰值 RSS。 |
 | 事务取消 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'LocalExportServiceTests.cancelDuringPreparedWrite|LocalExportServiceTests.cancelAfterPreparedCommit|LocalExportServiceTests.preparedCancellation'` |
