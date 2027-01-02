@@ -5,6 +5,48 @@ import LangoTraceCore
 import Testing
 
 extension MediaArtifactRepositoryTests {
+    @Test("TTS artifacts stay hidden and immutable after their space is deleted")
+    func ttsArtifactsRequireActiveLanguageSpace() async throws {
+        let database = try AppDatabase.inMemory()
+        try await MediaArtifactTestFixtures.seedPrerequisites(in: database)
+        let repository = GRDBMediaArtifactRepository(
+            database: database,
+            clock: { Date(timeIntervalSince1970: 500) },
+            idGenerator: MediaArtifactIDGenerator().next
+        )
+        let input = MediaArtifactTestFixtures.commitInput()
+        let artifact = try await repository.commitTTSAudioArtifact(input)
+
+        try await database.databaseQueue.write { db in
+            try db.execute(sql: "UPDATE language_spaces SET deleted_at = 2 WHERE id = 'space-1'")
+        }
+
+        #expect(try await repository.ttsAudioArtifactMetadata(for: input.key) == .miss)
+        await #expect(throws: MediaArtifactRepositoryError.commitFailed) {
+            try await repository.reserveTTSAudioArtifact(input)
+        }
+        #expect(try await repository.artifactsForCleanup(
+            MediaArtifactCleanupRequest(
+                languageSpaceID: "space-1",
+                artifactType: .ttsSentenceAudio,
+                includeInvalidated: true,
+                now: Date(timeIntervalSince1970: 800),
+                targetMaximumBytes: 0
+            )
+        ).isEmpty)
+        try await repository.invalidateArtifacts(
+            MediaArtifactInvalidationRequest(
+                languageSpaceID: "space-1",
+                artifactType: .ttsSentenceAudio,
+                invalidatedAt: Date(timeIntervalSince1970: 900)
+            )
+        )
+        let invalidatedAt = try await database.databaseQueue.read { db in
+            try Double.fetchOne(db, sql: "SELECT invalidated_at FROM media_artifacts WHERE id = ?", arguments: [artifact.id])
+        }
+        #expect(invalidatedAt == nil)
+    }
+
     @Test("Repository reserves and looks up ready practice recording artifacts by key")
     func repositoryReservesAndLooksUpReadyPracticeRecordingArtifactsByKey() async throws {
         let database = try AppDatabase.inMemory()

@@ -42,6 +42,9 @@ public extension GRDBMediaArtifactRepository {
                 SELECT media_artifacts.*
                 FROM media_artifacts
                 JOIN tts_audio_artifacts ON tts_audio_artifacts.artifact_id = media_artifacts.id
+                JOIN language_spaces space
+                  ON space.id = media_artifacts.language_space_id
+                 AND space.deleted_at IS NULL
                 WHERE media_artifacts.artifact_type = ?
                   AND media_artifacts.derivation_kind = ?
                   AND media_artifacts.derivation_key_hash = ?
@@ -85,6 +88,9 @@ public extension GRDBMediaArtifactRepository {
                 FROM media_artifacts
                 JOIN practice_recording_artifacts
                   ON practice_recording_artifacts.artifact_id = media_artifacts.id
+                JOIN language_spaces space
+                  ON space.id = media_artifacts.language_space_id
+                 AND space.deleted_at IS NULL
                 JOIN practice_recordings recording
                   ON recording.id = practice_recording_artifacts.recording_id
                  AND recording.media_artifact_id = media_artifacts.id
@@ -127,6 +133,9 @@ public extension GRDBMediaArtifactRepository {
 
     func reserveTTSAudioArtifact(_ input: TTSAudioArtifactCommitInput) async throws -> MediaArtifactCommitReservation {
         try await databaseQueue.write { db in
+            guard try db.hasActiveLanguageSpace(input.languageSpaceID) else {
+                throw MediaArtifactRepositoryError.commitFailed
+            }
             if let existing = try activeArtifact(for: input.key, db: db) {
                 return MediaArtifactCommitReservation(artifact: existing, wasCreated: false)
             }
@@ -299,6 +308,11 @@ public extension GRDBMediaArtifactRepository {
             request.providerProfileID, request.ttsEndpointID, request.configurationFingerprint
         )
         try await databaseQueue.write { db in
+            if let languageSpaceID = request.languageSpaceID,
+               try !db.hasActiveLanguageSpace(languageSpaceID)
+            {
+                return
+            }
             var conditions = ["media_artifacts.invalidated_at IS NULL"]
             var arguments: StatementArguments = [request.invalidatedAt.timeIntervalSince1970]
             if let languageSpaceID = request.languageSpaceID {
@@ -352,6 +366,11 @@ public extension GRDBMediaArtifactRepository {
     func artifactsForCleanup(_ request: MediaArtifactCleanupRequest) async throws -> [MediaArtifact] {
         try validateScope(spaceID: request.languageSpaceID, owner: request.owner)
         return try await databaseQueue.read { db in
+            if let languageSpaceID = request.languageSpaceID,
+               try !db.hasActiveLanguageSpace(languageSpaceID)
+            {
+                return []
+            }
             let filter = cleanupFilter(for: request)
             let sql = """
             SELECT *
@@ -519,6 +538,9 @@ private extension GRDBMediaArtifactRepository {
             SELECT media_artifacts.*
             FROM media_artifacts
             JOIN tts_audio_artifacts ON tts_audio_artifacts.artifact_id = media_artifacts.id
+            JOIN language_spaces space
+              ON space.id = media_artifacts.language_space_id
+             AND space.deleted_at IS NULL
             WHERE media_artifacts.artifact_type = ?
               AND media_artifacts.derivation_kind = ?
               AND media_artifacts.derivation_key_hash = ?
@@ -541,6 +563,9 @@ private extension GRDBMediaArtifactRepository {
             FROM media_artifacts
             JOIN practice_recording_artifacts
               ON practice_recording_artifacts.artifact_id = media_artifacts.id
+            JOIN language_spaces space
+              ON space.id = media_artifacts.language_space_id
+             AND space.deleted_at IS NULL
             WHERE media_artifacts.artifact_type = ?
               AND media_artifacts.derivation_kind = ?
               AND media_artifacts.derivation_key_hash = ?
