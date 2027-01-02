@@ -6,6 +6,8 @@ import LangoTraceCore
 public enum MediaArtifactAttachmentExportError: Error, Equatable, Sendable {
     case invalidSpace
     case destinationExists
+    case invalidManifestLimit
+    case manifestTooLarge
     case invalidArtifactID
     case missingSourceFile
     case copyFailed
@@ -14,10 +16,16 @@ public enum MediaArtifactAttachmentExportError: Error, Equatable, Sendable {
 public struct MediaArtifactAttachmentExporter: Sendable {
     private let databaseQueue: any DatabaseWriter
     private let fileStore: LocalMediaArtifactFileStore
+    private let maxManifestBytes: Int
 
-    public init(database: AppDatabase, fileStore: LocalMediaArtifactFileStore) {
+    public init(
+        database: AppDatabase,
+        fileStore: LocalMediaArtifactFileStore,
+        maxManifestBytes: Int = 1024 * 1024
+    ) {
         databaseQueue = database.databaseQueue
         self.fileStore = fileStore
+        self.maxManifestBytes = maxManifestBytes
     }
 
     public func export(spaceID: String, to destinationDirectory: URL) async throws -> MediaArtifactExportManifest {
@@ -26,6 +34,9 @@ public struct MediaArtifactAttachmentExporter: Sendable {
         }
         guard !FileManager.default.fileExists(atPath: destinationDirectory.path) else {
             throw MediaArtifactAttachmentExportError.destinationExists
+        }
+        guard maxManifestBytes > 0 else {
+            throw MediaArtifactAttachmentExportError.invalidManifestLimit
         }
         let candidates = try await fetchCandidates(spaceID: spaceID)
 
@@ -44,6 +55,9 @@ public struct MediaArtifactAttachmentExporter: Sendable {
             }
             let manifest = MediaArtifactExportManifest(spaceID: spaceID, files: files)
             let data = try encoder.encode(manifest)
+            guard data.count <= maxManifestBytes else {
+                throw MediaArtifactAttachmentExportError.manifestTooLarge
+            }
             try data.write(to: manifestURL, options: .atomic)
         } catch {
             try? FileManager.default.removeItem(at: destinationDirectory)
