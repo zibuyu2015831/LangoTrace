@@ -301,6 +301,16 @@ public extension GRDBMediaArtifactRepository {
             JOIN language_spaces space
               ON space.id = recording.language_space_id
              AND space.deleted_at IS NULL
+            JOIN learning_materials material
+              ON material.id = session.learning_material_id
+             AND material.entry_id = session.entry_id
+             AND material.space_id = space.id
+             AND material.deleted_at IS NULL
+             AND material.is_current = 1
+            JOIN entries entry
+              ON entry.id = session.entry_id
+             AND entry.space_id = space.id
+             AND entry.deleted_at IS NULL
             WHERE recording.status = 'pending' AND recording.invalidated_at IS NULL
             """))
         }
