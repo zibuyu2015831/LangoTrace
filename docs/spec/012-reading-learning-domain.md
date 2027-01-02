@@ -45,6 +45,8 @@ For new imports, take the format, ID and version from the enabled registry descr
 
 Markdown import produces LangoTrace-owned structure: blocks, inline runs, source ranges and plain text. The initial renderer contract covers headings, paragraphs, block quotes, ordered and unordered lists, code blocks, horizontal rules, links, emphasis, strong and inline code.
 
+Rendering and database reconstruction use the same block classification. Storage consumes one block at a time, omitting inline runs and the joined plain-text copy. The scanner preserves original UTF-16 offsets across LF, CRLF and lone CR. A scan window may end inside a UTF-8 scalar or a CRLF pair without creating a block boundary. Cancellation during reconstruction must propagate to the enclosing transaction.
+
 Markdown presentation is controlled by `ReadingAppearanceProfile`. Style is a presentation preference and must not affect body hash, content revision, structure version, source anchor inputs or TTS source keys.
 
 ## 5. Selection And Source Anchor

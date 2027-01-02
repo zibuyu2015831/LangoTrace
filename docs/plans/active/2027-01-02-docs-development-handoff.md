@@ -12,7 +12,7 @@
 
 ## 本次手动检查入口（2027-01-02，新加坡时间）
 
-远端 main 为 `3fdd4547`。10 个 PR 均未合并。**手工检查全部功能请用仓库内的 `worktrees/local-integration`**，分支为仅本地的 `verify/local-integration`。主工作树 `feat/transfer-cancellation` 只包含下表的阅读与文件系列。表内为审查用代码或分支快照，后续纯文档提交不改变验证范围。
+远端 main 为 `3fdd4547`。11 个 PR 均未合并。**手工检查全部功能请用仓库内的 `worktrees/local-integration`**，分支为仅本地的 `verify/local-integration`。主工作树 `perf/stream-reading-blocks` 只包含下表的阅读与文件系列。表内为审查用代码或分支快照，后续纯文档提交不改变验证范围。
 
 | PR | 审查快照 | 工作内容和验证范围 |
 | --- | --- | --- |
@@ -26,11 +26,14 @@
 | [#164](https://github.com/zibuyu2015831/LangoTrace/pull/164) → #163 | `5528d150` | [文本与标识符](2027-01-02-bug-portable-text-integrity.md)拒绝内嵌空字符，防止截断与误删。Data 149 项通过，5 项跳过。 |
 | [#165](https://github.com/zibuyu2015831/LangoTrace/pull/165) → #164 | `22581c29` | [导入校验](2027-01-02-refactor-portable-import-validation.md)逐项编码并支持排序取消。Core 9 项、Data 66 项通过，另跳过 6 个按需样本。 |
 | [#166](https://github.com/zibuyu2015831/LangoTrace/pull/166) → #165 | `f884b05d` | [文件处理取消](2027-01-02-feature-transfer-cancellation.md)支持处理中取消、等待事务结果和重试。UI 35 项（含文案与窗口测试）和 Data 6 项通过。 |
+| [#167](https://github.com/zibuyu2015831/LangoTrace/pull/167) → #166 | `268944b5` | [按段构建阅读结构](2027-01-02-refactor-stream-reading-blocks.md)，分段时可取消。Core 25、Data 17、UI 4 项通过，另跳过 3 个基准。 |
 
-- 审查顺序为 #156 → #161，#158 独立，#159 → #160 → #162 → #163 → #164 → #165 → #166。#156、#158、#159 对应的 Build & Test 已通过。其余七项以功能分支为基底，采用本地聚焦验证。保留人工检查，合并前复核各层目标、差异、提交历史及最终面向 main 的 Build & Test。
+- 审查顺序为 #156 → #161，#158 独立，#159 → #160 → #162 → #163 → #164 → #165 → #166 → #167。#156、#158、#159 对应的 Build & Test 已通过。其余八项以功能分支为基底，采用本地聚焦验证。保留人工检查，合并前复核各层目标、差异、提交历史及最终面向 main 的 Build & Test。
 - `worktrees/prompt-preset-selector` 对应 #161，`worktrees/speech-log-sanitization` 对应 #158。原 App 日志分支已包含在 #158，诊断类别工作树和 main 同提交，无需另开 PR。
 
 ### 最新组合与验证范围
+
+十一项组合代码快照 `1030d40fe6befae9bb29358f218f5686473344d0` 包含 #167。1 MiB 英文单段的 Debug 内存库导入从约 215 ms 降到 97–99 ms。单段计词仍是主要开销。新增代码以本地聚焦单测验证，首屏启动证据仍只覆盖前九项。
 
 十项组合代码快照为 `a6d133269fae3d1487df373ad0693085fae2d950`。#166 增加了文件处理取消控件和八种语言反馈。本地核对了组合版本的文件交换目录、翻译和文档。用真实 GRDB 内存库测试了提交前取消时回滚、提交后取消仍返回成功。后续测试提交 `87d57ee0` 在 macOS 测试窗口触发导出、投递 Esc 并验证取消后入口恢复。iOS 侧只做语法解析。尚未在十项组合上重跑 App 启动、原生文件选择器和 VoiceOver。
 

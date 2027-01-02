@@ -28,6 +28,7 @@
 | 阅读文件预检和适配器 | `swift test --package-path Packages/LangoTraceCore --jobs 2 --filter 'ReadingImportPreflightTests|ReadingImportRegistryTests'` |
 | 阅读导入、保存、重试与筛选 | `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter 'ReadingLibraryStoreTests|ReadingLibraryProjectionTests|ReadingRecoveryTests|EntryCreationFailureSurfaceTests'` |
 | 阅读选区、朗读和并行解释 | 按[学习面板检查表](README.md#阅读-compact-学习面板验证清单)选择对应包 |
+| 阅读分段、Unicode 范围和导入 | 先按改动选 `ReadingBlockStreamTests、ReadingMarkdownRenderingTests` 所在 Core 或 `ReadingStructureBuildTests` 所在 Data 单包。按需设置 `LANGOTRACE_READING_BLOCK_SAMPLE=1` 分别测量解析和完整导入，见[分段基准](../plans/active/2027-01-02-refactor-stream-reading-blocks.md)。 |
 | 阅读正文编辑和级联删除 | `LANGOTRACE_CASCADE_BENCHMARK=1 swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter ReadingBlockCascadeTests`。分开比较旧结构清理和包含重建的完整编辑。计时用内存库，不代表设备磁盘延迟。 |
 | 仅复测长文展示模型 | `LANGOTRACE_READING_BENCHMARK=1 swift test --package-path Packages/LangoTraceUI --jobs 2 --filter benchmarkReadingRender` |
 | 仅复测列表末行判断 | `LANGOTRACE_READING_BENCHMARK=1 swift test --package-path Packages/LangoTraceUI --jobs 2 --filter benchmarkReadingRowCheck` |
