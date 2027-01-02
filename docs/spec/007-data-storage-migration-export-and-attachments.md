@@ -171,6 +171,9 @@
 
 ## 8. 变更记录
 
+- 2027-01-02：补充媒体派生资产的有效空间边界。TTS artifact 的 reservation、lookup、清理和失效操作会核对 language space 仍然有效。已删除空间不再命中缓存、创建新 reservation、进入清理候选或被批量失效，练习录音继续沿用会话归属校验。
+
+
 - 2027-01-02：补充照片附件有效空间边界。`GRDBEntryPhotoAttachmentRepository` 的插入、列表、显示路径和缩略图更新会在同一数据库连接核对 entry 与有效语言空间，拒绝跨空间、空字符和已删除空间访问。`PhotoImportPipeline` 在文件 staging 前和 metadata 写事务内双重核对 entry 归属，避免直接 SQL 写入绕过仓储边界。
 
 
