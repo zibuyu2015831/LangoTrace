@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import Foundation
 import LangoTraceCore
 
@@ -20,7 +21,7 @@ public enum MediaArtifactPackageValidationError: Error, Equatable, Sendable {
 /// Read-only validation for an attachment directory produced by
 /// `MediaArtifactAttachmentExporter`.
 public struct MediaArtifactAttachmentPackageValidator: Sendable {
-    private let maxManifestBytes: Int
+    let maxManifestBytes: Int
     private let maxTotalBytes: Int64?
     private let maxFileBytes: Int64?
 
@@ -36,22 +37,49 @@ public struct MediaArtifactAttachmentPackageValidator: Sendable {
 
     public func validate(spaceID: String? = nil, at packageDirectory: URL) async throws -> MediaArtifactExportManifest {
         try Task.checkCancellation()
-        let manifestURL = packageDirectory.appendingPathComponent("attachments-manifest.json")
-        let manifest = try readManifest(at: manifestURL)
+        let source = try AttachmentPackageSource(packageDirectory)
+        let manifest = try checkedManifest(spaceID: spaceID, source: source)
+        try verifyFiles(manifest.files, source: source)
+        return manifest
+    }
 
+    func checkedManifest(spaceID: String?, source: AttachmentPackageSource) throws -> MediaArtifactExportManifest {
+        try Task.checkCancellation()
+        let handle = try source.openManifest()
+        defer { try? handle.close() }
+        let data = try manifestData(from: handle)
+        guard let manifest = try? JSONDecoder().decode(MediaArtifactExportManifest.self, from: data) else {
+            throw MediaArtifactPackageValidationError.invalidManifest
+        }
         try validateManifestHeader(manifest, expectedSpaceID: spaceID)
         try validateManifestEntries(manifest.files)
-        try validateFiles(manifest.files, in: packageDirectory)
         return manifest
+    }
+
+    func verifyFiles(
+        _ files: [MediaArtifactExportFile], source: AttachmentPackageSource, copyingTo root: URL? = nil
+    ) throws {
+        for file in files {
+            try Task.checkCancellation()
+            let handle = try source.openAttachment(file.relativePath)
+            defer { try? handle.close() }
+            let output = try root.map { directory -> FileHandle in
+                let url = directory.appendingPathComponent(file.relativePath)
+                try Data().write(to: url, options: .withoutOverwriting)
+                return try FileHandle(forWritingTo: url)
+            }
+            do {
+                try verify(file, input: handle, output: output)
+                try output?.close()
+            } catch {
+                try? output?.close()
+                throw error
+            }
+        }
     }
 }
 
 private extension MediaArtifactAttachmentPackageValidator {
-    struct FileInfo {
-        let byteSize: Int64
-        let contentHash: String
-    }
-
     static func isSafeIdentifier(_ value: String) -> Bool {
         StorageText.isBindable(value) && StorageText.hasContent(value) &&
             !value.contains(where: { $0 == "/" || $0 == "\\" || $0 == "." })
@@ -104,7 +132,8 @@ private extension MediaArtifactAttachmentPackageValidator {
             }
             declaredTotalBytes = nextTotal
             guard file.relativePath.hasPrefix("attachments/"),
-                  file.relativePath.split(separator: "/").allSatisfy({ $0 != "." && $0 != ".." }),
+                  !file.relativePath.unicodeScalars.dropFirst("attachments/".count).contains("/"),
+                  !file.relativePath.unicodeScalars.contains("\\"),
                   file.relativePath.last != "/",
                   URL(fileURLWithPath: file.relativePath).deletingPathExtension().lastPathComponent == file.artifactID
             else {
@@ -116,50 +145,36 @@ private extension MediaArtifactAttachmentPackageValidator {
         }
     }
 
-    func validateFiles(_ files: [MediaArtifactExportFile], in packageDirectory: URL) throws {
-        for file in files {
+    func verify(_ file: MediaArtifactExportFile, input: FileHandle, output: FileHandle?) throws {
+        var remaining = file.byteSize
+        var hasher = SHA256()
+        while true {
             try Task.checkCancellation()
-            let fileURL = try Self.regularFileURL(for: file.relativePath, in: packageDirectory)
-            let info = try Self.fileInfo(at: fileURL)
-            guard info.byteSize == file.byteSize else {
-                throw MediaArtifactPackageValidationError.byteSizeMismatch
+            // Probe at most one byte beyond the declared size, even on a growing file.
+            let count = remaining == 0 ? 1 : Int(min(remaining, 1024 * 1024))
+            let data: Data?
+            do {
+                data = try input.read(upToCount: count)
+            } catch {
+                throw MediaArtifactPackageValidationError.readFailed
             }
-            guard info.contentHash.caseInsensitiveCompare(file.contentHash) == .orderedSame else {
-                throw MediaArtifactPackageValidationError.checksumMismatch
-            }
+            guard let data, !data.isEmpty else { break }
+            guard remaining >= data.count else { throw MediaArtifactPackageValidationError.byteSizeMismatch }
+            remaining -= Int64(data.count)
+            hasher.update(data: data)
+            try output?.write(contentsOf: data)
+        }
+        guard remaining == 0 else { throw MediaArtifactPackageValidationError.byteSizeMismatch }
+        let hash = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        guard hash.caseInsensitiveCompare(file.contentHash) == .orderedSame else {
+            throw MediaArtifactPackageValidationError.checksumMismatch
         }
     }
 
-    func readManifest(at url: URL) throws -> MediaArtifactExportManifest {
-        do {
-            return try JSONDecoder().decode(
-                MediaArtifactExportManifest.self,
-                from: manifestData(at: url)
-            )
-        } catch let error as MediaArtifactPackageValidationError {
-            throw error
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            throw MediaArtifactPackageValidationError.invalidManifest
-        }
-    }
-
-    func manifestData(at url: URL) throws -> Data {
+    func manifestData(from handle: FileHandle) throws -> Data {
         guard maxManifestBytes > 0 else {
             throw MediaArtifactPackageValidationError.invalidManifest
         }
-        let size = try manifestFileSize(at: url)
-        guard size <= Int64(maxManifestBytes) else {
-            throw MediaArtifactPackageValidationError.manifestTooLarge
-        }
-        let handle: FileHandle
-        do {
-            handle = try FileHandle(forReadingFrom: url)
-        } catch {
-            throw MediaArtifactPackageValidationError.invalidManifest
-        }
-        defer { try? handle.close() }
         var data = Data()
         do {
             while true {
@@ -181,84 +196,59 @@ private extension MediaArtifactAttachmentPackageValidator {
             throw MediaArtifactPackageValidationError.invalidManifest
         }
     }
+}
 
-    func manifestFileSize(at url: URL) throws -> Int64 {
+/// Open each component relative to an already open directory. Never follow a
+/// package link or block on a FIFO before checking the descriptor type.
+struct AttachmentPackageSource {
+    private let root: FileHandle
+
+    init(_ directory: URL) throws {
+        guard directory.isFileURL, !directory.path.utf8.contains(0) else {
+            throw MediaArtifactPackageValidationError.unsafePath
+        }
+        let descriptor = Darwin.open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard descriptor >= 0 else { throw MediaArtifactPackageValidationError.unsafePath }
+        root = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+    }
+
+    func openManifest() throws -> FileHandle {
         do {
-            let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
-            guard let value = attributes[.size] as? NSNumber else {
-                throw MediaArtifactPackageValidationError.invalidManifest
-            }
-            return value.int64Value
-        } catch let error as MediaArtifactPackageValidationError {
-            throw error
-        } catch {
+            return try openRegular("attachments-manifest.json", in: root)
+        } catch MediaArtifactPackageValidationError.missingFile {
             throw MediaArtifactPackageValidationError.invalidManifest
         }
     }
 
-    static func regularFileURL(for relativePath: String, in root: URL) throws -> URL {
-        guard !relativePath.hasPrefix("/"), !relativePath.contains("\0") else {
+    func openAttachment(_ path: String) throws -> FileHandle {
+        let name = String(path.dropFirst("attachments/".count))
+        guard !name.isEmpty, !name.unicodeScalars.contains("/"), !name.utf8.contains(0) else {
             throw MediaArtifactPackageValidationError.unsafePath
         }
-        var url = root
-        let components = relativePath.split(separator: "/")
-        guard !components.isEmpty else {
+        let descriptor = openat(root.fileDescriptor, "attachments", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard descriptor >= 0 else {
+            if errno == ENOENT { throw MediaArtifactPackageValidationError.missingFile }
             throw MediaArtifactPackageValidationError.unsafePath
         }
-        for (index, component) in components.enumerated() {
-            url.appendPathComponent(String(component))
-            let attributes: [FileAttributeKey: Any]
-            do {
-                attributes = try FileManager.default.attributesOfItem(atPath: url.path)
-            } catch CocoaError.fileReadNoSuchFile {
-                throw MediaArtifactPackageValidationError.missingFile
-            } catch {
-                throw MediaArtifactPackageValidationError.readFailed
-            }
-            let type = attributes[.type] as? FileAttributeType
-            if index < components.count - 1 {
-                guard type == .typeDirectory else {
-                    throw MediaArtifactPackageValidationError.unsafePath
-                }
-            } else {
-                guard type == .typeRegular else {
-                    if type == .typeSymbolicLink {
-                        throw MediaArtifactPackageValidationError.unsafePath
-                    }
-                    throw MediaArtifactPackageValidationError.notRegularFile
-                }
-            }
-        }
-        let rootPath = root.resolvingSymlinksInPath().standardizedFileURL.path
-        let resolvedPath = url.resolvingSymlinksInPath().standardizedFileURL.path
-        guard resolvedPath == rootPath || resolvedPath.hasPrefix(rootPath + "/") else {
-            throw MediaArtifactPackageValidationError.unsafePath
-        }
-        return url
+        let directory = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        defer { try? directory.close() }
+        return try openRegular(name, in: directory)
     }
 
-    static func fileInfo(at url: URL) throws -> FileInfo {
-        let handle: FileHandle
-        do {
-            handle = try FileHandle(forReadingFrom: url)
-        } catch {
-            throw MediaArtifactPackageValidationError.readFailed
-        }
-        defer { try? handle.close() }
-        var hasher = SHA256()
-        var size: Int64 = 0
-        do {
-            while let chunk = try handle.read(upToCount: 1024 * 1024), !chunk.isEmpty {
-                try Task.checkCancellation()
-                hasher.update(data: chunk)
-                size += Int64(chunk.count)
+    private func openRegular(_ name: String, in directory: FileHandle) throws -> FileHandle {
+        let descriptor = openat(directory.fileDescriptor, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard descriptor >= 0 else {
+            switch errno {
+            case ENOENT: throw MediaArtifactPackageValidationError.missingFile
+            case ELOOP: throw MediaArtifactPackageValidationError.unsafePath
+            default: throw MediaArtifactPackageValidationError.readFailed
             }
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            throw MediaArtifactPackageValidationError.readFailed
         }
-        let hash = hasher.finalize().map { String(format: "%02x", $0) }.joined()
-        return FileInfo(byteSize: size, contentHash: hash)
+        var metadata = stat()
+        guard fstat(descriptor, &metadata) == 0, metadata.st_mode & S_IFMT == S_IFREG else {
+            Darwin.close(descriptor)
+            throw MediaArtifactPackageValidationError.notRegularFile
+        }
+        return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
     }
 }

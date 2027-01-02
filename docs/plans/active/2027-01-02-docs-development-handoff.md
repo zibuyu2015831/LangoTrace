@@ -12,22 +12,20 @@
 
 ## 当前暂停点（2027-01-02）
 
-- 当前分支：`perf/attachment-export-streaming-manifest`
-- 当前 HEAD 以交接时执行 `git rev-parse HEAD` 为准。本轮附件包校验代码快照为 `6b2dc37a`，manifest 大小上限代码快照为 `55790c85`，附件包总大小上限代码快照为 `6411e5a7`，单文件大小上限代码快照为 `843bf595`，导出目标目录保护代码快照为 `b2b835aa`，导出 manifest 上限代码快照为 `777db9fe`，磁盘空间预检代码快照为 `642cd5cc`，manifest 分块编码代码快照为 `9132e3c7`，之后的提交只更新交接与审查记录。
-- 工作树：干净，已推送到远端。
-- 当前 PR：[ #201 Stream attachment export manifest](https://github.com/zibuyu2015831/LangoTrace/pull/201)，基于 #200，状态为 open、mergeable，尚无远端检查结果。
-- 远端开放 PR：45 个。没有本轮手动触发 CI。
-- 本轮本地验证：Data 聚焦测试 16 项通过，SwiftLint、iOS SDK 语法解析、`scripts/check-docs.sh` 和 `git diff --check` 通过。
-- 本轮没有运行全量验证、App 构建或远端 `Build & Test`。这属于节省 CI 额度的有意选择，不代表三端构建已经复验。
+- 手动检查前 26 项请打开 `worktrees/local-integration/LangoTrace.xcodeproj`，选择 `LangoTrace-macOS`。当前本地组合 `87cf2290` 与已验证的 `f04385ce` 在 docs 之外无差异。该组合已验证 macOS 隔离空库启动、模拟升级和重启。此前将启动范围递增到 31 项的说法有误。
+- 主工作树为 `feat/attachment-package-staging-import`，最新代码 `e65f6a9c`，对应 [#202](https://github.com/zibuyu2015831/LangoTrace/pull/202) → #201。交接时有 46 个开放 PR。#202 可与基底合并，未运行远端检查。未合并 main。
+- #183 至 #202 共 20 项增量不在上述 26 项组合内。#183 另有仅本地的 `worktrees/learning-scope` 组合，做过静态检查。主工作树沿阅读与数据分支推进，未集成生成风格和日志两条独立分支。没有覆盖全部 46 项的启动验证。
+- #184 的目标分支 `fix/learning-projection-scope` 与 #183 的来源分支 `fix/learning-projection-space-scope` 名称不同。交接时两者均为 `3216d366`。#183 更新或合并时须复核 #184 的基底与差异。
+- 本轮本机 Data 附件测试 29 项通过。严格 SwiftLint、iOS 语法解析、文档与差异检查通过。未构建本轮 App、运行全量测试或触发 CI。
 
 ## 恢复开发后的增量
 
-保留下方已启动验证的 31 项组合，供手工检查。#183 的增量组合在另一个本地工作树 `worktrees/learning-scope`，分支 `verify/learning-scope`，仅本地。#184 的代码和聚焦测试在 `fix/memory-snapshot-boundaries`，#185 在 `fix/reading-library-space-scope`，#186 在 `fix/dictionary-lookup-space-scope`，#187 在 `fix/photo-attachment-space-scope`，#188 在 `fix/media-artifact-space-scope`，#189 在 `fix/reading-explanation-cache-space-scope`，#190 在 `fix/practice-session-space-scope`，#191 在 `fix/pending-recording-space-scope`，#192 在 `fix/pending-recording-recovery-scope`，#193 在 `feat/attachment-export-foundation`，#194 在 `feat/attachment-export-validation`，#195 在 `fix/attachment-manifest-size-bound`，#196 在 `fix/attachment-package-total-size-bound`，#197 在 `fix/attachment-package-file-size-bound`，#198 在 `fix/attachment-export-destination-atomicity`，#199 在 `fix/attachment-export-manifest-bound`，#200 在 `fix/attachment-export-disk-preflight`，#201 在当前主工作树 `perf/attachment-export-streaming-manifest`。远端开放 PR 共 45 个。组合工作树仍是 `worktrees/local-integration` 的 26 项版本。#183、#184、#185、#186、#187、#188、#189、#190、#191、#192、#193、#194、#195、#196、#197、#198、#199、#200 和 #201 采用本地单包聚焦验证。新增 PR 均以功能分支为基底，只做本机聚焦验证。
+#183 至 #192 处理数据归属与录音恢复。#193 至 #202 为附件目录包的数据层能力，未接入三端文件面板。下列测试有重叠，数量不累加。
 
 | PR | 代码快照 | 变更与验证 |
 | --- | --- | --- |
 | [#183](https://github.com/zibuyu2015831/LangoTrace/pull/183) → #182 | `9d2a21ac` | [学习列表和进度](2027-01-02-bug-learning-projection-scope.md)过滤失效空间、跨材料句子引用和异常标识。Data 101 项通过，1 项按需跳过。独立组合 `22ca8fd3` 已做静态检查，未重新启动 App。 |
-| [#184](https://github.com/zibuyu2015831/LangoTrace/pull/184) → #183 | `ede5555f` | [记忆快照和复习边界](2027-01-02-bug-memory-snapshot-boundaries.md)过滤失效空间、异常分页标识、跨空间来源和过期卡片写回。Data 136 项通过，5 项按需跳过。未构建 App。 |
+| [#184](https://github.com/zibuyu2015831/LangoTrace/pull/184) → #183 同提交的另一分支 | `ede5555f` | [记忆快照和复习边界](2027-01-02-bug-memory-snapshot-boundaries.md)过滤失效空间、异常分页标识、跨空间来源和过期卡片写回。Data 136 项通过，5 项按需跳过。未构建 App。 |
 | [#185](https://github.com/zibuyu2015831/LangoTrace/pull/185) → #184 | `d85d72f0` | [阅读库空间边界](2027-01-02-bug-reading-library-space-scope.md)统一过滤失效空间、异常标识和跨空间正文。阅读聚焦 70 项通过。未构建 App。 |
 | [#186](https://github.com/zibuyu2015831/LangoTrace/pull/186) → #185 | `a9476ce0` | [字典查询事件空间边界](2027-01-02-bug-dictionary-lookup-space-scope.md)拒绝缺失或已删除空间的事件写入，隐藏失效空间的分析读取。Data 聚焦 8 项通过，SwiftFormat、SwiftLint、iOS SDK 语法解析和 `check-docs` 通过。未构建 App。 |
 | [#187](https://github.com/zibuyu2015831/LangoTrace/pull/187) → #186 | `346da099` | [照片附件空间边界](2027-01-02-bug-photo-attachment-space-scope.md)核对 entry、空间和原图归属，过滤失效读取，并阻止照片导入绕过仓储写入。Data 聚焦 16 项通过，SwiftFormat、SwiftLint、iOS SDK 语法解析和 `check-docs` 通过。未构建 App。 |
@@ -35,16 +33,17 @@
 | [#189](https://github.com/zibuyu2015831/LangoTrace/pull/189) → #188 | `2424566d` | [阅读解释缓存空间边界](2027-01-02-bug-reading-explanation-cache-space-scope.md)核对文档和有效空间，隐藏失效缓存并阻止绕过写入。Data 聚焦 37 项通过，SwiftFormat、SwiftLint、iOS SDK 语法解析和 `check-docs` 通过。未构建 App。 |
 | [#190](https://github.com/zibuyu2015831/LangoTrace/pull/190) → #189 | `c00b1225` | [练习会话空间边界](2027-01-02-bug-practice-session-space-scope.md)核对会话、录音准备、听写和回译作答的有效空间，隐藏已删除空间投影并保留条目删除后的会话快照。Data 聚焦 33 项通过，SwiftLint、iOS SDK 语法解析和 `check-docs` 通过。未构建 App。 |
 | [#191](https://github.com/zibuyu2015831/LangoTrace/pull/191) → #190 | `6fd4c20c` | [pending 录音清理空间边界](2027-01-02-bug-pending-recording-space-scope.md)只保留有效空间且会话未软删除的 pending 录音暂存保护，避免失效预约阻止孤立 staging 文件回收。Data 聚焦 34 项通过，SwiftLint、iOS SDK 语法解析和 `check-docs` 通过。未构建 App。 |
+| [#192](https://github.com/zibuyu2015831/LangoTrace/pull/192) → #191 | `f005fa09` | [pending 录音恢复资格](2027-01-02-bug-pending-recording-recovery-scope.md)让暂存保护复用恢复器的 entry、current material、会话和空间校验，删除记录或旧材料后允许回收不可恢复预约。Data 聚焦 35 项通过，SwiftLint、iOS SDK 语法解析和 `check-docs` 通过。未构建 App。 |
+| [#193](https://github.com/zibuyu2015831/LangoTrace/pull/193) → #192 | `877f1d5f` | [附件导出基础](2027-01-02-feature-attachment-export-foundation.md)筛选当前有效空间的照片原图和练习录音，排除缩略图与 TTS，生成 SHA-256 manifest，并在失败时清理本次写入。Data 聚焦 9 项通过，SwiftLint、iOS SDK 语法解析、`check-docs` 和 `git diff --check` 通过。未构建 App，未触发 CI。 |
+| [#194](https://github.com/zibuyu2015831/LangoTrace/pull/194) → #193 | `6b2dc37a` | [附件导出包校验](2027-01-02-feature-attachment-export-validation.md)在恢复或导入前只读校验 manifest 版本、空间、路径、重复项、普通文件、字节数和 SHA-256，并拒绝不安全 artifact ID。Data 聚焦 8 项通过，SwiftLint、iOS SDK 语法解析、`check-docs` 和 `git diff --check` 通过。未构建 App，未触发 CI。 |
+| [#195](https://github.com/zibuyu2015831/LangoTrace/pull/195) → #194 | `55790c85` | [附件 manifest 大小上限](2027-01-02-bug-attachment-manifest-size-bound.md)在 JSON 解码前按分块上限读取 manifest，默认限制为 1 MiB，支持取消，避免异常大清单无界分配。Data 聚焦 9 项通过，SwiftLint、iOS SDK 语法解析、`check-docs` 和 `git diff --check` 通过。未构建 App，未触发 CI。 |
 | [#196](https://github.com/zibuyu2015831/LangoTrace/pull/196) → #195 | `6411e5a7` | [附件包总大小上限](2027-01-02-bug-attachment-package-total-size-bound.md)支持调用方传入总字节数上限，使用溢出安全累加，在读取附件前拒绝超大包。Data 聚焦 10 项通过，SwiftLint、iOS SDK 语法解析、`check-docs` 和 `git diff --check` 通过。未构建 App，未触发 CI。 |
 | [#197](https://github.com/zibuyu2015831/LangoTrace/pull/197) → #196 | `843bf595` | [附件包单文件大小上限](2027-01-02-bug-attachment-package-file-size-bound.md)支持调用方传入单文件字节数上限，在打开附件前拒绝 manifest 声明的超限文件。Data 聚焦 11 项通过，SwiftLint、iOS SDK 语法解析、`check-docs` 和 `git diff --check` 通过。未构建 App，未触发 CI。 |
 | [#198](https://github.com/zibuyu2015831/LangoTrace/pull/198) → #197 | `b2b835aa` | [附件导出目标目录原子性](2027-01-02-bug-attachment-export-destination-atomicity.md)拒绝覆盖已有目标目录，并在失败时清理本轮创建的整个目录。Data 聚焦 12 项通过，SwiftLint、iOS SDK 语法解析、`check-docs` 和 `git diff --check` 通过。未构建 App，未触发 CI。 |
 | [#199](https://github.com/zibuyu2015831/LangoTrace/pull/199) → #198 | `777db9fe` | [附件导出 manifest 大小上限](2027-01-02-bug-attachment-export-manifest-bound.md)默认限制编码后的 manifest 为 1 MiB，支持调整并拒绝非正配置，失败时清理目标目录。Data 聚焦 14 项通过，SwiftLint、iOS SDK 语法解析、`check-docs` 和 `git diff --check` 通过。未构建 App，未触发 CI。 |
 | [#200](https://github.com/zibuyu2015831/LangoTrace/pull/200) → #199 | `642cd5cc` | [附件导出磁盘空间预检](2027-01-02-bug-attachment-export-disk-preflight.md)在复制前按附件总量和 manifest 上限检查目标卷容量，支持注入容量读取器，低空间或未知容量提前失败。Data 聚焦 16 项通过，SwiftLint、iOS SDK 语法解析、`check-docs` 和 `git diff --check` 通过。未构建 App，未触发 CI。 |
 | [#201](https://github.com/zibuyu2015831/LangoTrace/pull/201) → #200 | `9132e3c7` | [附件导出 manifest 流式编码](2027-01-02-refactor-attachment-export-streaming-manifest.md)将 manifest 改为分块写入 `.partial` 文件，逐块检查取消和大小上限，成功后原子移动。Data 聚焦 16 项通过，SwiftLint、iOS SDK 语法解析、`check-docs` 和 `git diff --check` 通过。未构建 App，未触发 CI。 |
-| [#195](https://github.com/zibuyu2015831/LangoTrace/pull/195) → #194 | `55790c85` | [附件 manifest 大小上限](2027-01-02-bug-attachment-manifest-size-bound.md)在 JSON 解码前按分块上限读取 manifest，默认限制为 1 MiB，支持取消，避免异常大清单无界分配。Data 聚焦 9 项通过，SwiftLint、iOS SDK 语法解析、`check-docs` 和 `git diff --check` 通过。未构建 App，未触发 CI。 |
-| [#194](https://github.com/zibuyu2015831/LangoTrace/pull/194) → #193 | `6b2dc37a` | [附件导出包校验](2027-01-02-feature-attachment-export-validation.md)在恢复或导入前只读校验 manifest 版本、空间、路径、重复项、普通文件、字节数和 SHA-256，并拒绝不安全 artifact ID。Data 聚焦 8 项通过，SwiftLint、iOS SDK 语法解析、`check-docs` 和 `git diff --check` 通过。未构建 App，未触发 CI。 |
-| [#193](https://github.com/zibuyu2015831/LangoTrace/pull/193) → #192 | `877f1d5f` | [附件导出基础](2027-01-02-feature-attachment-export-foundation.md)筛选当前有效空间的照片原图和练习录音，排除缩略图与 TTS，生成 SHA-256 manifest，并在失败时清理本次写入。Data 聚焦 9 项通过，SwiftLint、iOS SDK 语法解析、`check-docs` 和 `git diff --check` 通过。未构建 App，未触发 CI。 |
-| [#192](https://github.com/zibuyu2015831/LangoTrace/pull/192) → #191 | `f005fa09` | [pending 录音恢复资格](2027-01-02-bug-pending-recording-recovery-scope.md)让暂存保护复用恢复器的 entry、current material、会话和空间校验，删除记录或旧材料后允许回收不可恢复预约。Data 聚焦 35 项通过，SwiftLint、iOS SDK 语法解析和 `check-docs` 通过。未构建 App。 |
+| [#202](https://github.com/zibuyu2015831/LangoTrace/pull/202) → #201 | `e65f6a9c` | [附件隔离暂存](2027-01-02-feature-attachment-package-staging-import.md)按指定空间边复制边校验，排他发布目录，保护并发写入者。Data 29 项通过。见[专项审查](../../review/rounds/2027-01-02-attachment-package-staging-import/README.md)。 |
 
 增量手检时在另一个窗口删除正在查看的语言空间，刷新后检查列表、已加入标记、练习候选、练习会话及进度。旧材料对应的已保存卡片仍应可在有效空间查看。
 
@@ -201,7 +200,7 @@ macOS arm64 Debug 的独立标识、未签名构建成功。11 项应用测试�
 2. 在记录详情依次检查「自然表达」「简单入门」「日常口语」「正式书面」。切换空间、重启、保存失败后重试，核实偏好隔离、预览与请求一致、仅主动生成才发送请求。测试模型的实际语域与结构化输出，生成过程中更换风格再取消，确认原操作保留原风格。检查窄屏、键盘与 VoiceOver。使用测试凭证核对 Keychain 和故障日志脱敏。按[跟读排障手册](../../testing/practice-recording-troubleshooting.md)在真机验证授权、停止、回放、重录、音频中断和完成记录。在测试设备中断保存后重启，重开同一句确认有效预约可恢复且原完成证据未变。无预约文件不能自动认领。
 3. 在 Mac 两个窗口打开同一记录，发起生成后在另一窗口修改原文。重新分析时再试修改学习文本、切换当前材料和取消。核对旧结果不会替换新文本的分析或候选，成功先提交时取消不会回退结果。相同输入、不同操作 ID 的并行响应仍可能按完成顺序生效。另验证软删除后旧窗口不能覆盖生成偏好。用受控模型响应验证编号或候选引用无效时的三端失败提示，连续重新分析后检查原修改说明和已有记忆。
 4. 在真机持久化大库验证 v42 首次打开、磁盘峰值、低空间失败恢复、常规写入和重新分析。复测大文档和长列表，记录耗时、峰值内存、索引占用与升级成本。复测短记录分批读取与相同代码下整包读取的时间差，量化接近 32 MiB 的单项解码、旧编码转码和超长单段解析的取消延迟。继续排查其余表的空字符绑定风险，已截断的旧内容无法凭现存数据还原。
-5. 后续功能仍有附件打包、大文件低内存导入和可恢复备份，真实同步适配器与对象存储，自定义向量检索，自定义 Prompt 编辑、执行与交换，通用音频附件、拍摄、语音识别、发音评分和 OCR。发布前另需 StoreKit 买断与恢复购买、隐私标签、TestFlight 和 App Store 验证。
+5. 附件目录包已有导出、只读校验与隔离暂存。接入前仍需授权、暂存容量预算、中断清理、数据库关系恢复、归档与加密。后续还有大文件低内存导入和可恢复备份，真实同步适配器与对象存储，自定义向量检索，自定义 Prompt 编辑、执行与交换，通用音频附件、拍摄、语音识别、发音评分和 OCR。发布前另需 StoreKit 买断与恢复购买、隐私标签、TestFlight 和 App Store 验证。
 
 ---
 

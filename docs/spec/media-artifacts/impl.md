@@ -35,6 +35,7 @@
 - Data 录音预约校验与状态提交：`Packages/LangoTraceData/Sources/LangoTraceData/PracticeRecordingPublication.swift`
 - Data file store：`Packages/LangoTraceData/Sources/LangoTraceData/LocalMediaArtifactFileStore.swift`
 - Data 附件导出：`Packages/LangoTraceData/Sources/LangoTraceData/MediaArtifactAttachmentExporter.swift`
+- Data 附件包暂存和排他发布见 `Packages/LangoTraceData/Sources/LangoTraceData/MediaArtifactAttachmentPackageStager.swift`。
 - Data 附件包校验：`Packages/LangoTraceData/Sources/LangoTraceData/MediaArtifactAttachmentPackageValidator.swift`
 - Data facade：`Packages/LangoTraceData/Sources/LangoTraceData/LocalMediaArtifactStore.swift`
 - Data playback resolver：`Packages/LangoTraceData/Sources/LangoTraceData/LocalMediaArtifactPlaybackSourceResolver.swift`
@@ -69,10 +70,11 @@
 - 照片主资产和派生资产均默认 `local-only`、`excluded from system backup`、`excluded by default from export`，不进入普通 LRU 清理，不进入同步。
 - 附件包校验支持调用方提供可选总字节数上限，先检查 manifest 声明总量再读取附件内容，并拒绝 Int64 累加溢出。默认不限制总量。
 - 附件包校验支持调用方提供可选单文件字节数上限，在读取附件内容前拒绝 manifest 声明的超限文件。默认不限制单文件大小。
-- 附件包校验在 JSON 解码前限制 manifest 默认不超过 1 MiB，并以受控块读取，达到上限后立即拒绝。该限制不替代未来导入流程的单文件、总大小和磁盘空间预检。
+- 附件包校验在 JSON 解码前限制 manifest 默认不超过 1 MiB，并以受控块读取，超过上限时拒绝。该限制不替代未来导入流程的单文件、总大小和磁盘空间预检。
 - `MediaArtifactAttachmentPackageValidator` 提供恢复前的只读附件目录校验。它拒绝未知 manifest 版本、空间不匹配、重复 artifact、绝对路径、`..`、NUL、越界符号链接、非普通文件、字节数不一致和 SHA-256 不一致。校验过程不写数据库、不移动文件、不覆盖文件，并在每个文件之间检查取消。
 - `MediaArtifactAttachmentExporter` 提供当前有效语言空间的附件导出基础能力。它只选择 ready 且未失效的 `entryPhotoOriginal`、`shadowingRecording` 和 `dictationRecording`，其中照片必须有 ready 的 `entry_photo_attachments` 引用，录音必须有 `practice_recording_artifacts` 引用。缩略图、TTS、pending、失效和其他派生资产均排除。文件以 artifact ID 和受控扩展名写入 `attachments/`，通过 `.partial` 文件、实际字节数复核和 SHA-256 生成 `attachments-manifest.json`。当前服务是可检查的目录导出基础，不包含 ZIP、加密、导入或恢复覆盖。
-- 附件导出在创建目标前拒绝已有路径，避免覆盖用户已有目录。创建目标后若任一附件复制、哈希或 manifest 写入失败，会删除本轮创建的整个目录，避免把半成品留给后续流程。
+- 导出与暂存均要求目标父目录已经存在。两者在同级私有目录内写入，完成后用 `renamex_np` 和 `RENAME_EXCL` 排他发布。即使预检时目标尚不存在，发布也不会覆盖其他写入者。异常和取消时只尝试清理本次工作目录。
+- `MediaArtifactAttachmentPackageStager` 要求预期空间 ID 与清单匹配。调用方指定源包外的私有暂存位置。清单与附件按目录描述符打开并检查文件类型。仅处理 `attachments/` 下清单列出的直接子文件。每次至多读取 1 MiB，达到声明大小后再探测一字节，边复制边核对 SHA-256。暂存清单重新编码已知字段并受同一清单上限约束。成功目录排除系统备份，由调用方负责删除。暂存无法证明内容来源、空间仍有效或媒体可解码。
 - 附件导出器默认限制编码后的 manifest 不超过 1 MiB，调用方可以传入更小或更大的正整数上限。超限和非法上限都会在目标目录完成前失败，既有附件复制结果会随目录回滚。
 - 附件导出在创建目标目录前读取父路径所在卷的可用容量，至少预留候选附件声明总量和 manifest 上限。容量读取器可注入测试，无法取得容量或容量不足时分别返回明确错误。
 - manifest 写入采用逐块 JSON 编码和 `.partial` 文件，字符串字段仍交给 JSONEncoder 转义，每块检查取消和累计大小，完成后再移动为最终 manifest。返回值仍保留完整附件元数据数组。

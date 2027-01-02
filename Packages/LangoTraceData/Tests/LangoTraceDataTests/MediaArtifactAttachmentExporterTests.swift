@@ -100,6 +100,13 @@ struct MediaArtifactAttachmentExporterTests {
         let manifestData = try Data(contentsOf: destination.appendingPathComponent("attachments-manifest.json"))
         let decoded = try JSONDecoder().decode(MediaArtifactExportManifest.self, from: manifestData)
         #expect(decoded == manifest)
+        let stagedDirectory = root.appendingPathComponent("stagedDirectory", isDirectory: true)
+        let snapshot = try await MediaArtifactAttachmentPackageStager()
+            .stage(spaceID: "space-1", packageDirectory: destination, to: stagedDirectory)
+        let checked = try await MediaArtifactAttachmentPackageValidator()
+            .validate(spaceID: "space-1", at: stagedDirectory)
+        #expect(snapshot == manifest)
+        #expect(checked == manifest)
     }
 
     @Test("Missing eligible attachment files fail without writing a manifest")
@@ -228,6 +235,25 @@ struct MediaArtifactAttachmentExporterTests {
             ).export(spaceID: "space-1", to: destination)
         }
         #expect(!FileManager.default.fileExists(atPath: destination.path))
+    }
+
+    @Test("A destination claimed during capacity preflight belongs to the other writer")
+    func preservesLateDestination() async throws {
+        let database = try AppDatabase.inMemory()
+        try await MediaArtifactTestFixtures.seedPrerequisites(in: database)
+        let root = temporaryAttachmentRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try LocalMediaArtifactFileStore(rootDirectory: root)
+        let destination = root.appendingPathComponent("export", isDirectory: true)
+        let exporter = MediaArtifactAttachmentExporter(database: database, fileStore: store) { _ in
+            try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: false)
+            return .max
+        }
+        await #expect(throws: MediaArtifactAttachmentExportError.destinationExists) {
+            _ = try await exporter.export(spaceID: "space-1", to: destination)
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: destination.path).isEmpty)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == ["export"])
     }
 
     @Test("Refuses to overwrite an existing export destination")
