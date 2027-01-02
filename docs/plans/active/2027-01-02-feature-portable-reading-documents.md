@@ -51,7 +51,7 @@
 
 - 本地已通过 Core 7 项聚焦测试、Data 阅读导入导出 3 项聚焦测试、Data 现有导入冲突套件 46 项测试，以及 UI `PortableTransferTests` 14 项和 `ThreePlatformPresentationCopyTests.transferCopy` 1 项测试。
 - `scripts/check-docs.sh` 已通过。
-- 未为本切片触发新的远端 CI。现有 PR #156 的 `Build & Test` 在 GitHub macOS runner 未分配时等待 15 分钟后取消，继续触发会重复消耗额度。待 runner 恢复后再推送该分支并创建 PR。
+- 初次交接时尚未提交远端 CI。恢复开发后 PR #156 已获 runner 分配，本方案独立提交 PR，以该 PR 最新检查为准。
 
 ## 数据与隐私边界
 
@@ -73,3 +73,10 @@
 - 先在 PortableReadingDocumentSnapshotTests 与 LocalExportServiceReadingTests 复现标识符、版本及语言问题。保留旧百分比和编辑前锚点，拒绝不完整锚点。将导入写入方法隔离到包内，按文档主行插入结果统计，使用预览与写事务共享的目标检查。用换机、冲突变化、派生数据和强制失败回滚做独立反例检查。
 - 在 ThreePlatformPresentationCopyTests.transferCopy 先覆盖八种语言下普通导出与含复习进度两套说明。同步规范和本地回归清单。剩余风险含真机文件选择、实际文字换行及大文件内存。
 - 分别用 swift test --package-path Packages/LangoTraceCore、LangoTraceData、LangoTraceUI 的对应包路径加 --jobs 2 --no-parallel --filter 和上述套件执行。检查 SwiftLint、CI 固定版本 SwiftFormat、scripts/check-docs.sh 和 git diff --check。完整验证走已有 PR 工作流，本机不跑 scripts/verify.sh。
+
+### 复核结果
+
+- Core 先复现 7 项断言失败。修复后 `PortableReadingDocumentSnapshotTests|ImportExportTests` 通过 8 项。Data 先复现新增和同 ID 两种错语种预览均未拒绝，以及极端版本在编辑后无法重新导入。
+- `LocalExportServiceReadingTests|LocalExportServiceTests|GRDBReadingLibraryRepositoryTests|ReadingProgressAndFavoriteTests` 发现 95 项，实际通过 92 项，按默认配置跳过 3 项性能样本。两种换机模式验证段落、句子和搜索派生行。并发确认只有一次成功。注入索引失败时记录、记忆、文档和结构一起回滚。
+- `ThreePlatformPresentationCopyTests.transferCopy|PortableTransferTests|ReviewTransferControlsTests` 通过 21 项。原文案漏报阅读正文和进度，先复现 32 项断言失败。八种语言的两套导出说明、两套跳过提示、设置和 Mac 摘要已复查。只含阅读资料的预览可以确认，统计新增和跳过。
+- 阅读页进入时会执行 reload。真机文件面板、窄屏文字换行和同时打开多个窗口的实际体验尚待验收，见[回归清单](../../testing/local-workflow-regression.md)。已同步规范 007、008 和平台清单。

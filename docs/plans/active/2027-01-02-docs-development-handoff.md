@@ -1,8 +1,8 @@
 # 2027-01-02 开发交接与手动检查入口
 
-状态：Ready for manual inspection
+状态：Implemented
 自审核状态：Reviewed
-类型：handoff
+类型：docs
 创建日期：2027-01-02
 最后更新日期：2027-01-02
 
@@ -10,7 +10,16 @@
 
 本文件记录本轮自主开发暂停时的真实工作面。它用于用户手动检查，不替代各功能方案、spec、ADR 或 CI 合并纪律。
 
-## 当前主干与工作树
+## 恢复开发后的核对
+
+2027-01-02 用户恢复开发目标，授权自主分批 PR。下文保留首次暂停时的证据。分支和检查状态随开发变化，实时结果见 GitHub PR。
+
+- 阅读迁移基线更新到 `8b3de355`。复核修复了预览语言、异常 ID 与版本、事务计数、导出披露和格式检查问题。焦点测试及手工验收范围见[阅读迁移方案](2027-01-02-feature-portable-reading-documents.md)。
+- [#156](https://github.com/zibuyu2015831/LangoTrace/pull/156) 在 `1a71fe5f` 修复格式后重新获得 macOS runner。此前取消的检查不代表此版本结论。
+- App 与 Speech 的五处公开日志改动合并为一个小型隐私审查 [#158](https://github.com/zibuyu2015831/LangoTrace/pull/158)，共用一次 CI。保留原两个分支。诊断类别工作树在首次暂停时与 main 同提交，没有独立改动。
+- 时间线及基础筛选已实现。手动检查优先核对[本地工作流](../../testing/local-workflow-regression.md)，尤其是阅读迁移、重启及多窗口。构建成功不代表实际运行验收。
+
+## 首次暂停时的主干与工作树
 
 - `main` 当前本地快照为 `3fdd4547`，没有直接修改或本地合并到 `main`。
 - 当前主工作树分支为 `feat/portable-reading-documents`，工作树干净。功能基线提交为 `236a1fc6`，其后的提交只包含交接文档和验证记录。
@@ -48,9 +57,9 @@
 - 当前主工作树执行 `xcodebuild -project LangoTrace.xcodeproj -scheme LangoTrace-macOS -destination 'platform=macOS' -configuration Debug -derivedDataPath <仓库内临时目录> CODE_SIGNING_ALLOWED=NO build` 通过，产物校验完成并显示 `BUILD SUCCEEDED`。这确认工程可编译生成 macOS App，未发现中途无法启动的编译阻塞。
 - 没有运行 `scripts/verify.sh`，也没有触发本轮新远端 CI。
 
-## 远端 PR 与 CI
+## 首次暂停时的远端 PR 与 CI
 
-- 当前唯一开放 PR 是 [#156 Prompt Preset 选择器](https://github.com/zibuyu2015831/LangoTrace/pull/156)。
+- 当时唯一开放 PR 是 [#156 Prompt Preset 选择器](https://github.com/zibuyu2015831/LangoTrace/pull/156)。
 - 该 PR 的 `Determine validation scope` 和 `Docs & Sanity` 已通过。
 - `Build & Test` 曾两次因 GitHub macOS runner 未分配，等待约 15 分钟后取消。新分支尚未 push 或创建 PR，以避免重复消耗 CI 额度。
 
@@ -60,11 +69,11 @@
 2. 检查 `PortableTransferView` 的三类数量本地化，确认记录、沉淀记忆和阅读资料在预览中都显示。
 3. 检查 `fix/app-log-error-sanitization` 和 `fix/speech-log-error-sanitization` 的日志改动，确认没有改变业务错误映射或播放行为。
 4. 检查 PR #156 的 Prompt Preset 选择器和当前 CI 阻塞状态。
-5. 如需继续推进，优先在 runner 可用后分别为三个本地分支创建独立 PR，再按 `Build & Test` 绿勾顺序合并，禁止本地直接合并 `main`。
+5. 各 PR 必须核对最新提交的 `Build & Test` 通过后再合并，禁止本地直接合并 `main`。
 
 ## 已知剩余工作
 
-- 完整生活记录时间线、附件打包与可恢复备份仍未完成。
+- 附件打包与可恢复备份仍未完成。
 - 语音识别、OCR、发音评分、真实同步、StoreKit 和发布验证仍未完成。
 - 本轮没有建立 100 倍性能提升的基准证据。
 - 历史诊断或系统日志中的旧原始描述没有回溯清理。

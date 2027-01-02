@@ -259,8 +259,9 @@ E10 Slice 1 落地本地明文导出/导入引擎（无新 migration，导出只
 
 ### 阅读文档便携传输（2027-01-02）
 
-- `PortableReadingDocumentSnapshot` 将当前空间内 `inline` 的 `pastedText`、`plainText` 和 `markdown` 阅读文档正文、目标语言、内容 / 结构版本与阅读位置纳入现有 JSON package。导出仍只读取 active 文档，并把阅读文档计数加入 manifest 与确定性校验和。
+- `PortableReadingDocumentSnapshot` 将当前空间内 `inline` 的 `pastedText`、`plainText` 和 `markdown` 阅读文档正文、目标语言、内容 / 结构版本与阅读位置纳入现有 JSON package。导出仍只读取 active 文档，并在 manifest 中声明文档数量。非空时，按 ID 排序的文档数组加入载荷校验和。读取时独立核对清单数量。
 - 导入沿用预览、同 ID 跳过、写事务内复核和原子回滚。新文档保留稳定 ID，导入后在同一事务重建结构块、句子和本地阅读搜索索引，再恢复进度锚点。managed file、PDF、EPUB、HTML、收藏夹、标签、合集、selection anchor、附件、TTS / AI 缓存和凭证继续排除。
+- 阅读 ID 不得为空白或含 NUL。内容和结构版本为正且小于 Int.max。支持只有百分比的旧进度，完整锚点需要百分比、非负段落与偏移，锚点版本须为正且不超过文档对应版本。编辑前的锚点允许按旧版位置回退规则处理。目标空间预览在按 ID 跳过前逐份核对目标语，确认时在写事务再次验证新增文档。
 - 旧 package 缺少 `readingDocuments` 或 `readingDocumentCount` 时按空集合与零计数读取，保持既有 v1 / v2 / v3 文件兼容。该切片不改变导出文件大小上限，也不把搜索索引当作可迁移数据。
 
 ## 变更记录补充：学习者模型 Memory 层落地（LM02 Slice 1，2026-06-25）
