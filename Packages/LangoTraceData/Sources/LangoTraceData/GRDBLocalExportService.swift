@@ -73,9 +73,8 @@ public struct GRDBLocalExportService: @unchecked Sendable {
             let memories = try Row.fetchAll(
                 db, sql: rows.select(orderByID: false), arguments: [spaceID]
             ).map(rows.snapshot)
-            let readingDocuments = try Row.fetchAll(
-                db, sql: Self.readingDocumentExportSQL, arguments: [spaceID]
-            ).map(Self.readingDocumentSnapshot)
+            var readingDocuments: [PortableReadingDocumentSnapshot] = []
+            try PortableReadingRows(db, spaceID: spaceID).forEach { readingDocuments.append($0) }
             let manifest = ExportManifest(
                 formatVersion: PortableTransferMode.sameSpace.rawValue,
                 schemaVersion: Self.schemaVersion,
@@ -119,7 +118,8 @@ public struct GRDBLocalExportService: @unchecked Sendable {
             let languages = mode.isMigration ? origin : nil
             guard mode == .sameSpace || languages != nil else { throw ImportError(reason: .languageMismatch) }
             let rows = PortableMemoryRows(mode: mode)
-            let scan = try Self.scanExportPayload(in: db, spaceID: spaceID, rows: rows)
+            let reading = try PortableReadingRows(db, spaceID: spaceID)
+            let scan = try Self.scanExportPayload(in: db, spaceID: spaceID, rows: rows, reading: reading)
             let manifest = try ExportManifest(
                 formatVersion: mode.rawValue,
                 schemaVersion: Self.schemaVersion,
@@ -133,7 +133,9 @@ public struct GRDBLocalExportService: @unchecked Sendable {
                 readingDocumentCount: scan.readingDocumentCount
             )
             var writer = ExportChunkWriter(chunkSize: chunkSize, write: write)
-            try Self.writeExportPayload(in: db, spaceID: spaceID, manifest: manifest, rows: rows, to: &writer)
+            try Self.writeExportPayload(
+                in: db, manifest: manifest, rows: rows, reading: reading, to: &writer
+            )
             try writer.finish()
             return ExportStreamResult(
                 entryCount: scan.entryCount,
@@ -270,7 +272,7 @@ public struct GRDBLocalExportService: @unchecked Sendable {
 
 private extension GRDBLocalExportService {
     static func scanExportPayload(
-        in db: Database, spaceID: String, rows: PortableMemoryRows
+        in db: Database, spaceID: String, rows: PortableMemoryRows, reading: PortableReadingRows
     ) throws -> ExportScanResult {
         var payloadHasher = LangoTraceExportPayloadHasher()
         let arguments: StatementArguments = [spaceID]
@@ -292,10 +294,8 @@ private extension GRDBLocalExportService {
             memoryCount += 1
         }
 
-        let readingCursor = try Row.fetchCursor(db, sql: readingDocumentExportSQL, arguments: arguments)
-        while let row = try readingCursor.next() {
-            try Task<Never, Never>.checkCancellation()
-            try payloadHasher.appendReadingDocument(readingDocumentSnapshot(from: row))
+        try reading.forEach { document in
+            try payloadHasher.appendReadingDocument(document)
             readingDocumentCount += 1
         }
 
@@ -309,12 +309,12 @@ private extension GRDBLocalExportService {
 
     static func writeExportPayload(
         in db: Database,
-        spaceID: String,
         manifest: ExportManifest,
         rows: PortableMemoryRows,
+        reading: PortableReadingRows,
         to writer: inout ExportChunkWriter
     ) throws {
-        let arguments: StatementArguments = [spaceID]
+        let arguments: StatementArguments = [manifest.spaceID]
         try writer.appendUTF8("{\"entries\":[")
         try appendEntries(in: db, arguments: arguments, to: &writer)
         try writer.appendUTF8("],\"manifest\":")
@@ -322,7 +322,12 @@ private extension GRDBLocalExportService {
         try writer.appendUTF8(",\"memories\":[")
         try appendMemories(in: db, rows: rows, arguments: arguments, to: &writer)
         try writer.appendUTF8("],\"readingDocuments\":[")
-        try appendReadingDocuments(in: db, arguments: arguments, to: &writer)
+        var first = true
+        try reading.forEach { document in
+            if !first { try writer.appendUTF8(",") }
+            first = false
+            try writer.append(encodeCompact(document))
+        }
         try writer.appendUTF8("]}")
     }
 
@@ -359,51 +364,6 @@ private extension GRDBLocalExportService {
             first = false
             try writer.append(encodeCompact(rows.snapshot(row)))
         }
-    }
-
-    static func appendReadingDocuments(
-        in db: Database,
-        arguments: StatementArguments,
-        to writer: inout ExportChunkWriter
-    ) throws {
-        var first = true
-        let cursor = try Row.fetchCursor(db, sql: readingDocumentExportSQL, arguments: arguments)
-        while let row = try cursor.next() {
-            try Task<Never, Never>.checkCancellation()
-            if !first { try writer.appendUTF8(",") }
-            first = false
-            try writer.append(encodeCompact(readingDocumentSnapshot(from: row)))
-        }
-    }
-
-    /// The v1 scan must match Swift String ordering, including decomposed Unicode IDs.
-    static let readingDocumentExportSQL = """
-    SELECT id, space_id, title, body, source_format, target_language_code,
-           content_revision, structure_version, reading_progress_percent,
-           last_read_block_index, last_read_character_offset,
-           last_read_structure_version, last_read_content_revision,
-           read_completed_at, created_at, updated_at
-    FROM reading_documents
-    WHERE space_id = ? AND library_status = 'active'
-      AND body_storage_kind = 'inline' AND body IS NOT NULL
-      AND source_format IN ('pastedText', 'plainText', 'markdown')
-    ORDER BY id COLLATE swiftCompare ASC
-    """
-
-    static func readingDocumentSnapshot(from row: Row) -> PortableReadingDocumentSnapshot {
-        PortableReadingDocumentSnapshot(
-            id: row["id"], spaceID: row["space_id"], title: row["title"], body: row["body"],
-            sourceFormat: row["source_format"], targetLanguageCode: row["target_language_code"],
-            contentRevision: row["content_revision"], structureVersion: row["structure_version"],
-            readingProgressPercent: row["reading_progress_percent"],
-            lastReadBlockIndex: row["last_read_block_index"],
-            lastReadCharacterOffset: row["last_read_character_offset"],
-            lastReadStructureVersion: row["last_read_structure_version"],
-            lastReadContentRevision: row["last_read_content_revision"],
-            readCompletedAt: (row["read_completed_at"] as Double?).map(Date.init(timeIntervalSince1970:)),
-            createdAt: Date(timeIntervalSince1970: row["created_at"]),
-            updatedAt: Date(timeIntervalSince1970: row["updated_at"])
-        )
     }
 
     static func entryExportSQL(orderByID: Bool) -> String {
@@ -697,9 +657,11 @@ private struct ExportChunkWriter {
 
     private mutating func flush() throws {
         guard !buffer.isEmpty else { return }
+        try Task.checkCancellation()
         let chunk = buffer
         buffer.removeAll(keepingCapacity: true)
         try write(chunk)
+        try Task.checkCancellation()
         byteCount += chunk.count
     }
 }
