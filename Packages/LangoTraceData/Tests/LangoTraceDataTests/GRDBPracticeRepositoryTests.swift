@@ -37,7 +37,7 @@ struct GRDBPracticeRepositoryTests {
         let database = try AppDatabase.inMemory()
         try await MediaArtifactTestFixtures.seedPrerequisites(in: database)
         try await MediaArtifactTestFixtures.seedPracticeSessionSourceSentence(in: database)
-        let repository = GRDBPracticeRepository(database: database)
+        let repository = GRDBPracticeRepository(database: database, idGenerator: { "session-1" })
         let original = try await repository.createOrRestoreSession(languageSpaceID: "space-1", snapshot: practiceSnapshot())
         await #expect(throws: PracticeRepositoryError.sessionNotFound) {
             _ = try await repository.createOrRestoreSession(languageSpaceID: "different-space", snapshot: practiceSnapshot())
@@ -49,6 +49,34 @@ struct GRDBPracticeRepositoryTests {
             _ = try await repository.createOrRestoreSession(languageSpaceID: "space-1", snapshot: practiceSnapshot())
         }
         #expect(try await repository.session(id: original.id) != nil)
+    }
+
+    @Test("Practice sessions and ready recordings disappear when their language space is deleted")
+    func hidesPracticeProjectionForDeletedLanguageSpace() async throws {
+        let database = try AppDatabase.inMemory()
+        try await MediaArtifactTestFixtures.seedPrerequisites(in: database)
+        try await MediaArtifactTestFixtures.seedPracticeSessionSourceSentence(in: database)
+        let repository = GRDBPracticeRepository(database: database, idGenerator: { "session-1" })
+        let session = try await repository.createOrRestoreSession(
+            languageSpaceID: "space-1",
+            snapshot: practiceSnapshot()
+        )
+        let mediaRepository = GRDBMediaArtifactRepository(
+            database: database, idGenerator: MediaArtifactIDGenerator().next
+        )
+        _ = try await mediaRepository.commitPracticeRecordingArtifact(
+            MediaArtifactTestFixtures.practiceRecordingCommitInput()
+        )
+
+        try await database.databaseQueue.write { db in
+            try db.execute(sql: "UPDATE language_spaces SET deleted_at = 2 WHERE id = 'space-1'")
+        }
+
+        #expect(try await repository.session(id: session.id) == nil)
+        await #expect(throws: PracticeRepositoryError.sessionNotFound) {
+            _ = try await repository.nextRecordingAttemptNumber(sessionID: session.id)
+        }
+        #expect(try await repository.readyRecordingArtifact(sessionID: session.id, recordingID: "recording-1") == nil)
     }
 
     @Test("Repository completes only ready recordings and keeps completed recording stable")

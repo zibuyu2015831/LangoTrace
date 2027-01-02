@@ -68,6 +68,29 @@ struct PracticeTextAttemptRepositoryTests {
         #expect(latest?.diffDifferenceCount == 2)
     }
 
+    @Test("Text attempts disappear when their language space is deleted")
+    func hidesTextAttemptsForDeletedLanguageSpace() async throws {
+        let database = try await makeSeededDatabase()
+        let repository = GRDBPracticeRepository(
+            database: database, idGenerator: SequentialIDGenerator(prefix: "attempt").next
+        )
+        let session = try await repository.createOrRestoreSession(
+            languageSpaceID: "space-1",
+            snapshot: dictationSnapshot()
+        )
+        let draft = attemptDraft(sessionID: session.id, text: "I booked the train this morning", differenceCount: 0)
+        _ = try await repository.recordTextAttempt(draft: draft)
+
+        try await database.databaseQueue.write { db in
+            try db.execute(sql: "UPDATE language_spaces SET deleted_at = 2 WHERE id = 'space-1'")
+        }
+
+        #expect(try await repository.latestTextAttempt(sessionID: session.id) == nil)
+        await #expect(throws: PracticeRepositoryError.sessionNotFound) {
+            _ = try await repository.recordTextAttempt(draft: draft)
+        }
+    }
+
     @Test("Dictation completed sentences derive from a submitted attempt, not a recording")
     func dictationCompletedSentencesDeriveFromAttempt() async throws {
         let database = try await makeSeededDatabase()
