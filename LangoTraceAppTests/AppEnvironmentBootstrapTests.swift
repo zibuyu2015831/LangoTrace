@@ -81,6 +81,47 @@ final class AppEnvironmentBootstrapTests: XCTestCase {
         XCTAssertNil(preview.projection(entry, presetID: LearningMaterialGenerationStyle.spoken.rawValue))
     }
 
+    func testEarlyExitsUseTheConfirmedPromptAndRejectUnknownMetadata() async throws {
+        let database = try AppDatabase.inMemory()
+        let environment = AppEnvironment.bootstrap(preopenedDatabase: database)
+        let actions = environment.learningMaterialGenerationActions
+        let space = try environment.makeLanguageSpaceRepository().createLanguageSpace(
+            input: CreateLanguageSpaceInput(
+                nativeLanguageCode: "zh-Hans", targetLanguageCode: "en", level: .b1, displayName: "English"
+            )
+        )
+        let repository = GRDBLearningContentRepository(database: database)
+        let entry = try repository.createEntry(
+            NewLearningEntryDraft(title: "A", body: "Journal", source: .typedText, scene: "Daily"), in: space.id
+        )
+        let spoken = LearningMaterialGenerationStyle.spoken.rawValue
+        let formal = LearningMaterialGenerationStyle.formal.rawValue
+        await actions.recordBlockedOperation(
+            .init(rawValue: "blocked"), entry.id, .generation(presetID: formal), .contentTooLong, .tooLong
+        )
+        await actions.cancelOperation(.init(rawValue: "cancel"), entry.id, nil, .generation(presetID: spoken), .short)
+        await actions.cancelOperation(.init(rawValue: "analyze"), entry.id, nil, .analysis, .short)
+        await actions.recordBlockedOperation(
+            .init(rawValue: "invalid"), entry.id, .generation(presetID: "private text"), .contentEmpty, .short
+        )
+        await actions.cancelOperation(.init(rawValue: "default"), entry.id, nil, .generation(presetID: nil), .short)
+        await actions.cancelOperation(
+            .init(rawValue: "wrong-kind"), entry.id, nil,
+            .generation(presetID: LearningMaterialPromptRegistry.analysisPromptID), .short
+        )
+        let records = try repository.operations(for: entry.id)
+        XCTAssertEqual(records.count, 4)
+        XCTAssertEqual(
+            records.first { $0.operationID.rawValue == "default" }?.promptID,
+            LearningMaterialPromptRegistry.generationPromptID
+        )
+        XCTAssertEqual(records.first { $0.operationID.rawValue == "blocked" }?.promptID, formal)
+        XCTAssertEqual(records.first { $0.operationID.rawValue == "cancel" }?.promptID, spoken)
+        let analysis = try XCTUnwrap(records.first { $0.operationID.rawValue == "analyze" })
+        XCTAssertEqual(analysis.kind, .analyze)
+        XCTAssertEqual(analysis.promptID, LearningMaterialPromptRegistry.analysisPromptID)
+    }
+
     func testUnregisteredGenerationStyleIsRejectedBeforeUsingProvider() async throws {
         let database = try AppDatabase.inMemory()
         let app = AppEnvironment.bootstrap(preopenedDatabase: database)

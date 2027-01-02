@@ -165,7 +165,7 @@ struct PromptPresetSelectionTests {
     }
 }
 
-private actor TestPromptPresetPreferenceRepository: PromptPresetPreferenceRepository {
+actor TestPromptPresetPreferenceRepository: PromptPresetPreferenceRepository {
     var value: PromptPresetPreference?
     var shouldFail: Bool
     let beforeLoad: @Sendable () async -> Void
