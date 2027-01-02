@@ -227,14 +227,20 @@ enum PracticeActionsAssembly {
                 recordingID: recordingID,
                 diagnosticLogger: diagnosticLogger
             )
-            try await commitPracticeRecordingArtifact(
-                session: session,
-                recordingID: recordingID,
-                result: result,
-                repository: repository,
-                mediaStore: mediaStore,
-                diagnosticLogger: diagnosticLogger
-            )
+            do {
+                let attempt = try await repository.nextRecordingAttemptNumber(sessionID: session.id)
+                let input = practiceRecordingCommitInput(
+                    session: session, recordingID: recordingID, attemptNumber: attempt, result: result
+                )
+                _ = try await mediaStore.commitPracticeRecordingArtifact(input)
+            } catch {
+                await recordPracticeRecordingFailure(
+                    logger: diagnosticLogger,
+                    phase: "artifact_commit",
+                    error: error
+                )
+                throw error
+            }
             return try await reloadReadyPracticeSession(
                 sessionID: session.id,
                 recordingID: recordingID,
@@ -255,30 +261,6 @@ enum PracticeActionsAssembly {
             await recordPracticeRecordingFailure(
                 logger: diagnosticLogger,
                 phase: "recording_stop",
-                error: error
-            )
-            throw error
-        }
-    }
-
-    private static func commitPracticeRecordingArtifact(
-        session: PracticeSession,
-        recordingID: String,
-        result: PracticeRecordingResult,
-        repository: GRDBPracticeRepository,
-        mediaStore: LocalMediaArtifactStore,
-        diagnosticLogger: any DiagnosticLogging
-    ) async throws {
-        do {
-            let attempt = try await repository.nextRecordingAttemptNumber(sessionID: session.id)
-            let input = practiceRecordingCommitInput(
-                session: session, recordingID: recordingID, attemptNumber: attempt, result: result
-            )
-            _ = try await mediaStore.commitPracticeRecordingArtifact(input)
-        } catch {
-            await recordPracticeRecordingFailure(
-                logger: diagnosticLogger,
-                phase: "artifact_commit",
                 error: error
             )
             throw error
