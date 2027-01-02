@@ -48,23 +48,19 @@ public struct MediaArtifactAttachmentExporter: Sendable {
         let candidates = try await fetchCandidates(spaceID: spaceID)
         try preflightDiskCapacity(candidates: candidates, destinationDirectory: destinationDirectory)
 
-        let attachmentDirectory = destinationDirectory.appendingPathComponent("attachments", isDirectory: true)
-        try FileManager.default.createDirectory(at: attachmentDirectory, withIntermediateDirectories: true)
-        var files: [MediaArtifactExportFile] = []
-        files.reserveCapacity(candidates.count)
-        let manifestURL = destinationDirectory.appendingPathComponent("attachments-manifest.json")
-        do {
+        return try AttachmentDirectory.publish(
+            to: destinationDirectory, conflict: MediaArtifactAttachmentExportError.destinationExists
+        ) { directory in
+            var files: [MediaArtifactExportFile] = []
+            files.reserveCapacity(candidates.count)
             for candidate in candidates {
                 try Task.checkCancellation()
-                let exported = try Self.writeCandidate(candidate, to: destinationDirectory, fileStore: fileStore)
-                files.append(exported.file)
+                files.append(try Self.writeCandidate(candidate, to: directory, fileStore: fileStore))
             }
+            let manifestURL = directory.appendingPathComponent("attachments-manifest.json")
             try writeManifest(spaceID: spaceID, files: files, to: manifestURL)
-        } catch {
-            try? FileManager.default.removeItem(at: destinationDirectory)
-            throw error
+            return MediaArtifactExportManifest(spaceID: spaceID, files: files)
         }
-        return MediaArtifactExportManifest(spaceID: spaceID, files: files)
     }
 }
 
@@ -80,10 +76,6 @@ private extension MediaArtifactAttachmentExporter {
     struct FileInfo {
         let byteSize: Int64
         let contentHash: String
-    }
-
-    struct CandidateExport {
-        let file: MediaArtifactExportFile
     }
 
     struct BoundedManifestWriter {
@@ -211,7 +203,7 @@ private extension MediaArtifactAttachmentExporter {
         _ candidate: Candidate,
         to destinationDirectory: URL,
         fileStore: LocalMediaArtifactFileStore
-    ) throws -> CandidateExport {
+    ) throws -> MediaArtifactExportFile {
         guard isSafeArtifactID(candidate.id) else {
             throw MediaArtifactAttachmentExportError.invalidArtifactID
         }
@@ -219,25 +211,23 @@ private extension MediaArtifactAttachmentExporter {
         let relativePath = "attachments/\(candidate.id).\(extensionName)"
         let destination = destinationDirectory.appendingPathComponent(relativePath)
         let temporary = destination.appendingPathExtension("partial")
-        try? FileManager.default.removeItem(at: temporary)
         do {
             try fileStore.copyManagedFile(relativePath: candidate.sourcePath, to: temporary)
             let info = try fileInfo(at: temporary)
             guard info.byteSize == candidate.byteSize else {
                 throw MediaArtifactAttachmentExportError.copyFailed
             }
-            try? FileManager.default.removeItem(at: destination)
             try FileManager.default.moveItem(at: temporary, to: destination)
-            return CandidateExport(
-                file: MediaArtifactExportFile(
-                    artifactID: candidate.id,
-                    artifactType: candidate.type,
-                    relativePath: relativePath,
-                    mimeType: candidate.mimeType,
-                    byteSize: info.byteSize,
-                    contentHash: info.contentHash
-                )
+            return MediaArtifactExportFile(
+                artifactID: candidate.id,
+                artifactType: candidate.type,
+                relativePath: relativePath,
+                mimeType: candidate.mimeType,
+                byteSize: info.byteSize,
+                contentHash: info.contentHash
             )
+        } catch is CancellationError {
+            throw CancellationError()
         } catch let error as MediaArtifactAttachmentExportError {
             try? FileManager.default.removeItem(at: temporary)
             throw error
