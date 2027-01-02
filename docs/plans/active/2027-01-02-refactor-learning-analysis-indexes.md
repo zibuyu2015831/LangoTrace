@@ -1,6 +1,6 @@
 # 学习材料重新分析的外键查找与候选清理
 
-状态：In Progress
+状态：Implemented
 自审核状态：Reviewed
 类型：refactor
 创建日期：2027-01-02
@@ -18,4 +18,25 @@
 
 ## 验证计划
 
-本机 `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'LearningAnalysisIndexTests|appDatabase|mediaArtifactV8Migration|legacyMediaArtifactDerivation|practiceRecordingMigration|companionMemoryIndexUpgrade|ReadingBlockCascadeTests|learningContentMigratesV3Database|replacingAnalysis|lateLearning|LearningStorageIntegrityTests|candidateIdentityAcrossReanalysis|PracticeTextAttemptRepositoryTests|LocalExportServiceTests|DatabasePoolConcurrencyTests'`。单独开启 `LANGOTRACE_ANALYSIS_BENCHMARK=1` 执行合成数据基准。按迁移变更做专项复核，检查组合工作树启动和模拟升级。未授权直接合并主干，不主动运行 CI 或全量脚本。
+本机 `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'LearningAnalysisIndexTests|appDatabase|mediaArtifactV8Migration|legacyMediaArtifactDerivation|practiceRecordingMigration|companionMemoryIndexUpgrade|ReadingBlockCascadeTests|learningContentMigratesV3Database|replacingAnalysis|lateLearning|LearningStorageIntegrityTests|candidateIdentityAcrossReanalysis|PracticeTextAttemptRepositoryTests|LocalExportServiceTests|DatabasePoolConcurrencyTests|MediaArtifactPhotoMigrationTests|MemoryItemRepositoryTests|LearningContentProjectionReaderTests|PortableImportValidationTests'`。单独开启 `LANGOTRACE_ANALYSIS_BENCHMARK=1` 执行合成数据基准。按迁移变更做专项复核，检查组合工作树启动和模拟升级。未授权直接合并主干，不主动运行 CI 或全量脚本。
+
+## 实现与独立复核
+
+代码快照 `98db218907a683bfe0c63f417266badfa0a69b47`。v41 的两条候选删除和三处外键检查扫描整表，初次测试 5 项共 15 处失败。v42 新增两条按材料查找的索引和三条非空句子引用索引。EXPLAIN QUERY PLAN 已逐项确认命中。合成库从 2 份材料扩大至 128 份，清理一份材料的 SQLite 指令数在 v41 从 3,691 增至 203,779，v42 均为 2,021。
+
+第一版只检查学习材料相关表是否全部缺失。分别删除材料表和句子表，均能在缺表时错误完成升级。增加必需表检查后，逐张缺失和同时删除四张表、仍保留修改说明与操作表的六种情况都会阻止 v42 登记。另用最后一个索引同名冲突验证前四个索引和迁移标记回滚，排除冲突能重试。校验了重新分析后会话快照、其他材料的关联以及外键一致性。
+
+## 本机测量和限制
+
+上述 Data 聚焦集实际通过 146 项，10 项按需测试跳过。扩大基准样本后单独重跑 LearningAnalysisIndexTests 的常规 4 项通过。再用 `LANGOTRACE_ANALYSIS_BENCHMARK=1 swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --skip-build --filter 'benchmarkAnalysisReplacement|boundedWork'`，2 项通过，执行步数测试与前组重叠。
+
+| 材料数 | 无新增索引 | v42 | 加速 | 首次打开升级 | SQLite 已用页增量 |
+| --- | --- | --- | --- | --- | --- |
+| 3,000 | 66.570 ms | 2.254 ms | 29.5 倍 | 35.64 ms | 1,605,632 字节 |
+| 12,000 | 256.409 ms | 2.281 ms | 112.4 倍 | 158.00 ms | 6,856,704 字节 |
+
+本机 Swift Debug、SQLite 内存库。每份材料初始有 10 句、10 个记忆候选、6 个练习候选和 6 条相关会话。重复替换同一份材料，每次写入 20 句以及两类候选和操作摘要。在同一库交替切换索引和顺序，每组 6 次，各去除首样本后取中位数。计时为完整 replaceAnalysis 调用，不含建索引、网络、模型或 UI。升级单独计时，包含 AppDatabase 初始化。空间按已用页算，不代表文件峰值。仍需真机持久化大库评估升级、普通写入放大、磁盘峰值和低空间失败。
+
+## 组合验证
+
+`f04385ce4b773d47da55bec96b5419d1ec341be6` 合入本地组合工作树后，XcodeGen 再生成无差异。相对 main 的 110 个变更 Swift 文件通过 SwiftFormat，SwiftLint 117 条警告，无错误。用 iOS SDK 做了 #181、#182 生产代码语法解析。仅在本地 macOS arm64 Debug 关闭签名，以独立标识运行 6 项应用测试，通过。三次启动验证详见[专项复核](../../review/rounds/2027-01-02-learning-analysis-indexes/README.md)。未跑全量验证。
