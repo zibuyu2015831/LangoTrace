@@ -16,7 +16,7 @@
 | 事务取消 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'LocalExportServiceTests.cancelDuringPreparedWrite|LocalExportServiceTests.cancelAfterPreparedCommit|LocalExportServiceTests.preparedCancellation'` |
 | 预览和确认耗时 | 设置 `LANGOTRACE_PREPARED_BENCHMARK=1` 后运行 `swift test --package-path Packages/LangoTraceData --jobs 2 --filter benchmarkPreparedImport`，比较同一合成换机文件在两条路径中的分段和总耗时。 |
 | 本地搜索窗口 | `swift test --package-path Packages/LangoTraceData --jobs 2 --filter LocalSearch`。加 `LANGOTRACE_SEARCH_BENCHMARK=1` 可复测 6000 行合成索引中短词命中三组、仅一组、无命中及长词排名，另有 2 万行单组中文常见词及无命中对照。 |
-| 重新分析和练习记录 | `swift test --package-path Packages/LangoTraceData --jobs 3 --filter 'GRDBPracticeRepositoryTests|PracticeTextAttemptRepositoryTests|GRDBPracticeReadinessTests'`；UI 进度读取与重试使用 `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter 'PracticeListRefreshTests|LearningContentStoreTests'` |
+| 重新分析和练习记录 | `swift test --package-path Packages/LangoTraceData --jobs 3 --filter 'GRDBPracticeRepositoryTests|PracticeTextAttemptRepositoryTests|GRDBPracticeReadinessTests|EntryPracticeStatusTests'`；UI 进度读取与重试使用 `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter 'PracticeListRefreshTests|LearningContentStoreTests'` |
 | 文件选择、确认和多语言提示 | `swift test --package-path Packages/LangoTraceUI --jobs 2 --no-parallel --filter 'TransferFileInputTests|PreparedTransferTests|ReviewTransferControlsTests|PortableTransferTests|TransferCancellationTests|TransferHostingTests|ThreePlatformPresentationCopyTests'` |
 | 请求预览 | `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter 'RequestPreviewCardTests|RequestPreviewStoreTests|CompanionConsentPreviewTests'` |
 | 设置页样例试听 | 界面反馈用 `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter SpeechPreviewFeedbackTests`。播放取消单独用 `swift test --package-path Packages/LangoTraceSpeech --jobs 2 --filter cancelledPreviewRead`。 |
@@ -96,6 +96,7 @@
 | 语伴清空重试 | 模拟清空失败，点击错误下的清空操作需再次确认。失败后分别切换画像、切换纠错、沉淀、重新加载或发送新消息，均不能从新提示触发旧清空。旧确认不得应用到新失败。 |
 | 语伴设置写入 | 延迟画像或纠错保存，检查无法重复切换或发送，草稿保留。重载后再次切换，旧保存先返回不能解锁新操作、改动开关或覆盖新错误。 |
 | 语伴重复加载失败恢复 | 快速触发两次语伴加载，让旧加载在沉淀候选读取阶段延迟失败。最新加载的 `mutationFailure` 必须保留，旧失败不能覆盖当前错误状态。 |
+| 练习文本与标识符 | 通过合成输入验证空字符不能截断作答、推进练习或命中其他会话的录音。失败后保持原有作答编号和完成状态。回译不记录差异和收听计数。见[仓储复核](../plans/active/2027-01-02-bug-practice-text-integrity.md)。 |
 | 练习历史 | 在同一句完成跟读、听写和回译，卡片按句去重。重新分析后相同位置且目标文本一致的句子应能找回匹配历史。修改目标句、软删记录或切换空间后不可误用。录音回放依赖设备上的可用文件。 |
 | 交互与可访问性 | iPhone 窄屏、iPad 分屏与 Mac 窄窗口分别验证长文案、动态字体、按钮可达性和 VoiceOver。Mac 验证方向键跨组选择、滚动跟随、回车和 Esc。抽查八种界面语言的隐私提示和两个计数。 |
 
