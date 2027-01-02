@@ -14,4 +14,4 @@
 
 ## 验证结果
 
-新增用例先复现删除和归属问题、链接文件及等长替换共 6 处失败断言。修复后另测仅删除会话且保留照片，Data 扩展聚焦运行报告 346 项，另见日志中 15 个按需跳过的性能用例。最终远端构建与测试以 [#204](https://github.com/zibuyu2015831/LangoTrace/pull/204) 最新检查为准。见[专项审查](../../review/rounds/2027-01-02-attachment-export-ownership/README.md)。
+新增用例先复现删除和归属问题、链接文件及等长替换共 6 处失败断言。修复后另测仅删除会话且保留照片，Data 扩展聚焦运行报告 346 项，其中 333 项通过，13 个性能用例按需跳过。最终远端构建与测试以 [#204](https://github.com/zibuyu2015831/LangoTrace/pull/204) 最新检查为准。见[专项审查](../../review/rounds/2027-01-02-attachment-export-ownership/README.md)。
