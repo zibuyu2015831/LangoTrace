@@ -103,7 +103,8 @@ public struct CreateLanguageSpaceInput: Equatable, Sendable {
     /// previews). Valid codes—including a native==target collision, which is
     /// resolved by the draft normalizer's swap—pass through.
     public func validated() throws -> NormalizedLanguageSpaceInput {
-        guard LearningLanguage.find(code: nativeLanguageCode) != nil,
+        guard !displayName.utf8.contains(0),
+              LearningLanguage.find(code: nativeLanguageCode) != nil,
               LearningLanguage.find(code: targetLanguageCode) != nil
         else {
             throw LanguageSpaceError.invalidInput
