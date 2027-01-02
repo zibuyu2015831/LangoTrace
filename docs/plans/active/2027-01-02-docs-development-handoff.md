@@ -12,7 +12,7 @@
 
 ## 本次手动检查入口（2027-01-02，新加坡时间）
 
-远端 main 为 `3fdd4547`。12 个 PR 均未合并。**手工检查全部功能请用仓库内的 `worktrees/local-integration`**，分支为仅本地的 `verify/local-integration`。主工作树 `perf/reading-word-count` 只包含下表的阅读与文件系列。表内为审查用代码或分支快照，后续纯文档提交不改变验证范围。
+远端 main 为 `3fdd4547`。13 个 PR 均未合并。**手工检查全部功能请用仓库内的 `worktrees/local-integration`**，分支为仅本地的 `verify/local-integration`。主工作树 `feat/stream-package-input` 只包含下表的阅读与文件系列。表内为审查用代码或分支快照，后续纯文档提交不改变验证范围。
 
 | PR | 审查快照 | 工作内容和验证范围 |
 | --- | --- | --- |
@@ -28,11 +28,16 @@
 | [#166](https://github.com/zibuyu2015831/LangoTrace/pull/166) → #165 | `f884b05d` | [文件处理取消](2027-01-02-feature-transfer-cancellation.md)支持处理中取消、等待事务结果和重试。UI 35 项（含文案与窗口测试）和 Data 6 项通过。 |
 | [#167](https://github.com/zibuyu2015831/LangoTrace/pull/167) → #166 | `268944b5` | [按段构建阅读结构](2027-01-02-refactor-stream-reading-blocks.md)，分段时可取消。Core 25、Data 17、UI 4 项通过，另跳过 3 个基准。 |
 | [#168](https://github.com/zibuyu2015831/LangoTrace/pull/168) → #167 | `9ed7b207` | [计词与取消](2027-01-02-refactor-reading-word-count.md)，不再为每个词创建切片。Core 9 项、Data 16 项通过，另以三个样本独立测量计词。 |
+| [#169](https://github.com/zibuyu2015831/LangoTrace/pull/169) → #168 | `0c81c073` | [分批读取](2027-01-02-feature-stream-package-input.md)支持提前拒绝和一次性确认。Data 65 项通过，5 项按需样本跳过，另测四种文件样本。 |
 
-- 审查顺序为 #156 → #161，#158 独立，#159 → #160 → #162 → #163 → #164 → #165 → #166 → #167 → #168。#156、#158、#159 对应的 Build & Test 已通过。其余九项以功能分支为基底，采用本地聚焦验证。保留人工检查，合并前复核各层目标、差异、提交历史及最终面向 main 的 Build & Test。
+- 审查顺序为 #156 → #161，#158 独立，#159 → #160 → #162 → #163 → #164 → #165 → #166 → #167 → #168 → #169。#156、#158、#159 对应的 Build & Test 已通过。其余十项以功能分支为基底，采用本地聚焦验证。保留人工检查，合并前复核各层目标、差异、提交历史及最终面向 main 的 Build & Test。
 - `worktrees/prompt-preset-selector` 对应 #161，`worktrees/speech-log-sanitization` 对应 #158。原 App 日志分支已包含在 #158，诊断类别工作树和 main 同提交，无需另开 PR。
 
 ### 最新组合与验证范围
+
+十三项组合代码快照 `1d13e5ef3fefe096e30b3a4408b906c12e1aef3e`。#169 只添加 Data 入口，尚未切换系统文件面板。约 30 MiB 正文的合成长文预览准备，进程峰值从 235.5 MiB 降到 114.4 MiB，时间约 70 ms。2 万短记录从 141 ms 增至 151 ms。未重复构建 App。
+
+### #168 阶段记录
 
 十二项组合代码快照 `f3601f73391d7b9ed0b78fcd1f43e9a240ff75c0`。已逐一确认上表 12 个分支的代码都在组合提交内。macOS arm64 Debug 单项装配测试 `AppEnvironmentBootstrapTests/testPortableTransferActionsShareCurrentDatabaseAndRespectConfirmedSpace` 通过。按下方隔离库方法用独立应用标识和未签名构建，空库、模拟 v40 双空间升级、同库重启均检测到前台进程的可见窗口。SQLite quick_check、v41 索引与迁移标识通过，升级和重启两次检查的外键无异常，空间数、当前空间、测试记录与简单入门偏好均保留。已清理临时应用和测试库。55 个改动 Swift 文件通过格式检查，SwiftLint 77 条警告，无错误。真实历史数据、签名、VoiceOver、原生文件面板与 iOS/iPadOS 启动仍未实测。
 
