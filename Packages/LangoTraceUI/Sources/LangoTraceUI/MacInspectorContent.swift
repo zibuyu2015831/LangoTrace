@@ -26,7 +26,9 @@ struct MacInspectorContent: View {
                 RequestPreviewCard(
                     entry: entry,
                     rendering: contentStore.rendering(for: entry),
-                    projection: aiRequestPreviewActions.projection(entry)
+                    projection: aiRequestPreviewActions.projection(
+                        entry, presetID: contentStore.selectedLearningMaterialPromptPresetID
+                    )
                 )
                 memoryCandidates(for: entry)
                 LocalizedTextPanel(titleKey: "mac.inspector.privacy.title", textKey: "mac.inspector.privacy.body")

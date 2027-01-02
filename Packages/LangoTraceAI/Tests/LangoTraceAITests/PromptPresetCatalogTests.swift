@@ -26,6 +26,8 @@ struct PromptPresetCatalogTests {
         #expect(learningMaterial.map(\.id) == [
             LearningMaterialPromptRegistry.generationPromptID,
             LearningMaterialPromptRegistry.simpleGenerationPromptID,
+            "builtin.learning_material.generate_spoken.v1",
+            "builtin.learning_material.generate_formal.v1",
         ])
         #expect(PromptPresetCatalog.builtIns(for: .photoWritingAssist).map(\.id) == [
             PhotoWritingAssistPromptRegistry.promptID,

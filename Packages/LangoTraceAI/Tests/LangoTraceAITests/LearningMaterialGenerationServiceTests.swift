@@ -65,7 +65,7 @@ func learningMaterialPromptRegistryRendersGenerationPromptContract() {
 @Test("Learning material prompt registry renders the simple beginner contract")
 func learningMaterialPromptRegistryRendersSimpleBeginnerContract() {
     let prompt = LearningMaterialPromptRegistry.generatePrompt(
-        id: LearningMaterialPromptRegistry.simpleGenerationPromptID,
+        style: .simple,
         input: sampleGenerationInput(sourceText: "今天我去咖啡馆。"),
         lengthBucket: .short
     )

@@ -94,18 +94,19 @@ struct LangoTraceApp: App {
         }
     }
 
-    private static let learningMaterialPromptPresetOptions = [
-        LearningMaterialPromptPresetOption(
-            id: LearningMaterialPromptRegistry.generationPromptID,
-            titleKey: "promptPreset.learningMaterial.natural.title",
-            summaryKey: "promptPreset.learningMaterial.natural.summary"
-        ),
-        LearningMaterialPromptPresetOption(
-            id: LearningMaterialPromptRegistry.simpleGenerationPromptID,
-            titleKey: "promptPreset.learningMaterial.simple.title",
-            summaryKey: "promptPreset.learningMaterial.simple.summary"
-        ),
-    ]
+    static let learningMaterialPromptPresetOptions = LearningMaterialGenerationStyle.allCases.map { style in
+        let name = switch style {
+        case .natural: "natural"
+        case .simple: "simple"
+        case .spoken: "spoken"
+        case .formal: "formal"
+        }
+        return LearningMaterialPromptPresetOption(
+            id: style.rawValue,
+            titleKey: "promptPreset.learningMaterial.\(name).title",
+            summaryKey: "promptPreset.learningMaterial.\(name).summary"
+        )
+    }
 
     private func readyRootContent(environment: AppEnvironment, session: AppSessionState) -> some View {
         LangoTraceRootView(

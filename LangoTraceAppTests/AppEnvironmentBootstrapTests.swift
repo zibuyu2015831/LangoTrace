@@ -59,6 +59,17 @@ final class AppEnvironmentBootstrapTests: XCTestCase {
         let preview = app.aiRequestPreviewActions
         let initial = try await actions.saveDefaultProfile(input, actions.operationIDGenerator())
         XCTAssertEqual(preview.projection(entry)?.modelName, "first")
+        let options = LangoTraceApp.learningMaterialPromptPresetOptions
+        XCTAssertEqual(options.map(\.id), PromptPresetCatalog.builtIns(for: .learningMaterialGeneration).map(\.id))
+        for option in options {
+            let selected = try XCTUnwrap(preview.projection(entry, presetID: option.id))
+            XCTAssertEqual(selected.promptID, option.id)
+            XCTAssertEqual(selected.includedContent, [.currentEntryBody])
+            XCTAssertEqual(selected.modelName, "first")
+        }
+        XCTAssertEqual(preview.projection(entry)?.promptID, LearningMaterialPromptRegistry.generationPromptID)
+        XCTAssertNil(preview.projection(entry, presetID: LearningMaterialPromptRegistry.analysisPromptID))
+        XCTAssertNil(preview.projection(entry, presetID: "unregistered"))
         input.profileID = initial.id
         input.endpoints[0].id = initial.endpoints.first?.id
         input.endpoints[0].modelName = "second"
@@ -67,6 +78,21 @@ final class AppEnvironmentBootstrapTests: XCTestCase {
         input.endpoints[0].isEnabled = false
         _ = try await actions.saveDefaultProfile(input, actions.operationIDGenerator())
         XCTAssertNil(preview.projection(entry))
+        XCTAssertNil(preview.projection(entry, presetID: LearningMaterialGenerationStyle.spoken.rawValue))
+    }
+
+    func testUnregisteredGenerationStyleIsRejectedBeforeUsingProvider() async throws {
+        let database = try AppDatabase.inMemory()
+        let app = AppEnvironment.bootstrap(preopenedDatabase: database)
+        let input = LearningMaterialGenerationInput(
+            entryID: "entry", spaceID: "space", sourceText: "Testing", entrySource: .typedText,
+            nativeLanguageCode: "zh-Hans", targetLanguageCode: "en", proficiencyLevelCode: "b1",
+            promptMode: .automaticLearningMaterial, promptPresetID: "private text"
+        )
+        let result = await app.learningMaterialGenerationActions.generateMaterial(
+            input, DiagnosticOperationID(rawValue: "unknown-style"), .short
+        )
+        XCTAssertEqual(result, .failed(.invalidPromptPreset))
     }
 
     func testPortableTransferActionsShareCurrentDatabaseAndRespectConfirmedSpace() async throws {

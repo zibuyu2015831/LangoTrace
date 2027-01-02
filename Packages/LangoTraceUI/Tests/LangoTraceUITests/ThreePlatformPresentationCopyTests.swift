@@ -11,6 +11,7 @@ struct ThreePlatformPresentationCopyTests {
         let catalog = try StringCatalog.load(from: sourceFileURL(named: "Resources/Localizable.xcstrings"))
         for suffix in [
             "label", "natural.title", "natural.summary", "simple.title", "simple.summary",
+            "spoken.title", "spoken.summary", "formal.title", "formal.summary",
             "saveFailed", "loadFailed", "accessibilityLabel",
         ] {
             let key = "promptPreset.learningMaterial." + suffix

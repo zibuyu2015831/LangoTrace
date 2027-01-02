@@ -15,9 +15,38 @@ public struct LearningMaterialRenderedPrompt: Equatable, Sendable {
     }
 }
 
+/// Order also defines the menu order. A missing preference selects natural.
+public enum LearningMaterialGenerationStyle: String, CaseIterable, Sendable {
+    case natural = "builtin.learning_material.generate.v1"
+    case simple = "builtin.learning_material.generate_simple.v1"
+    case spoken = "builtin.learning_material.generate_spoken.v1"
+    case formal = "builtin.learning_material.generate_formal.v1"
+
+    fileprivate var systemPrompt: String {
+        switch self {
+        case .natural: generationSystemPrompt
+        case .simple: simpleGenerationSystemPrompt
+        case .spoken:
+            generationSystemPrompt + "\n" + """
+            Write learning_text as natural everyday speech suitable for reading aloud.
+            Use familiar phrases and a conversational rhythm appropriate for the learner's level.
+            Preserve the speaker's meaning, point of view, facts, and uncertainty.
+            Do not invent dialogue, extra speakers, or a listener.
+            """
+        case .formal:
+            generationSystemPrompt + "\n" + """
+            Write learning_text in clear formal written language suitable for a professional update.
+            Use precise vocabulary and complete sentences appropriate for the learner's level.
+            Preserve the speaker's meaning, point of view, facts, and uncertainty.
+            Do not invent a recipient, greeting, sign-off, or commitments.
+            """
+        }
+    }
+}
+
 public enum LearningMaterialPromptRegistry {
-    public static let generationPromptID = "builtin.learning_material.generate.v1"
-    public static let simpleGenerationPromptID = "builtin.learning_material.generate_simple.v1"
+    public static let generationPromptID = LearningMaterialGenerationStyle.natural.rawValue
+    public static let simpleGenerationPromptID = LearningMaterialGenerationStyle.simple.rawValue
     public static let analysisPromptID = "builtin.learning_material.analyze_current_text.v1"
     public static let promptVersion = "1"
     public static let schemaVersion = "learning_material.v1"
@@ -26,22 +55,18 @@ public enum LearningMaterialPromptRegistry {
         input: LearningMaterialGenerationInput,
         lengthBucket: LearningMaterialEstimatedTokenBucket
     ) -> LearningMaterialRenderedPrompt {
-        generatePrompt(
-            id: generationPromptID,
-            input: input,
-            lengthBucket: lengthBucket
-        )
+        generatePrompt(style: .natural, input: input, lengthBucket: lengthBucket)
     }
 
     public static func generatePrompt(
-        id: String,
+        style: LearningMaterialGenerationStyle,
         input: LearningMaterialGenerationInput,
         lengthBucket: LearningMaterialEstimatedTokenBucket
     ) -> LearningMaterialRenderedPrompt {
         LearningMaterialRenderedPrompt(
-            id: id,
+            id: style.rawValue,
             version: promptVersion,
-            system: id == simpleGenerationPromptID ? simpleGenerationSystemPrompt : generationSystemPrompt,
+            system: style.systemPrompt,
             user: """
             task: generate_learning_material
             schema_version: \(schemaVersion)
