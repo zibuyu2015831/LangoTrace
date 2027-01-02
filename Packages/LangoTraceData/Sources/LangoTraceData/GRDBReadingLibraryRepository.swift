@@ -51,7 +51,11 @@ public struct ReadingAIExplanationOperationRecord: Sendable {
 
 public extension GRDBReadingLibraryRepository {
     func importInlineDocument(_ input: ReadingInlineDocumentImportInput) throws -> ReadingLibraryDocumentSummary {
-        try databaseQueue.write { db in
+        guard StorageText.isBindable(
+            input.spaceID, input.title, input.body, input.targetLanguageCode, input.adapterID,
+            input.originalFilename, input.originalFileExtension, input.originalMimeType, input.originalUTI
+        ) else { throw StorageTextError.embeddedNUL }
+        return try databaseQueue.write { db in
             let id = idGenerator()
             let now = clock()
             let hash = StableHashing.sha256Hex(input.body)
@@ -338,7 +342,10 @@ public extension GRDBReadingLibraryRepository {
     }
 
     func updateDocument(_ input: ReadingDocumentUpdateInput) throws -> ReadingLibraryDocumentContent {
-        try databaseQueue.write { db in
+        guard StorageText.isBindable(input.spaceID, input.documentID, input.title, input.body) else {
+            throw StorageTextError.embeddedNUL
+        }
+        return try databaseQueue.write { db in
             let change = try ReadingDocumentChange(
                 checking: input, in: db, diagnosticLogger: diagnosticLogger, clock: clock
             )
@@ -832,7 +839,7 @@ private extension GRDBReadingLibraryRepository {
     }
 
     func requireDocumentRow(id: String, spaceID: String, db: Database) throws -> Row {
-        guard let row = try Row.fetchOne(
+        guard StorageText.isBindable(id, spaceID), let row = try Row.fetchOne(
             db,
             sql: "SELECT * FROM reading_documents WHERE id = ? AND space_id = ?",
             arguments: [id, spaceID]

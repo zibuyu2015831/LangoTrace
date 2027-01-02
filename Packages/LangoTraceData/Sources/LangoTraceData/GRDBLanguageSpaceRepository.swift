@@ -276,7 +276,7 @@ private extension GRDBLanguageSpaceRepository {
     }
 
     func fetchSpace(id: String?, db: Database) throws -> LanguageSpace? {
-        guard let id else { return nil }
+        guard let id, StorageText.isBindable(id) else { return nil }
         return try Row.fetchOne(
             db,
             sql: "SELECT * FROM language_spaces WHERE id = ?",

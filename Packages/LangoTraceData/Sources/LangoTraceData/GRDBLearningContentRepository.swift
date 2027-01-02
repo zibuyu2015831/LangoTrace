@@ -26,6 +26,7 @@ public struct GRDBLearningContentRepository: @unchecked Sendable {
         let title = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let body = draft.body.trimmingCharacters(in: .whitespacesAndNewlines)
         let scene = draft.scene.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard StorageText.isBindable(spaceID, title, body, scene) else { throw StorageTextError.embeddedNUL }
         guard !body.isEmpty else { throw LearningContentRepositoryError.emptyEntryBody }
 
         return try databaseQueue.write { db in
@@ -84,6 +85,7 @@ public struct GRDBLearningContentRepository: @unchecked Sendable {
     }
 
     public func updateEntryBody(entryID: String, spaceID: String, body: String) throws -> LearningEntry {
+        guard StorageText.isBindable(entryID, spaceID, body) else { throw StorageTextError.embeddedNUL }
         let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw LearningContentRepositoryError.emptyEntryBody }
 
@@ -113,7 +115,8 @@ public struct GRDBLearningContentRepository: @unchecked Sendable {
     /// Compare only the edited field. A concurrent body edit must survive a label change.
     @discardableResult
     public func updateEntryScene(_ original: LearningEntry, to scene: String) throws -> LearningEntry {
-        try databaseQueue.write { db in
+        guard StorageText.isBindable(original.id, original.spaceID) else { throw StorageTextError.embeddedNUL }
+        return try databaseQueue.write { db in
             guard try activeLanguageSpaceExists(original.spaceID, db: db) else {
                 throw LearningContentRepositoryError.languageSpaceNotFound
             }
@@ -396,6 +399,7 @@ public struct GRDBLearningContentRepository: @unchecked Sendable {
     }
 
     public func deleteEntry(id: String) throws {
+        guard StorageText.isBindable(id) else { throw StorageTextError.embeddedNUL }
         try databaseQueue.write { db in
             let now = clock().timeIntervalSince1970
             try db.execute(
