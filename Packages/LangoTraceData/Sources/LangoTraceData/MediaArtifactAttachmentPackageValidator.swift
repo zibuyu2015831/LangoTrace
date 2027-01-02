@@ -7,7 +7,6 @@ public enum MediaArtifactPackageValidationError: Error, Equatable, Sendable {
     case unsupportedManifestVersion
     case invalidSpace
     case unsafePath
-    case duplicateEntry
     case missingFile
     case notRegularFile
     case byteSizeMismatch
