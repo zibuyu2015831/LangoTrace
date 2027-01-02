@@ -77,7 +77,11 @@ private extension OnboardingView {
             }
             .padding(.horizontal, 24)
             .padding(.top, onboardingWideTopPadding(in: size))
+            #if os(macOS)
+            .padding(.bottom, 16)
+            #else
             .padding(.bottom, 64)
+            #endif
             .frame(maxWidth: onboardingContentMaxWidth, minHeight: size.height, alignment: .topLeading)
             .frame(maxWidth: .infinity, alignment: .center)
         }
@@ -151,7 +155,11 @@ private extension OnboardingView {
     }
 
     private func onboardingWideTopPadding(in size: CGSize) -> CGFloat {
+        #if os(macOS)
+            size.height >= 800 ? 44 : 20
+        #else
         size.height >= 1180 ? 78 : (size.height >= 900 ? 64 : 44)
+        #endif
     }
 
     private func padPortraitTopPadding(in size: CGSize) -> CGFloat {

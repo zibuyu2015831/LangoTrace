@@ -3,6 +3,21 @@ import Testing
 
 @Suite("Welcome home layout")
 struct WelcomeHomeLayoutTests {
+    @Test("Mac launch and restored windows fit the welcome columns and inline setup form")
+    func macLaunchWindowSizing() throws {
+        let root = (0 ..< 5).reduce(URL(fileURLWithPath: #filePath)) { url, _ in
+            url.deletingLastPathComponent()
+        }
+        let app = try String(contentsOf: root.appendingPathComponent("LangoTraceApp/LangoTraceApp.swift"), encoding: .utf8)
+        let scene = try #require(app.components(separatedBy: "private var mainWindowScene: some Scene {").last)
+        let mac = try #require(scene.components(separatedBy: "#else").first)
+        #expect(mac.contains(".defaultSize(width: 1200, height: 760)"))
+        #expect(mac.contains("minWidth: needsSetupSize ? 1100 : nil"))
+        #expect(mac.contains("minHeight: needsSetupSize ? 720 : nil"))
+        #expect(app.contains("session?.phase != .main || session?.currentLanguageSpace == nil"))
+        #expect(mac.contains(".windowResizability(.contentSize)"))
+    }
+
     @Test("Next welcome optimization keeps iPad wide and Mac CTA restrained")
     func nextWelcomeOptimizationKeepsIPadWideAndMacCTARestrained() throws {
         let source = try layoutSourceText()
