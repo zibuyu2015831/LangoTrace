@@ -12,7 +12,7 @@
 
 ## 恢复开发后的增量
 
-保留下方已启动验证的 26 项组合，供手工检查。增量在另一个本地工作树 `worktrees/learning-scope`，分支 `verify/learning-scope`。两份组合均未推送。远端开放 PR 共 28 个。新增 #184 后，组合工作树仍是 `worktrees/local-integration` 的 26 项版本。#183 和 #184 采用本地单包聚焦验证。主工作树在 `fix/learning-projection-space-scope`。新增 PR 均以功能分支为基底，只做本机聚焦验证。
+保留下方已启动验证的 26 项组合，供手工检查。增量在另一个本地工作树 `worktrees/learning-scope`，分支 `verify/learning-scope`。`worktrees/learning-scope` 仅本地，功能分支已推送。远端开放 PR 共 28 个。新增 #184 后，组合工作树仍是 `worktrees/local-integration` 的 26 项版本。#183 和 #184 采用本地单包聚焦验证。主工作树在 `fix/learning-projection-space-scope`。新增 PR 均以功能分支为基底，只做本机聚焦验证。
 
 | PR | 代码快照 | 变更与验证 |
 | --- | --- | --- |
