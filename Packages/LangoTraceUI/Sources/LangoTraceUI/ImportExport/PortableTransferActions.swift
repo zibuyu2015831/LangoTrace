@@ -3,10 +3,15 @@ import LangoTraceCore
 import SwiftUI
 
 public struct PortableTransferTarget: Sendable {
+    public static let fileByteLimit = 32 * 1024 * 1024
+    public let exportByteLimit: Int
     public let spaceID: String
     public let mode: PortableTransferMode
 
-    public init(spaceID: String, mode: PortableTransferMode) {
+    public init(
+        spaceID: String, mode: PortableTransferMode, exportByteLimit: Int = PortableTransferTarget.fileByteLimit
+    ) {
+        self.exportByteLimit = max(0, min(exportByteLimit, Self.fileByteLimit))
         self.spaceID = spaceID
         self.mode = mode
     }

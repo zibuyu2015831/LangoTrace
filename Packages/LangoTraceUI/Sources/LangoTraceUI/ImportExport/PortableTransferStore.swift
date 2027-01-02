@@ -21,7 +21,7 @@
     }
 
     struct PortableTransferFile: Transferable {
-        static let byteLimit = 32 * 1024 * 1024
+        static let byteLimit = PortableTransferTarget.fileByteLimit
         let data: Data
 
         static var transferRepresentation: some TransferRepresentation {
@@ -136,12 +136,15 @@
             guard !Task.isCancelled, phase.allowsNewOperation else { return }
             let token = generation
             phase = .preparing
+            let request = PortableTransferTarget(spaceID: spaceID, mode: mode, exportByteLimit: limit)
             let buffer = Mutex(Data())
             do {
-                try await actions.export(target) { chunk in
+                try await actions.export(request) { chunk in
                     try Task.checkCancellation()
                     try buffer.withLock { data in
-                        guard chunk.count <= limit - data.count else { throw PortableTransferFailure.tooLarge }
+                        guard chunk.count <= request.exportByteLimit - data.count else {
+                            throw PortableTransferFailure.tooLarge
+                        }
                         data.append(chunk)
                     }
                 }

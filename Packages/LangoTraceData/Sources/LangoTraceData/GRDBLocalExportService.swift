@@ -26,6 +26,7 @@ public struct ExportStreamResult: Equatable, Sendable {
 
 public enum ExportStreamError: Error, Equatable, Sendable {
     case invalidChunkSize
+    case byteLimitExceeded
 }
 
 /// The immutable import plan belongs to the file panel, never to a shared cache.
@@ -105,13 +106,16 @@ public struct GRDBLocalExportService: @unchecked Sendable {
     /// Both cursor passes run inside one database read snapshot. The first pass
     /// computes the legacy canonical checksum and counts, while the second pass
     /// emits the user-facing order without retaining all snapshots in memory.
+    /// If a byte limit is set, no chunk crosses it. Discard any prefix on failure.
     public func writeExportPackage(
         spaceID: String,
         mode: PortableTransferMode = .sameSpace,
         chunkSize: Int = 64 * 1024,
+        byteLimit: Int? = nil,
         write: @escaping @Sendable (Data) throws -> Void
     ) async throws -> ExportStreamResult {
         guard chunkSize > 0 else { throw ExportStreamError.invalidChunkSize }
+        if let byteLimit, byteLimit <= 0 { throw ExportStreamError.byteLimitExceeded }
 
         return try await databaseQueue.read { db in
             let origin = try Self.requireActiveSpace(spaceID, in: db)
@@ -119,6 +123,9 @@ public struct GRDBLocalExportService: @unchecked Sendable {
             guard mode == .sameSpace || languages != nil else { throw ImportError(reason: .languageMismatch) }
             let rows = PortableMemoryRows(mode: mode)
             let reading = try PortableReadingRows(db, spaceID: spaceID)
+            if let byteLimit {
+                try Self.checkTextBudget(in: db, spaceID: spaceID, reading: reading, limit: byteLimit)
+            }
             let scan = try Self.scanExportPayload(in: db, spaceID: spaceID, rows: rows, reading: reading)
             let manifest = try ExportManifest(
                 formatVersion: mode.rawValue,
@@ -132,7 +139,7 @@ public struct GRDBLocalExportService: @unchecked Sendable {
                 languages: languages,
                 readingDocumentCount: scan.readingDocumentCount
             )
-            var writer = ExportChunkWriter(chunkSize: chunkSize, write: write)
+            var writer = ExportChunkWriter(chunkSize: chunkSize, byteLimit: byteLimit, write: write)
             try Self.writeExportPayload(
                 in: db, manifest: manifest, rows: rows, reading: reading, to: &writer
             )
@@ -366,10 +373,38 @@ private extension GRDBLocalExportService {
         }
     }
 
+    static let entryFilter = "space_id = ? AND deleted_at IS NULL"
+
+    /// A lower bound, never the admission check. Only count text that always
+    /// appears in JSON. Escaping, metadata and optional fields can add bytes.
+    static func checkTextBudget(in db: Database, spaceID: String, reading: PortableReadingRows, limit: Int) throws {
+        guard let readingBytes = reading.textBytes,
+              try String.fetchOne(db, sql: "PRAGMA encoding") == "UTF-8" else { return }
+        guard readingBytes <= limit else { throw ExportStreamError.byteLimitExceeded }
+        var remaining = limit - readingBytes
+        let queries = [
+            """
+            SELECT SUM(octet_length(title) + octet_length(body) + octet_length(scene))
+            FROM entries WHERE \(entryFilter)
+            """,
+            """
+            SELECT SUM(octet_length(m.text) + octet_length(m.note)
+                       + octet_length(m.example_target) + octet_length(m.example_native))
+            FROM memory_items m WHERE \(PortableMemoryRows.filter)
+            """,
+        ]
+        for sql in queries {
+            try Task.checkCancellation()
+            let bytes = try Int.fetchOne(db, sql: sql, arguments: [spaceID]) ?? 0
+            guard bytes <= remaining else { throw ExportStreamError.byteLimitExceeded }
+            remaining -= bytes
+        }
+    }
+
     static func entryExportSQL(orderByID: Bool) -> String {
         """
         SELECT id, space_id, title, body, source, scene, created_at, updated_at
-        FROM entries WHERE space_id = ? AND deleted_at IS NULL
+        FROM entries WHERE \(entryFilter)
         ORDER BY \(orderByID ? "id COLLATE swiftCompare ASC" : "created_at ASC, id ASC")
         """
     }
@@ -618,52 +653,6 @@ private struct ExportScanResult {
     let memoryCount: Int
     let readingDocumentCount: Int
     let payloadChecksum: String
-}
-
-private struct ExportChunkWriter {
-    private let chunkSize: Int
-    private let write: @Sendable (Data) throws -> Void
-    private var buffer = Data()
-    private(set) var byteCount = 0
-
-    init(chunkSize: Int, write: @escaping @Sendable (Data) throws -> Void) {
-        self.chunkSize = chunkSize
-        self.write = write
-        buffer.reserveCapacity(chunkSize)
-    }
-
-    mutating func appendUTF8(_ value: String) throws {
-        try append(Data(value.utf8))
-    }
-
-    mutating func append(_ data: Data) throws {
-        var offset = 0
-        while offset < data.count {
-            let available = chunkSize - buffer.count
-            let length = min(available, data.count - offset)
-            buffer.append(data.subdata(in: offset ..< offset + length))
-            offset += length
-            if buffer.count == chunkSize {
-                try flush()
-            }
-        }
-    }
-
-    mutating func finish() throws {
-        if !buffer.isEmpty {
-            try flush()
-        }
-    }
-
-    private mutating func flush() throws {
-        guard !buffer.isEmpty else { return }
-        try Task.checkCancellation()
-        let chunk = buffer
-        buffer.removeAll(keepingCapacity: true)
-        try write(chunk)
-        try Task.checkCancellation()
-        byteCount += chunk.count
-    }
 }
 
 /// Error carrying the import rejection reason.
