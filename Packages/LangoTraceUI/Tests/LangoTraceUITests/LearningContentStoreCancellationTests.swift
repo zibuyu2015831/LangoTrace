@@ -2,11 +2,48 @@ import Foundation
 import LangoTraceCore
 import LangoTraceData
 @testable import LangoTraceUI
+import Synchronization
 import Testing
 
 @Suite("Learning content store cancellation")
 @MainActor
 struct LearningContentStoreCancellationTests {
+    @Test("A blocked override and a cancelled request retain separate styles across preference changes")
+    func preserveActiveStyle() async throws {
+        let gate = ProviderCancellationGate()
+        let captured = Mutex<[LearningMaterialOperationPrompt]>([])
+        let actions = LearningMaterialGenerationActions(
+            generateMaterial: { _, _, _ in
+                _ = await gate.waitUntilCancelledOrReleased()
+                return .failed(.cancelled)
+            },
+            recordBlockedOperation: { _, _, prompt, _, _ in captured.withLock { $0.append(prompt) } },
+            cancelOperation: { _, _, _, prompt, _ in captured.withLock { $0.append(prompt) } }
+        )
+        let store = LearningContentStore(
+            repository: InMemoryLearningContentRepository(seedEntries: []), spaceID: "en",
+            generationActions: actions, promptPresetPreferenceRepository: TestPromptPresetPreferenceRepository()
+        )
+        let entry = try store.createEntry(title: "Story", body: "This morning.", source: .typedText)
+        let spoken = "builtin.learning_material.generate_spoken.v1"
+        let formal = "builtin.learning_material.generate_formal.v1"
+        await store.selectLearningMaterialPromptPreset(id: spoken)
+        let task = Task {
+            await store.generateLearningMaterial(for: entry, languageSpace: sampleLanguageSpace())
+            await gate.operationEnded()
+        }
+        await gate.waitUntilStarted()
+        await store.selectLearningMaterialPromptPreset(id: formal)
+        await store.generateLearningMaterial(
+            for: entry, languageSpace: sampleLanguageSpace(), promptPresetID: "override"
+        )
+        await store.cancelLearningMaterialGeneration(for: entry)
+        await gate.release()
+        await task.value
+        #expect(store.selectedLearningMaterialPromptPresetID == formal)
+        #expect(captured.withLock { $0 } == [.generation(presetID: "override"), .generation(presetID: spoken)])
+    }
+
     @Test("Store cancellation propagates to running generation task")
     func storeCancellationPropagatesToRunningGenerationTask() async throws {
         let gate = ProviderCancellationGate()

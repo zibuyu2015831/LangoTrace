@@ -57,16 +57,17 @@ public struct PromptPresetDescriptor: Codable, Equatable, Hashable, Identifiable
 /// product. Each version and schema value is read from its feature registry,
 /// so adding a future editable preset cannot silently fork a built-in contract.
 public enum PromptPresetCatalog {
-    public static let builtIns: [PromptPresetDescriptor] = [
+    public static let builtIns: [PromptPresetDescriptor] = LearningMaterialGenerationStyle.allCases.map { style in
         PromptPresetDescriptor(
-            id: LearningMaterialPromptRegistry.generationPromptID,
+            id: style.rawValue,
             version: LearningMaterialPromptRegistry.promptVersion,
             schemaVersion: LearningMaterialPromptRegistry.schemaVersion,
             task: .learningMaterialGeneration,
             requiresRequestPreview: true,
             allowsAttachmentSummary: false,
             allowsLearnerMemory: false
-        ),
+        )
+    } + [
         PromptPresetDescriptor(
             id: LearningMaterialPromptRegistry.analysisPromptID,
             version: LearningMaterialPromptRegistry.promptVersion,

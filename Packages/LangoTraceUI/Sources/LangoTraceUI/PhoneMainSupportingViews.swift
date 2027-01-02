@@ -116,6 +116,9 @@ struct EntryDetailView: View {
     var generationState: LearningMaterialGenerationState = .idle
     var sourceEntryIsStale: Bool = false
     var onGenerateLearningMaterial: (() -> Void)?
+    var selectedPromptPresetID: String?
+    var promptPresetSelectionState: PromptPresetSelectionState = .unavailable
+    var onSelectPromptPreset: ((String?) -> Void)?
     var onCancelLearningMaterialGeneration: (() -> Void)?
     var sceneLabels: [String] = []
     var onUpdateScene: ((LearningEntry, String) throws -> Void)?
@@ -131,6 +134,7 @@ struct EntryDetailView: View {
 
     @Environment(\.photoDisplayActions) private var photoDisplayActions
     @Environment(\.companionFeatureEnabled) private var companionFeatureEnabled
+    @Environment(\.learningMaterialPromptPresetOptions) private var promptPresetOptions
     @State private var photoImage: Image?
     @State private var photoPresentation: EntryDetailPhotoPresentation = .notApplicable
 
@@ -156,6 +160,16 @@ struct EntryDetailView: View {
                     nativeLanguageName: languageSpace.nativeLanguage,
                     onSave: onUpdateEntryBody
                 )
+                if promptPresetOptions.count > 1, promptPresetSelectionState != .unavailable,
+                   let onSelectPromptPreset
+                {
+                    LearningMaterialPromptPresetSelector(
+                        options: promptPresetOptions,
+                        selectedID: selectedPromptPresetID,
+                        selectionState: promptPresetSelectionState,
+                        onSelect: onSelectPromptPreset
+                    )
+                }
                 if companionFeatureEnabled, let onCompanion {
                     CompanionEntryDetailButton(action: onCompanion)
                 }
@@ -432,6 +446,11 @@ struct EntryDetailStoreView: View {
                             languageSpace: languageSpace
                         )
                     }
+                },
+                selectedPromptPresetID: contentStore.selectedLearningMaterialPromptPresetID,
+                promptPresetSelectionState: contentStore.promptPresetSelectionState,
+                onSelectPromptPreset: { id in
+                    Task { await contentStore.selectLearningMaterialPromptPreset(id: id) }
                 },
                 onCancelLearningMaterialGeneration: {
                     Task {

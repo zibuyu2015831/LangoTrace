@@ -9,8 +9,14 @@ public enum PromptPresetRuntime {
         input: LearningMaterialGenerationInput,
         lengthBucket: LearningMaterialEstimatedTokenBucket
     ) throws -> LearningMaterialRenderedPrompt {
-        try validate(id: id, expectedTask: .learningMaterialGeneration)
-        return LearningMaterialPromptRegistry.generatePrompt(input: input, lengthBucket: lengthBucket)
+        guard let style = LearningMaterialGenerationStyle(rawValue: id) else {
+            throw PromptPresetRuntimeError.invalidSelection
+        }
+        return LearningMaterialPromptRegistry.generatePrompt(
+            style: style,
+            input: input,
+            lengthBucket: lengthBucket
+        )
     }
 
     public static func analysisPrompt(

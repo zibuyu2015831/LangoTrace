@@ -6,6 +6,18 @@ public enum LearningMaterialGenerationActionResult: Equatable, Sendable {
     case failed(LearningMaterialGenerationFailureCategory)
 }
 
+public enum LearningMaterialOperationPrompt: Equatable, Sendable {
+    case generation(presetID: String?)
+    case analysis
+
+    public var kind: LearningMaterialOperationKind {
+        switch self {
+        case .generation: .generate
+        case .analysis: .analyze
+        }
+    }
+}
+
 public struct LearningMaterialGenerationActions: Sendable {
     public var generateMaterial: @Sendable (
         LearningMaterialGenerationInput,
@@ -24,7 +36,7 @@ public struct LearningMaterialGenerationActions: Sendable {
     public var recordBlockedOperation: @Sendable (
         DiagnosticOperationID,
         String,
-        LearningMaterialOperationKind,
+        LearningMaterialOperationPrompt,
         LearningMaterialGenerationFailureCategory,
         LearningMaterialEstimatedTokenBucket
     ) async -> Void
@@ -32,7 +44,7 @@ public struct LearningMaterialGenerationActions: Sendable {
         DiagnosticOperationID,
         String,
         String?,
-        LearningMaterialOperationKind,
+        LearningMaterialOperationPrompt,
         LearningMaterialEstimatedTokenBucket
     ) async -> Void
     public var operationIDGenerator: @Sendable () -> DiagnosticOperationID
@@ -55,7 +67,7 @@ public struct LearningMaterialGenerationActions: Sendable {
         recordBlockedOperation: @escaping @Sendable (
             DiagnosticOperationID,
             String,
-            LearningMaterialOperationKind,
+            LearningMaterialOperationPrompt,
             LearningMaterialGenerationFailureCategory,
             LearningMaterialEstimatedTokenBucket
         ) async -> Void = { _, _, _, _, _ in },
@@ -63,7 +75,7 @@ public struct LearningMaterialGenerationActions: Sendable {
             DiagnosticOperationID,
             String,
             String?,
-            LearningMaterialOperationKind,
+            LearningMaterialOperationPrompt,
             LearningMaterialEstimatedTokenBucket
         ) async -> Void = { _, _, _, _, _ in },
         operationIDGenerator: @escaping @Sendable () -> DiagnosticOperationID = {
