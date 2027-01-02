@@ -8,7 +8,7 @@
 
 | 改动 | 选择的聚焦命令 |
 | --- | --- |
-| 文件读写、目标空间、回滚和本地检索 | `swift test --package-path Packages/LangoTraceData --jobs 3 --filter 'LocalExportServiceTests|LocalExportServiceReadingTests|PortableReadingCursorTests|LocalSearchTests'` |
+| 文件读写、目标空间、回滚和本地检索 | `swift test --package-path Packages/LangoTraceData --jobs 3 --filter 'LocalExportServiceTests|LocalExportServiceReadingTests|ExportByteLimitTests|PortableReadingCursorTests|LocalSearchTests'` |
 | 预览和确认耗时 | 设置 `LANGOTRACE_PREPARED_BENCHMARK=1` 后运行 `swift test --package-path Packages/LangoTraceData --jobs 2 --filter benchmarkPreparedImport`，比较同一合成换机文件在两条路径中的分段和总耗时。 |
 | 本地搜索窗口 | `swift test --package-path Packages/LangoTraceData --jobs 2 --filter LocalSearch`。加 `LANGOTRACE_SEARCH_BENCHMARK=1` 可复测 6000 行合成索引中短词命中三组、仅一组、无命中及长词排名，另有 2 万行单组中文常见词及无命中对照。 |
 | 重新分析和练习记录 | `swift test --package-path Packages/LangoTraceData --jobs 3 --filter 'GRDBPracticeRepositoryTests|PracticeTextAttemptRepositoryTests|GRDBPracticeReadinessTests'`；UI 进度读取与重试使用 `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter 'PracticeListRefreshTests|LearningContentStoreTests'` |
