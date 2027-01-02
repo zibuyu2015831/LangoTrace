@@ -18,7 +18,7 @@
 | --- | --- | --- |
 | [#183](https://github.com/zibuyu2015831/LangoTrace/pull/183) → #182 | `9d2a21ac` | [学习列表和进度](2027-01-02-bug-learning-projection-scope.md)过滤失效空间、跨材料句子引用和异常标识。Data 101 项通过，1 项按需跳过。独立组合 `22ca8fd3` 已做静态检查，未重新启动 App。 |
 | [#184](https://github.com/zibuyu2015831/LangoTrace/pull/184) → #183 | `ede5555f` | [记忆快照和复习边界](2027-01-02-bug-memory-snapshot-boundaries.md)过滤失效空间、异常分页标识、跨空间来源和过期卡片写回。Data 136 项通过，5 项按需跳过。未构建 App。 |
-| [#185](https://github.com/zibuyu2015831/LangoTrace/pull/185) → #184 | `63f5065a` | [阅读库空间边界](2027-01-02-bug-reading-library-space-scope.md)统一过滤失效空间、异常标识和跨空间正文。阅读聚焦 70 项通过。未构建 App。 |
+| [#185](https://github.com/zibuyu2015831/LangoTrace/pull/185) → #184 | `d85d72f0` | [阅读库空间边界](2027-01-02-bug-reading-library-space-scope.md)统一过滤失效空间、异常标识和跨空间正文。阅读聚焦 70 项通过。未构建 App。 |
 
 增量手检时在另一个窗口删除正在查看的语言空间，刷新后检查列表、已加入标记、练习候选及进度。旧材料对应的已保存卡片仍应可在有效空间查看。
 
