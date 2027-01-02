@@ -27,6 +27,29 @@ public struct GRDBEntryPhotoAttachmentRepository: @unchecked Sendable {
         height: Int?
     ) throws -> EntryPhotoAttachment {
         try databaseQueue.write { db in
+            try StorageText.requireBindable(entryID, spaceID, originalArtifactID)
+            guard try db.hasActiveLanguageSpace(spaceID), try Bool.fetchOne(
+                db,
+                sql: """
+                SELECT 1
+                FROM entries e
+                JOIN language_spaces s ON s.id = e.space_id AND s.deleted_at IS NULL
+                WHERE e.id = ? AND e.space_id = ? AND e.deleted_at IS NULL
+                """,
+                arguments: [entryID, spaceID]
+            ) == true, try Bool.fetchOne(
+                db,
+                sql: """
+                SELECT 1 FROM media_artifacts
+                WHERE id = ? AND language_space_id = ?
+                  AND owner_type = 'entry' AND owner_id = ?
+                  AND artifact_type = 'entryPhotoOriginal'
+                  AND invalidated_at IS NULL
+                """,
+                arguments: [originalArtifactID, spaceID, entryID]
+            ) == true else {
+                throw LanguageSpaceError.notFound
+            }
             let id = idGenerator()
             let now = clock()
 
@@ -70,13 +93,20 @@ public struct GRDBEntryPhotoAttachmentRepository: @unchecked Sendable {
 
     public func attachments(forEntryID entryID: String) throws -> [EntryPhotoAttachment] {
         try databaseQueue.read { db in
+            guard StorageText.isBindable(entryID) else { return [] }
             let rows = try Row.fetchAll(db, sql: """
-                                        SELECT id, entry_id, language_space_id,
-                                               original_artifact_id, thumbnail_artifact_id,
-                                               width, height, created_at, sort_order
-                                        FROM entry_photo_attachments
-                                        WHERE entry_id = ?
-                                        ORDER BY sort_order ASC
+                                        SELECT epa.id, epa.entry_id, epa.language_space_id,
+                                               epa.original_artifact_id, epa.thumbnail_artifact_id,
+                                               epa.width, epa.height, epa.created_at, epa.sort_order
+                                        FROM entry_photo_attachments epa
+                                        JOIN entries e
+                                          ON e.id = epa.entry_id
+                                         AND e.space_id = epa.language_space_id
+                                         AND e.deleted_at IS NULL
+                                        JOIN language_spaces s
+                                          ON s.id = e.space_id AND s.deleted_at IS NULL
+                                        WHERE epa.entry_id = ?
+                                        ORDER BY epa.sort_order ASC
                                         """,
                                         arguments: [entryID])
             return rows.map(attachment(from:))
@@ -92,6 +122,7 @@ public struct GRDBEntryPhotoAttachmentRepository: @unchecked Sendable {
     /// retry without forcing the caller to query the database again.
     public func photoRelativePaths(forEntryID entryID: String) throws -> [String] {
         try databaseQueue.read { db in
+            guard StorageText.isBindable(entryID) else { return [] }
             let paths = try String.fetchAll(db, sql: """
             SELECT relative_file_path
             FROM (
@@ -99,6 +130,12 @@ public struct GRDBEntryPhotoAttachmentRepository: @unchecked Sendable {
                        0 AS preference,
                        thumbnail.relative_file_path AS relative_file_path
                 FROM entry_photo_attachments epa
+                JOIN entries e
+                  ON e.id = epa.entry_id
+                 AND e.space_id = epa.language_space_id
+                 AND e.deleted_at IS NULL
+                JOIN language_spaces s
+                  ON s.id = e.space_id AND s.deleted_at IS NULL
                 JOIN media_artifacts thumbnail
                   ON thumbnail.id = epa.thumbnail_artifact_id
                 WHERE epa.entry_id = ?
@@ -111,6 +148,12 @@ public struct GRDBEntryPhotoAttachmentRepository: @unchecked Sendable {
                        1 AS preference,
                        original.relative_file_path AS relative_file_path
                 FROM entry_photo_attachments epa
+                JOIN entries e
+                  ON e.id = epa.entry_id
+                 AND e.space_id = epa.language_space_id
+                 AND e.deleted_at IS NULL
+                JOIN language_spaces s
+                  ON s.id = e.space_id AND s.deleted_at IS NULL
                 JOIN media_artifacts original
                   ON original.id = epa.original_artifact_id
                 WHERE epa.entry_id = ?
@@ -138,6 +181,24 @@ public struct GRDBEntryPhotoAttachmentRepository: @unchecked Sendable {
         thumbnailArtifactID: String?
     ) throws {
         try databaseQueue.write { db in
+            try StorageText.requireBindable(attachmentID, thumbnailArtifactID)
+            guard try Row.fetchOne(
+                db,
+                sql: """
+                SELECT epa.id
+                FROM entry_photo_attachments epa
+                JOIN entries e
+                  ON e.id = epa.entry_id
+                 AND e.space_id = epa.language_space_id
+                 AND e.deleted_at IS NULL
+                JOIN language_spaces s
+                  ON s.id = e.space_id AND s.deleted_at IS NULL
+                WHERE epa.id = ?
+                """,
+                arguments: [attachmentID]
+            ) != nil else {
+                throw LanguageSpaceError.notFound
+            }
             try db.execute(
                 sql: """
                 UPDATE entry_photo_attachments
