@@ -173,3 +173,42 @@ extension PortableImportValidationTests {
         #expect(!StorageText.isBindable(padded as String))
     }
 }
+
+extension PortableImportValidationTests {
+    @Test("Opt-in file-to-confirmation preparation and memory",
+          .enabled(if: ProcessInfo.processInfo.environment["LANGOTRACE_INPUT_SAMPLE"] != nil))
+    func measurePreparation() async throws {
+        let sample = try #require(ProcessInfo.processInfo.environment["LANGOTRACE_INPUT_SAMPLE"])
+        let long = sample.hasSuffix("-long")
+        let count = long ? 120 : 20000
+        let directory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+        let file = directory.appendingPathComponent("reader-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try autoreleasepool { try makeSample(count: count, long: long).write(to: file) }
+        let service = try GRDBLocalExportService(database: LocalExportServiceTests().makeDatabase())
+        let clock = ContinuousClock()
+        var times = [Duration]()
+        let initial = peakRSS()
+        for _ in 0 ..< 4 {
+            let start = clock.now
+            let handle = try FileHandle(forReadingFrom: file)
+            defer { try? handle.close() }
+            let read: @Sendable (Int) throws -> Data? = { size in
+                try autoreleasepool { try handle.read(upToCount: size) }
+            }
+            let plan: PreparedLocalImport
+            if sample.hasPrefix("old-") {
+                var bytes = Data()
+                while let chunk = try read(65536), !chunk.isEmpty { bytes.append(chunk) }
+                plan = try await service.prepareImport(packageData: bytes, expectedSpaceID: "space-1")
+            } else {
+                plan = try await service.prepareImport(
+                    byteLimit: 32 * 1024 * 1024, expectedSpaceID: "space-1", read: read
+                )
+            }
+            times.append(start.duration(to: clock.now))
+            #expect(plan.preview.entryCount + plan.preview.readingDocumentCount == count)
+        }
+        print("INPUT_SAMPLE kind=\(sample) before=\(initial) peak=\(peakRSS()) median=\(times.dropFirst().sorted()[1])")
+    }
+}

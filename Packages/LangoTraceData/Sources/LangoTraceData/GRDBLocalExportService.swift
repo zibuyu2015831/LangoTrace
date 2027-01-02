@@ -178,6 +178,23 @@ public struct GRDBLocalExportService: @unchecked Sendable {
         packageData: Data, expectedSpaceID: String, mode: PortableTransferMode = .sameSpace
     ) async throws -> PreparedLocalImport {
         let package = try Self.decodeAndVerify(packageData, mode: mode)
+        return try await prepareVerified(package, expectedSpaceID: expectedSpaceID, mode: mode)
+    }
+
+    /// The reader returns up to the requested byte count, or nil at EOF.
+    /// Only the selected rows and occupied IDs outlive this preparation.
+    public func prepareImport(
+        byteLimit: Int, expectedSpaceID: String, mode: PortableTransferMode = .sameSpace,
+        read: @escaping @Sendable (Int) throws -> Data?
+    ) async throws -> PreparedLocalImport {
+        let package = try PortablePackageReader(byteLimit: byteLimit, read: read).decode()
+        let verified = try Self.verify(package, mode: mode)
+        return try await prepareVerified(verified, expectedSpaceID: expectedSpaceID, mode: mode)
+    }
+
+    private func prepareVerified(
+        _ package: PortableExportPackage, expectedSpaceID: String, mode: PortableTransferMode
+    ) async throws -> PreparedLocalImport {
         var preview = ImportPreview(
             entryCount: package.entries.count, memoryCount: package.memories.count,
             spaceID: package.manifest.spaceID,
@@ -434,6 +451,10 @@ private extension GRDBLocalExportService {
         guard let package = try? decoder.decode(PortableExportPackage.self, from: data) else {
             throw ImportError(reason: .malformed)
         }
+        return try verify(package, mode: mode)
+    }
+
+    static func verify(_ package: PortableExportPackage, mode: PortableTransferMode) throws -> PortableExportPackage {
         try Task.checkCancellation()
         let manifest = package.manifest
         guard let format = PortableTransferMode(rawValue: manifest.formatVersion) else {
