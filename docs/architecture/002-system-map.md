@@ -390,8 +390,9 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 
 本轮审查在不改变本地优先和 Provider 隐私边界的前提下，完成以下低风险收敛：
 
-- `AppDatabase.currentSchemaVersion` 统一作为导出 manifest 的 schema 事实源，当前迁移头为 `v40`。持久数据库启用 WAL、5 秒 busy timeout、外键、`synchronous=NORMAL`、有界 WAL checkpoint 和 journal size，内存数据库保持独立配置。
+- `AppDatabase.currentSchemaVersion` 统一作为导出 manifest 的 schema 事实源，版本由最新迁移及其测试约束。持久数据库启用 WAL、5 秒 busy timeout、外键、`synchronous=NORMAL`、有界 WAL checkpoint 和 journal size，内存数据库保持独立配置。
 - 新增 guarded hot-read indexes，覆盖阅读文档列表、练习文本尝试、AI 日志、诊断事件、memory 列表 / due、当前 learning material、阅读 source anchor、生命周期、AI operation 和语伴消息。
+- v41 为阅读句子的 block_id 建立外键索引。替换正文删除段落时，级联检查按段落定位，不逐段扫描其他资料的句子。
 - 阅读文档列表改用元数据窄投影，标签和合集改为按文档集合批量预取。全文正文不会在列表查询中载入。
 - FTS 先按 `object_kind`、rank 和 rowid 在 SQL 内选出每组前 `perGroupLimit` 个行号，再取标题、正文和定位信息。短词按规范 007 在字面量扫描和转义 LIKE 之间选择，通过 v39 的 idx_short_search_order 按空间和类型分别取映射窗口。连续满窗口顺序读 FTS，窗口从 1,024 个行号逐次加倍至 8,192。遇到空洞或不足一窗时，先缩至初始大小在相同下界重试，稀疏和尾段用行号回表。核对行身份并按剩余配额截断。当前组满额即停，无命中仍可能扫描当前空间的全部对象。索引重建时通过 cursor 读取 entries、active deposited memory 和当前 active 文档结构，并排除历史 `structure_version`。v36 通过 `search_index_space_state` 和 SQLite source-revision triggers 让搜索面板在打开和每次有效查询时检查有效空间与索引版本。v38 通过对象映射与部分索引追踪待刷新对象，修订号变化后由 `SearchIndexRefresh` 在写事务中复查，按对象刷新或按空间重建。重建与增量共用投影，保留显式修复入口。查询不复用过期索引，同一 store 的重复 prepare 不启动重复写任务，准备失败显示 Retry。导入仅新增记忆时，下一次打开搜索也会按当前空间修订号更新。重复导入跳过已有 ID，不触发无效更新。
 - 阅读页面 reload 同时发起 active / deleted-only 查询，删除列表通过 `ReadingLibraryActions.listDeletedDocuments` 直接走 `library_status = 'softDeleted'`，不会重新读取并过滤 active 文档；搜索输入和 `.favoritesOnly` 收藏筛选只刷新 active 列表，收藏条件通过 action seam 下推到 repository SQL，减少收藏视图的 summary、关系预取和 SwiftUI diff 工作。阅读库标签和合集 relation 预取复用同一筛选条件的 `visible_documents` CTE，不再拼接文档 ID `IN` 参数，避免 SQLite bind-limit，并以 cursor 映射关系行。长文档 Markdown parse / render 转移到 detached user-initiated task，并通过 generation token 丢弃过期结果。Markdown renderer 对每个 block 只分割一次句子，选择上下文复用同一批 `ReadingSentenceSegment`，避免按句子重复扫描段落。

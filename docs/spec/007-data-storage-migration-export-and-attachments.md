@@ -235,7 +235,7 @@ E8 在 E7 `memory_items`（v26）的 review 列上落地本地固定间隔复习
 E10 Slice 1 落地本地明文导出/导入引擎（无新 migration，导出只读、导入仅跳过已有 ID）：
 
 - Core `ImportExport`：`PortableEntrySnapshot`/`PortableMemorySnapshot`/`PortableReadingDocumentSnapshot`/`ExportManifest`/`PortableExportPackage` + 确定性 SHA-256 payload checksum（按 id 排序，与行序无关）+ `formatVersion` 兼容门。
-- Data `GRDBLocalExportService`：`exportPackage(spaceID:)`/`exportPackageData` 导出 entries、deposited memory_items 和 inline TXT / Markdown reading documents（用户主数据）；`preview`/`importPackage` verify-before-write（先校验受支持版本、校验和及内容，再同 ID 跳过合并）。明文开放格式，**无加密**——secrets 是排除而非保护（核心决策 9）；manifest `schemaVersion` 自动读取 `AppDatabase.currentSchemaVersion`，当前为 `v40`（informational），不会再与迁移头漂移。
+- Data `GRDBLocalExportService`：`exportPackage(spaceID:)`/`exportPackageData` 导出 entries、deposited memory_items 和 inline TXT / Markdown reading documents（用户主数据）；`preview`/`importPackage` verify-before-write（先校验受支持版本、校验和及内容，再同 ID 跳过合并）。明文开放格式，**无加密**——secrets 是排除而非保护（核心决策 9）；manifest `schemaVersion` 自动读取 `AppDatabase.currentSchemaVersion`（仅作版本记录），格式兼容性仍由 formatVersion 决定。
 - 排除保证（有测试断言导出 JSON 不含 keychain/secret/api_key）：凭证/Keychain 列、provider/TTS 配置、ai_request_logs 与 operation 摘要、search_index/向量/cache/tts artifacts 派生、app_state 设备本地。
 - **已落地的性能基础**：`GRDBLocalExportService.writeExportPackage` 在一个 `DatabaseReader.read` 快照内完成 checksum/count cursor pass 和 bounded JSON byte sink pass，保持 v1 checksum、manifest 和旧 Data API 兼容。
 - 接收文件字节的接口均检查所选格式、载荷校验和、清单计数、记录与记忆的空间归属、同类唯一 ID 和值域。空间、记录和记忆主键拒绝纯空白或含 NUL 的值。同类 ID 仍要求 Swift 字符串唯一，空间归属和来源引用还须按 SQLite 的 UTF-8 字节精确匹配。App 确认导入须绑定预览时的目标空间，写事务内复核空间有效，取消或中途失败回滚。导出仅保留本空间未删除来源，导入仅关联包内且目标空间有效的记录。来源已删除、包内缺失或 ID 被其他空间占用时，沉淀记忆独立保留。JSON 含私人正文，文件需妥善保管。
@@ -346,3 +346,9 @@ LM03-S2b-1 落地语伴 Memory 注入两层隐私控制的第二层（per-conver
 编辑请求以开始编辑时的文档为基准。写事务内确认有效空间、可编辑文档、来源格式、正文和结构版本、原始标题和正文字节。比对不包含独立变化的收藏或进度。冲突拒绝覆盖，草稿保留在当前编辑器，用户可先复制再重新打开。快照仅随编辑请求在内存中使用，不能进入诊断或外部请求。
 
 相同内容不写库。只改标题更新展示、索引、编辑时间和生命周期，保留原文与结构版本、位置、句子和解释关联。只有改变正文字节才重建正文结构、递增两个版本。原位置沿用旧版本，失配时按百分比恢复。无需新迁移。当前换机文件仍不包含阅读库。
+
+## 阅读段落删除与句子索引（v41，2027-01-02）
+
+`v41_index_reading_sentence_block` 为 `reading_sentences(block_id)` 增加单列索引。修改正文时，资料库在同一事务删除旧锚点、句子与段落，再生成新结构。SQLite 校验段落的级联外键时按 block_id 查找关联句子。依赖 document_id 的唯一索引仍负责文档内顺序。索引只存关联键，跟随行变更自动更新，不进文件交换或同步。
+
+在完整 v40 库上由 GRDB 在独立迁移事务内建索引。历史媒体测试库若从未建阅读域，三个相关表都不存在时跳过。已建阅读域但缺句子表、同名索引冲突或磁盘空间不足导致的建索引失败通过打开数据库路径报告。保留原库，排除故障再重试。
