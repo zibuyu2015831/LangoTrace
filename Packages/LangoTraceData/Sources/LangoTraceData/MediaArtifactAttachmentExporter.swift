@@ -53,20 +53,13 @@ public struct MediaArtifactAttachmentExporter: Sendable {
         var files: [MediaArtifactExportFile] = []
         files.reserveCapacity(candidates.count)
         let manifestURL = destinationDirectory.appendingPathComponent("attachments-manifest.json")
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
         do {
             for candidate in candidates {
                 try Task.checkCancellation()
                 let exported = try Self.writeCandidate(candidate, to: destinationDirectory, fileStore: fileStore)
                 files.append(exported.file)
             }
-            let manifest = MediaArtifactExportManifest(spaceID: spaceID, files: files)
-            let data = try encoder.encode(manifest)
-            guard data.count <= maxManifestBytes else {
-                throw MediaArtifactAttachmentExportError.manifestTooLarge
-            }
-            try data.write(to: manifestURL, options: .atomic)
+            try writeManifest(spaceID: spaceID, files: files, to: manifestURL)
         } catch {
             try? FileManager.default.removeItem(at: destinationDirectory)
             throw error
@@ -90,8 +83,56 @@ private extension MediaArtifactAttachmentExporter {
     }
 
     struct CandidateExport {
-        let url: URL
         let file: MediaArtifactExportFile
+    }
+
+    struct BoundedManifestWriter {
+        let handle: FileHandle
+        let maxBytes: Int
+        private(set) var bytesWritten = 0
+
+        mutating func write(_ data: Data) throws {
+            try Task.checkCancellation()
+            guard data.count <= maxBytes - bytesWritten else {
+                throw MediaArtifactAttachmentExportError.manifestTooLarge
+            }
+            try handle.write(contentsOf: data)
+            bytesWritten += data.count
+        }
+    }
+
+    func writeManifest(
+        spaceID: String,
+        files: [MediaArtifactExportFile],
+        to manifestURL: URL
+    ) throws {
+        let partialURL = manifestURL.appendingPathExtension("partial")
+        try? FileManager.default.removeItem(at: partialURL)
+        try Data().write(to: partialURL, options: .atomic)
+        let handle = try FileHandle(forWritingTo: partialURL)
+        var writer = BoundedManifestWriter(handle: handle, maxBytes: maxManifestBytes)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        do {
+            try writer.write(Data("{\"files\":[".utf8))
+            for (index, file) in files.enumerated() {
+                if index > 0 {
+                    try writer.write(Data(",".utf8))
+                }
+                try writer.write(try encoder.encode(file))
+            }
+            try writer.write(Data("],\"formatVersion\":".utf8))
+            try writer.write(try encoder.encode(MediaArtifactExportManifest.currentVersion))
+            try writer.write(Data(",\"spaceID\":".utf8))
+            try writer.write(try encoder.encode(spaceID))
+            try writer.write(Data("}".utf8))
+            try handle.close()
+            try FileManager.default.moveItem(at: partialURL, to: manifestURL)
+        } catch {
+            try? handle.close()
+            try? FileManager.default.removeItem(at: partialURL)
+            throw error
+        }
     }
 
     func preflightDiskCapacity(candidates: [Candidate], destinationDirectory: URL) throws {
@@ -188,7 +229,6 @@ private extension MediaArtifactAttachmentExporter {
             try? FileManager.default.removeItem(at: destination)
             try FileManager.default.moveItem(at: temporary, to: destination)
             return CandidateExport(
-                url: destination,
                 file: MediaArtifactExportFile(
                     artifactID: candidate.id,
                     artifactType: candidate.type,
