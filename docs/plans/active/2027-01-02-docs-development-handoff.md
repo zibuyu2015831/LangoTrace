@@ -13,7 +13,7 @@
 ## 当前暂停点（2027-01-02）
 
 - 当前分支：`feat/attachment-export-validation`
-- 当前 HEAD：`67cc47606bbe896510d2679e758561822eefb451`
+- 当前 HEAD 以交接时执行 `git rev-parse HEAD` 为准。本轮附件包校验代码快照为 `6b2dc37a`，之后的提交只更新交接与审查记录。
 - 工作树：干净，已推送到远端。
 - 当前 PR：[ #194 Attachment export validation](https://github.com/zibuyu2015831/LangoTrace/pull/194)，基于 #193，状态为 open、mergeable，尚无远端检查结果。
 - 远端开放 PR：38 个。没有本轮手动触发 CI。
