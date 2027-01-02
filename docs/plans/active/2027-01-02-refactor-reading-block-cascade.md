@@ -29,3 +29,9 @@
 在上述命令的 filter 加入 MediaArtifactPhotoMigrationTests、AppDatabaseReadingMigrationTests 和 LocalExportServiceReadingTests，启用基准后通过 38 项，无跳过。测试库为本机 Debug 内存 SQLite，目标文档 400 段，另一空间留存 30000 句。每组 6 次舍弃首轮后取中位数。清理按原顺序执行三条 DELETE，再回滚以复用同一数据。完整编辑在同一数据库交替切换有无索引，包含正文更新、结构重建和提交。清理从 501.26 ms 到 0.973 ms，完整编辑从 563.79 ms 到 73.01 ms。独立第二次测量与初测方向一致。升级用时 7.22 ms，页容量增加 401408 字节。合成短 ID 影响存储开销，真实 UUID、文件库、不同句子分布和磁盘延迟待设备测量。结论只限本样本。
 
 本机 macOS arm64 Debug 验证使用独立 DerivedData、临时 bundle ID、关闭签名，以及仓库内隔离的 HOME 和 CFFIXED_USER_HOME。新库启动与同库重启均检测到该进程的 900 × 450 普通窗口，确认 v41 迁移标识、索引存在、空语言空间和 SQLite quick_check 结果为 ok。仅屏幕内窗口过滤未取得结果，改用所有空间的窗口列表按 PID 与图层核对。未验证窗口在前台、签名沙盒权限、已积累的用户库或人工交互。验证后已移除临时应用和库。
+
+## 第二轮自审核
+
+完整保存仍需要约 73 ms。现有 rebuildStructure 在每段和每句通过 db.execute 重新编译固定 INSERT，且大型文档内部没有取消检查。复用同一变更范围和基准，在 ReadingStructureBuildTests 先复现重建中途取消仍继续写入的情况。每次重建局部准备两条 SQL 并复用，避免在长寿命连接缓存最后一段私人正文。保留 ID 顺序、版本、UTF-16 坐标、索引触发器和原子事务。复测首轮命令并检查失败后重试。仍不保证解析一个超长段落时可以即时取消。
+
+先复现取消后正文仍被覆盖、重试因版本变化而失败。修复后每次重建局部复用两条 INSERT，解析前、段落和句子边界以及结束时检查任务取消。复测含基准的 39 项通过。复用后无索引和有索引完整编辑中位数分别为 542.17 ms 和 27.88 ms。与首轮尚未复用且无索引的 563.79 ms 相比，完整编辑约快 20 倍。单独以 `ReadingStructureBuildTests|LocalExportServiceReadingTests|ReadingProgressAndFavoriteTests` 复核 32 项通过，覆盖跨行重绑、CRLF、组合字符、表情符号、句子哈希、取消回滚及重试。macOS 启动检查对应首轮快照。
