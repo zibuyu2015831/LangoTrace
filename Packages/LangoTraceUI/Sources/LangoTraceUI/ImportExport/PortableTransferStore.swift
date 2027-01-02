@@ -27,29 +27,6 @@
         static var transferRepresentation: some TransferRepresentation {
             DataRepresentation(exportedContentType: .json) { $0.data }
         }
-
-        static func readSelection(_ urls: [URL]) async throws -> Data {
-            guard urls.count == 1, let url = urls.first else { throw PortableTransferFailure.read }
-            return try await read(url)
-        }
-
-        static func read(_ url: URL, limit: Int = byteLimit) async throws -> Data {
-            try Task.checkCancellation()
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            let metadata = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
-            guard metadata.isRegularFile == true else { throw PortableTransferFailure.read }
-            guard (metadata.fileSize ?? 0) <= limit else { throw PortableTransferFailure.tooLarge }
-            let handle = try FileHandle(forReadingFrom: url)
-            defer { try? handle.close() }
-            var data = Data()
-            while let chunk = try handle.read(upToCount: min(64 * 1024, limit - data.count + 1)), !chunk.isEmpty {
-                try Task.checkCancellation()
-                guard chunk.count <= limit - data.count else { throw PortableTransferFailure.tooLarge }
-                data.append(chunk)
-            }
-            return data
-        }
     }
 
     extension ImportResult {
@@ -205,24 +182,21 @@
             phase = success ? .exported(savedMode) : .failed(.save)
         }
 
-        func preview(using actions: PortableTransferActions, read: @Sendable () async throws -> Data) async {
+        func preview(
+            _ prepare: @Sendable (PortableTransferTarget) async throws -> PortableTransferPlan
+        ) async {
             guard !Task.isCancelled, phase.allowsNewOperation else { return }
             let token = generation
             phase = .reading
-            var failure: PortableTransferFailure = .read
             do {
-                let data = try await read()
-                try Task.checkCancellation()
-                guard generation == token else { return }
-                failure = .invalid
-                let plan = try await actions.prepare(data, target)
+                let plan = try await prepare(target)
                 try Task.checkCancellation()
                 guard generation == token else { return }
                 let estimate = try checkedEstimate(plan.preview)
                 pendingImport = estimate.hasAdditions ? plan : nil
                 phase = .preview(estimate)
             } catch {
-                fail(error, token: token, fallback: failure)
+                fail(error, token: token, fallback: .read)
             }
         }
 

@@ -607,10 +607,11 @@ private func makePortableTransferActions(databaseFactory: SharedAppDatabaseFacto
                 throw PortableTransferFailure(error.reason)
             }
         },
-        prepare: { data, target in
+        prepare: { read, target in
             do {
                 let prepared = try await service.prepareImport(
-                    packageData: data, expectedSpaceID: target.spaceID, mode: target.mode
+                    byteLimit: PortableTransferTarget.fileByteLimit,
+                    expectedSpaceID: target.spaceID, mode: target.mode, read: read
                 )
                 return PortableTransferPlan(preview: prepared.preview) {
                     do {
@@ -619,6 +620,10 @@ private func makePortableTransferActions(databaseFactory: SharedAppDatabaseFacto
                         throw PortableTransferFailure(error.reason)
                     }
                 }
+            } catch ImportStreamError.byteLimitExceeded {
+                throw PortableTransferFailure.tooLarge
+            } catch let failure as PortableTransferFailure {
+                throw failure
             } catch is CancellationError {
                 throw CancellationError()
             } catch let error as ImportError {

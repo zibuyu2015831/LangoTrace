@@ -42,12 +42,12 @@
         func readsBoundedLocalFile() async throws {
             let file = URL(fileURLWithPath: #filePath)
             let bytes = try Data(contentsOf: file)
-            #expect(try await PortableTransferFile.read(file, limit: bytes.count) == bytes)
+            #expect(try await PortableTransferFile.readSelection([file], limit: bytes.count) == bytes)
             await #expect(throws: PortableTransferFailure.tooLarge) {
-                try await PortableTransferFile.read(file, limit: bytes.count - 1)
+                try await PortableTransferFile.readSelection([file], limit: bytes.count - 1)
             }
             await #expect(throws: PortableTransferFailure.read) {
-                try await PortableTransferFile.read(file.deletingLastPathComponent())
+                try await PortableTransferFile.readSelection([file.deletingLastPathComponent()])
             }
         }
 
