@@ -12,17 +12,17 @@
 
 ## 当前暂停点（2027-01-02）
 
-- 当前分支：`fix/attachment-export-disk-preflight`
-- 当前 HEAD 以交接时执行 `git rev-parse HEAD` 为准。本轮附件包校验代码快照为 `6b2dc37a`，manifest 大小上限代码快照为 `55790c85`，附件包总大小上限代码快照为 `6411e5a7`，单文件大小上限代码快照为 `843bf595`，导出目标目录保护代码快照为 `b2b835aa`，导出 manifest 上限代码快照为 `777db9fe`，磁盘空间预检代码快照为 `642cd5cc`，之后的提交只更新交接与审查记录。
+- 当前分支：`perf/attachment-export-streaming-manifest`
+- 当前 HEAD 以交接时执行 `git rev-parse HEAD` 为准。本轮附件包校验代码快照为 `6b2dc37a`，manifest 大小上限代码快照为 `55790c85`，附件包总大小上限代码快照为 `6411e5a7`，单文件大小上限代码快照为 `843bf595`，导出目标目录保护代码快照为 `b2b835aa`，导出 manifest 上限代码快照为 `777db9fe`，磁盘空间预检代码快照为 `642cd5cc`，manifest 分块编码代码快照为 `9132e3c7`，之后的提交只更新交接与审查记录。
 - 工作树：干净，已推送到远端。
-- 当前 PR：[ #200 Preflight attachment export disk space](https://github.com/zibuyu2015831/LangoTrace/pull/200)，基于 #199，状态为 open、mergeable，尚无远端检查结果。
-- 远端开放 PR：44 个。没有本轮手动触发 CI。
+- 当前 PR：[ #201 Stream attachment export manifest](https://github.com/zibuyu2015831/LangoTrace/pull/201)，基于 #200，状态为 open、mergeable，尚无远端检查结果。
+- 远端开放 PR：45 个。没有本轮手动触发 CI。
 - 本轮本地验证：Data 聚焦测试 16 项通过，SwiftLint、iOS SDK 语法解析、`scripts/check-docs.sh` 和 `git diff --check` 通过。
 - 本轮没有运行全量验证、App 构建或远端 `Build & Test`。这属于节省 CI 额度的有意选择，不代表三端构建已经复验。
 
 ## 恢复开发后的增量
 
-保留下方已启动验证的 30 项组合，供手工检查。#183 的增量组合在另一个本地工作树 `worktrees/learning-scope`，分支 `verify/learning-scope`，仅本地。#184 的代码和聚焦测试在 `fix/memory-snapshot-boundaries`，#185 在 `fix/reading-library-space-scope`，#186 在 `fix/dictionary-lookup-space-scope`，#187 在 `fix/photo-attachment-space-scope`，#188 在 `fix/media-artifact-space-scope`，#189 在 `fix/reading-explanation-cache-space-scope`，#190 在 `fix/practice-session-space-scope`，#191 在 `fix/pending-recording-space-scope`，#192 在 `fix/pending-recording-recovery-scope`，#193 在 `feat/attachment-export-foundation`，#194 在 `feat/attachment-export-validation`，#195 在 `fix/attachment-manifest-size-bound`，#196 在 `fix/attachment-package-total-size-bound`，#197 在 `fix/attachment-package-file-size-bound`，#198 在 `fix/attachment-export-destination-atomicity`，#199 在 `fix/attachment-export-manifest-bound`，#200 在当前主工作树 `fix/attachment-export-disk-preflight`。远端开放 PR 共 44 个。组合工作树仍是 `worktrees/local-integration` 的 26 项版本。#183、#184、#185、#186、#187、#188、#189、#190、#191、#192、#193、#194、#195、#196、#197、#198、#199 和 #200 采用本地单包聚焦验证。新增 PR 均以功能分支为基底，只做本机聚焦验证。
+保留下方已启动验证的 31 项组合，供手工检查。#183 的增量组合在另一个本地工作树 `worktrees/learning-scope`，分支 `verify/learning-scope`，仅本地。#184 的代码和聚焦测试在 `fix/memory-snapshot-boundaries`，#185 在 `fix/reading-library-space-scope`，#186 在 `fix/dictionary-lookup-space-scope`，#187 在 `fix/photo-attachment-space-scope`，#188 在 `fix/media-artifact-space-scope`，#189 在 `fix/reading-explanation-cache-space-scope`，#190 在 `fix/practice-session-space-scope`，#191 在 `fix/pending-recording-space-scope`，#192 在 `fix/pending-recording-recovery-scope`，#193 在 `feat/attachment-export-foundation`，#194 在 `feat/attachment-export-validation`，#195 在 `fix/attachment-manifest-size-bound`，#196 在 `fix/attachment-package-total-size-bound`，#197 在 `fix/attachment-package-file-size-bound`，#198 在 `fix/attachment-export-destination-atomicity`，#199 在 `fix/attachment-export-manifest-bound`，#200 在 `fix/attachment-export-disk-preflight`，#201 在当前主工作树 `perf/attachment-export-streaming-manifest`。远端开放 PR 共 45 个。组合工作树仍是 `worktrees/local-integration` 的 26 项版本。#183、#184、#185、#186、#187、#188、#189、#190、#191、#192、#193、#194、#195、#196、#197、#198、#199、#200 和 #201 采用本地单包聚焦验证。新增 PR 均以功能分支为基底，只做本机聚焦验证。
 
 | PR | 代码快照 | 变更与验证 |
 | --- | --- | --- |
@@ -40,6 +40,7 @@
 | [#198](https://github.com/zibuyu2015831/LangoTrace/pull/198) → #197 | `b2b835aa` | [附件导出目标目录原子性](2027-01-02-bug-attachment-export-destination-atomicity.md)拒绝覆盖已有目标目录，并在失败时清理本轮创建的整个目录。Data 聚焦 12 项通过，SwiftLint、iOS SDK 语法解析、`check-docs` 和 `git diff --check` 通过。未构建 App，未触发 CI。 |
 | [#199](https://github.com/zibuyu2015831/LangoTrace/pull/199) → #198 | `777db9fe` | [附件导出 manifest 大小上限](2027-01-02-bug-attachment-export-manifest-bound.md)默认限制编码后的 manifest 为 1 MiB，支持调整并拒绝非正配置，失败时清理目标目录。Data 聚焦 14 项通过，SwiftLint、iOS SDK 语法解析、`check-docs` 和 `git diff --check` 通过。未构建 App，未触发 CI。 |
 | [#200](https://github.com/zibuyu2015831/LangoTrace/pull/200) → #199 | `642cd5cc` | [附件导出磁盘空间预检](2027-01-02-bug-attachment-export-disk-preflight.md)在复制前按附件总量和 manifest 上限检查目标卷容量，支持注入容量读取器，低空间或未知容量提前失败。Data 聚焦 16 项通过，SwiftLint、iOS SDK 语法解析、`check-docs` 和 `git diff --check` 通过。未构建 App，未触发 CI。 |
+| [#201](https://github.com/zibuyu2015831/LangoTrace/pull/201) → #200 | `9132e3c7` | [附件导出 manifest 流式编码](2027-01-02-refactor-attachment-export-streaming-manifest.md)将 manifest 改为分块写入 `.partial` 文件，逐块检查取消和大小上限，成功后原子移动。Data 聚焦 16 项通过，SwiftLint、iOS SDK 语法解析、`check-docs` 和 `git diff --check` 通过。未构建 App，未触发 CI。 |
 | [#195](https://github.com/zibuyu2015831/LangoTrace/pull/195) → #194 | `55790c85` | [附件 manifest 大小上限](2027-01-02-bug-attachment-manifest-size-bound.md)在 JSON 解码前按分块上限读取 manifest，默认限制为 1 MiB，支持取消，避免异常大清单无界分配。Data 聚焦 9 项通过，SwiftLint、iOS SDK 语法解析、`check-docs` 和 `git diff --check` 通过。未构建 App，未触发 CI。 |
 | [#194](https://github.com/zibuyu2015831/LangoTrace/pull/194) → #193 | `6b2dc37a` | [附件导出包校验](2027-01-02-feature-attachment-export-validation.md)在恢复或导入前只读校验 manifest 版本、空间、路径、重复项、普通文件、字节数和 SHA-256，并拒绝不安全 artifact ID。Data 聚焦 8 项通过，SwiftLint、iOS SDK 语法解析、`check-docs` 和 `git diff --check` 通过。未构建 App，未触发 CI。 |
 | [#193](https://github.com/zibuyu2015831/LangoTrace/pull/193) → #192 | `877f1d5f` | [附件导出基础](2027-01-02-feature-attachment-export-foundation.md)筛选当前有效空间的照片原图和练习录音，排除缩略图与 TTS，生成 SHA-256 manifest，并在失败时清理本次写入。Data 聚焦 9 项通过，SwiftLint、iOS SDK 语法解析、`check-docs` 和 `git diff --check` 通过。未构建 App，未触发 CI。 |
