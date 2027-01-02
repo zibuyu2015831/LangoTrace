@@ -1,6 +1,6 @@
 # 语言空间名称、搜索与生成偏好的存储完整性
 
-状态：In Progress
+状态：Implemented
 自审核状态：Reviewed
 类型：bug
 创建日期：2027-01-02
@@ -18,6 +18,12 @@
 
 ## 本机验证
 
-- Core 运行 `swift test --package-path Packages/LangoTraceCore --jobs 2 --no-parallel --filter 'PromptPresetPreferenceTests|languageSpaceInput|languageSpaceValidation|languageSpaceName'`。
+- Core 运行 `swift test --package-path Packages/LangoTraceCore --jobs 2 --no-parallel --filter 'PromptPresetPreferenceTests|languageSpaceInput|languageSpaceValidation|languageSpaceName|languageSpaceDraftNormalization|languageSpaceNormalization|onboardingDraftCreatesLanguageSpace|languageSpaceMapsToPreview|deletedLanguageSpacesDoNotMap'`。
 - Data 运行 `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'SpaceStorageIntegrityTests|PromptPresetPreferenceRepositoryTests|LocalSearchTests|LocalSearchIncrementalTests|LocalSearchWindowTests|repositoryAllowsDuplicate|repositoryStoresCurrent|deletingCurrentLanguageSpace|deletingFinalLanguageSpace|repositoryRepairsMissingCurrent|repositoryRejectsDeleted|repositoryUsesInjectedEpoch|databaseLocationUsesApplication'`。
 - 复核索引版本、软删除、有效偏好与隔离，对照规范、格式和交接。两次测试串行使用有限并发，不跑全量或 CI。
+
+## 结果与对抗复核
+
+代码快照 `3943fdeae80e2bbc9fa9fc8bcd0fa9de34b069b8`。原 Core 9 处断言失败，Data 三项测试 29 处断言失败。另在第一轮修复后直接向 SQLite 写入带隐藏后缀的合法预设前缀，读回用例仍失败。现在读前用 instr 检查实际存储值，报错后可用合法选择覆盖。保持原偏好在软删除时可读，拒绝已删除或不存在空间的偏好变更。没有向请求增加字段。
+
+Core 12 项、Data 60 项通过，另跳过 3 项按需搜索基准。格式调整后复跑本地回归手册中的 10 项空间与偏好测试通过。SwiftFormat 9 个文件通过，SwiftLint 14 条警告，无错误。未改 App 装配，不重复构建三端。见[专项审查](../../review/rounds/2027-01-02-space-and-preset-integrity/README.md)。
