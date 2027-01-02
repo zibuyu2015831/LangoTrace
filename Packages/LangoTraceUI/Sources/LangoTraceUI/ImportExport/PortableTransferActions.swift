@@ -33,12 +33,14 @@ public struct PortableTransferActions: Sendable {
     public typealias Export = @Sendable (
         PortableTransferTarget, @escaping @Sendable (Data) throws -> Void
     ) async throws -> Void
+    public typealias Read = @Sendable (Int) throws -> Data?
+    public typealias Prepare = @Sendable (@escaping Read, PortableTransferTarget) async throws -> PortableTransferPlan
     public let export: Export
-    public let prepare: @Sendable (Data, PortableTransferTarget) async throws -> PortableTransferPlan
+    public let prepare: Prepare
 
     public init(
         export: @escaping Export,
-        prepare: @escaping @Sendable (Data, PortableTransferTarget) async throws -> PortableTransferPlan
+        prepare: @escaping Prepare
     ) {
         self.export = export
         self.prepare = prepare

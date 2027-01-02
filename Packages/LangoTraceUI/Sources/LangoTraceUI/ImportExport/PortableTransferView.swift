@@ -81,8 +81,8 @@
                     guard let actions, selectionActive else { return }
                     selectionActive = false
                     store.startOperation {
-                        await store.preview(using: actions) {
-                            try await PortableTransferFile.readSelection(result.get())
+                        await store.preview { target in
+                            try await actions.prepareSelection(result.get(), target: target)
                         }
                     }
                 },
