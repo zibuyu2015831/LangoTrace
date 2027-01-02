@@ -854,9 +854,10 @@ func staleEntryScene() throws {
     #expect(try repo.entry(id: label.id)?.scene == label.scene)
 }
 
-private func completion(for entry: LearningEntry, analyzing material: LearningMaterial? = nil)
-    -> LearningMaterialOperationSummary
-{
+private func completion(
+    for entry: LearningEntry,
+    analyzing material: LearningMaterial? = nil
+) -> LearningMaterialOperationSummary {
     var summary = LearningMaterialOperationSummary.started(
         operationID: DiagnosticOperationID(rawValue: "request"), entryID: entry.id,
         kind: material == nil ? .generate : .analyze, bucket: .short, createdAt: Date(timeIntervalSince1970: 100)
