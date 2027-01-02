@@ -111,3 +111,5 @@
 记录设备型号、系统版本、界面语言、验证的 commit、通过与未通过场景和复现步骤。记录本地文件提供者或其他提供者的差异。系统面板的语言由系统决定。故障定位沿用[日志采集流程](README.md#运行时日志采集)。
 
 | 字典查询事件空间边界 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'AnalysisLedgerMigrationAndRepositoryTests'`。覆盖缺失或已删除空间的拒绝写入和空读取。 |
+
+| 照片附件空间边界 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'PhotoAttachmentRepositoryTests|PhotoImportPipelineTests'`。覆盖跨空间、已删除空间、空字符 ID、路径读取、缩略图更新和导入前 staging 拒绝。 |

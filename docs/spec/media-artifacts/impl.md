@@ -60,6 +60,7 @@
 - 列表、回放与完成均检查两侧状态和归属。回放解析仅检查文件存在和大小，不重算哈希，无法识别等长字节变化。文件缺失或长度异常时不返回播放源，保留已完成状态和原录音编号。
 - `PhotoImportPipeline`：从用户选择的原始 `PHAsset` 出发，经过 EXIF GPS 元数据剥离、内容 hash 计算、缩略图生成、staging 写入、原子 move 和 `GRDBEntryPhotoAttachmentRepository` 元数据事务的完整写入流水线；metadata 事务失败时清理已经 move 到永久目录的 original / thumbnail 文件，避免产生无 metadata / attachment 的孤立照片文件；原始照片（`entryPhotoOriginal`）是用户主资产，`delete_after = NULL`，不进入 LRU 或派生缓存清理；缩略图（`entryPhotoThumbnail`）是可重建派生资产，可精确失效。照片字节不得发送给任何 AI Provider。
 - `GRDBEntryPhotoAttachmentRepository.photoRelativePath(forEntryID:)`：通过 SQL JOIN `media_artifacts`，以 `COALESCE(thumbnail_artifact_id, original_artifact_id)` 为优先策略返回最佳可用照片的 `relative_file_path`，供 `PhotoDisplayActions` 加载显示用。
+- 照片附件仓储的写入、读取、路径查找和缩略图更新均要求 entry 与有效 language space 一致。`PhotoImportPipeline` 在 staging 前及 metadata 写事务内复核同一归属，避免跨空间或已删除空间产生或暴露照片附件。
 - `PhotoDisplayActions`：SwiftUI `@Environment` key（`\.photoDisplayActions`），封装 `loadPhotoData(entryID:) async -> Data?`；`AppEnvironment` 在启动时通过 `GRDBEntryPhotoAttachmentRepository` + `LocalMediaArtifactFileStore` 装配真实实现；App 根视图通过 `.environment(\.photoDisplayActions, ...)` 注入；UI 层不直接持有文件路径。
 - 照片主资产和派生资产均默认 `local-only`、`excluded from system backup`、`excluded by default from export`，不进入普通 LRU 清理，不进入同步。
 
