@@ -10,7 +10,7 @@
 | --- | --- |
 | 生成和重新分析的迟到响应 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'lateLearning|savingGeneratedMaterial|replacingAnalysis|operationSummaries'`。覆盖取消顺序、重复回包、跨记录和窗口、当前材料被替换、空间被删除。 |
 | 学习材料内容和引用 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter LearningStorageIntegrityTests`。核对修改说明、候选归属、无效文本的回滚和前缀读取。 |
-| 学习列表与进度隔离 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter LearningContentProjectionReaderTests`。检查空间失效、恢复、损坏行、跨材料句子及已保存快照。 |
+| 记忆卡片和复习边界 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter MemorySnapshotBoundaryTests|MemoryItemRepositoryTests|MemoryLibraryPageTests|ReviewQueueIndexTests|CompanionBatchDepositTests`. 检查删除空间、异常标识、分页游标、到期读取、统计、复习写回和语伴空来源。 |\n| 学习列表与进度隔离 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter LearningContentProjectionReaderTests`。检查空间失效、恢复、损坏行、跨材料句子及已保存快照。 |
 | 重新分析的索引与迁移 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter LearningAnalysisIndexTests`。覆盖新库、v41 升级、缺表、回滚重试、外键和执行步数。单独测量时在命令前加 `LANGOTRACE_ANALYSIS_BENCHMARK=1`。分别记录 3,000 与 12,000 份材料的内存库升级时间、占用增量与仓储写入中位数。 |
 | 生成与分析响应解析 | `swift test --package-path Packages/LangoTraceAI --jobs 2 --no-parallel --filter learningMaterialGenerationService`。模拟请求检查空字符、重复编号、缺失目标、合法空引用与字面转义。 |
 | 空间、索引与生成偏好隔离 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'SpaceStorageIntegrityTests|PromptPresetPreferenceRepositoryTests'`。核对异常后缀、空字符、软删除后的过期写入、偏好重选恢复。 |

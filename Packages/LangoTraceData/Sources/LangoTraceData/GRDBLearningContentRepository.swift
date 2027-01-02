@@ -30,7 +30,7 @@ public struct GRDBLearningContentRepository: @unchecked Sendable {
         guard !body.isEmpty else { throw LearningContentRepositoryError.emptyEntryBody }
 
         return try databaseQueue.write { db in
-            guard try db.hasActiveLearningSpace(spaceID) else {
+            guard try db.hasActiveLanguageSpace(spaceID) else {
                 throw LearningContentRepositoryError.languageSpaceNotFound
             }
             let now = clock()
@@ -66,7 +66,7 @@ public struct GRDBLearningContentRepository: @unchecked Sendable {
     public func entries(for spaceID: String) throws -> [LearningEntry] {
         guard StorageText.isBindable(spaceID) else { throw LanguageSpaceError.notFound }
         return try databaseQueue.read { db in
-            guard try db.hasActiveLearningSpace(spaceID) else { return [] }
+            guard try db.hasActiveLanguageSpace(spaceID) else { return [] }
             return try Row.fetchAll(
                 db,
                 sql: """
@@ -119,7 +119,7 @@ public struct GRDBLearningContentRepository: @unchecked Sendable {
     public func updateEntryScene(_ original: LearningEntry, to scene: String) throws -> LearningEntry {
         guard StorageText.isBindable(original.id, original.spaceID) else { throw StorageTextError.embeddedNUL }
         return try databaseQueue.write { db in
-            guard try db.hasActiveLearningSpace(original.spaceID) else {
+            guard try db.hasActiveLanguageSpace(original.spaceID) else {
                 throw LearningContentRepositoryError.languageSpaceNotFound
             }
             guard var entry = try fetchActiveEntry(id: original.id, db: db),
@@ -936,15 +936,4 @@ public enum LearningContentRepositoryError: Error, Equatable, Sendable {
 private struct VersionedStringList: Codable {
     var schemaVersion = 1
     var values: [String]
-}
-
-extension Database {
-    func hasActiveLearningSpace(_ id: String) throws -> Bool {
-        guard StorageText.isBindable(id) else { return false }
-        return try Bool.fetchOne(
-            self,
-            sql: "SELECT 1 FROM language_spaces WHERE id = ? AND deleted_at IS NULL",
-            arguments: [id]
-        ) ?? false
-    }
 }
