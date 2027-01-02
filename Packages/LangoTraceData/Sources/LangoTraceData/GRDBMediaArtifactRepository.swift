@@ -251,19 +251,31 @@ public extension GRDBMediaArtifactRepository {
     func markArtifactFileReady(artifactID: String, at date: Date) async throws {
         guard StorageText.isBindable(artifactID) else { throw MediaArtifactRepositoryError.fileReadyUpdateFailed }
         try await databaseQueue.write { db in
-            guard let type = try String.fetchOne(
-                db,
-                sql: """
-                UPDATE media_artifacts
-                SET file_state = 'ready', last_accessed_at = ?
-                WHERE id = ? AND invalidated_at IS NULL
-                RETURNING artifact_type
-                """,
-                arguments: [date.timeIntervalSince1970, artifactID]
-            ) else { throw MediaArtifactRepositoryError.fileReadyUpdateFailed }
-            if type == MediaArtifactType.shadowingRecording.rawValue {
-                try PracticeRecordingPublication.publish(artifactID: artifactID, at: date, in: db)
-            }
+            try Self.markFileReady(artifactID: artifactID, at: date, in: db)
+        }
+    }
+
+    internal static func markFileReady(artifactID: String, at date: Date, in db: Database) throws {
+        guard let type = try String.fetchOne(
+            db,
+            sql: """
+            UPDATE media_artifacts
+            SET file_state = 'ready', last_accessed_at = ?
+            WHERE id = ? AND invalidated_at IS NULL
+            RETURNING artifact_type
+            """,
+            arguments: [date.timeIntervalSince1970, artifactID]
+        ) else { throw MediaArtifactRepositoryError.fileReadyUpdateFailed }
+        if type == MediaArtifactType.shadowingRecording.rawValue {
+            try PracticeRecordingPublication.publish(artifactID: artifactID, at: date, in: db)
+        }
+    }
+
+    func pendingPracticeRecordingIDs() async throws -> Set<String> {
+        try await databaseQueue.read { db in
+            try Set(String.fetchAll(db, sql: """
+            SELECT id FROM practice_recordings WHERE status = 'pending' AND invalidated_at IS NULL
+            """))
         }
     }
 

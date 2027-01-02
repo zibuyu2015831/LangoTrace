@@ -169,7 +169,8 @@ public struct LocalMediaArtifactStore: LocalMediaArtifactStoring, Sendable {
         }
         // Staging names carry no owner, space or artifact type.
         if request.languageSpaceID == nil, request.owner == nil, request.artifactType == nil {
-            let staging = try fileStore.removeStagingFiles()
+            let pendingIDs = try await repository.pendingPracticeRecordingIDs()
+            let staging = try fileStore.removeStagingFiles(preservingRecordingIDs: pendingIDs)
             deletedFiles += staging.deletedFileCount
             reclaimedBytes += staging.reclaimedBytes
             failedFiles += staging.failedFileCount
