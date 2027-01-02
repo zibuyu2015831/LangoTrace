@@ -4,6 +4,7 @@ import LangoTraceCore
 
 /// Both streaming passes use the same allowlist. Legacy queries never select progress.
 struct PortableMemoryRows {
+    static let filter = "m.space_id = ? AND m.soft_deleted_at IS NULL"
     let mode: PortableTransferMode
 
     func select(orderByID: Bool) -> String {
@@ -15,7 +16,7 @@ struct PortableMemoryRows {
                m.difficulty, m.created_at\(columns)
         FROM memory_items m
         LEFT JOIN entries e ON e.id = m.entry_id AND e.space_id = m.space_id AND e.deleted_at IS NULL
-        WHERE m.space_id = ? AND m.soft_deleted_at IS NULL
+        WHERE \(Self.filter)
         ORDER BY \(orderByID ? "m.id COLLATE swiftCompare ASC" : "m.created_at ASC, m.id ASC")
         """
     }

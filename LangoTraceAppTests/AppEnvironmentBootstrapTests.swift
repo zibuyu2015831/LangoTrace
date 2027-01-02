@@ -84,6 +84,15 @@ final class AppEnvironmentBootstrapTests: XCTestCase {
         )
         let buffer = Mutex(Data())
         let target = PortableTransferTarget(spaceID: space.id, mode: .sameSpace)
+        XCTAssertEqual(target.exportByteLimit, 32 * 1024 * 1024)
+        let small = PortableTransferTarget(spaceID: space.id, mode: .sameSpace, exportByteLimit: 4)
+        do {
+            try await actions.export(small) { chunk in buffer.withLock { $0.append(chunk) } }
+            XCTFail("An oversized file must fail")
+        } catch let failure as PortableTransferFailure {
+            XCTAssertEqual(failure, .tooLarge)
+        }
+        XCTAssertTrue(buffer.withLock { $0.isEmpty })
         try await actions.export(target) { chunk in buffer.withLock { $0.append(chunk) } }
         let data = buffer.withLock { $0 }
         let prepared = try await actions.prepare(data, target)

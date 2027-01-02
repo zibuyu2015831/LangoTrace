@@ -309,9 +309,11 @@
         @Test("Export is byte bounded and completion waits for the native panel")
         func exportLifecycle() async {
             let store = PortableTransferStore(spaceID: "space")
+            let limits = Mutex<[Int]>([])
             let actions = PortableTransferActions.stub(
                 export: { space, write in
                     #expect(space.spaceID == "space" && space.mode == .sameSpace)
+                    limits.withLock { $0.append(space.exportByteLimit) }
                     try write(Data([1, 2]))
                     try write(Data([3]))
                 },
@@ -322,6 +324,7 @@
             #expect(store.phase == .failed(.tooLarge))
             #expect(store.exportFile == nil)
             await store.prepareExport(using: actions, limit: 3)
+            #expect(limits.withLock { $0 } == [2, 3])
             #expect(store.exportFile?.data == Data([1, 2, 3]))
             #expect(store.phase == .saving)
             store.finishExport(success: true)

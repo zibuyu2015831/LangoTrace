@@ -22,6 +22,7 @@ struct PortableReadingRows {
     private let db: Database
     private let arguments: StatementArguments
     private let compact: Bool
+    let textBytes: Int?
 
     init(_ db: Database, spaceID: String) throws {
         try Task.checkCancellation()
@@ -30,16 +31,20 @@ struct PortableReadingRows {
         // Avoid a per-row lookup for many short notes. SQLite can measure UTF-8 TEXT
         // from record headers without loading the payload on SQLite 3.43 and newer.
         guard Database.sqliteLibVersionNumber >= 3_043_000 else {
+            textBytes = nil
             compact = false
             return
         }
-        compact = try Bool.fetchOne(db, sql: """
-        SELECT COUNT(*) <= 4096 AND TOTAL(
+        let stats = try Row.fetchOne(db, sql: """
+        SELECT COUNT(*) AS documents, COALESCE(SUM(
             octet_length(body) + octet_length(title) + octet_length(id)
             + octet_length(space_id) + octet_length(target_language_code)
-        ) <= 524288
+        ), 0) AS bytes
         \(Self.selection)
-        """, arguments: arguments) == true
+        """, arguments: arguments)
+        textBytes = stats?["bytes"]
+        let count: Int = stats?["documents"] ?? 0
+        compact = count <= 4096 && (textBytes ?? Int.max) <= 512 * 1024
     }
 
     func forEach(_ consume: (PortableReadingDocumentSnapshot) throws -> Void) throws {

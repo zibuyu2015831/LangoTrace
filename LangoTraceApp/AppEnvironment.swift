@@ -598,7 +598,11 @@ private func makePortableTransferActions(databaseFactory: SharedAppDatabaseFacto
     return PortableTransferActions(
         export: { target, write in
             do {
-                _ = try await service.writeExportPackage(spaceID: target.spaceID, mode: target.mode, write: write)
+                _ = try await service.writeExportPackage(
+                    spaceID: target.spaceID, mode: target.mode, byteLimit: target.exportByteLimit, write: write
+                )
+            } catch ExportStreamError.byteLimitExceeded {
+                throw PortableTransferFailure.tooLarge
             } catch let error as ImportError {
                 throw PortableTransferFailure(error.reason)
             }

@@ -27,4 +27,4 @@
 - 4 篇 256 KiB 文档，首块写入失败时投影从 8 次变为 5 次（校验 4、写出 1）。UTF-8 多字节正文、分解形式 ID、跨空间、软删除、空正文和格式过滤都在测试中。数组对象和流式 JSON 比较明确按 Unix 秒解码。
 - 另一个反例在 600000 字节单文档的第一块写出后取消，原实现仍交付 146 块。增加块交付前后取消检查，复验只交付 1 块，取消抛错并可重试。取消无法撤销已交付的块或打断正在执行的单次 JSON 编码。
 - 本机 Debug 内存库，空输出回调，6 次去首取中位数。96 篇各 256 KiB 从 369.87 ms 到 97.86 ms，2000 篇各 32 字节从 31.02 ms 到 30.65 ms。没有测量峰值内存，不作整机收益承诺。
-- 上述命令加 `LANGOTRACE_EXPORT_BENCHMARK=1`，过滤项另含 PreparedImportTests 和 ImportConflictTests。Swift Testing 报告通过 55 项，另有 3 个默认停用的其他基准。SwiftFormat 通过，SwiftLint 无错误，原文件仍有长度警告。文档影响限规范 007、E10 和本地回归清单，未改 Repository 接口、schema 或用户可选范围，专项复核在本节记录。
+- 上述命令加 `LANGOTRACE_EXPORT_BENCHMARK=1`，过滤项另含 PreparedImportTests 和 ImportConflictTests。Swift Testing 报告共 55 项。逐项核对 52 项通过，3 个默认停用的其他基准跳过。SwiftFormat 通过，SwiftLint 无错误，原文件仍有长度警告。文档影响限规范 007、E10 和本地回归清单，未改 Repository 接口、schema 或用户可选范围，专项复核在本节记录。
