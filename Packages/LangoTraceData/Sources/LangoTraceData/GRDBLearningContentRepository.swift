@@ -30,7 +30,7 @@ public struct GRDBLearningContentRepository: @unchecked Sendable {
         guard !body.isEmpty else { throw LearningContentRepositoryError.emptyEntryBody }
 
         return try databaseQueue.write { db in
-            guard try activeLanguageSpaceExists(spaceID, db: db) else {
+            guard try db.hasActiveLearningSpace(spaceID) else {
                 throw LearningContentRepositoryError.languageSpaceNotFound
             }
             let now = clock()
@@ -66,7 +66,8 @@ public struct GRDBLearningContentRepository: @unchecked Sendable {
     public func entries(for spaceID: String) throws -> [LearningEntry] {
         guard StorageText.isBindable(spaceID) else { throw LanguageSpaceError.notFound }
         return try databaseQueue.read { db in
-            try Row.fetchAll(
+            guard try db.hasActiveLearningSpace(spaceID) else { return [] }
+            return try Row.fetchAll(
                 db,
                 sql: """
                 SELECT *
@@ -118,7 +119,7 @@ public struct GRDBLearningContentRepository: @unchecked Sendable {
     public func updateEntryScene(_ original: LearningEntry, to scene: String) throws -> LearningEntry {
         guard StorageText.isBindable(original.id, original.spaceID) else { throw StorageTextError.embeddedNUL }
         return try databaseQueue.write { db in
-            guard try activeLanguageSpaceExists(original.spaceID, db: db) else {
+            guard try db.hasActiveLearningSpace(original.spaceID) else {
                 throw LearningContentRepositoryError.languageSpaceNotFound
             }
             guard var entry = try fetchActiveEntry(id: original.id, db: db),
@@ -374,21 +375,9 @@ public struct GRDBLearningContentRepository: @unchecked Sendable {
     public func practiceItems(for entryID: String) throws -> [PracticeItem] {
         guard StorageText.isBindable(entryID) else { return [] }
         return try databaseQueue.read { db in
-            try Row.fetchAll(
-                db,
-                sql: """
-                SELECT practice_candidates.*
-                FROM practice_candidates
-                JOIN entries ON entries.id = practice_candidates.entry_id
-                JOIN learning_materials ON learning_materials.id = practice_candidates.material_id
-                WHERE practice_candidates.entry_id = ?
-                  AND entries.deleted_at IS NULL
-                  AND learning_materials.deleted_at IS NULL
-                  AND learning_materials.is_current = 1
-                ORDER BY practice_candidates.created_at DESC
-                """,
-                arguments: [entryID]
-            ).map(practiceItem(from:))
+            try Row.fetchAll(db, sql: ActivePracticeCandidateQuery.byEntry, arguments: [entryID]).map {
+                ActivePracticeCandidateQuery.item(from: $0, diagnosticLogger: diagnosticLogger, clock: clock)
+            }
         }
     }
 
@@ -466,14 +455,6 @@ private extension GRDBLearningContentRepository {
             """,
             arguments: operationArguments(summary)
         )
-    }
-
-    func activeLanguageSpaceExists(_ id: String, db: Database) throws -> Bool {
-        try Bool.fetchOne(
-            db,
-            sql: "SELECT 1 FROM language_spaces WHERE id = ? AND deleted_at IS NULL",
-            arguments: [id]
-        ) ?? false
     }
 
     func fetchActiveEntry(id: String, db: Database) throws -> LearningEntry? {
@@ -863,23 +844,6 @@ private extension GRDBLearningContentRepository {
         )
     }
 
-    func practiceItem(from row: Row) -> PracticeItem {
-        PracticeItem(
-            id: row["id"],
-            entryID: row["entry_id"],
-            title: row["title"],
-            kind: StoredEnumDecoding.decode(
-                PracticeItem.Kind.self,
-                from: row["kind"] as String,
-                fallback: .backTranslation,
-                context: "practice_items.kind",
-                diagnosticLogger: diagnosticLogger,
-                clock: clock
-            ),
-            summary: row["prompt_text"]
-        )
-    }
-
     func operation(from row: Row) -> LearningMaterialOperationSummary {
         LearningMaterialOperationSummary(
             operationID: DiagnosticOperationID(rawValue: row["operation_id"]),
@@ -972,4 +936,15 @@ public enum LearningContentRepositoryError: Error, Equatable, Sendable {
 private struct VersionedStringList: Codable {
     var schemaVersion = 1
     var values: [String]
+}
+
+extension Database {
+    func hasActiveLearningSpace(_ id: String) throws -> Bool {
+        guard StorageText.isBindable(id) else { return false }
+        return try Bool.fetchOne(
+            self,
+            sql: "SELECT 1 FROM language_spaces WHERE id = ? AND deleted_at IS NULL",
+            arguments: [id]
+        ) ?? false
+    }
 }
