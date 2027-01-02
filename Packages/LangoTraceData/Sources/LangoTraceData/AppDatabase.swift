@@ -9,7 +9,7 @@ public struct AppDatabase: @unchecked Sendable {
     /// The migration head stamped into local export manifests and diagnostics.
     /// Keep this value alongside the newest migration registration below so
     /// compatibility metadata cannot silently lag behind the schema.
-    public static let currentSchemaVersion = "v41"
+    public static let currentSchemaVersion = "v42"
     static let localSearchIndexSchemaVersion = 1
 
     /// The backing writer is a queue for ephemeral in-memory databases and a
@@ -218,6 +218,9 @@ extension AppDatabase {
             try db.execute(sql: """
             CREATE INDEX idx_reading_sentence_block ON reading_sentences(block_id)
             """)
+        }
+        migrator.registerMigration("v42_index_learning_analysis_children") { db in
+            try createLearningAnalysisIndexes(db)
         }
         return migrator
     }
