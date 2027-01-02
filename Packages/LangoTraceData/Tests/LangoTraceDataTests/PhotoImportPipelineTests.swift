@@ -143,6 +143,51 @@ struct PhotoImportPipelineTests {
         }
     }
 
+    @Test("photo import rejects an entry from another or deleted space before staging")
+    func importRequiresActiveEntryScope() throws {
+        let rootDir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: rootDir) }
+
+        let fileStore = try makeFileStore(rootDir: rootDir)
+        let database = try AppDatabase.inMemory()
+        try seedPrerequisites(in: database)
+        try database.databaseQueue.write { db in
+            try db.execute(sql: """
+            INSERT INTO language_spaces (
+                id, native_language_code, target_language_code, level,
+                display_name, display_name_normalized, created_at, updated_at,
+                last_opened_at, deleted_at
+            ) VALUES ('space-2', 'zh-Hans', 'ja', 'b1', 'Japanese', 'japanese', 1, 1, 1, NULL)
+            """)
+        }
+        let pipeline = makePipeline(
+            fileStore: fileStore,
+            database: database,
+            idSequence: ["orig-cross-space", "thumb-cross-space", "attach-cross-space"]
+        )
+        let jpegData = try makeMinimalJPEGData()
+
+        #expect(throws: PhotoImportError.self) {
+            _ = try pipeline.importPhoto(data: jpegData, entryID: "entry-1", spaceID: "space-2")
+        }
+
+        try database.databaseQueue.write { db in
+            try db.execute(sql: "UPDATE language_spaces SET deleted_at = 2 WHERE id = 'space-1'")
+        }
+        #expect(throws: PhotoImportError.self) {
+            _ = try pipeline.importPhoto(data: jpegData, entryID: "entry-1", spaceID: "space-1")
+        }
+
+        try database.databaseQueue.read { db in
+            let artifactCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM media_artifacts") ?? 0
+            let attachmentCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM entry_photo_attachments") ?? 0
+            #expect(artifactCount == 0)
+            #expect(attachmentCount == 0)
+        }
+        let originalPath = rootDir.appendingPathComponent("entryPhotoOriginal/space-2/orig-cross-space.jpg")
+        #expect(!FileManager.default.fileExists(atPath: originalPath.path))
+    }
+
     // MARK: - Failure path
 
     @Test("import failure leaves no metadata and cleans staging")
