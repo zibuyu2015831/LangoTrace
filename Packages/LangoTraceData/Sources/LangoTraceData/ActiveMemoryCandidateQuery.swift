@@ -18,6 +18,10 @@ enum ActiveMemoryCandidateQuery {
     learning_materials AS m INDEXED BY idx_learning_materials_current_per_entry
         ON m.id = memory_candidates.material_id AND m.space_id = memory_candidates.space_id
         AND m.entry_id = e.id AND m.is_current = 1 AND m.deleted_at IS NULL
+        AND (memory_candidates.sentence_id IS NULL OR EXISTS (
+            SELECT 1 FROM learning_material_sentences sentence
+            WHERE sentence.id = memory_candidates.sentence_id AND sentence.material_id = m.id
+        ))
     """
 
     private static let snapshot = """

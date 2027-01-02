@@ -48,6 +48,7 @@
 - `learning_materials.source_entry_body_hash` 记录当前 material 生成时对应的 Entry body hash；Store 通过当前 Entry body hash 与 rendering/material hash 比较推导 `sourceEntryIsStale`。原文编辑后已有学习材料显示“基于旧记录”，用户显式点击重新生成后才会发送当前原文给 Provider。
 - 学习文本可编辑；编辑后 analysis 进入 stale 状态；用户可点击 `重新分析`，仅重建当前学习文本的句子和两类候选。修改说明随最初生成的材料写入，重新分析保留原行。原始 Entry 和学习文本保持不变。
 - v42 用两类候选的 material_id 索引清理旧分析。删除旧句子时按三个非空 sentence_id 索引核对外键。保留会话的目标文本快照，解除被删句子引用。
+- `LearningContentProjectionReader` 先校验有效空间再解码。同步和异步练习候选共用 `ActivePracticeCandidateQuery`，记忆候选和加入操作共用 `ActiveMemoryCandidateQuery`。两者均排除指向其他材料句子的候选。练习就绪与单独刷新进度也按有效空间过滤。
 - 记录详情中的母语原文和目标语言学习文本使用 `EntryDetailTextCard` 顶部工具区；动态标题来自当前语言空间显示名，不硬编码具体语种，正文全宽展示，不再使用右上角悬浮按钮挤压文本列。
 - 长文本在 UI / Store 层按 `LearningMaterialLengthEstimator` 阻断，避免直接发送给 Provider。
 - iPad `workspaceOverview` / route detail 和 macOS Today / Entries detail 均复用共享 `EntryDetailView` helper，注入与 iPhone 一致的生成、取消、learning text 保存、重新分析、原文更新和练习入口。iPad / macOS 仍需后续人工验收大屏布局、AI Provider 披露和创建入口保存失败恢复。

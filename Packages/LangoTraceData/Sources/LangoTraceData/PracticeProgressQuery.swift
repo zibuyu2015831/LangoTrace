@@ -74,6 +74,7 @@ enum PracticeProgressQuery {
                          AND ps.completed_recording_id IS NOT NULL
                    ) AS has_completed_recording
             FROM entries e
+            JOIN language_spaces space ON space.id = e.space_id AND space.deleted_at IS NULL
             JOIN learning_materials lm ON lm.entry_id = e.id
                 AND lm.space_id = e.space_id
                 AND lm.deleted_at IS NULL
@@ -115,6 +116,7 @@ enum PracticeProgressQuery {
                    END) AS problem_count
             FROM practice_sessions ps
             JOIN entries e ON e.id = ps.entry_id
+            JOIN language_spaces space ON space.id = e.space_id AND space.deleted_at IS NULL
             JOIN learning_materials lm ON lm.id = ps.learning_material_id
                 AND lm.entry_id = ps.entry_id
                 AND lm.space_id = ?

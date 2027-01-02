@@ -209,6 +209,7 @@ E7 落地 `memory_items` 作为用户主数据（§3.1.1），归属语言空间
 - migration `v26_create_memory_item_infrastructure`：`memory_items`（space_id NOT NULL、entry_id ON DELETE SET NULL 使沉淀项在来源记录删除后仍存活、source_kind='candidate'、kind CHECK('wordPhrase','sentence')、difficulty、created_at、soft_deleted_at）+ E8 复习生命周期列（review_state CHECK('new','scheduled','mastered')、review_rung、review_due_at、last_reviewed_at、review_count、mastered_at），候选去重 partial unique index `(space_id, source_candidate_id)`。
 - 记忆库分页接口按有效空间和全部或已掌握筛选读取。按创建时间和 ID 倒序，续页携带原始数据库时间和 ID，每页不超过 50 张。首次读取在同一事务内额外查询当前空间的指定搜索命中，后续页排除该项。查询条件改变需重读首批。分页不会固定长期数据库快照，晚于锚点的新卡下次刷新显示。
 - 记录候选列表和单条加入记忆共用 `ActiveMemoryCandidateQuery`，要求当前有效空间、记录和未删除的当前材料相互匹配。写入事务重新检查来源。已软删除卡片仍占用来源键，不再提供该候选，不自动恢复。有效来源重复点击返回已有卡片。
+- 学习列表与独立练习进度只读有效空间。异步快照先在同一事务核对空间，异常标识、缺失和软删除均返回空内容及静态设置。同步记录列表保留异常标识报错。练习和记忆候选须与当前材料、记录、空间匹配。若有句子引用，句子须属于同一材料。加入标记和候选沉淀复用记忆候选条件，已保存的独立快照保留。
 - 每次写入分析结果都给记忆候选分配新的批次标识。模型输出的位置序号仅在批内有效。同一材料重新分析后，旧操作不能写入新候选，新候选也不会继承原卡的已加入标记。原卡保持独立，即使相同文本再次出现也不会自动合并。
 - 语伴批量沉淀只接收点击时展示的候选 ID。按有效语言空间在一次事务内读取来源并创建记忆快照。已有来源的记忆和复习进度保持不变。批量操作跳过已软删除的记忆。任一来源缺失、空间不符或插入失败均不可提交部分结果。消息来源被删后，合法的独立候选仍可加入。
 - 主数据 vs 派生：沉淀项是**快照**（text/note/example 从候选拷贝），与 `memory_candidates`（派生、reanalysis 时 CASCADE 删除）解耦——候选重生成不影响已沉淀记忆。候选 5 kind→沉淀 2 kind 映射：word/phrase→wordPhrase、sentencePattern/grammarPoint/errorPattern→sentence。
