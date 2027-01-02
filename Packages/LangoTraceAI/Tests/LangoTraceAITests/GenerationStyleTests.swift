@@ -60,3 +60,36 @@ struct GenerationStyleTests {
         #expect(result.learningText == "I went to a cafe today.")
     }
 }
+
+extension GenerationStyleTests {
+    @Test("Registered prompts match the reviewed system and complete user message", arguments: ["spoken", "formal"])
+    func reviewedText(style: String) throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let document = root.appendingPathComponent("docs/prompts/learning-material/\(style)-learning-material.md")
+        let text = try String(contentsOf: document, encoding: .utf8)
+        let blocks = text.components(separatedBy: "```text\n").dropFirst().map {
+            $0.components(separatedBy: "\n```")[0]
+        }
+        let input = sampleGenerationInput(sourceText: "我可能明天下午提交报告。")
+        let prompt = try PromptPresetRuntime.generationPrompt(
+            id: "builtin.learning_material.generate_\(style).v1", input: input, lengthBucket: .short
+        )
+        #expect(blocks.first == prompt.system)
+        #expect(blocks.last == prompt.user)
+    }
+
+    @Test("Analysis and unregistered identifiers cannot select a generation style", arguments: [
+        "builtin.learning_material.analyze_current_text.v1",
+        "builtin.learning_material.generate_formal.v1\0extra",
+        "builtin.learning_material.generate_spoken.v1 ",
+    ])
+    func invalidGenerationID(id: String) {
+        #expect(throws: PromptPresetRuntimeError.invalidSelection) {
+            try PromptPresetRuntime.generationPrompt(
+                id: id, input: sampleGenerationInput(sourceText: "Example"), lengthBucket: .short
+            )
+        }
+    }
+}
