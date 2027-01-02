@@ -602,7 +602,7 @@ private func sampleDraft(body: String = "今天我去咖啡馆。") -> NewLearni
     NewLearningEntryDraft(title: "咖啡馆", body: body, source: .typedText, scene: "生活记录")
 }
 
-private func sampleGenerationResult(
+func sampleGenerationResult(
     entryID: String,
     spaceID: String,
     learningText: String = "I went to a cafe today."

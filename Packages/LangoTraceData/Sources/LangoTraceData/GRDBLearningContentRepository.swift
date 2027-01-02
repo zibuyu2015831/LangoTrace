@@ -34,8 +34,8 @@ public struct GRDBLearningContentRepository: @unchecked Sendable {
                 throw LearningContentRepositoryError.languageSpaceNotFound
             }
             let now = clock()
-            let entry = LearningEntry(
-                id: idGenerator(),
+            let entry = try LearningEntry(
+                id: nextStoredID(),
                 spaceID: spaceID,
                 title: title,
                 body: body,
@@ -155,7 +155,8 @@ public struct GRDBLearningContentRepository: @unchecked Sendable {
     /// analysis read is needed. Reuses the existing `sentence(from:)` row parser.
     /// Fully local, read-only — no network.
     public func sentenceAnalysis(materialID: String, sentenceIndex: Int) throws -> LearningSentenceAnalysis? {
-        try databaseQueue.read { db in
+        guard StorageText.isBindable(materialID) else { return nil }
+        return try databaseQueue.read { db in
             guard let row = try Row.fetchOne(
                 db,
                 sql: """
@@ -210,8 +211,9 @@ public struct GRDBLearningContentRepository: @unchecked Sendable {
         }
 
         try commit?.validate(entry: entry, db: db)
+        try StorageText.validateGeneration(result)
         let now = clock()
-        let materialID = idGenerator()
+        let materialID = try nextStoredID()
         let analysis = analysisWithFreshHash(result.analysis, learningText: result.learningText)
         let sourceEntryBodyHash = LearningMaterialTextHash.sha256(for: entry.body)
         try db.execute(
@@ -233,9 +235,9 @@ public struct GRDBLearningContentRepository: @unchecked Sendable {
             now: now,
             db: db
         )
-        try replaceAnalysisRows(
+        try insertRevisionNotes(result.revisionSummary, materialID: materialID, now: now, db: db)
+        try insertAnalysisRows(
             analysis,
-            revisionSummary: result.revisionSummary,
             materialID: materialID,
             entryID: entryID,
             spaceID: entry.spaceID,
@@ -249,6 +251,7 @@ public struct GRDBLearningContentRepository: @unchecked Sendable {
     }
 
     public func updateLearningText(materialID: String, learningText: String) throws -> LearningMaterial {
+        try StorageText.requireBindable(learningText)
         let trimmed = learningText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw LearningContentRepositoryError.emptyLearningText }
         return try databaseQueue.write { db in
@@ -312,12 +315,12 @@ public struct GRDBLearningContentRepository: @unchecked Sendable {
             throw LearningContentRepositoryError.materialNotFound
         }
         try commit?.validate(entry: entry, material: material, db: db)
+        try StorageText.validateAnalysis(result.analysis)
         let now = clock()
         let analysis = analysisWithFreshHash(result.analysis, learningText: material.learningText)
         try deleteAnalysisRows(materialID: materialID, db: db)
-        try replaceAnalysisRows(
+        try insertAnalysisRows(
             analysis,
-            revisionSummary: material.revisionSummary,
             materialID: materialID,
             entryID: entry.id,
             spaceID: entry.spaceID,
@@ -350,7 +353,8 @@ public struct GRDBLearningContentRepository: @unchecked Sendable {
     }
 
     public func operations(for entryID: String) throws -> [LearningMaterialOperationSummary] {
-        try databaseQueue.read { db in
+        guard StorageText.isBindable(entryID) else { return [] }
+        return try databaseQueue.read { db in
             try Row.fetchAll(
                 db,
                 sql: "SELECT * FROM learning_material_operations WHERE entry_id = ? ORDER BY created_at DESC",
@@ -368,7 +372,8 @@ public struct GRDBLearningContentRepository: @unchecked Sendable {
     }
 
     public func practiceItems(for entryID: String) throws -> [PracticeItem] {
-        try databaseQueue.read { db in
+        guard StorageText.isBindable(entryID) else { return [] }
+        return try databaseQueue.read { db in
             try Row.fetchAll(
                 db,
                 sql: """
@@ -422,6 +427,12 @@ public struct GRDBLearningContentRepository: @unchecked Sendable {
 }
 
 private extension GRDBLearningContentRepository {
+    func nextStoredID() throws -> String {
+        let id = idGenerator()
+        try StorageText.requireBindable(id)
+        return id
+    }
+
     func recordOperation(_ summary: LearningMaterialOperationSummary, db: Database) throws {
         try StorageText.requireBindable(
             summary.operationID.rawValue, summary.entryID, summary.materialID, summary.promptID, summary.promptVersion,
@@ -475,7 +486,8 @@ private extension GRDBLearningContentRepository {
     }
 
     func fetchCurrentMaterial(entryID: String, db: Database) throws -> LearningMaterial? {
-        try Row.fetchOne(
+        guard StorageText.isBindable(entryID) else { return nil }
+        return try Row.fetchOne(
             db,
             sql: """
             SELECT *
@@ -545,9 +557,39 @@ private extension GRDBLearningContentRepository {
         )
     }
 
-    func replaceAnalysisRows(
+    /// Revision notes describe the original generation. Reanalysis has no
+    /// replacement notes and must preserve their IDs and creation times.
+    func insertRevisionNotes(
+        _ revisionSummary: [LearningRevision],
+        materialID: String,
+        now: Date,
+        db: Database
+    ) throws {
+        for revision in revisionSummary {
+            let persistedRevisionID = "\(materialID)-\(revision.id)"
+            try db.execute(
+                sql: """
+                INSERT INTO learning_material_revision_notes (
+                    id, material_id, position, original_text, revised_text,
+                    reason_native, category, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                arguments: [
+                    persistedRevisionID,
+                    materialID,
+                    revision.position,
+                    revision.originalText,
+                    revision.revisedText,
+                    revision.reasonNative,
+                    revision.category.rawValue,
+                    now.timeIntervalSince1970,
+                ]
+            )
+        }
+    }
+
+    func insertAnalysisRows(
         _ analysis: LearningMaterialAnalysis,
-        revisionSummary: [LearningRevision],
         materialID: String,
         entryID: String,
         spaceID: String,
@@ -582,30 +624,9 @@ private extension GRDBLearningContentRepository {
                 ]
             )
         }
-        for revision in revisionSummary {
-            let persistedRevisionID = "\(materialID)-\(revision.id)"
-            try db.execute(
-                sql: """
-                INSERT INTO learning_material_revision_notes (
-                    id, material_id, position, original_text, revised_text,
-                    reason_native, category, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                arguments: [
-                    persistedRevisionID,
-                    materialID,
-                    revision.position,
-                    revision.originalText,
-                    revision.revisedText,
-                    revision.reasonNative,
-                    revision.category.rawValue,
-                    now.timeIntervalSince1970,
-                ]
-            )
-        }
         // Provider IDs are positions within one analysis. Reanalysis keeps the
         // material ID, while saved cards retain their original candidate IDs.
-        let memoryBatchID = idGenerator()
+        let memoryBatchID = try nextStoredID()
         for candidate in analysis.memoryCandidates {
             let persistedCandidateID = "\(memoryBatchID)-\(candidate.id)"
             let persistedSentenceRef = candidate.sentenceID.map { "\(materialID)-\($0)" }
@@ -664,7 +685,6 @@ private extension GRDBLearningContentRepository {
     func deleteAnalysisRows(materialID: String, db: Database) throws {
         try db.execute(sql: "DELETE FROM memory_candidates WHERE material_id = ?", arguments: [materialID])
         try db.execute(sql: "DELETE FROM practice_candidates WHERE material_id = ?", arguments: [materialID])
-        try db.execute(sql: "DELETE FROM learning_material_revision_notes WHERE material_id = ?", arguments: [materialID])
         try db.execute(sql: "DELETE FROM learning_material_sentences WHERE material_id = ?", arguments: [materialID])
     }
 
@@ -903,9 +923,9 @@ private extension GRDBLearningContentRepository {
         )
     }
 
-    func operationArguments(_ summary: LearningMaterialOperationSummary) -> StatementArguments {
-        [
-            idGenerator(),
+    func operationArguments(_ summary: LearningMaterialOperationSummary) throws -> StatementArguments {
+        try [
+            nextStoredID(),
             summary.operationID.rawValue,
             summary.entryID,
             summary.materialID,
@@ -946,6 +966,7 @@ public enum LearningContentRepositoryError: Error, Equatable, Sendable {
     case spaceMismatch
     case operationCancelled
     case staleOperation
+    case invalidSentenceReference
 }
 
 private struct VersionedStringList: Codable {
