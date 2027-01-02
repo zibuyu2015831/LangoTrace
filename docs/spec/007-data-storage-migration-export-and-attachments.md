@@ -93,6 +93,8 @@
 - `language_spaces`：稳定 `id` 主键、母语、目标语言、水平、展示名、规范化展示名、创建/更新/最近打开/软删除时间。
 - `app_state`：本设备当前空间状态，例如 `current_language_space_id`。该状态用于启动恢复和本机最近上下文，不等同于未来默认跨设备同步对象。
 - 数据库位置：App 私有容器的 `Application Support/LangoTrace/LangoTrace.sqlite`。
+- 语言空间正式名称、空间标识符与生成偏好 ID 不允许 U+0000。创建、修改和查重不得用截断后的名称。列出记录和候选、搜索与索引维护不能用异常空间 ID 命中前缀空间。
+- 生成偏好保存和清除在同一写事务确认空间仍活跃。软删除保留原偏好供恢复，物理删除按外键级联。读取时须在解码前检查库中预设 ID 的完整性，异常值不能按前缀执行。预设目录仍由 AI 层校验。
 - 删除语义：首版为 soft delete，active 查询、当前空间候选和同名提示排除 deleted 空间；真实 Entry、附件、导出和隐私删除仍需后续任务定义级联行为。
 - 学习内容：`entries` 采用 soft delete，并允许在详情页更新 Entry body；该更新只修改 `entries.body` / `updated_at`，不得自动修改或删除派生 `learning_materials`。`learning_materials` 支持 current material 唯一约束、生成时的 `source_entry_body_hash`、学习文本编辑后的 analysis stale 状态、重新分析替换 analysis 和候选内容；memory / practice candidates 的 active 查询必须受 Entry 与 current material 删除状态约束。
 - Operation 摘要：`learning_material_operations` 采用单行 operation 摘要语义，同一 `operation_id` 只保留一行状态，记录 started / succeeded / failed / cancelled、Prompt id / version、Provider / model 非敏感元数据、长度分桶和失败分类，不记录原文、学习文本、Prompt 全文、请求体、响应体、API Key 或 Authorization header。

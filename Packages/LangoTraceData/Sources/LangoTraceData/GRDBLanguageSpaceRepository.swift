@@ -90,8 +90,10 @@ public struct GRDBLanguageSpaceRepository: LanguageSpaceRepository, @unchecked S
         let normalized = try input.validated()
         return try databaseQueue.write { db in
             let now = clock()
+            let id = idGenerator()
+            guard StorageText.isBindable(id), StorageText.hasContent(id) else { throw LanguageSpaceError.invalidInput }
             let space = LanguageSpace(
-                id: idGenerator(),
+                id: id,
                 nativeLanguageCode: normalized.nativeLanguageCode,
                 targetLanguageCode: normalized.targetLanguageCode,
                 level: normalized.level,
@@ -205,6 +207,7 @@ public struct GRDBLanguageSpaceRepository: LanguageSpaceRepository, @unchecked S
     }
 
     public func duplicateNameExists(displayName: String, excludingID: String?) throws -> Bool {
+        guard StorageText.isBindable(displayName, excludingID) else { throw LanguageSpaceError.invalidInput }
         let normalized = CreateLanguageSpaceInput.normalizedDisplayName(displayName)
         return try databaseQueue.read { db in
             let count = try Int.fetchOne(

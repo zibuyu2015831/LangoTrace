@@ -64,7 +64,8 @@ public struct GRDBLearningContentRepository: @unchecked Sendable {
     }
 
     public func entries(for spaceID: String) throws -> [LearningEntry] {
-        try databaseQueue.read { db in
+        guard StorageText.isBindable(spaceID) else { throw LanguageSpaceError.notFound }
+        return try databaseQueue.read { db in
             try Row.fetchAll(
                 db,
                 sql: """
@@ -354,7 +355,8 @@ public struct GRDBLearningContentRepository: @unchecked Sendable {
     }
 
     public func memoryItems(for spaceID: String) throws -> [MemoryItem] {
-        try databaseQueue.read { db in
+        guard StorageText.isBindable(spaceID) else { throw LanguageSpaceError.notFound }
+        return try databaseQueue.read { db in
             try Row.fetchAll(db, sql: ActiveMemoryCandidateQuery.list, arguments: [spaceID])
                 .map(ActiveMemoryCandidateQuery.item(from:))
         }

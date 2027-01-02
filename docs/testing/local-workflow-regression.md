@@ -8,6 +8,7 @@
 
 | 改动 | 选择的聚焦命令 |
 | --- | --- |
+| 空间、索引与生成偏好隔离 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'SpaceStorageIntegrityTests|PromptPresetPreferenceRepositoryTests'`。核对异常后缀、空字符、软删除后的过期写入、偏好重选恢复。 |
 | 文件读写、目标空间、回滚和本地检索 | `swift test --package-path Packages/LangoTraceData --jobs 3 --filter 'LocalExportServiceTests|LocalExportServiceReadingTests|ExportByteLimitTests|PortableReadingCursorTests|LocalSearchTests'` |
 | 文本与标识符完整性 | `swift test --package-path Packages/LangoTraceData --jobs 2 --filter 'PortableTextIntegrityTests|CompanionBatchDepositTests.invalidSelection'`。粘贴或导入含 U+0000 的内容应失败并保留旧值。正常换行、组合字符、表情和字面反斜线加零应保留。 |
 | 导入占用查询与绑定 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter ImportPartitionTests`。检查空表、其他空间和软删除、批次重绑、冲突变化与判空。按需设置 `LANGOTRACE_SHORT_PHASES=1` 并改用 `PortableImportValidationTests.measureShortPhases` 测量分批准备。 |
