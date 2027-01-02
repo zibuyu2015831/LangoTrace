@@ -173,6 +173,25 @@ struct MediaArtifactAttachmentExporterTests {
         #expect(!FileManager.default.fileExists(atPath: destination.path))
     }
 
+    @Test("Rejects an export when destination capacity is unavailable")
+    func rejectsUnavailableDiskCapacity() async throws {
+        let database = try AppDatabase.inMemory()
+        try await MediaArtifactTestFixtures.seedPrerequisites(in: database)
+        let root = temporaryAttachmentRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fileStore = try LocalMediaArtifactFileStore(rootDirectory: root)
+        let destination = root.appendingPathComponent("export", isDirectory: true)
+
+        await #expect(throws: MediaArtifactAttachmentExportError.diskCapacityUnavailable) {
+            _ = try await MediaArtifactAttachmentExporter(
+                database: database,
+                fileStore: fileStore,
+                diskCapacityProvider: { _ in nil }
+            ).export(spaceID: "space-1", to: destination)
+        }
+        #expect(!FileManager.default.fileExists(atPath: destination.path))
+    }
+
     @Test("Rejects an export manifest larger than the configured limit")
     func rejectsOversizedExportManifest() async throws {
         let database = try AppDatabase.inMemory()

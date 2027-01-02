@@ -29,7 +29,7 @@
 
 已在 `MediaArtifactAttachmentExporter` 增加容量预检。默认读取目标卷的 `volumeAvailableCapacityForImportantUsage`，也支持注入读取器。预检需求为候选附件声明总量加 manifest 上限，负数、溢出、容量缺失和容量不足均在写入前返回明确错误。
 
-本地验证：Data 聚焦测试 15 项通过，SwiftLint 通过，iOS SDK 语法解析通过（仅有 sysroot 与目标架构提示），`scripts/check-docs.sh` 和 `git diff --check` 通过。未运行 CI、全量验证或 App 构建。
+本地验证：Data 聚焦测试 16 项通过，SwiftLint 通过，iOS SDK 语法解析通过（仅有 sysroot 与目标架构提示），`scripts/check-docs.sh` 和 `git diff --check` 通过。未运行 CI、全量验证或 App 构建。
 
 ## 剩余风险
 

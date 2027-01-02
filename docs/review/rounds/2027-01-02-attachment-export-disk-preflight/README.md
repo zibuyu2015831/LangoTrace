@@ -30,7 +30,7 @@
 
 ```text
 swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'MediaArtifactPackageValidatorTests|MediaArtifactAttachmentExporterTests'
-15 tests in 2 suites passed
+16 tests in 2 suites passed
 ```
 
 - SwiftLint：通过，无输出。
