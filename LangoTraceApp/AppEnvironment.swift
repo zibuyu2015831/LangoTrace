@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import LangoTraceAI
 import LangoTraceCore
@@ -475,8 +476,16 @@ enum AppBootstrapPhase: Equatable {
 final class AppBootstrapState: ObservableObject {
     @Published private(set) var phase: AppBootstrapPhase = .idle
     @Published private(set) var environment: AppEnvironment?
-    @Published private(set) var session: AppSessionState?
+    @Published private(set) var session: AppSessionState? {
+        didSet {
+            // The app observes bootstrapState, while routing lives in its nested session.
+            sessionChanges = session?.objectWillChange.sink { [weak self] in
+                self?.objectWillChange.send()
+            }
+        }
+    }
 
+    private var sessionChanges: AnyCancellable?
     private let databaseURL: URL?
     private let openDatabase: @Sendable (URL?) async throws -> AppDatabase
     private var bootstrapTask: Task<Void, Never>?

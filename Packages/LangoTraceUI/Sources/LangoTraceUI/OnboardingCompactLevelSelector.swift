@@ -57,18 +57,20 @@ struct OnboardingCompactLevelSelector: View {
             }
             .frame(minHeight: max(rowMinHeight, LangoTraceDesign.Density.minimumTouchTarget))
             .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(selected ? LangoTraceDesign.ColorToken.paleTeal : LangoTraceDesign.ColorToken.elevatedPaper)
-            .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .stroke(
-                        selected
-                            ? LangoTraceDesign.ColorToken.teal.opacity(0.55)
-                            : LangoTraceDesign.ColorToken.hairline,
-                        lineWidth: selected ? 1.2 : 1
-                    )
-            }
+            #if !os(macOS)
+                .padding(.vertical, 8)
+            #endif
+                .background(selected ? LangoTraceDesign.ColorToken.paleTeal : LangoTraceDesign.ColorToken.elevatedPaper)
+                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .stroke(
+                            selected
+                                ? LangoTraceDesign.ColorToken.teal.opacity(0.55)
+                                : LangoTraceDesign.ColorToken.hairline,
+                            lineWidth: selected ? 1.2 : 1
+                        )
+                }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text("\(level.rawValue), \(localizedString(onboardingLevelTitleKey(for: level)))"))
