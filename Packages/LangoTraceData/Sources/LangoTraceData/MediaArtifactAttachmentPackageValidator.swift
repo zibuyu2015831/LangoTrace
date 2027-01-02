@@ -6,6 +6,7 @@ public enum MediaArtifactPackageValidationError: Error, Equatable, Sendable {
     case invalidManifest
     case manifestTooLarge
     case totalBytesTooLarge
+    case fileBytesTooLarge
     case unsupportedManifestVersion
     case invalidSpace
     case unsafePath
@@ -21,10 +22,16 @@ public enum MediaArtifactPackageValidationError: Error, Equatable, Sendable {
 public struct MediaArtifactAttachmentPackageValidator: Sendable {
     private let maxManifestBytes: Int
     private let maxTotalBytes: Int64?
+    private let maxFileBytes: Int64?
 
-    public init(maxManifestBytes: Int = 1024 * 1024, maxTotalBytes: Int64? = nil) {
+    public init(
+        maxManifestBytes: Int = 1024 * 1024,
+        maxTotalBytes: Int64? = nil,
+        maxFileBytes: Int64? = nil
+    ) {
         self.maxManifestBytes = maxManifestBytes
         self.maxTotalBytes = maxTotalBytes
+        self.maxFileBytes = maxFileBytes
     }
 
     public func validate(spaceID: String? = nil, at packageDirectory: URL) async throws -> MediaArtifactExportManifest {
@@ -62,7 +69,10 @@ private extension MediaArtifactAttachmentPackageValidator {
         else {
             throw MediaArtifactPackageValidationError.invalidSpace
         }
-        guard maxTotalBytes == nil || maxTotalBytes! >= 0 else {
+        if let maxTotalBytes, maxTotalBytes < 0 {
+            throw MediaArtifactPackageValidationError.invalidManifest
+        }
+        if let maxFileBytes, maxFileBytes < 0 {
             throw MediaArtifactPackageValidationError.invalidManifest
         }
     }
@@ -84,6 +94,9 @@ private extension MediaArtifactAttachmentPackageValidator {
                   relativePaths.insert(file.relativePath).inserted
             else {
                 throw MediaArtifactPackageValidationError.invalidManifest
+            }
+            if let maxFileBytes, file.byteSize > maxFileBytes {
+                throw MediaArtifactPackageValidationError.fileBytesTooLarge
             }
             let (nextTotal, overflowed) = declaredTotalBytes.addingReportingOverflow(file.byteSize)
             guard !overflowed else {

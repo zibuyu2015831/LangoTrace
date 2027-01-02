@@ -73,6 +73,17 @@ struct MediaArtifactPackageValidatorTests {
         }
     }
 
+    @Test("Rejects an attachment whose declared size exceeds the configured per-file limit")
+    func rejectsOversizedAttachmentFile() async throws {
+        let root = try makePackage(content: Data("content".utf8))
+        defer { try? FileManager.default.removeItem(at: root) }
+        await #expect(throws: MediaArtifactPackageValidationError.fileBytesTooLarge) {
+            _ = try await MediaArtifactAttachmentPackageValidator(maxFileBytes: 6).validate(at: root)
+        }
+        let validated = try await MediaArtifactAttachmentPackageValidator(maxFileBytes: 7).validate(at: root)
+        #expect(validated.files.count == 1)
+    }
+
     @Test("Rejects a package whose declared attachment total exceeds the configured limit")
     func rejectsOversizedAttachmentTotal() async throws {
         let root = try makePackage(content: Data("content".utf8))
