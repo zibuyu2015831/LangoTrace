@@ -98,6 +98,32 @@ struct AnalysisLedgerMigrationAndRepositoryTests {
         #expect(all.map(\.id) == ["e1", "e3"])
     }
 
+    @Test("lookup events reject missing and deleted language spaces")
+    func lookupEventsRequireActiveLanguageSpace() throws {
+        let (database, queue) = try makeDatabase()
+        let repository = GRDBDictionaryLookupEventRepository(writer: database.writer)
+
+        #expect(throws: LanguageSpaceError.notFound) {
+            try repository.record(event("missing", term: "x", at: 10, space: "missing"))
+        }
+
+        try database.writer.write { db in
+            try seedSpace(db)
+            try db.execute(
+                sql: "UPDATE language_spaces SET deleted_at = 1 WHERE id = ?",
+                arguments: ["s1"]
+            )
+        }
+
+        #expect(throws: LanguageSpaceError.notFound) {
+            try repository.record(event("deleted", term: "x", at: 20))
+        }
+        #expect(try repository.events(spaceID: "s1", after: nil).isEmpty)
+        #expect(try queue.read { db in
+            try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM dictionary_lookup_events")
+        } == 0)
+    }
+
     // MARK: - Analysis ledger cursor
 
     @Test("incremental recompute skips already-analyzed events via the high-water cursor")
