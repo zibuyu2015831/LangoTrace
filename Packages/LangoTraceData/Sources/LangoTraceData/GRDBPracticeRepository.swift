@@ -91,6 +91,27 @@ public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
         }
     }
 
+    /// The unique index covers every attempt, including pending and invalidated
+    /// ones. A concurrent writer can still win the reservation after this read.
+    public func nextRecordingAttemptNumber(sessionID: String) async throws -> Int {
+        guard StorageText.isBindable(sessionID) else { throw PracticeRepositoryError.sessionNotFound }
+        return try await databaseQueue.read { db in
+            guard let last = try Int.fetchOne(
+                db,
+                sql: """
+                SELECT COALESCE((
+                    SELECT MAX(attempt_number) FROM practice_recordings WHERE session_id = s.id
+                ), 0)
+                FROM practice_sessions s
+                WHERE s.id = ? AND s.soft_deleted_at IS NULL
+                """,
+                arguments: [sessionID]
+            ) else { throw PracticeRepositoryError.sessionNotFound }
+            guard last < Int.max else { throw MediaArtifactRepositoryError.commitFailed }
+            return last + 1
+        }
+    }
+
     public func completeSession(id: String, recordingID: String) async throws -> PracticeSession {
         guard StorageText.isBindable(id, recordingID) else { throw PracticeRepositoryError.recordingNotReady }
         return try await databaseQueue.write { db in

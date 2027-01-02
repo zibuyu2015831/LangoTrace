@@ -227,13 +227,11 @@ enum PracticeActionsAssembly {
                 recordingID: recordingID,
                 diagnosticLogger: diagnosticLogger
             )
-            let input = practiceRecordingCommitInput(
+            try await commitPracticeRecordingArtifact(
                 session: session,
                 recordingID: recordingID,
-                result: result
-            )
-            try await commitPracticeRecordingArtifact(
-                input,
+                result: result,
+                repository: repository,
                 mediaStore: mediaStore,
                 diagnosticLogger: diagnosticLogger
             )
@@ -264,11 +262,18 @@ enum PracticeActionsAssembly {
     }
 
     private static func commitPracticeRecordingArtifact(
-        _ input: PracticeRecordingArtifactCommitInput,
+        session: PracticeSession,
+        recordingID: String,
+        result: PracticeRecordingResult,
+        repository: GRDBPracticeRepository,
         mediaStore: LocalMediaArtifactStore,
         diagnosticLogger: any DiagnosticLogging
     ) async throws {
         do {
+            let attempt = try await repository.nextRecordingAttemptNumber(sessionID: session.id)
+            let input = practiceRecordingCommitInput(
+                session: session, recordingID: recordingID, attemptNumber: attempt, result: result
+            )
             _ = try await mediaStore.commitPracticeRecordingArtifact(input)
         } catch {
             await recordPracticeRecordingFailure(
@@ -311,9 +316,9 @@ enum PracticeActionsAssembly {
     private static func practiceRecordingCommitInput(
         session: PracticeSession,
         recordingID: String,
+        attemptNumber: Int,
         result: PracticeRecordingResult
     ) -> PracticeRecordingArtifactCommitInput {
-        let attemptNumber = session.readyRecordings.count + 1
         let createdAt = Date()
         return PracticeRecordingArtifactCommitInput(
             key: PracticeRecordingArtifactKey(

@@ -175,3 +175,23 @@ extension RecordingCommitTests {
         }
     }
 }
+
+extension RecordingCommitTests {
+    @Test("Attempt numbers skip hidden reservations and gaps, and reject malformed session IDs")
+    func nextAttempt() async throws {
+        let fixture = try await Fixture()
+        let practice = fixture.practice
+        let sessionID = fixture.input.sessionID
+        #expect(try await practice.nextRecordingAttemptNumber(sessionID: sessionID) == 1)
+        var input = fixture.input
+        input.attemptNumber = 7
+        input.key.attemptNumber = 7
+        _ = try await fixture.media.reservePracticeRecordingArtifact(input)
+        #expect(try await practice.nextRecordingAttemptNumber(sessionID: sessionID) == 8)
+        for invalid in ["missing", sessionID + "\0suffix"] {
+            await #expect(throws: PracticeRepositoryError.sessionNotFound) {
+                try await practice.nextRecordingAttemptNumber(sessionID: invalid)
+            }
+        }
+    }
+}
