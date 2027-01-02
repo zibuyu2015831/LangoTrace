@@ -64,3 +64,12 @@
 ## 剩余风险
 
 当前切片不携带原始文件附件和用户组织关系。未来扩展附件时必须新增 manifest 字段、大小上限、原子文件写入和恢复失败策略。
+
+## 2027-01-02 复核与修订
+
+用户已授权自主开发、分批 PR、独立检查和聚焦测试。复核起点为 338c2916。遵循规范 007、009 和导出备忘录的一致快照、稳定 ID、显式语言对迁移及附件延期边界。无 schema、协议版本或权限变更。
+
+- 已确认问题。阅读 ID 未拒绝 NUL。版本号可达到 Int.max，下一次正文编辑会溢出。语言检查晚于冲突过滤，错误文件能进入预览。导入统计依赖最后一次派生写入的 changesCount。仓库文件超出 lint 上限。导出前说明遗漏明文阅读正文和进度。
+- 先在 PortableReadingDocumentSnapshotTests 与 LocalExportServiceReadingTests 复现标识符、版本及语言问题。保留旧百分比和编辑前锚点，拒绝不完整锚点。将导入写入方法隔离到包内，按文档主行插入结果统计，使用预览与写事务共享的目标检查。用换机、冲突变化、派生数据和强制失败回滚做独立反例检查。
+- 在 ThreePlatformPresentationCopyTests.transferCopy 先覆盖八种语言下普通导出与含复习进度两套说明。同步规范和本地回归清单。剩余风险含真机文件选择、实际文字换行及大文件内存。
+- 分别用 swift test --package-path Packages/LangoTraceCore、LangoTraceData、LangoTraceUI 的对应包路径加 --jobs 2 --no-parallel --filter 和上述套件执行。检查 SwiftLint、CI 固定版本 SwiftFormat、scripts/check-docs.sh 和 git diff --check。完整验证走已有 PR 工作流，本机不跑 scripts/verify.sh。
