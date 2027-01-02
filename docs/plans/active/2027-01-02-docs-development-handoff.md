@@ -12,7 +12,7 @@
 
 ## 本次手动检查入口（2027-01-02，新加坡时间）
 
-远端 main 为 `3fdd4547`。9 个 PR 均未合并。**手工检查全部功能请用仓库内的 `worktrees/local-integration`**，分支为仅本地的 `verify/local-integration`。主工作树 `perf/portable-import-validation` 只包含下表的阅读与文件系列。表内为审查用代码或分支快照，后续纯文档提交不改变验证范围。
+远端 main 为 `3fdd4547`。10 个 PR 均未合并。**手工检查全部功能请用仓库内的 `worktrees/local-integration`**，分支为仅本地的 `verify/local-integration`。主工作树 `feat/transfer-cancellation` 只包含下表的阅读与文件系列。表内为审查用代码或分支快照，后续纯文档提交不改变验证范围。
 
 | PR | 审查快照 | 工作内容和验证范围 |
 | --- | --- | --- |
@@ -25,13 +25,18 @@
 | [#163](https://github.com/zibuyu2015831/LangoTrace/pull/163) → #162 | `c361ca25` | [文件上限](2027-01-02-refactor-bounded-file-export.md)将 32 MiB 预算传到数据层，明显超限提前拒绝。 |
 | [#164](https://github.com/zibuyu2015831/LangoTrace/pull/164) → #163 | `5528d150` | [文本与标识符](2027-01-02-bug-portable-text-integrity.md)拒绝内嵌空字符，防止截断与误删。Data 149 项通过，5 项跳过。 |
 | [#165](https://github.com/zibuyu2015831/LangoTrace/pull/165) → #164 | `22581c29` | [导入校验](2027-01-02-refactor-portable-import-validation.md)逐项编码并支持排序取消。Core 9 项、Data 66 项通过，另跳过 6 个按需样本。 |
+| [#166](https://github.com/zibuyu2015831/LangoTrace/pull/166) → #165 | `f884b05d` | [文件处理取消](2027-01-02-feature-transfer-cancellation.md)支持处理中取消、等待事务结果和重试。UI 35 项（含文案与窗口测试）和 Data 6 项通过。 |
 
-- 审查顺序为 #156 → #161，#158 独立，#159 → #160 → #162 → #163 → #164 → #165。#156、#158、#159 对应的 Build & Test 已通过。其余六项以功能分支为基底，采用本地聚焦验证。保留人工检查，合并前复核各层目标、差异、提交历史及最终面向 main 的 Build & Test。
+- 审查顺序为 #156 → #161，#158 独立，#159 → #160 → #162 → #163 → #164 → #165 → #166。#156、#158、#159 对应的 Build & Test 已通过。其余七项以功能分支为基底，采用本地聚焦验证。保留人工检查，合并前复核各层目标、差异、提交历史及最终面向 main 的 Build & Test。
 - `worktrees/prompt-preset-selector` 对应 #161，`worktrees/speech-log-sanitization` 对应 #158。原 App 日志分支已包含在 #158，诊断类别工作树和 main 同提交，无需另开 PR。
 
-### 最新组合启动与装配检查
+### 最新组合与验证范围
 
-本地集成代码快照 `f8ac9cd35f5bb023dfb73c194113448b43fd78eb` 包含以上九项。XcodeGen 后以 macOS arm64 Debug、两个并发任务、独立 bundle ID、关闭签名与覆盖率执行 `LangoTraceAppTests/AppEnvironmentBootstrapTests/testPortableTransferActionsShareCurrentDatabaseAndRespectConfirmedSpace`，1 项通过。与 main 相比的 47 个 Swift 文件通过 SwiftFormat，SwiftLint 输出 74 条警告，无错误。未运行全量验证。
+十项组合代码快照为 `a6d133269fae3d1487df373ad0693085fae2d950`。#166 增加了文件处理取消控件和八种语言反馈。本地核对了组合版本的文件交换目录、翻译和文档。用真实 GRDB 内存库测试了提交前取消时回滚、提交后取消仍返回成功。后续测试提交 `87d57ee0` 在 macOS 测试窗口触发导出、投递 Esc 并验证取消后入口恢复。iOS 侧只做语法解析。尚未在十项组合上重跑 App 启动、原生文件选择器和 VoiceOver。
+
+### 前九项的组合启动与装配检查
+
+本地集成代码快照 `f8ac9cd35f5bb023dfb73c194113448b43fd78eb` 覆盖 #156 至 #165 中上表列出的九项。XcodeGen 后以 macOS arm64 Debug、两个并发任务、独立 bundle ID、关闭签名与覆盖率执行 `LangoTraceAppTests/AppEnvironmentBootstrapTests/testPortableTransferActionsShareCurrentDatabaseAndRespectConfirmedSpace`，1 项通过。与 main 相比的 47 个 Swift 文件通过 SwiftFormat，SwiftLint 输出 74 条警告，无错误。未运行全量验证。
 
 在仓库内隔离 HOME 与 CFFIXED_USER_HOME，用 NSWorkspace 前台启动，按进程 ID 检查屏幕上的普通窗口。首次探测脚本轮询过早结束，改用定时轮询并换全新隔离目录重做。空库、模拟 v40 双空间升级、同库重启均出现可见窗口。三次 SQLite quick_check 通过，v41 索引和迁移记录存在。模拟方法是在新库中移除 v41 唯一新增的索引及迁移记录，写入两空间、当前空间、测试记录和简单入门偏好。升级和再启动都保留这些值，外键检查无异常。已清理临时应用与隔离库。真实历史库、签名沙盒、iPhone 和 iPad 启动、点击及真实文件面板仍需人工检查。
 
@@ -40,7 +45,6 @@
 本机 Debug 内存库，约 30 MiB 正文的长文预览从 466.67 ms 降到 64.73–66.59 ms，进程峰值从 240.2 MiB 降到 113.2–146.1 MiB。逆序 2 万短记录约 123 ms，耗时持平，峰值从 88.9 MiB 降到 68.4–69.6 MiB。仍会整包解码，未验证整条用户路径提升 100 倍。
 
 ### 早期组合验证记录
-
 
 恢复开发后，本地 `verify/local-integration` 的 `018987ceae9715cb3b3e2df72699172c2e7e6427` 同时包含 #156、#158、#159、#160 和 #161 的当时版本，未改 main。XcodeGen 后以 macOS arm64 Debug、独立 bundle ID 和关闭签名构建成功。在仓库内隔离 HOME 和 CFFIXED_USER_HOME，空库启动、模拟双空间 v40 库升级和同库再启动均按进程检测到屏幕上的普通窗口。三次 quick_check 通过，升级重启保留当前空间、测试记录和已选生成风格。模拟库从新建 v41 库移除唯一新增索引和对应迁移标识后填充测试数据。未验证真实历史库、签名沙盒、人工点击、iOS 启动或此后新增的[阅读导出优化](2027-01-02-refactor-portable-reading-cursor.md)。
 
