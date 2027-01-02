@@ -12,12 +12,14 @@
 
 ## 本次手动检查入口（2027-01-02，新加坡时间）
 
-远端 main 为 `3fdd4547`。20 个 PR 均未合并。**手工检查全部功能请用仓库内的 `worktrees/local-integration`**，分支为仅本地的 `verify/local-integration`。主工作树 `fix/recover-interrupted-recordings` 包含下表中从 #159 起的堆叠分支，不含 #156、#161 或 #158。表内为审查用代码或分支快照，后续纯文档提交不改变验证范围。
+远端 main 为 `3fdd4547`。22 个 PR 均未合并。**手工检查全部功能请用仓库内的 `worktrees/local-integration`**，分支为仅本地的 `verify/local-integration`。主工作树 `fix/recover-interrupted-recordings` 包含从 #159 到 #176 的阅读与数据分支链，不含生成风格链（#156、#161、#177、#178）和独立日志分支 #158。表内为审查用代码或分支快照，后续纯文档提交不改变验证范围。
 
 | PR | 审查快照 | 工作内容和验证范围 |
 | --- | --- | --- |
 | [#156](https://github.com/zibuyu2015831/LangoTrace/pull/156) → main | `1fd37827` | 按语言空间选择自然表达或简单入门。修复重复注入参数后 [CI 通过](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53237374119) |
 | [#161](https://github.com/zibuyu2015831/LangoTrace/pull/161) → #156 | `d7c1fc5e` | 保存失败保留上次选择、旧读取不能覆盖新选择、八种语言和辅助功能。UI 聚焦 38 项通过，堆叠分支未跑 CI |
+| [#177](https://github.com/zibuyu2015831/LangoTrace/pull/177) → #161 | `37272c15` | 增加「日常口语」「正式书面」，四种内置风格统一目录、预览和请求。AI 43 项、UI 38 项、macOS App 2 项通过。 |
+| [#178](https://github.com/zibuyu2015831/LangoTrace/pull/178) → #177 | `5ce4f767` | 拦截与取消沿用本次生成风格，拒绝写入未知 ID。UI 39 项、macOS App 3 项通过，与 #177 有重叠。 |
 | [#158](https://github.com/zibuyu2015831/LangoTrace/pull/158) → main | `f1c845bc` | 生成、分析与语音会话公开日志脱敏。[CI 通过](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53236953525)。旧日志未回溯处理 |
 | [#159](https://github.com/zibuyu2015831/LangoTrace/pull/159) → main | `b2a7aa8e` | 阅读资料、结构和续读位置换机迁移。聚焦通过 Core 8、Data 92（另跳过 3 个性能样本）、UI 21。[CI 通过](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53237026104) |
 | [#160](https://github.com/zibuyu2015831/LangoTrace/pull/160) → #159 | `58dc3d29` | v41 索引、复用写入语句与取消回滚。含基准 39 项通过，另复核 32 项，套件有重叠。堆叠分支未跑 CI |
@@ -37,10 +39,20 @@
 | [#175](https://github.com/zibuyu2015831/LangoTrace/pull/175) → #174 | `82fcc43e` | [媒体清理保护](2027-01-02-bug-media-cleanup-boundaries.md)保留原图，修复缩略图回退、异常筛选和容量计算。Data 72 项通过，与 #174 部分重叠。 |
 | [#176](https://github.com/zibuyu2015831/LangoTrace/pull/176) → #175 | `585dd8c6` | [中断录音恢复](2027-01-02-bug-recover-interrupted-recordings.md)在重新打开练习时恢复可验证的旧预约，保护暂存录音。Data 70 项、macOS App 3 项通过。 |
 
-- 审查顺序为 #156 → #161，#158 独立，#159 → #160 → #162 → #163 → #164 → #165 → #166 → #167 → #168 → #169 → #170 → #171 → #172 → #173 → #174 → #175 → #176。#156、#158、#159 对应的 Build & Test 已通过。其余十七项以功能分支为基底，采用本地聚焦验证。保留人工检查，合并前复核各层目标、差异、提交历史及最终面向 main 的 Build & Test。
-- `worktrees/prompt-preset-selector` 对应 #161，`worktrees/speech-log-sanitization` 对应 #158。原 App 日志分支已包含在 #158，诊断类别工作树和 main 同提交，无需另开 PR。
+- 审查顺序为 #156 → #161 → #177 → #178，#158 独立，#159 → #160 → #162 → #163 → #164 → #165 → #166 → #167 → #168 → #169 → #170 → #171 → #172 → #173 → #174 → #175 → #176。#156、#158、#159 对应的 Build & Test 已通过。其余十九项以功能分支为基底，采用本地聚焦验证。保留人工检查，合并前复核各层目标、差异、提交历史及最终面向 main 的 Build & Test。
+- `worktrees/prompt-preset-selector` 对应 #178，`worktrees/speech-log-sanitization` 对应 #158。原 App 日志分支已包含在 #158，诊断类别工作树和 main 同提交，无需另开 PR。
 
 ### 最新组合与验证范围
+
+二十二项组合代码快照 `ba2ad0b96467c6b922d398f39449e51bea3feaeb`。相对 main 改动的 96 个 Swift 文件通过 SwiftFormat，SwiftLint 104 条警告，无错误。XcodeGen 再生成无差异。用 iOS SDK 解析 #178 生产代码，未构建 iOS。已移除本次临时构建、启动检查工具和测试库。手动运行请在组合工作树打开 `LangoTrace.xcodeproj` 并选择 `LangoTrace-macOS`。日常检查只在本机运行聚焦测试，本轮未新增 CI。
+
+macOS arm64 Debug 使用独立应用标识、未签名。两项预览与非法风格测试和一项操作落库测试通过。测试包括超长拦截、取消、未选风格、分析、非法值和跨任务 ID。运行中换风格再取消的时序在 UI 包中验证。历史操作的风格不能反推。系统仍有 `com.apple.linkd.autoShortcut` 连接日志。隔离空库、模拟 v40 双空间升级、同库重启三次均出现 900 × 450 可见窗口。SQLite quick_check 正常，v41 索引与迁移标识存在，升级和重启均保留当前空间、两个空间、测试记录和「正式书面」偏好，外键检查无异常。没有用真实用户库，未测试签名沙盒、iOS 启动和真实模型。
+
+### #177 阶段记录
+
+二十一项组合代码快照 `968929fea560c8f08ae8556064b3bf0859f12a2a`。在 `1d6194166add9196f867a7890d277878dddb0dd5` 验证 macOS 请求预览、未登记风格拒绝、空库启动、模拟升级和重启，之后仅改测试和文档。92 个 Swift 文件格式通过，SwiftLint 103 条警告，无错误。AI 用模拟 HTTP 验证输出元数据和请求内容，另比对英文文档和实际渲染。UI 覆盖八种语言、选择、保存失败和预览。#178 另外覆盖早期拦截和取消。
+
+### #176 阶段记录
 
 二十项组合代码快照 `6c3e76762332d75995f1de8699bf3d89f8fc8866`。相对 main 改动的 86 个 Swift 文件通过 SwiftFormat，SwiftLint 有 100 条警告，无错误。用 iOS SDK 解析 #176 生产代码，未构建 iOS。录音恢复范围和异常场景见[专项审查](../../review/rounds/2027-01-02-recover-interrupted-recordings/README.md)。
 
@@ -122,7 +134,7 @@ macOS arm64 Debug 的独立标识、未签名构建成功。11 项应用测试�
 ## 剩余工作（按优先级）
 
 1. 确认上表的检查结果和依赖，保留人工 review 后再合并。最终候选版本在 iPhone、iPad 和 Mac 验证首次启动、已有库升级、退出重启、切换语言空间。按[本地工作流](../../testing/local-workflow-regression.md)检查换机文件选择、重复导入、语言不符、取消、续读定位与多窗口刷新。
-2. 选择生成风格后重启并切换空间，检查偏好隔离、失败重试、仅主动生成才发送请求。检查窄屏、键盘与 VoiceOver。使用测试凭证核对 Keychain 和故障日志脱敏。按[跟读排障手册](../../testing/practice-recording-troubleshooting.md)在真机验证授权、停止、回放、重录、音频中断和完成记录。在测试设备中断保存后重启，重开同一句确认有效预约可恢复且原完成证据未变。无预约文件不能自动认领。
+2. 在记录详情依次检查「自然表达」「简单入门」「日常口语」「正式书面」。切换空间、重启、保存失败后重试，核实偏好隔离、预览与请求一致、仅主动生成才发送请求。测试模型的实际语域与结构化输出，生成过程中更换风格再取消，确认原操作保留原风格。检查窄屏、键盘与 VoiceOver。使用测试凭证核对 Keychain 和故障日志脱敏。按[跟读排障手册](../../testing/practice-recording-troubleshooting.md)在真机验证授权、停止、回放、重录、音频中断和完成记录。在测试设备中断保存后重启，重开同一句确认有效预约可恢复且原完成证据未变。无预约文件不能自动认领。
 3. 真机文件库复测大文档和长列表，记录耗时、峰值内存、索引占用与升级成本。复测短记录分批读取与相同代码下整包读取的时间差，量化接近 32 MiB 的单项解码、旧编码转码和超长单段解析的取消延迟。继续排查其余表的空字符绑定风险，已截断的旧内容无法凭现存数据还原。
 4. 后续功能仍有附件打包、大文件低内存导入和可恢复备份，真实同步适配器与对象存储，自定义向量检索，自定义 Prompt 编辑、执行与交换，通用音频附件、拍摄、语音识别、发音评分和 OCR。发布前另需 StoreKit 买断与恢复购买、隐私标签、TestFlight 和 App Store 验证。
 
