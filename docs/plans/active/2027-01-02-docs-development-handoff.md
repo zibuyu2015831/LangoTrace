@@ -12,7 +12,7 @@
 
 ## 恢复开发后的增量
 
-保留下方已启动验证的 26 项组合，供手工检查。#183 的增量组合在另一个本地工作树 `worktrees/learning-scope`，分支 `verify/learning-scope`，仅本地。#184 的代码和聚焦测试在 `fix/memory-snapshot-boundaries`，#185 在 `fix/reading-library-space-scope`，#186 在 `fix/dictionary-lookup-space-scope`，#187 在 `fix/photo-attachment-space-scope`，#188 在 `fix/media-artifact-space-scope`，#189 在当前主工作树 `fix/reading-explanation-cache-space-scope`。远端开放 PR 共 33 个。组合工作树仍是 `worktrees/local-integration` 的 26 项版本。#183、#184、#185、#186、#187、#188 和 #189 采用本地单包聚焦验证。新增 PR 均以功能分支为基底，只做本机聚焦验证。
+保留下方已启动验证的 26 项组合，供手工检查。#183 的增量组合在另一个本地工作树 `worktrees/learning-scope`，分支 `verify/learning-scope`，仅本地。#184 的代码和聚焦测试在 `fix/memory-snapshot-boundaries`，#185 在 `fix/reading-library-space-scope`，#186 在 `fix/dictionary-lookup-space-scope`，#187 在 `fix/photo-attachment-space-scope`，#188 在 `fix/media-artifact-space-scope`，#189 在 `fix/reading-explanation-cache-space-scope`，#190 在当前主工作树 `fix/practice-session-space-scope`。远端开放 PR 共 34 个。组合工作树仍是 `worktrees/local-integration` 的 26 项版本。#183、#184、#185、#186、#187、#188、#189 和 #190 采用本地单包聚焦验证。新增 PR 均以功能分支为基底，只做本机聚焦验证。
 
 | PR | 代码快照 | 变更与验证 |
 | --- | --- | --- |
@@ -23,8 +23,9 @@
 | [#187](https://github.com/zibuyu2015831/LangoTrace/pull/187) → #186 | `346da099` | [照片附件空间边界](2027-01-02-bug-photo-attachment-space-scope.md)核对 entry、空间和原图归属，过滤失效读取，并阻止照片导入绕过仓储写入。Data 聚焦 16 项通过，SwiftFormat、SwiftLint、iOS SDK 语法解析和 `check-docs` 通过。未构建 App。 |
 | [#188](https://github.com/zibuyu2015831/LangoTrace/pull/188) → #187 | `e4668855` | [媒体派生资产空间边界](2027-01-02-bug-media-artifact-space-scope.md)过滤失效空间的 TTS 缓存命中、reservation、ready 标记、清理候选、批量失效和按 ID maintenance。Data 聚焦 38 项通过，SwiftFormat、SwiftLint、iOS SDK 语法解析和 `check-docs` 通过。未构建 App。 |
 | [#189](https://github.com/zibuyu2015831/LangoTrace/pull/189) → #188 | `2424566d` | [阅读解释缓存空间边界](2027-01-02-bug-reading-explanation-cache-space-scope.md)核对文档和有效空间，隐藏失效缓存并阻止绕过写入。Data 聚焦 37 项通过，SwiftFormat、SwiftLint、iOS SDK 语法解析和 `check-docs` 通过。未构建 App。 |
+| [#190](https://github.com/zibuyu2015831/LangoTrace/pull/190) → #189 | `c00b1225` | [练习会话空间边界](2027-01-02-bug-practice-session-space-scope.md)核对会话、录音准备、听写和回译作答的有效空间，隐藏已删除空间投影并保留条目删除后的会话快照。Data 聚焦 33 项通过，SwiftLint、iOS SDK 语法解析和 `check-docs` 通过。未构建 App。 |
 
-增量手检时在另一个窗口删除正在查看的语言空间，刷新后检查列表、已加入标记、练习候选及进度。旧材料对应的已保存卡片仍应可在有效空间查看。
+增量手检时在另一个窗口删除正在查看的语言空间，刷新后检查列表、已加入标记、练习候选、练习会话及进度。旧材料对应的已保存卡片仍应可在有效空间查看。
 
 ## 交接时的手动检查入口（26 项组合，2027-01-02，新加坡时间）
 
