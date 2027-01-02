@@ -9,6 +9,8 @@
 | 改动 | 选择的聚焦命令 |
 | --- | --- |
 | 生成和重新分析的迟到响应 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'lateLearning|savingGeneratedMaterial|replacingAnalysis|operationSummaries'`。覆盖取消顺序、重复回包、跨记录和窗口、当前材料被替换、空间被删除。 |
+| 学习材料内容和引用 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter LearningStorageIntegrityTests`。核对修改说明、候选归属、无效文本的回滚和前缀读取。 |
+| 生成与分析响应解析 | `swift test --package-path Packages/LangoTraceAI --jobs 2 --no-parallel --filter learningMaterialGenerationService`。模拟请求检查空字符、重复编号、缺失目标、合法空引用与字面转义。 |
 | 空间、索引与生成偏好隔离 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'SpaceStorageIntegrityTests|PromptPresetPreferenceRepositoryTests'`。核对异常后缀、空字符、软删除后的过期写入、偏好重选恢复。 |
 | 文件读写、目标空间、回滚和本地检索 | `swift test --package-path Packages/LangoTraceData --jobs 3 --filter 'LocalExportServiceTests|LocalExportServiceReadingTests|ExportByteLimitTests|PortableReadingCursorTests|LocalSearchTests'` |
 | 文本与标识符完整性 | `swift test --package-path Packages/LangoTraceData --jobs 2 --filter 'PortableTextIntegrityTests|CompanionBatchDepositTests.invalidSelection'`。粘贴或导入含 U+0000 的内容应失败并保留旧值。正常换行、组合字符、表情和字面反斜线加零应保留。 |
