@@ -12,7 +12,9 @@ enum LearningContentLoadState: Equatable, Sendable {
 enum PromptPresetSelectionState: Equatable, Sendable {
     case unavailable
     case loading
-    case ready(String?)
+    case ready
+    case saving
+    case loadFailed
     case failed
 }
 
@@ -80,6 +82,8 @@ final class LearningContentStore: ObservableObject {
     @Published private(set) var memoryItems: [MemoryItem] = []
     @Published private(set) var settingsCapabilities: [SettingsCapability] = []
     @Published private(set) var generationStates: [String: LearningMaterialGenerationState] = [:]
+    private var presetLoadToken: UUID?
+    private(set) var selectedLearningMaterialPromptPresetID: String?
     @Published private(set) var promptPresetSelectionState: PromptPresetSelectionState = .unavailable
     @Published private(set) var sentenceAudioPlaybackStates: [String: SentenceAudioPresentationState] = [:]
     /// The sentence currently being auto-played in a continuous reading sequence, or nil when
@@ -375,35 +379,33 @@ final class LearningContentStore: ObservableObject {
         return .idle
     }
 
-    var selectedLearningMaterialPromptPresetID: String? {
-        guard case let .ready(id) = promptPresetSelectionState else { return nil }
-        return id
-    }
-
     func loadPromptPresetPreference() async {
-        guard let promptPresetPreferenceRepository else {
-            promptPresetSelectionState = .unavailable
-            return
-        }
+        guard let promptPresetPreferenceRepository, !Task.isCancelled,
+              promptPresetSelectionState != .saving else { return }
+        let token = UUID()
+        presetLoadToken = token
         promptPresetSelectionState = .loading
         do {
             let preference = try await promptPresetPreferenceRepository.load(
                 spaceID: spaceID,
                 task: .learningMaterialGeneration
             )
-            guard !Task.isCancelled else { return }
-            promptPresetSelectionState = .ready(preference?.promptPresetID)
+            guard presetLoadToken == token else { return }
+            try Task.checkCancellation()
+            selectedLearningMaterialPromptPresetID = preference?.promptPresetID
+            promptPresetSelectionState = .ready
         } catch {
-            guard !Task.isCancelled else { return }
-            promptPresetSelectionState = .failed
+            guard presetLoadToken == token else { return }
+            promptPresetSelectionState = Task.isCancelled ? .ready : .loadFailed
         }
     }
 
     func selectLearningMaterialPromptPreset(id: String?) async {
-        guard let promptPresetPreferenceRepository else {
-            promptPresetSelectionState = .unavailable
-            return
-        }
+        guard let promptPresetPreferenceRepository, !Task.isCancelled,
+              promptPresetSelectionState != .saving else { return }
+        // A read that started before this choice must never replace it.
+        presetLoadToken = nil
+        promptPresetSelectionState = .saving
         do {
             if let id {
                 try await promptPresetPreferenceRepository.save(
@@ -420,10 +422,9 @@ final class LearningContentStore: ObservableObject {
                     task: .learningMaterialGeneration
                 )
             }
-            guard !Task.isCancelled else { return }
-            promptPresetSelectionState = .ready(id)
+            selectedLearningMaterialPromptPresetID = id
+            promptPresetSelectionState = .ready
         } catch {
-            guard !Task.isCancelled else { return }
             promptPresetSelectionState = .failed
         }
     }

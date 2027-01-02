@@ -6,6 +6,21 @@ import Testing
 
 @Suite("Three-platform presentation copy")
 struct ThreePlatformPresentationCopyTests {
+    @Test("Learning style options and recovery hints cover every supported language")
+    func presetCopy() throws {
+        let catalog = try StringCatalog.load(from: sourceFileURL(named: "Resources/Localizable.xcstrings"))
+        for suffix in [
+            "label", "natural.title", "natural.summary", "simple.title", "simple.summary",
+            "saveFailed", "loadFailed", "accessibilityLabel",
+        ] {
+            let key = "promptPreset.learningMaterial." + suffix
+            let values = catalog.strings[key]?.localizedValues ?? []
+            for locale in InterfaceLanguagePreference.supportedLanguageCodes {
+                #expect(values.contains { $0.locale == locale && !$0.value.isEmpty }, "\(key) [\(locale)]")
+            }
+        }
+    }
+
     @Test("Visible catalog copy avoids engineering-stage wording")
     func visibleCatalogCopyAvoidsEngineeringStageWording() throws {
         let catalog = try StringCatalog.load(from: sourceFileURL(named: "Resources/Localizable.xcstrings"))
