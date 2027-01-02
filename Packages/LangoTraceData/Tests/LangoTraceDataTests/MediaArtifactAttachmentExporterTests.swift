@@ -154,6 +154,44 @@ struct MediaArtifactAttachmentExporterTests {
         #expect(!FileManager.default.fileExists(atPath: attachmentURL.path))
     }
 
+    @Test("Rejects an export manifest larger than the configured limit")
+    func rejectsOversizedExportManifest() async throws {
+        let database = try AppDatabase.inMemory()
+        try await MediaArtifactTestFixtures.seedPrerequisites(in: database)
+        let root = temporaryAttachmentRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fileStore = try LocalMediaArtifactFileStore(rootDirectory: root)
+        let destination = root.appendingPathComponent("export", isDirectory: true)
+
+        await #expect(throws: MediaArtifactAttachmentExportError.manifestTooLarge) {
+            _ = try await MediaArtifactAttachmentExporter(
+                database: database,
+                fileStore: fileStore,
+                maxManifestBytes: 1
+            ).export(spaceID: "space-1", to: destination)
+        }
+        #expect(!FileManager.default.fileExists(atPath: destination.path))
+    }
+
+    @Test("Rejects a nonpositive export manifest limit")
+    func rejectsInvalidExportManifestLimit() async throws {
+        let database = try AppDatabase.inMemory()
+        try await MediaArtifactTestFixtures.seedPrerequisites(in: database)
+        let root = temporaryAttachmentRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fileStore = try LocalMediaArtifactFileStore(rootDirectory: root)
+        let destination = root.appendingPathComponent("export", isDirectory: true)
+
+        await #expect(throws: MediaArtifactAttachmentExportError.invalidManifestLimit) {
+            _ = try await MediaArtifactAttachmentExporter(
+                database: database,
+                fileStore: fileStore,
+                maxManifestBytes: 0
+            ).export(spaceID: "space-1", to: destination)
+        }
+        #expect(!FileManager.default.fileExists(atPath: destination.path))
+    }
+
     @Test("Refuses to overwrite an existing export destination")
     func refusesExistingDestination() async throws {
         let database = try AppDatabase.inMemory()
