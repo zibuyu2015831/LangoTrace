@@ -96,6 +96,14 @@ struct LocalExportServiceReadingTests {
         let data = try encoder.encode(package)
 
         let destination = try makeDatabase()
+        // Test both a new row and a row that would be skipped as already present.
+        for database in [destination, source] {
+            await #expect(throws: ImportError(reason: .languageMismatch)) {
+                try await GRDBLocalExportService(database: database).prepareImport(
+                    packageData: data, expectedSpaceID: "space-1"
+                )
+            }
+        }
         await #expect(throws: ImportError(reason: .languageMismatch)) {
             try await GRDBLocalExportService(database: destination).importPackage(packageData: data)
         }
@@ -105,18 +113,103 @@ struct LocalExportServiceReadingTests {
         #expect(count == 0)
     }
 
-    private func makeDatabase() throws -> AppDatabase {
-        let database = try AppDatabase.inMemory()
-        try database.databaseQueue.write { db in
-            try db.execute(
-                sql: """
-                INSERT INTO language_spaces
-                (id, native_language_code, target_language_code, level, display_name,
-                 display_name_normalized, created_at, updated_at)
-                VALUES ('space-1', 'zh-Hans', 'en', 'b1', 's', 's', 0, 0)
-                """
-            )
+    @Test("Migration restores derived rows and rechecks document collisions at confirmation",
+          arguments: [PortableTransferMode.deviceMigration, .migrationWithReviews])
+    func migrateReadingDocument(mode: PortableTransferMode) async throws {
+        let source = try makeDatabase()
+        try seedStory(in: source)
+        let sink = ChunkCollector()
+        _ = try await GRDBLocalExportService(database: source).writeExportPackage(
+            spaceID: "space-1", mode: mode, chunkSize: 31
+        ) { sink.append($0) }
+        let data = sink.values().reduce(into: Data()) { $0.append($1) }
+        let database = try makeDatabase(space: "other")
+        let service = GRDBLocalExportService(database: database)
+        let first = try await service.prepareImport(packageData: data, expectedSpaceID: "other", mode: mode)
+        let second = try await service.prepareImport(packageData: data, expectedSpaceID: "other", mode: mode)
+        #expect(first.preview.estimate?.importedReadingDocuments == 1)
+        #expect(try await first.confirm() == first.preview.estimate)
+        await #expect(throws: ImportError(reason: .previewChanged)) { try await second.confirm() }
+        let duplicate = try await service.prepareImport(packageData: data, expectedSpaceID: "other", mode: mode)
+        #expect(duplicate.preview.estimate?.skippedReadingDocuments == 1)
+        let restored = try await service.exportPackage(spaceID: "other")
+        #expect(restored.readingDocuments.map(\.spaceID) == ["other"])
+        let counts = try await database.databaseQueue.read { db in
+            try ["reading_structure_blocks", "reading_sentences", "reading_document_search_index"].map { table in
+                try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM \(table) WHERE space_id = 'other'")
+            }
         }
-        return database
+        #expect(counts == [2, 2, 1])
+    }
+
+    @Test("A failure indexing a reading document rolls back entries, memories and derived content")
+    func failedReadingImportRollsBack() async throws {
+        let source = try makeDatabase()
+        try seedStory(in: source)
+        try await LocalExportServiceTests().seedDeposit(in: source)
+        let data = try await GRDBLocalExportService(database: source).exportPackageData(spaceID: "space-1")
+        let database = try makeDatabase()
+        let service = GRDBLocalExportService(database: database)
+        let prepared = try await service.prepareImport(packageData: data, expectedSpaceID: "space-1")
+        try await database.databaseQueue.write { db in
+            try db.execute(sql: """
+            CREATE TRIGGER reject_index BEFORE INSERT ON reading_document_search_index
+            BEGIN SELECT RAISE(ABORT, 'test index failure'); END
+            """)
+        }
+        await #expect(throws: DatabaseError.self) { try await prepared.confirm() }
+        let after = try await service.exportPackage(spaceID: "space-1")
+        #expect(after.entries.isEmpty && after.memories.isEmpty && after.readingDocuments.isEmpty)
+        let count = try await database.databaseQueue.read { db in
+            try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM reading_structure_blocks")
+        }
+        #expect(count == 0)
+    }
+
+    @Test("Recheck same-space target after preview even without migration metadata")
+    func changedTarget() async throws {
+        let source = try makeDatabase()
+        try seedStory(in: source)
+        let data = try await GRDBLocalExportService(database: source).exportPackageData(spaceID: "space-1")
+        let database = try makeDatabase()
+        let service = GRDBLocalExportService(database: database)
+        let pending = try await service.prepareImport(packageData: data, expectedSpaceID: "space-1")
+        try await database.databaseQueue.write {
+            try $0.execute(sql: "UPDATE language_spaces SET target_language_code = 'ja'")
+        }
+        await #expect(throws: ImportError(reason: .languageMismatch)) { try await pending.confirm() }
+        #expect(try await service.exportPackage(spaceID: "space-1").readingDocuments.isEmpty)
+    }
+
+    @Test("A restored revision must stay editable and exportable after a body change")
+    func revisionLimit() async throws {
+        let database = try makeDatabase()
+        try seedStory(in: database)
+        try await database.databaseQueue.write { db in
+            try db.execute(sql: "UPDATE reading_documents SET content_revision = ?", arguments: [Int.max - 1])
+        }
+        let service = GRDBLocalExportService(database: database)
+        let package = try await service.exportPackage(spaceID: "space-1")
+        let snapshot = try #require(package.readingDocuments.first)
+        let repository = GRDBReadingLibraryRepository(database: database)
+        let original = try #require(try repository.documentContent(id: snapshot.id, spaceID: "space-1"))
+        let change = try ReadingDocumentUpdateInput(original: original, title: "Edited", body: "New text")
+        #expect(throws: ReadingDocumentUpdateError.conflict) { try repository.updateDocument(change) }
+        #expect(try await service.exportPackage(spaceID: "space-1") == package)
+    }
+
+    private func seedStory(in database: AppDatabase) throws {
+        _ = try GRDBReadingLibraryRepository(database: database).importInlineDocument(
+            ReadingInlineDocumentImportInput(
+                spaceID: "space-1", title: "Story", body: "First.\n\nSecond.", sourceFormat: .markdown,
+                adapterID: "markdown", adapterVersion: 1, targetLanguageCode: "en",
+                originalFilename: nil, originalFileExtension: nil, originalMimeType: nil,
+                originalUTI: nil, originalByteSize: nil
+            )
+        )
+    }
+
+    private func makeDatabase(space: String = "space-1") throws -> AppDatabase {
+        try LocalExportServiceTests().makeDatabase(space: space)
     }
 }

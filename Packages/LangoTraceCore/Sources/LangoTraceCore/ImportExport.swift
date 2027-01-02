@@ -128,7 +128,8 @@ public struct PortableReadingDocumentSnapshot: Codable, Equatable, Sendable {
     }
 
     public func validated() throws -> Self {
-        guard !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+        guard !id.utf8.contains(0), !spaceID.utf8.contains(0),
+              !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !spaceID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { throw PortableReadingDocumentSnapshotError.invalidIdentifier }
         guard !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -137,14 +138,20 @@ public struct PortableReadingDocumentSnapshot: Codable, Equatable, Sendable {
         guard ["pastedText", "plainText", "markdown"].contains(sourceFormat) else {
             throw PortableReadingDocumentSnapshotError.unsupportedSourceFormat
         }
-        guard contentRevision > 0, structureVersion > 0 else {
+        guard (1 ..< Int.max).contains(contentRevision), (1 ..< Int.max).contains(structureVersion) else {
             throw PortableReadingDocumentSnapshotError.invalidRevision
         }
         if let percent = readingProgressPercent, !(0 ... 100).contains(percent) {
             throw PortableReadingDocumentSnapshotError.invalidProgress
         }
-        let anchorValues = [lastReadBlockIndex, lastReadCharacterOffset, lastReadStructureVersion, lastReadContentRevision]
-        guard anchorValues.allSatisfy({ $0 == nil }) || anchorValues.allSatisfy({ $0 ?? -1 >= 0 }) else {
+        switch (lastReadBlockIndex, lastReadCharacterOffset, lastReadStructureVersion, lastReadContentRevision) {
+        case (nil, nil, nil, nil):
+            break // Older documents can carry only a percentage.
+        case let (block?, offset?, structure?, revision?):
+            guard readingProgressPercent != nil, block >= 0, offset >= 0,
+                  (1 ... structureVersion).contains(structure), (1 ... contentRevision).contains(revision)
+            else { throw PortableReadingDocumentSnapshotError.invalidProgress }
+        default:
             throw PortableReadingDocumentSnapshotError.invalidProgress
         }
         return self
@@ -223,7 +230,8 @@ public struct ExportManifest: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case formatVersion, schemaVersion, spaceID, entryCount, memoryCount, readingDocumentCount, payloadChecksum, languages
+        case formatVersion, schemaVersion, spaceID, entryCount, memoryCount, readingDocumentCount
+        case payloadChecksum, languages
     }
 
     public init(from decoder: Decoder) throws {
@@ -238,7 +246,6 @@ public struct ExportManifest: Codable, Equatable, Sendable {
         languages = try values.decodeIfPresent(TransferLanguages.self, forKey: .languages)
     }
 }
-
 
 /// A complete portable export package: manifest + private main-data
 /// snapshots. Secrets (Keychain), derived indexes (FTS/vector), diagnostic logs,
@@ -268,7 +275,9 @@ public struct PortableExportPackage: Codable, Equatable, Sendable {
         manifest = try values.decode(ExportManifest.self, forKey: .manifest)
         entries = try values.decode([PortableEntrySnapshot].self, forKey: .entries)
         memories = try values.decode([PortableMemorySnapshot].self, forKey: .memories)
-        readingDocuments = try values.decodeIfPresent([PortableReadingDocumentSnapshot].self, forKey: .readingDocuments) ?? []
+        readingDocuments = try values.decodeIfPresent(
+            [PortableReadingDocumentSnapshot].self, forKey: .readingDocuments
+        ) ?? []
     }
 }
 

@@ -53,12 +53,14 @@ public actor PreparedLocalImport {
 /// Preview and import both validate the package before any data is applied.
 public struct GRDBLocalExportService: @unchecked Sendable {
     private let databaseQueue: any DatabaseWriter
+    private let readingRepository: GRDBReadingLibraryRepository
     /// Informational DB schema version stamped into the manifest. Keep this
     /// tied to the migration head so export diagnostics cannot drift.
     public static let schemaVersion = AppDatabase.currentSchemaVersion
 
     public init(database: AppDatabase) {
         databaseQueue = database.databaseQueue
+        readingRepository = GRDBReadingLibraryRepository(database: database)
     }
 
     public func exportPackage(spaceID: String) async throws -> PortableExportPackage {
@@ -178,12 +180,16 @@ public struct GRDBLocalExportService: @unchecked Sendable {
             return PreparedLocalImport(preview: preview)
         }
         let selection = try await databaseQueue.read { db in
-            try Self.checkDestination(expectedSpaceID, for: package.manifest, in: db)
+            try Self.checkDestination(
+                expectedSpaceID, for: package.manifest, documents: package.readingDocuments, in: db
+            )
             return try ImportSelection(package, checking: db)
         }
         let estimate = selection.estimate
         preview.estimate = estimate
-        guard estimate.importedEntries > 0 || estimate.importedMemories > 0 || estimate.importedReadingDocuments > 0 else {
+        guard estimate.importedEntries > 0 || estimate.importedMemories > 0 ||
+            estimate.importedReadingDocuments > 0
+        else {
             return PreparedLocalImport(preview: preview)
         }
         return PreparedLocalImport(preview: preview) {
@@ -214,16 +220,10 @@ public struct GRDBLocalExportService: @unchecked Sendable {
         _ selection: ImportSelection, destination: String, expectedResult: ImportResult?
     ) async throws -> ImportResult {
         try await databaseQueue.write { db in
-            try Self.checkDestination(destination, for: selection.manifest, in: db)
-            try selection.recheckSkipped(in: db)
-            let destinationTarget = try Self.requireActiveSpace(destination, in: db)?.target
-            guard selection.readingDocuments.allSatisfy({ $0.targetLanguageCode == destinationTarget }) else {
-                throw ImportError(reason: .languageMismatch)
-            }
-            let readingRepository = GRDBReadingLibraryRepository(
-                databaseWriter: databaseQueue,
-                idGenerator: { "portable-\(UUID().uuidString)" }
+            try Self.checkDestination(
+                destination, for: selection.manifest, documents: selection.readingDocuments, in: db
             )
+            try selection.recheckSkipped(in: db)
             var importedEntries = 0
             if !selection.entries.isEmpty {
                 let statement = try db.makeStatement(sql: Self.insertEntrySQL)
@@ -246,8 +246,9 @@ public struct GRDBLocalExportService: @unchecked Sendable {
             if !selection.readingDocuments.isEmpty {
                 for document in selection.readingDocuments {
                     try Task.checkCancellation()
-                    try readingRepository.insertPortableDocument(document, into: destination, db: db)
-                    importedReadingDocuments += db.changesCount
+                    if try readingRepository.insertPortableDocument(document, into: destination, db: db) {
+                        importedReadingDocuments += 1
+                    }
                 }
             }
             try Task.checkCancellation()
@@ -376,19 +377,18 @@ private extension GRDBLocalExportService {
     }
 
     /// The v1 scan must match Swift String ordering, including decomposed Unicode IDs.
-    /// The output pass retains chronological order for both tables.
     static let readingDocumentExportSQL = """
-        SELECT id, space_id, title, body, source_format, target_language_code,
-               content_revision, structure_version, reading_progress_percent,
-               last_read_block_index, last_read_character_offset,
-               last_read_structure_version, last_read_content_revision,
-               read_completed_at, created_at, updated_at
-        FROM reading_documents
-        WHERE space_id = ? AND library_status = 'active'
-          AND body_storage_kind = 'inline' AND body IS NOT NULL
-          AND source_format IN ('pastedText', 'plainText', 'markdown')
-        ORDER BY id COLLATE swiftCompare ASC
-        """
+    SELECT id, space_id, title, body, source_format, target_language_code,
+           content_revision, structure_version, reading_progress_percent,
+           last_read_block_index, last_read_character_offset,
+           last_read_structure_version, last_read_content_revision,
+           read_completed_at, created_at, updated_at
+    FROM reading_documents
+    WHERE space_id = ? AND library_status = 'active'
+      AND body_storage_kind = 'inline' AND body IS NOT NULL
+      AND source_format IN ('pastedText', 'plainText', 'markdown')
+    ORDER BY id COLLATE swiftCompare ASC
+    """
 
     static func readingDocumentSnapshot(from row: Row) -> PortableReadingDocumentSnapshot {
         PortableReadingDocumentSnapshot(
@@ -461,9 +461,14 @@ private extension GRDBLocalExportService {
         return try validatedPackage(package, mode: mode)
     }
 
-    static func checkDestination(_ id: String, for manifest: ExportManifest, in db: Database) throws {
+    static func checkDestination(
+        _ id: String, for manifest: ExportManifest, documents: [PortableReadingDocumentSnapshot], in db: Database
+    ) throws {
         let languages = try requireActiveSpace(id, in: db)
         if let origin = manifest.languages, origin != languages { throw ImportError(reason: .languageMismatch) }
+        guard documents.allSatisfy({ $0.targetLanguageCode == languages?.target }) else {
+            throw ImportError(reason: .languageMismatch)
+        }
     }
 
     @discardableResult
