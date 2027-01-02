@@ -1,4 +1,5 @@
 import Darwin
+import Foundation
 
 /// GRDB binds and reads Swift strings as zero-terminated text. Do not let a
 /// successful write replace a user value with just its prefix. Never include
@@ -8,6 +9,14 @@ enum StorageTextError: Error, Equatable {
 }
 
 enum StorageText {
+    /// A visible ASCII prefix already proves the text is nonblank. Keep
+    /// Foundation's exact whitespace rules for all other prefixes.
+    static func hasContent(_ value: String) -> Bool {
+        guard let first = value.utf8.first else { return false }
+        if first >= 33, first <= 126 { return true }
+        return !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     static func isBindable(_ values: String?...) -> Bool {
         values.allSatisfy(isBindable)
     }
