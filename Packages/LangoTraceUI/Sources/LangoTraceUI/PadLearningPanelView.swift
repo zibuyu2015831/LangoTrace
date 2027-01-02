@@ -161,7 +161,9 @@ struct PadLearningPanelView: View {
             RequestPreviewCard(
                 entry: entry,
                 rendering: selectedRendering,
-                projection: aiRequestPreviewActions.projection(entry)
+                projection: aiRequestPreviewActions.projection(
+                    entry, presetID: contentStore.selectedLearningMaterialPromptPresetID
+                )
             )
             AIRequestLogListView()
         }

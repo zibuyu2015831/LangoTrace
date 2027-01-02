@@ -204,8 +204,15 @@ struct AppEnvironment {
 
         let previewStore = makeRequestPreviewStore(databaseFactory: databaseFactory)
         Task { await previewStore.refresh() }
-        let aiRequestPreviewActions = AIRequestPreviewActions { entry in
-            previewStore.projection(length: AIRequestLengthBucket(characterCount: entry.body.count))
+        let aiRequestPreviewActions = AIRequestPreviewActions { entry, presetID in
+            let id = presetID ?? LearningMaterialPromptRegistry.generationPromptID
+            guard let style = LearningMaterialGenerationStyle(rawValue: id),
+                  var projection = previewStore.projection(
+                      length: AIRequestLengthBucket(characterCount: entry.body.count)
+                  )
+            else { return nil }
+            projection.promptID = style.rawValue
+            return projection
         }
         let aiRequestLogActions = aiRequestLogRepository.map { repository in
             AIRequestLogActions { try await repository.recentAll(limit: 100) }
@@ -874,6 +881,10 @@ private func makeLearningMaterialGenerationActions(
 ) -> LearningMaterialGenerationActions {
     LearningMaterialGenerationActions(
         generateMaterial: { input, operationID, bucket in
+            let promptID = input.promptPresetID ?? LearningMaterialPromptRegistry.generationPromptID
+            guard LearningMaterialGenerationStyle(rawValue: promptID) != nil else {
+                return .failed(.invalidPromptPreset)
+            }
             do {
                 let database = try databaseFactory.database()
                 let learningRepository = GRDBLearningContentRepository(database: database)
@@ -884,7 +895,8 @@ private func makeLearningMaterialGenerationActions(
                         entryID: input.entryID,
                         kind: .generate,
                         bucket: bucket,
-                        createdAt: Date()
+                        createdAt: Date(),
+                        promptID: promptID
                     )
                 )
 
@@ -898,13 +910,14 @@ private func makeLearningMaterialGenerationActions(
                         entryID: input.entryID,
                         kind: .generate,
                         bucket: bucket,
+                        promptID: promptID,
                         repository: learningRepository
                     )
                     await aiRequestLogRecorder.recordLearningMaterial(
                         operationID: operationID,
                         endpoint: nil,
                         bucket: bucket,
-                        promptID: input.promptPresetID ?? LearningMaterialPromptRegistry.generationPromptID,
+                        promptID: promptID,
                         outcome: .failed(.providerNotConfigured)
                     )
                     return .failed(.providerNotConfigured)
@@ -954,7 +967,7 @@ private func makeLearningMaterialGenerationActions(
                     operationID: operationID,
                     endpoint: endpoint,
                     bucket: bucket,
-                    promptID: input.promptPresetID ?? LearningMaterialPromptRegistry.generationPromptID,
+                    promptID: promptID,
                     outcome: .success
                 )
                 return .generated(material)
@@ -966,13 +979,14 @@ private func makeLearningMaterialGenerationActions(
                     entryID: input.entryID,
                     kind: .generate,
                     bucket: bucket,
+                    promptID: promptID,
                     repository: GRDBLearningContentRepository(database: databaseFactory.database())
                 )
                 await aiRequestLogRecorder.recordLearningMaterial(
                     operationID: operationID,
                     endpoint: nil,
                     bucket: bucket,
-                    promptID: input.promptPresetID ?? LearningMaterialPromptRegistry.generationPromptID,
+                    promptID: promptID,
                     outcome: AIRequestLogRecorder.outcome(for: error.category)
                 )
                 return .failed(error.category)
@@ -988,13 +1002,14 @@ private func makeLearningMaterialGenerationActions(
                     entryID: input.entryID,
                     kind: .generate,
                     bucket: bucket,
+                    promptID: promptID,
                     repository: GRDBLearningContentRepository(database: databaseFactory.database())
                 )
                 await aiRequestLogRecorder.recordLearningMaterial(
                     operationID: operationID,
                     endpoint: nil,
                     bucket: bucket,
-                    promptID: input.promptPresetID ?? LearningMaterialPromptRegistry.generationPromptID,
+                    promptID: promptID,
                     outcome: .failed(AIRequestLogFailureBucket(category))
                 )
                 return .failed(category)
@@ -1006,13 +1021,14 @@ private func makeLearningMaterialGenerationActions(
                     entryID: input.entryID,
                     kind: .generate,
                     bucket: bucket,
+                    promptID: promptID,
                     repository: GRDBLearningContentRepository(database: databaseFactory.database())
                 )
                 await aiRequestLogRecorder.recordLearningMaterial(
                     operationID: operationID,
                     endpoint: nil,
                     bucket: bucket,
-                    promptID: input.promptPresetID ?? LearningMaterialPromptRegistry.generationPromptID,
+                    promptID: promptID,
                     outcome: .failed(.unknown)
                 )
                 return .failed(.unknown)

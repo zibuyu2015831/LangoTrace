@@ -51,8 +51,12 @@ struct PromptPresetSelectionTests {
         #expect(saved.promptPresetID == "builtin.learning_material.generate.v1")
     }
 
-    @Test("Failed writes preserve the confirmed style until the next successful choice")
-    func failedWriteKeepsConfirmedID() async throws {
+    @Test("Failed writes preserve the confirmed style until the next successful choice", arguments: [
+        "builtin.learning_material.generate_simple.v1",
+        "builtin.learning_material.generate_spoken.v1",
+        "builtin.learning_material.generate_formal.v1",
+    ])
+    func failedWriteKeepsConfirmedID(id: String) async throws {
         let requests = Mutex<[String?]>([])
         let preferences = TestPromptPresetPreferenceRepository()
         let actions = LearningMaterialGenerationActions(
@@ -67,17 +71,17 @@ struct PromptPresetSelectionTests {
             generationActions: actions, promptPresetPreferenceRepository: preferences
         )
         let entry = try store.createEntry(title: "Story", body: "This morning.", source: .typedText)
-        await store.selectLearningMaterialPromptPreset(id: "simple")
+        await store.selectLearningMaterialPromptPreset(id: id)
         await preferences.setFailure(true)
         await store.selectLearningMaterialPromptPreset(id: "natural")
         #expect(store.promptPresetSelectionState == .failed)
-        #expect(store.selectedLearningMaterialPromptPresetID == "simple")
+        #expect(store.selectedLearningMaterialPromptPresetID == id)
         #expect(requests.withLock { $0.isEmpty })
         await store.generateLearningMaterial(for: entry, languageSpace: LanguageSpacePreview(
             id: "en", name: "English", nativeLanguage: "zh-Hans", targetLanguage: "English",
             targetLanguageCode: "en", level: .b1
         ))
-        #expect(requests.withLock { $0 } == ["simple"])
+        #expect(requests.withLock { $0 } == [id])
         await preferences.setFailure(false)
         await store.selectLearningMaterialPromptPreset(id: nil)
         #expect(store.selectedLearningMaterialPromptPresetID == nil)

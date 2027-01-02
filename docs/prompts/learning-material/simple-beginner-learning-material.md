@@ -10,7 +10,7 @@ Prompt version：`1`
 
 调用模块：`Packages/LangoTraceAI/Sources/LangoTraceAI/LearningMaterialPromptRegistry.swift` 与 `PromptPresetRuntime.swift`。
 
-代码位置：`LearningMaterialPromptRegistry.generatePrompt(id:input:lengthBucket:)`。本文档保存该内置模式的英文 canonical prompt、中文审阅版本、输入变量和隐私边界。它复用 `learning_material.v1` 输出 schema，不改变解析器或持久化模型。
+代码位置：`LearningMaterialPromptRegistry.generatePrompt(style:input:lengthBucket:)`。本文档保存该内置模式的英文 canonical prompt、中文审阅版本、输入变量和隐私边界。它复用 `learning_material.v1` 输出 schema，不改变解析器或持久化模型。
 
 Schema version：`learning_material.v1`
 

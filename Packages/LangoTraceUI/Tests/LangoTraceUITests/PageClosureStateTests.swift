@@ -57,7 +57,11 @@ struct PageClosureStateTests {
         #expect(learningPanelSource.contains("entryLearningContent"))
         // E6: the preview card is fed the real "will-send" projection seam.
         #expect(learningPanelSource.contains("RequestPreviewCard("))
-        #expect(learningPanelSource.contains("projection: aiRequestPreviewActions.projection(entry)"))
+        let inspector = try String(contentsOf: sourceFileURL(named: "MacInspectorContent.swift"), encoding: .utf8)
+        for source in [learningPanelSource, inspector] {
+            #expect(source.contains("projection: aiRequestPreviewActions.projection("))
+            #expect(source.contains("presetID: contentStore.selectedLearningMaterialPromptPresetID"))
+        }
     }
 
     @Test("Pad learning panel keeps content away from trailing edge")
