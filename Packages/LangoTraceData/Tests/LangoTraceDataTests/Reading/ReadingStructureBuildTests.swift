@@ -6,6 +6,26 @@ import Testing
 
 @Suite("Reading structure build — DATA-08")
 struct ReadingStructureBuildTests {
+    @Test("Measure an entire long paragraph import including word count and search",
+          .enabled(if: ProcessInfo.processInfo.environment["LANGOTRACE_READING_BLOCK_SAMPLE"] == "1"))
+    func measureLongImport() throws {
+        let body = String(repeating: "reading ", count: 131_072)
+        var times: [Duration] = []
+        for _ in 0 ..< 4 {
+            let database = try seededDatabase()
+            let repository = GRDBReadingLibraryRepository(database: database)
+            let input = ReadingInlineDocumentImportInput.structureSample(
+                spaceID: "space-1", title: "Sample", body: body
+            )
+            let start = ContinuousClock.now
+            let doc = try repository.importInlineDocument(input)
+            times.append(start.duration(to: .now))
+            let stored = try repository.documentContent(id: doc.id, spaceID: doc.spaceID)
+            #expect(stored?.body == body)
+        }
+        print("READ_IMPORT bytes=\(body.utf8.count) median=\(times.dropFirst().sorted()[1])")
+    }
+
     @Test("Cancelling while inserting sentences rolls back the old structure and permits retry")
     func cancelledRebuild() async throws {
         let database = try seededDatabase()

@@ -17,3 +17,7 @@
 ## TDD 与验证
 
 先由 Core ReadingBlockStreamTests 度量旧版词数统计、Markdown 和切句路径，对照长单行与短行。补充固定旧输出和失败用例，验证同一渲染语义、UTF-16 位置、边界取消与写入失败。Data 复用 ReadingStructureBuildTests 的回滚、重试、复用语句与额外边界数据。使用 `swift test --package-path Packages/LangoTraceCore --jobs 2 --no-parallel --filter 'ReadingBlockStreamTests|ReadingMarkdownRenderingTests|ReadingTextSegmentationTests|ReadingWordCountTests'`，Data 使用 `ReadingStructureBuildTests|LocalExportServiceReadingTests|ReadingBlockCascadeTests`。性能测试默认关闭。独立复查原输出和取消时序，核对 SwiftFormat、SwiftLint、文档和本地组合。无 schema 或文件格式变化，专项检查写入本方案，最终主干保留 Build & Test。本分支不触发 CI。
+
+## 第一轮基准和对抗修订
+
+旧解析入口用测试适配层复现超长行在取消前已交付、取消后继续处理，合计七处失败。旧输出固定用例通过。1 MiB 单段计词约 91 ms，完整 Markdown 约 114 ms，切句约 2.5 ms。按段消费后完整内存库导入从约 215 降至 97 ms。新展示路径仍耗时约 64 ms，因为纯 ASCII 长段也做四遍规范匹配。对长 ASCII 且不含任何受支持的行内起始标记时跳过搜索，非 ASCII 保留规范等价查找。用旧解析器独立比对边界及合成样本后再收口。计词仍是写入侧主要成本，单独优化并验证。
