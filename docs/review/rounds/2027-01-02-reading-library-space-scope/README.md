@@ -3,7 +3,7 @@
 - 审查类型：专项审查
 - 日期：2027-01-02
 - 启动时间：2027-01-02
-- 代码快照：`63f5065a9edf4741fa9c4e32402d38f8ac03b7c7`
+- 代码快照：`d85d72f01d395e7639386588b2d5a9b82115b1c0`
 - 状态：Verified
 
 ## 1. 触发原因
@@ -20,7 +20,7 @@ GRDBReadingLibraryRepository、ActiveLanguageSpace、ReadingLibraryQuerySupport�
 
 ## 4. 结论摘要
 
-所有读取和写入在数据库连接内核对有效语言空间。文档操作共享 requireDocumentRow。异常空间直接返回空或 notFound，不创建阅读结构、搜索索引或生命周期事件。查询辅助函数从大文件移出以满足 SwiftLint 文件长度规则。
+所有读取和写入在数据库连接内核对有效语言空间。导入 item 和 complete batch 还核对 batch_id 与空间一致。文档操作共享 requireDocumentRow。异常空间直接返回空或 notFound，不创建阅读结构、搜索索引或生命周期事件。查询辅助函数从大文件移出以满足 SwiftLint 文件长度规则。
 
 ## 5. 对抗检查
 
