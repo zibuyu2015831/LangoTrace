@@ -443,9 +443,12 @@ private extension GRDBLocalExportService {
         guard (manifest.languages != nil) == (mode.isMigration) else {
             throw ImportError(reason: .malformed)
         }
-        let payload = LangoTraceExportFormat.payloadChecksum(
-            entries: package.entries, memories: package.memories, readingDocuments: package.readingDocuments
-        )
+        let payload: String
+        do {
+            payload = try PortableImportChecksum.compute(package)
+        } catch is EncodingError {
+            throw ImportError(reason: .malformed)
+        }
         let checksum = try manifest.languages?.migrationChecksum(
             spaceID: manifest.spaceID, payload: payload, includesReviewProgress: mode.includesReviewProgress
         ) ?? payload
@@ -479,7 +482,7 @@ private extension GRDBLocalExportService {
     }
 
     static func validIdentifier(_ id: String) -> Bool {
-        !id.utf8.contains(0) && !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        StorageText.isBindable(id) && !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     static func validatedPackage(

@@ -8,11 +8,11 @@
 
 ## 交接范围
 
-本文件记录本轮自主开发暂停时的真实工作面。它用于用户手动检查，不替代各功能方案、spec、ADR 或 CI 合并纪律。
+本文件按时间区分最新核对结果与此前的检查记录。它用于用户手动检查，不替代各功能方案、spec、ADR 或 CI 合并纪律。
 
 ## 本次手动检查入口（2027-01-02，新加坡时间）
 
-本次核对的主工作树快照为 `0fcfb55489a1c14d71a1db32b0460850fa787226`，分支 `perf/reading-block-cascade`，含 #159 和 #160。远端 main 快照 `3fdd4547`。以下五项均未合并。**当前主工作树不包含生成风格菜单或本轮日志修复**。不要在 main 或单一分支上按全部五项验收。
+远端 main 为 `3fdd4547`。9 个 PR 均未合并。**手工检查全部功能请用仓库内的 `worktrees/local-integration`**，分支为仅本地的 `verify/local-integration`。主工作树 `perf/portable-import-validation` 只包含下表的阅读与文件系列。表内为审查用代码或分支快照，后续纯文档提交不改变验证范围。
 
 | PR | 审查快照 | 工作内容和验证范围 |
 | --- | --- | --- |
@@ -20,34 +20,48 @@
 | [#161](https://github.com/zibuyu2015831/LangoTrace/pull/161) → #156 | `d7c1fc5e` | 保存失败保留上次选择、旧读取不能覆盖新选择、八种语言和辅助功能。UI 聚焦 38 项通过，堆叠分支未跑 CI |
 | [#158](https://github.com/zibuyu2015831/LangoTrace/pull/158) → main | `f1c845bc` | 生成、分析与语音会话公开日志脱敏。[CI 通过](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53236953525)。旧日志未回溯处理 |
 | [#159](https://github.com/zibuyu2015831/LangoTrace/pull/159) → main | `b2a7aa8e` | 阅读资料、结构和续读位置换机迁移。聚焦通过 Core 8、Data 92（另跳过 3 个性能样本）、UI 21。[CI 通过](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53237026104) |
-| [#160](https://github.com/zibuyu2015831/LangoTrace/pull/160) → #159 | `0fcfb554` | v41 索引、复用写入语句与取消回滚。含基准 39 项通过，另复核 32 项，套件有重叠。堆叠分支未跑 CI |
+| [#160](https://github.com/zibuyu2015831/LangoTrace/pull/160) → #159 | `58dc3d29` | v41 索引、复用写入语句与取消回滚。含基准 39 项通过，另复核 32 项，套件有重叠。堆叠分支未跑 CI |
+| [#162](https://github.com/zibuyu2015831/LangoTrace/pull/162) → #160 | `ee772650` | [阅读导出](2027-01-02-refactor-portable-reading-cursor.md)按需读取正文，逐块响应取消。 |
+| [#163](https://github.com/zibuyu2015831/LangoTrace/pull/163) → #162 | `c361ca25` | [文件上限](2027-01-02-refactor-bounded-file-export.md)将 32 MiB 预算传到数据层，明显超限提前拒绝。 |
+| [#164](https://github.com/zibuyu2015831/LangoTrace/pull/164) → #163 | `5528d150` | [文本与标识符](2027-01-02-bug-portable-text-integrity.md)拒绝内嵌空字符，防止截断与误删。Data 149 项通过，5 项跳过。 |
+| [#165](https://github.com/zibuyu2015831/LangoTrace/pull/165) → #164 | `22581c29` | [导入校验](2027-01-02-refactor-portable-import-validation.md)逐项编码并支持排序取消。Core 9 项、Data 66 项通过，另跳过 6 个按需样本。 |
 
+- 审查顺序为 #156 → #161，#158 独立，#159 → #160 → #162 → #163 → #164 → #165。#156、#158、#159 对应的 Build & Test 已通过。其余六项以功能分支为基底，采用本地聚焦验证。保留人工检查，合并前复核各层目标、差异、提交历史及最终面向 main 的 Build & Test。
 - `worktrees/prompt-preset-selector` 对应 #161，`worktrees/speech-log-sanitization` 对应 #158。原 App 日志分支已包含在 #158，诊断类别工作树和 main 同提交，无需另开 PR。
-- 先审 #156 再审 #161，先审 #159 再审 #160，#158 可独立审。基础 PR 合并后复核上层 PR 的目标、差异与提交历史，再核对最终面向 main 的 Build & Test。未直接合并或推送 main。
-- 用 git merge-tree 对 #158、#160、#161 三个快照两两预检，无文本冲突。合成的 #160 与 #161 本地化目录可解析并保留两边文案。下方补充五个 PR 的本地组合验证。
 
-### 组合验证补充
+### 最新组合启动与装配检查
 
-恢复开发后，本地 `verify/local-integration` 的 `018987ceae9715cb3b3e2df72699172c2e7e6427` 同时包含表内五项，未改 main。XcodeGen 后以 macOS arm64 Debug、独立 bundle ID 和关闭签名构建成功。在仓库内隔离 HOME 和 CFFIXED_USER_HOME，空库启动、模拟双空间 v40 库升级和同库再启动均按进程检测到屏幕上的普通窗口。三次 quick_check 通过，升级重启保留当前空间、测试记录和已选生成风格。模拟库从新建 v41 库移除唯一新增索引和对应迁移标识后填充测试数据。未验证真实历史库、签名沙盒、人工点击、iOS 启动或此后新增的[阅读导出优化](2027-01-02-refactor-portable-reading-cursor.md)。
+本地集成代码快照 `f8ac9cd35f5bb023dfb73c194113448b43fd78eb` 包含以上九项。XcodeGen 后以 macOS arm64 Debug、两个并发任务、独立 bundle ID、关闭签名与覆盖率执行 `LangoTraceAppTests/AppEnvironmentBootstrapTests/testPortableTransferActionsShareCurrentDatabaseAndRespectConfirmedSpace`，1 项通过。与 main 相比的 47 个 Swift 文件通过 SwiftFormat，SwiftLint 输出 74 条警告，无错误。未运行全量验证。
+
+在仓库内隔离 HOME 与 CFFIXED_USER_HOME，用 NSWorkspace 前台启动，按进程 ID 检查屏幕上的普通窗口。首次探测脚本轮询过早结束，改用定时轮询并换全新隔离目录重做。空库、模拟 v40 双空间升级、同库重启均出现可见窗口。三次 SQLite quick_check 通过，v41 索引和迁移记录存在。模拟方法是在新库中移除 v41 唯一新增的索引及迁移记录，写入两空间、当前空间、测试记录和简单入门偏好。升级和再启动都保留这些值，外键检查无异常。已清理临时应用与隔离库。真实历史库、签名沙盒、iPhone 和 iPad 启动、点击及真实文件面板仍需人工检查。
+
+### 性能复测
+
+本机 Debug 内存库，约 30 MiB 正文的长文预览从 466.67 ms 降到 64.73–66.59 ms，进程峰值从 240.2 MiB 降到 113.2–146.1 MiB。逆序 2 万短记录约 123 ms，耗时持平，峰值从 88.9 MiB 降到 68.4–69.6 MiB。仍会整包解码，未验证整条用户路径提升 100 倍。
+
+### 早期组合验证记录
+
+
+恢复开发后，本地 `verify/local-integration` 的 `018987ceae9715cb3b3e2df72699172c2e7e6427` 同时包含 #156、#158、#159、#160 和 #161 的当时版本，未改 main。XcodeGen 后以 macOS arm64 Debug、独立 bundle ID 和关闭签名构建成功。在仓库内隔离 HOME 和 CFFIXED_USER_HOME，空库启动、模拟双空间 v40 库升级和同库再启动均按进程检测到屏幕上的普通窗口。三次 quick_check 通过，升级重启保留当前空间、测试记录和已选生成风格。模拟库从新建 v41 库移除唯一新增索引和对应迁移标识后填充测试数据。未验证真实历史库、签名沙盒、人工点击、iOS 启动或此后新增的[阅读导出优化](2027-01-02-refactor-portable-reading-cursor.md)。
 
 ### 导出性能与文件上限复验
 
 [阅读导出 #162](https://github.com/zibuyu2015831/LangoTrace/pull/162) 基于 #160。[文件上限方案](2027-01-02-refactor-bounded-file-export.md) 基于 #162。组合工程 `8aeb588e38730c3fb1b95e228c6330154f11d651` 还包含这两组代码，macOS App 单项导出测试通过。空库启动、模拟双空间升级、重启和数据库检查复验通过。后台启动能检测到进程窗口，但窗口没有显示在当前屏幕上。用 NSWorkspace 前台启动同一测试应用和隔离库，外部进程查询确认启动完成、应用处于活动状态且 900 × 450 普通窗口在屏幕上。启动器自己持有的应用对象仍显示未完成，以独立进程查询和窗口列表交叉验证。未进行手工点击、真实文件面板或已签名沙盒验证。
 
-### 本地测试后续变更
+### #164 阶段记录
 
-[文件上限 #163](https://github.com/zibuyu2015831/LangoTrace/pull/163) 之后的 `fix/portable-text-integrity` 以 #163 为基础，增加[文本和标识符保护](2027-01-02-bug-portable-text-integrity.md)。本地 Data 验证通过，未重新构建 App。当前阅读系列审查顺序为 #159、#160、#162、#163、文本保护。上文工作树及 PR 数量只对应各自核对时间。手工验收时注意超限导出、文本含空字符、取消及失败重试。
+[文件上限 #163](https://github.com/zibuyu2015831/LangoTrace/pull/163) 之后的 `fix/portable-text-integrity` 以 #163 为基础，增加[文本和标识符保护](2027-01-02-bug-portable-text-integrity.md)。本地 Data 验证通过，未重新构建 App。当时阅读系列审查顺序为 #159、#160、#162、#163、文本保护。上文工作树及 PR 数量只对应各自核对时间。手工验收时注意超限导出、文本含空字符、取消及失败重试。
 
-### 启动和性能证据
+### #160 早期启动和性能证据
 
-- 在 #160 的索引提交 `463d9a92` 上，用隔离目录、临时应用 ID 和未签名 macOS Debug 构建验证空库启动、同库重启。两次均按进程检测到 900 × 450 窗口，v41 索引存在，SQLite quick_check 通过。未验证前台交互。此后还有写入语句复用与取消检查，最终组合版本、已有数据升级和签名环境仍需验收。
+- 在 #160 的索引提交 `463d9a92` 上，用隔离目录、临时应用 ID 和未签名 macOS Debug 构建验证空库启动、同库重启。两次均按进程检测到 900 × 450 窗口，v41 索引存在，SQLite quick_check 通过。未验证前台交互。此后还有写入语句复用与取消检查，后续组合与模拟升级见上文，真实历史库和签名环境仍需验收。
 - 本机 Debug 内存 SQLite，目标 400 段、其他空间 30000 句。清理中位数 501.26 → 0.973 ms，约 515 倍。完整编辑 563.79 → 27.88 ms，约 20 倍。未证明整体提速 100 倍。详见[阅读性能方案](2027-01-02-refactor-reading-block-cascade.md)与[迁移验证](2027-01-02-feature-portable-reading-documents.md)。
 
-### 剩余工作（按优先级）
+## 剩余工作（按优先级）
 
 1. 确认上表的检查结果和依赖，保留人工 review 后再合并。最终候选版本在 iPhone、iPad 和 Mac 验证首次启动、已有库升级、退出重启、切换语言空间。按[本地工作流](../../testing/local-workflow-regression.md)检查换机文件选择、重复导入、语言不符、取消、续读定位与多窗口刷新。
 2. 选择生成风格后重启并切换空间，检查偏好隔离、失败重试、仅主动生成才发送请求。检查窄屏、键盘与 VoiceOver。使用测试凭证核对 Keychain 和故障日志脱敏。
-3. 真机文件库复测大文档和长列表，记录耗时、峰值内存、索引占用与升级成本。接近 32 MiB 的导入和超长单段解析取消延迟仍需量化。
+3. 真机文件库复测大文档和长列表，记录耗时、峰值内存、索引占用与升级成本。接近 32 MiB 的整包解码和超长单段解析取消延迟仍需量化。继续排查其余表的空字符绑定风险，已截断的旧内容无法凭现存数据还原。
 4. 后续功能仍有附件打包、流式导入和可恢复备份，真实同步适配器与对象存储，自定义向量检索，自定义 Prompt 编辑、执行与交换，通用音频附件、拍摄、语音识别、发音评分和 OCR。发布前另需 StoreKit 买断与恢复购买、隐私标签、TestFlight 和 App Store 验证。
 
 ---

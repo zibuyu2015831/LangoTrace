@@ -352,9 +352,11 @@ public enum LangoTraceExportChecksumError: Error, Equatable, Sendable {
 ///
 /// The checksum format is intentionally identical to `payloadChecksum` below.
 /// It hashes the canonical JSON array of entries followed immediately by the
-/// canonical JSON array of memories, while keeping only one encoded snapshot in
-/// memory at a time.
+/// canonical JSON array of memories, then the reading documents array only
+/// when non-empty. Only one encoded snapshot is held at a time.
 public struct LangoTraceExportPayloadHasher: Sendable {
+    private static let comma = Data(",".utf8)
+    private let encoder: JSONEncoder
     private var hasher = SHA256()
     private var entryStarted = false
     private var memoryStarted = false
@@ -363,6 +365,9 @@ public struct LangoTraceExportPayloadHasher: Sendable {
     private var memoriesClosed = false
 
     public init() {
+        encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        encoder.dateEncodingStrategy = .secondsSince1970
         hasher.update(data: Data("[".utf8))
     }
 
@@ -406,14 +411,9 @@ public struct LangoTraceExportPayloadHasher: Sendable {
     }
 
     private mutating func appendCanonicalElement(_ value: some Encodable, wasStarted: Bool) throws -> Bool {
-        if wasStarted {
-            hasher.update(data: Data(",".utf8))
-        }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        encoder.dateEncodingStrategy = .secondsSince1970
-        let wrapped = try encoder.encode([value])
-        hasher.update(data: Data(wrapped.dropFirst().dropLast()))
+        let encoded = try encoder.encode(value)
+        if wasStarted { hasher.update(data: Self.comma) }
+        hasher.update(data: encoded)
         return true
     }
 }

@@ -92,3 +92,24 @@ extension ImportExportTests {
         #expect(throws: DecodingError.self) { try JSONDecoder().decode(TransferLanguages.self, from: json) }
     }
 }
+
+extension ImportExportTests {
+    @Test("Copied incremental writers preserve independent histories and canonical escaping")
+    func independentPayloads() throws {
+        let date = Date(timeIntervalSince1970: -1234.125)
+        let first = PortableEntrySnapshot(
+            id: "a", spaceID: "s", title: "Line / \"one\"", body: "日\n\t\u{2028}🌃",
+            source: "typedText", scene: "e\u{301}", createdAt: date, updatedAt: date
+        )
+        var second = first
+        second.id = "b"
+        second.body = "🌏\r\n\\"
+        var original = LangoTraceExportPayloadHasher()
+        try original.appendEntry(first)
+        var copy = original
+        try copy.appendEntry(second)
+        #expect(original.finalize() == LangoTraceExportFormat.payloadChecksum(entries: [first], memories: []))
+        #expect(copy.finalize() == LangoTraceExportFormat.payloadChecksum(entries: [first, second], memories: []))
+        #expect(copy.finalize() == copy.finalize())
+    }
+}
