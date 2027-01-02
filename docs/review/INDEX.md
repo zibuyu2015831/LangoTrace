@@ -4,7 +4,7 @@
 
 ## 最新状态摘要
 
-- 最近审查轮次：`2027-01-02-welcome-session-refresh`。
+- 最近审查轮次：`2027-01-02-attachment-export-ownership`。
 - 最近完成时间：2027-01-02。
 - 待用户澄清的问题数：0。
 - 延后项：1。
@@ -13,6 +13,7 @@
 
 | 轮次 ID | 类型 | 启动时间 | 完成时间 | 状态 | 当前事实源 | 后续覆盖记录 | 可作为依据 | 链接 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `2027-01-02-attachment-export-ownership` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、媒体实现地图 | none | Yes | [README](rounds/2027-01-02-attachment-export-ownership/README.md) |
 | `2027-01-02-welcome-session-refresh` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 002、系统地图 | none | Yes | [README](rounds/2027-01-02-welcome-session-refresh/README.md) |
 | `2027-01-02-attachment-package-staging-import` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 入口、规范 007、系统地图、媒体实现地图、回归手册、导出备忘录 | none | Yes | [README](rounds/2027-01-02-attachment-package-staging-import/README.md) |
 | `2027-01-02-attachment-export-streaming-manifest` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、系统地图、媒体实现地图、本地回归手册、导出 deferred 备忘录 | none | Yes | [README](rounds/2027-01-02-attachment-export-streaming-manifest/README.md) |

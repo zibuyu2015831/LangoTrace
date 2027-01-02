@@ -72,7 +72,7 @@
 - 附件包校验支持调用方提供可选单文件字节数上限，在读取附件内容前拒绝 manifest 声明的超限文件。默认不限制单文件大小。
 - 附件包校验在 JSON 解码前限制 manifest 默认不超过 1 MiB，并以受控块读取，超过上限时拒绝。该限制不替代未来导入流程的单文件、总大小和磁盘空间预检。
 - `MediaArtifactAttachmentPackageValidator` 提供恢复前的只读附件目录校验。它拒绝未知 manifest 版本、空间不匹配、重复 artifact、绝对路径、`..`、NUL、越界符号链接、非普通文件、字节数不一致和 SHA-256 不一致。校验过程不写数据库、不移动文件、不覆盖文件，并在每个文件之间检查取消。
-- `MediaArtifactAttachmentExporter` 提供当前有效语言空间的附件导出基础能力。它只选择 ready 且未失效的 `entryPhotoOriginal`、`shadowingRecording` 和 `dictationRecording`，其中照片必须有 ready 的 `entry_photo_attachments` 引用，录音必须有 `practice_recording_artifacts` 引用。缩略图、TTS、pending、失效和其他派生资产均排除。文件以 artifact ID 和受控扩展名写入 `attachments/`，通过 `.partial` 文件、实际字节数复核和 SHA-256 生成 `attachments-manifest.json`。当前服务是可检查的目录导出基础，不包含 ZIP、加密、导入或恢复覆盖。
+- `MediaArtifactAttachmentExporter` 提供当前有效语言空间的附件导出基础能力。它只选择 ready 且未失效的 `entryPhotoOriginal`、`shadowingRecording` 和 `dictationRecording`，其中照片必须有同空间有效记录及归属一致的 ready 附件引用。录音须关联同空间有效记录、未删除会话及对应尝试的就绪录音，排除已失效录音。缩略图、TTS、pending、失效和其他派生资产均排除。文件以 artifact ID 和受控扩展名写入 `attachments/`，按目录描述符逐层拒绝符号链接，边复制边按库中声明的大小和 SHA-256 校验，成功后生成 `attachments-manifest.json`。当前服务是可检查的目录导出基础，不包含 ZIP、加密、导入或恢复覆盖。
 - 导出与暂存均要求目标父目录已经存在。两者在同级私有目录内写入，完成后用 `renamex_np` 和 `RENAME_EXCL` 排他发布。即使预检时目标尚不存在，发布也不会覆盖其他写入者。异常和取消时只尝试清理本次工作目录。
 - `MediaArtifactAttachmentPackageStager` 要求预期空间 ID 与清单匹配。调用方指定源包外的私有暂存位置。清单与附件按目录描述符打开并检查文件类型。仅处理 `attachments/` 下清单列出的直接子文件。每次至多读取 1 MiB，达到声明大小后再探测一字节，边复制边核对 SHA-256。暂存清单重新编码已知字段并受同一清单上限约束。成功目录排除系统备份，由调用方负责删除。暂存无法证明内容来源、空间仍有效或媒体可解码。
 - 附件导出器默认限制编码后的 manifest 不超过 1 MiB，调用方可以传入更小或更大的正整数上限。超限和非法上限都会在目标目录完成前失败，既有附件复制结果会随目录回滚。
