@@ -576,7 +576,7 @@ extension AppEnvironmentBootstrapTests {
         }
     }
 
-    func testCancelledTaskDoesNotStartLearningCommit() async {
+    func testCancelledTaskDoesNotStartLearningCommit() async throws {
         let task = Task {
             withUnsafeCurrentTask { $0?.cancel() }
             XCTAssertThrowsError(try persistLearningResult {
@@ -586,6 +586,6 @@ extension AppEnvironmentBootstrapTests {
                 XCTAssertEqual((error as? LearningMaterialGenerationServiceError)?.category, .cancelled)
             }
         }
-        await task.value
+        try await task.value
     }
 }
