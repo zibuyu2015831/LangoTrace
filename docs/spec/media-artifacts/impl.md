@@ -63,7 +63,7 @@
 - 照片附件仓储的写入、读取、路径查找和缩略图更新均要求 entry 与有效 language space 一致。`PhotoImportPipeline` 在 staging 前及 metadata 写事务内复核同一归属，避免跨空间或已删除空间产生或暴露照片附件。
 - `PhotoDisplayActions`：SwiftUI `@Environment` key（`\.photoDisplayActions`），封装 `loadPhotoData(entryID:) async -> Data?`；`AppEnvironment` 在启动时通过 `GRDBEntryPhotoAttachmentRepository` + `LocalMediaArtifactFileStore` 装配真实实现；App 根视图通过 `.environment(\.photoDisplayActions, ...)` 注入；UI 层不直接持有文件路径。
 - TTS artifact reservation、ready lookup、清理和批量失效均要求 language space 处于有效状态。已删除空间的 TTS 缓存不再命中，也不会被新的 reservation、清理候选或批量失效操作触碰；练习录音的会话与空间验证保持不变。
-- 全局 staging 清理通过 `pendingPracticeRecordingIDs()` 只保留有效 language space 中仍为 pending 且未失效的练习录音。已删除空间的 pending 预约不会继续保护无主 staging 文件。
+- 全局 staging 清理通过 `pendingPracticeRecordingIDs()` 只保留有效 language space 中、所属练习会话未软删除、仍为 pending 且未失效的练习录音。已删除空间或已删除会话的 pending 预约不会继续保护无主 staging 文件。
 - 照片主资产和派生资产均默认 `local-only`、`excluded from system backup`、`excluded by default from export`，不进入普通 LRU 清理，不进入同步。
 
 ### 跟读录音中断恢复

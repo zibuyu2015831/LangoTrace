@@ -7,7 +7,7 @@
 
 ## 1. 触发原因
 
-全局 staging 清理通过 `pendingPracticeRecordingIDs()` 保留所有 pending 练习录音。已删除语言空间的预约仍会保护对应的 staging 文件，造成无法回收的孤立文件。
+全局 staging 清理通过 `pendingPracticeRecordingIDs()` 保留所有 pending 练习录音。已删除语言空间或已软删除练习会话的预约仍会保护对应的 staging 文件，造成无法回收的孤立文件。
 
 ## 2. 审查范围
 
@@ -15,11 +15,11 @@ pending 练习录音 ID 查询，以及它对全局媒体 staging 清理保护�
 
 ## 3. 结论摘要
 
-pending ID 查询 JOIN `language_spaces` 并要求 `deleted_at IS NULL`，同时保留未失效的 pending 录音。已删除空间的预约不再阻止全局 staging 清理，底层数据库历史行仍由录音维护流程处理。
+pending ID 查询 JOIN `practice_sessions` 和 `language_spaces`，要求会话未软删除、空间未删除，同时保留未失效的 pending 录音。已删除空间或已软删除会话的预约不再阻止全局 staging 清理，底层数据库历史行仍由录音维护流程处理。
 
 ## 4. 对抗检查
 
-先增加已删除空间 pending 录音的回归用例。原实现仍返回该录音 ID，修复后媒体仓储和本地媒体 facade 相关 33 项测试全部通过。
+先增加已删除空间和已软删除会话 pending 录音的回归用例。原实现仍返回这些录音 ID，修复后媒体仓储和本地媒体 facade 相关 34 项测试全部通过。
 
 ## 5. 验证
 
