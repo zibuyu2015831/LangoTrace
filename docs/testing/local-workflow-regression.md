@@ -15,6 +15,7 @@
 | 重新分析的索引与迁移 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter LearningAnalysisIndexTests`。覆盖新库、v41 升级、缺表、回滚重试、外键和执行步数。单独测量时在命令前加 `LANGOTRACE_ANALYSIS_BENCHMARK=1`。分别记录 3,000 与 12,000 份材料的内存库升级时间、占用增量与仓储写入中位数。 |
 | 生成与分析响应解析 | `swift test --package-path Packages/LangoTraceAI --jobs 2 --no-parallel --filter learningMaterialGenerationService`。模拟请求检查空字符、重复编号、缺失目标、合法空引用与字面转义。 |
 | 空间、索引与生成偏好隔离 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'SpaceStorageIntegrityTests|PromptPresetPreferenceRepositoryTests'`。核对异常后缀、空字符、软删除后的过期写入、偏好重选恢复。 |
+| 附件导出基础 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'MediaArtifactAttachmentExporterTests|LocalMediaArtifactFileStoreTests'`。检查当前空间筛选、照片原图和练习录音包含关系、缩略图 / TTS 排除、manifest SHA-256、缺失文件失败和失败回滚。当前只验证目录导出，不代表 ZIP、加密、导入或三端授权流程。 |
 | 文件读写、目标空间、回滚和本地检索 | `swift test --package-path Packages/LangoTraceData --jobs 3 --filter 'LocalExportServiceTests|LocalExportServiceReadingTests|ExportByteLimitTests|PortableReadingCursorTests|LocalSearchTests'` |
 | 文本与标识符完整性 | `swift test --package-path Packages/LangoTraceData --jobs 2 --filter 'PortableTextIntegrityTests|CompanionBatchDepositTests.invalidSelection'`。粘贴或导入含 U+0000 的内容应失败并保留旧值。正常换行、组合字符、表情和字面反斜线加零应保留。 |
 | 导入占用查询与绑定 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter ImportPartitionTests`。检查空表、其他空间和软删除、批次重绑、冲突变化与判空。按需设置 `LANGOTRACE_SHORT_PHASES=1` 并改用 `PortableImportValidationTests.measureShortPhases` 测量分批准备。 |
