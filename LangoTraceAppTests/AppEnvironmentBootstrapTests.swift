@@ -562,3 +562,30 @@ private actor CompanionMutationGateProbe {
         enteredContinuation = nil
     }
 }
+
+extension AppEnvironmentBootstrapTests {
+    func testLearningCommitDistinguishesCancellationFromStaleInputs() {
+        let cases: [(LearningContentRepositoryError, LearningMaterialGenerationFailureCategory)] = [
+            (.operationCancelled, .cancelled), (.staleOperation, .persistenceFailed),
+            (.entryNotFound, .persistenceFailed),
+        ]
+        for (failure, category) in cases {
+            XCTAssertThrowsError(try persistLearningResult { throw failure }) { error in
+                XCTAssertEqual((error as? LearningMaterialGenerationServiceError)?.category, category)
+            }
+        }
+    }
+
+    func testCancelledTaskDoesNotStartLearningCommit() async {
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            XCTAssertThrowsError(try persistLearningResult {
+                XCTFail("A cancelled task must not start the write")
+                throw LearningContentRepositoryError.staleOperation
+            }) { error in
+                XCTAssertEqual((error as? LearningMaterialGenerationServiceError)?.category, .cancelled)
+            }
+        }
+        await task.value
+    }
+}
