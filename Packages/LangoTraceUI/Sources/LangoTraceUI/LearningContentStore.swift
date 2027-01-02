@@ -434,24 +434,24 @@ final class LearningContentStore: ObservableObject {
         languageSpace: LanguageSpacePreview,
         promptPresetID: String? = nil
     ) async {
-        guard entry.spaceID == spaceID else {
-            return
-        }
+        guard entry.spaceID == spaceID else { return }
+        let presetID = promptPresetID ?? selectedLearningMaterialPromptPresetID
+        let prompt = LearningMaterialOperationPrompt.generation(presetID: presetID)
         guard generationState(for: entry).canStartGeneration else {
             // Keep the in-flight display state untouched; only record the blocked trigger for diagnostics.
-            await recordBlockedOperation(for: entry.id, kind: .generate, category: .operationInProgress, bucket: .short)
+            await recordBlockedOperation(for: entry.id, prompt: prompt, category: .operationInProgress, bucket: .short)
             return
         }
         let sourceText = entry.body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !sourceText.isEmpty else {
             generationStates[entry.id] = .blocked(.contentEmpty)
-            await recordBlockedOperation(for: entry.id, kind: .generate, category: .contentEmpty, bucket: .short)
+            await recordBlockedOperation(for: entry.id, prompt: prompt, category: .contentEmpty, bucket: .short)
             return
         }
         let lengthBucket = LearningMaterialLengthEstimator.bucket(for: sourceText)
         guard lengthBucket != .tooLong else {
             generationStates[entry.id] = .blocked(.contentTooLong)
-            await recordBlockedOperation(for: entry.id, kind: .generate, category: .contentTooLong, bucket: lengthBucket)
+            await recordBlockedOperation(for: entry.id, prompt: prompt, category: .contentTooLong, bucket: lengthBucket)
             return
         }
 
@@ -465,7 +465,7 @@ final class LearningContentStore: ObservableObject {
             targetLanguageCode: languageSpace.targetLanguageCode,
             proficiencyLevelCode: languageSpace.level.rawValue.lowercased(),
             promptMode: .automaticLearningMaterial,
-            promptPresetID: promptPresetID ?? selectedLearningMaterialPromptPresetID
+            promptPresetID: presetID
         )
 
         let task = Task {
@@ -474,7 +474,7 @@ final class LearningContentStore: ObservableObject {
         runningOperationsByEntryID[entry.id] = RunningLearningMaterialOperation(
             operationID: operationID,
             materialID: nil,
-            kind: .generate,
+            prompt: prompt,
             bucket: lengthBucket,
             task: task
         )
@@ -541,19 +541,23 @@ final class LearningContentStore: ObservableObject {
         }
         guard generationState(for: entry).canStartGeneration else {
             // Keep the in-flight display state untouched; only record the blocked trigger for diagnostics.
-            await recordBlockedOperation(for: entry.id, kind: .analyze, category: .operationInProgress, bucket: .short)
+            await recordBlockedOperation(
+                for: entry.id, prompt: .analysis, category: .operationInProgress, bucket: .short
+            )
             return
         }
         let learningText = rendering.targetText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !learningText.isEmpty else {
             generationStates[entry.id] = .blocked(.contentEmpty)
-            await recordBlockedOperation(for: entry.id, kind: .analyze, category: .contentEmpty, bucket: .short)
+            await recordBlockedOperation(for: entry.id, prompt: .analysis, category: .contentEmpty, bucket: .short)
             return
         }
         let lengthBucket = LearningMaterialLengthEstimator.bucket(for: learningText)
         guard lengthBucket != .tooLong else {
             generationStates[entry.id] = .blocked(.contentTooLong)
-            await recordBlockedOperation(for: entry.id, kind: .analyze, category: .contentTooLong, bucket: lengthBucket)
+            await recordBlockedOperation(
+                for: entry.id, prompt: .analysis, category: .contentTooLong, bucket: lengthBucket
+            )
             return
         }
         let operationID = generationActions.operationIDGenerator()
@@ -570,7 +574,7 @@ final class LearningContentStore: ObservableObject {
         runningOperationsByEntryID[entry.id] = RunningLearningMaterialOperation(
             operationID: operationID,
             materialID: rendering.id,
-            kind: .analyze,
+            prompt: .analysis,
             bucket: lengthBucket,
             task: task
         )
@@ -613,7 +617,7 @@ final class LearningContentStore: ObservableObject {
             running.operationID,
             entry.id,
             running.materialID,
-            running.kind,
+            running.prompt,
             running.bucket
         )
     }
@@ -704,14 +708,14 @@ final class LearningContentStore: ObservableObject {
 
     private func recordBlockedOperation(
         for entryID: String,
-        kind: LearningMaterialOperationKind,
+        prompt: LearningMaterialOperationPrompt,
         category: LearningMaterialGenerationFailureCategory,
         bucket: LearningMaterialEstimatedTokenBucket
     ) async {
         await generationActions.recordBlockedOperation(
             generationActions.operationIDGenerator(),
             entryID,
-            kind,
+            prompt,
             category,
             bucket
         )
@@ -964,7 +968,7 @@ private struct SentenceSequenceContext {
 private struct RunningLearningMaterialOperation {
     var operationID: DiagnosticOperationID
     var materialID: String?
-    var kind: LearningMaterialOperationKind
+    var prompt: LearningMaterialOperationPrompt
     var bucket: LearningMaterialEstimatedTokenBucket
     var task: Task<LearningMaterialGenerationActionResult, Never>
 }

@@ -873,6 +873,19 @@ private func recordBootstrapComponentFailure(
     }
 }
 
+private extension LearningMaterialOperationPrompt {
+    var registeredID: String? {
+        switch self {
+        case let .generation(presetID):
+            LearningMaterialGenerationStyle(
+                rawValue: presetID ?? LearningMaterialPromptRegistry.generationPromptID
+            )?.rawValue
+        case .analysis:
+            LearningMaterialPromptRegistry.analysisPromptID
+        }
+    }
+}
+
 // swiftlint:disable:next function_body_length
 private func makeLearningMaterialGenerationActions(
     databaseFactory: SharedAppDatabaseFactory,
@@ -881,8 +894,8 @@ private func makeLearningMaterialGenerationActions(
 ) -> LearningMaterialGenerationActions {
     LearningMaterialGenerationActions(
         generateMaterial: { input, operationID, bucket in
-            let promptID = input.promptPresetID ?? LearningMaterialPromptRegistry.generationPromptID
-            guard LearningMaterialGenerationStyle(rawValue: promptID) != nil else {
+            let prompt = LearningMaterialOperationPrompt.generation(presetID: input.promptPresetID)
+            guard let promptID = prompt.registeredID else {
                 return .failed(.invalidPromptPreset)
             }
             do {
@@ -1197,39 +1210,37 @@ private func makeLearningMaterialGenerationActions(
                 return .failed(.unknown)
             }
         },
-        recordBlockedOperation: { operationID, entryID, kind, category, bucket in
+        recordBlockedOperation: { operationID, entryID, prompt, category, bucket in
+            guard let promptID = prompt.registeredID else { return }
             do {
                 try GRDBLearningContentRepository(database: databaseFactory.database()).recordOperation(
                     .failed(
                         operationID: operationID,
                         entryID: entryID,
-                        kind: kind,
+                        kind: prompt.kind,
                         failureCategory: category,
                         bucket: bucket,
                         createdAt: Date(),
                         completedAt: Date(),
-                        promptID: kind == .analyze
-                            ? LearningMaterialPromptRegistry.analysisPromptID
-                            : LearningMaterialPromptRegistry.generationPromptID,
+                        promptID: promptID,
                         promptVersion: LearningMaterialPromptRegistry.promptVersion
                     )
                 )
             } catch {}
         },
-        cancelOperation: { operationID, entryID, materialID, kind, bucket in
+        cancelOperation: { operationID, entryID, materialID, prompt, bucket in
+            guard let promptID = prompt.registeredID else { return }
             do {
                 try GRDBLearningContentRepository(database: databaseFactory.database()).recordOperation(
                     .cancelled(
                         operationID: operationID,
                         entryID: entryID,
                         materialID: materialID,
-                        kind: kind,
+                        kind: prompt.kind,
                         bucket: bucket,
                         createdAt: Date(),
                         completedAt: Date(),
-                        promptID: kind == .analyze
-                            ? LearningMaterialPromptRegistry.analysisPromptID
-                            : LearningMaterialPromptRegistry.generationPromptID,
+                        promptID: promptID,
                         promptVersion: LearningMaterialPromptRegistry.promptVersion
                     )
                 )

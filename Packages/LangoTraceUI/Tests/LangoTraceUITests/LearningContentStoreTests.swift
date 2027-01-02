@@ -429,8 +429,8 @@ struct LearningContentStoreTests {
                 await actionCounter.increment()
                 return .failed(.unknown)
             },
-            recordBlockedOperation: { operationID, entryID, kind, category, bucket in
-                await blockedRecorder.record(operationID, entryID, kind, category, bucket)
+            recordBlockedOperation: { operationID, entryID, prompt, category, bucket in
+                await blockedRecorder.record(operationID, entryID, prompt, category, bucket)
             },
             operationIDGenerator: { DiagnosticOperationID(rawValue: "blocked-operation") }
         )
@@ -438,7 +438,8 @@ struct LearningContentStoreTests {
         let longText = String(repeating: "我", count: 3100)
         let entry = try store.createEntry(title: "Long", body: longText, source: .typedText)
 
-        await store.generateLearningMaterial(for: entry, languageSpace: sampleLanguageSpace())
+        let formal = "builtin.learning_material.generate_formal.v1"
+        await store.generateLearningMaterial(for: entry, languageSpace: sampleLanguageSpace(), promptPresetID: formal)
 
         #expect(store.generationState(for: entry) == .blocked(.contentTooLong))
         #expect(await actionCounter.value == 0)
@@ -446,7 +447,7 @@ struct LearningContentStoreTests {
             LearningMaterialBlockedOperationRecord(
                 operationID: DiagnosticOperationID(rawValue: "blocked-operation"),
                 entryID: entry.id,
-                kind: .generate,
+                prompt: .generation(presetID: formal),
                 category: .contentTooLong,
                 bucket: .tooLong
             ),
@@ -1085,7 +1086,7 @@ private actor LearningMaterialActionCallCounter {
 private struct LearningMaterialBlockedOperationRecord: Equatable {
     var operationID: DiagnosticOperationID
     var entryID: String
-    var kind: LearningMaterialOperationKind
+    var prompt: LearningMaterialOperationPrompt
     var category: LearningMaterialGenerationFailureCategory
     var bucket: LearningMaterialEstimatedTokenBucket
 }
@@ -1100,7 +1101,7 @@ private actor LearningMaterialBlockedOperationRecorder {
     func record(
         _ operationID: DiagnosticOperationID,
         _ entryID: String,
-        _ kind: LearningMaterialOperationKind,
+        _ prompt: LearningMaterialOperationPrompt,
         _ category: LearningMaterialGenerationFailureCategory,
         _ bucket: LearningMaterialEstimatedTokenBucket
     ) {
@@ -1108,7 +1109,7 @@ private actor LearningMaterialBlockedOperationRecorder {
             LearningMaterialBlockedOperationRecord(
                 operationID: operationID,
                 entryID: entryID,
-                kind: kind,
+                prompt: prompt,
                 category: category,
                 bucket: bucket
             )
