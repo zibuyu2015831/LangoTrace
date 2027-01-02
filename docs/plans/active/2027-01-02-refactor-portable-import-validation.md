@@ -19,3 +19,9 @@
 先在 Data 的 PortableImportValidationTests 建立合成输入并单独测量大文档、密集短记录的旧预览。对比排序、可取消遍历与无效编码的失败用例。保留空类别、三类混排、分解 Unicode ID、转义、日期、复习信息、校验失败和误报验证，重跑已有导入冲突与回滚测试。检查新旧同样本耗时、进程峰值 RSS 和是否需要优化短记录路径，禁止用绝对耗时作 CI 门禁。
 
 使用 `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'PortableImportValidationTests|LocalExportServiceTests|LocalExportServiceReadingTests|PortableTextIntegrityTests'`，基准用独立进程和 opt-in 开关。检查格式、文档、diff。最终主干验证保留 PR 门禁，本轮不触发 CI。
+
+## 第一轮反例与修订
+
+在本机 Debug 中，长文预览进程峰值从 251904000 字节降至 118849536 字节，短记录从 93224960 字节降至 71778304 字节。但短记录耗时从 122.51 增至 161.80 ms。单独扫描 120 篇 256 KiB 合成正文的 UTF8View.contains(0) 用时约 404 ms。优化需保留 #164 的 NUL 检查、空指针和 Unicode 边界。改用定长内存搜索，补测零长度、任意偏移和组合字符。
+
+现有 Core 增量校验器每项新建编码器，编码单元素数组再复制去掉方括号。对既有三种有固定对象结构的快照直接编码，复用只配置一次的编码器。不得修改旧版数组校验函数或手工实现加密算法。先用长短样本和导入取消失败测试确认问题，增加 Core 兼容边界测试，先验证与老数组逐字节校验等价，再改实现。单独用 Core 的 ImportExportTests 和 PortableReadingDocumentSnapshotTests 检查。若性能回归仍明显则进一步调整。
