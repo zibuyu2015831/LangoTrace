@@ -12,7 +12,7 @@
 
 ## 本次手动检查入口（2027-01-02，新加坡时间）
 
-远端 main 为 `3fdd4547`。18 个 PR 均未合并。**手工检查全部功能请用仓库内的 `worktrees/local-integration`**，分支为仅本地的 `verify/local-integration`。主工作树 `fix/recording-ready-transaction` 包含下表中从 #159 起的堆叠分支，不含 #156、#161 或 #158。表内为审查用代码或分支快照，后续纯文档提交不改变验证范围。
+远端 main 为 `3fdd4547`。19 个 PR 均未合并。**手工检查全部功能请用仓库内的 `worktrees/local-integration`**，分支为仅本地的 `verify/local-integration`。主工作树 `fix/media-cleanup-boundaries` 包含下表中从 #159 起的堆叠分支，不含 #156、#161 或 #158。表内为审查用代码或分支快照，后续纯文档提交不改变验证范围。
 
 | PR | 审查快照 | 工作内容和验证范围 |
 | --- | --- | --- |
@@ -34,11 +34,16 @@
 | [#172](https://github.com/zibuyu2015831/LangoTrace/pull/172) → #171 | `62b7df2d` | [练习文本完整性](2027-01-02-bug-practice-text-integrity.md)防止作答截断、进度和录音误关联。Data 33 项、UI 失败与重试 4 项通过。 |
 | [#173](https://github.com/zibuyu2015831/LangoTrace/pull/173) → #172 | `f006832a` | [语伴文本与历史完整性](2027-01-02-bug-companion-text-integrity.md)防误删、部分写入和过期回复，核对候选来源。Data 65 项通过。 |
 | [#174](https://github.com/zibuyu2015831/LangoTrace/pull/174) → #173 | `28d73e2f` | [跟读录音](2027-01-02-bug-recording-ready-transaction.md)同步提交两处就绪状态，处理重复提交、失败补偿和失效后重录。Data 55 项、macOS App 2 项通过。 |
+| [#175](https://github.com/zibuyu2015831/LangoTrace/pull/175) → #174 | `82fcc43e` | [媒体清理保护](2027-01-02-bug-media-cleanup-boundaries.md)保留原图，修复缩略图回退、异常筛选和容量计算。Data 72 项通过，与 #174 部分重叠。 |
 
-- 审查顺序为 #156 → #161，#158 独立，#159 → #160 → #162 → #163 → #164 → #165 → #166 → #167 → #168 → #169 → #170 → #171 → #172 → #173 → #174。#156、#158、#159 对应的 Build & Test 已通过。其余十五项以功能分支为基底，采用本地聚焦验证。保留人工检查，合并前复核各层目标、差异、提交历史及最终面向 main 的 Build & Test。
+- 审查顺序为 #156 → #161，#158 独立，#159 → #160 → #162 → #163 → #164 → #165 → #166 → #167 → #168 → #169 → #170 → #171 → #172 → #173 → #174 → #175。#156、#158、#159 对应的 Build & Test 已通过。其余十六项以功能分支为基底，采用本地聚焦验证。保留人工检查，合并前复核各层目标、差异、提交历史及最终面向 main 的 Build & Test。
 - `worktrees/prompt-preset-selector` 对应 #161，`worktrees/speech-log-sanitization` 对应 #158。原 App 日志分支已包含在 #158，诊断类别工作树和 main 同提交，无需另开 PR。
 
 ### 最新组合与验证范围
+
+十九项组合代码快照 `f11bb315b308ebc291695ee3c34213009d0c61e4`。相对 main 改动的 83 个 Swift 文件通过 SwiftFormat，SwiftLint 98 条警告，无错误。#175 仅改数据层和测试，已用 iOS SDK 做生产文件语法解析，未重复构建 App。最近 macOS 启动证据覆盖前十八项。使用隔离 JPEG 和内存库验证清理，未对用户库运行清理，也未接入自动清理。详见[专项复核](../../review/rounds/2027-01-02-media-cleanup-boundaries/README.md)。
+
+### #174 阶段记录
 
 十八项组合代码快照 `8f3218a7d5b9614ac13ccc02e4fba80a5351f928`。相对 main 改动的 81 个 Swift 文件通过 SwiftFormat。SwiftLint 96 条警告，无错误。用 iOS SDK 对 #174 生产文件做语法解析。录音提交的失败注入、文件冲突、归属及剩余风险见[专项复核](../../review/rounds/2027-01-02-recording-ready-transaction/README.md)。
 

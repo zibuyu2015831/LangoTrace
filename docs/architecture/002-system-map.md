@@ -2,7 +2,7 @@
 
 状态：Accepted
 最后核对：2027-01-02
-代码快照：`28d73e2fda2b45369d689e0b56c9014e0792fee9`
+代码快照：`82fcc43e1c8e627aa58416db24af3358d2b082f5`
 
 本文档是当前工程结构的快速地图，吸收 VMark `dev-docs/architecture.md` 的短路径系统视图，但不替代 ADR、spec、任务方案或代码。本文档只描述当前代码和已明确标记的未来能力；如果代码继续演进，必须更新 `最后核对` 和 `代码快照`。
 
@@ -454,6 +454,7 @@ LearnerModel -> Core / Data
 | TTS 生成失败 | Provider HTTP 失败、空音频、格式无效、配置不支持 | 映射为稳定 TTS failure；不写入 ready artifact | 单句播放显示失败或可重试 | TTS failure category；不记录请求体 / 响应体 | Yes | `SentenceTTSGenerationServiceTests.swift`、`TTSAdapterRequestTests.swift`、`TTSAudioValidationTests.swift` | `docs/spec/011-tts-provider-configuration-and-playback.md` |
 | Artifact cache miss / corrupt | 本地文件缺失、格式不符、metadata 与文件不一致 | 重新生成或标记 artifact unavailable；损坏文件不当作命中 | 单句播放重试生成或显示失败 | media artifact state；cleanup result | Yes | `LocalMediaArtifactStoreTests.swift`、`MediaArtifactPlaybackSourceResolverTests.swift`、`TTSAudioFileValidatorTests.swift` | `docs/spec/007-data-storage-migration-export-and-attachments.md` |
 | 播放取消和重试 | 用户取消、播放器失败、playback source 不可用 | coordinator 取消当前任务；后续点击可重新开始 | 单句状态回到取消 / 失败 / 可重试 | playback failure category | Yes | `SentenceAudioPlaybackCoordinatorTests.swift`、`TTSAudioPlaybackServiceTests.swift`、`LearningContentStoreSentenceAudioCoordinatorTests.swift` | `docs/spec/011-tts-provider-configuration-and-playback.md` |
+| 普通媒体清理 | 原图误判为孤立、容量过小、筛选值截断 | 仅允许 TTS 缓存与缩略图参与，回收缩略图时清空对应引用，拒绝异常编号 | 展示可回退至原图 | 清理计数 | Yes | `PhotoImportPipelineTests.swift`、`MediaCleanupBoundaryTests.swift` | [专项复核](../review/rounds/2027-01-02-media-cleanup-boundaries/README.md) |
 | 媒体派生资产 staging / atomic move / cleanup | staging 写入失败、move 失败、cleanup 部分失败 | 不提交 ready metadata；cleanup result 记录失败文件数 | 用户不看到伪成功 artifact | cleanup result；file state | Yes | `LocalMediaArtifactFileStoreTests.swift`、`LocalMediaArtifactStoreTests.swift`、`MediaArtifactRepositoryTests.swift` | `docs/spec/007-data-storage-migration-export-and-attachments.md` |
 | 阅读库与文档 | 读取失败、文档已不可用、旧操作晚到 | 保留已加载列表。仅当前文档可显示打开失败。手动重试读取，不重放变更 | 原页可重试。切换空间清理旧提示 | 不记录原始异常、正文或查询词 | Partial | `ReadingRecoveryTests`、`ReadingLibraryStoreTests` | [阅读规范](../spec/012-reading-learning-domain.md) |
 | 阅读位置与学习 | 版本失配、进度写入失败、解释与朗读重叠 | 版本失配按百分比恢复。失败时不发布新进度。解释和音频各自完成 | 重新打开使用已保存位置。过期响应不取代当前选择 | 位置仅本机保留 | Partial | `ReadingViewportTests`、`ReadingExplanationModeSwitchTests` | [阅读验收](../testing/local-workflow-regression.md) |

@@ -114,6 +114,7 @@
 - 媒体派生资产不得散落在临时目录、SwiftUI 私有状态或不可索引文件名规则中成为事实主存储；必须通过 GRDB / SQLite metadata 或等价 repository 引用文件，并定义 owner、artifact type、derivation key、相对路径、byte size、duration、created / last accessed、失效、清理、backup policy、sync policy 和 export policy。
 - 可重建但隐私敏感的媒体派生资产，例如 TTS 音频，默认不是用户主数据，也不是普通系统缓存；第一阶段应使用 App 管理目录，默认 local only、excluded from system backup、excluded by default from export，后续同步、备份或导出必须单独设计 manifest、加密、删除传播和恢复策略。
 - 跟读录音的序号须避开同会话中仍占号的所有尝试。预约校验会话、空间、目标句和录音标识。文件移动不得覆盖现存文件。媒体与录音两处 ready 状态须按同一预约在同一数据库事务内提交，更新失败或归属已变化时回滚。文件操作另行补偿。仅一侧 ready、已失效或归属不符的录音不得用于回放或新完成操作。
+- 普通媒体清理仅选择可重建的 TTS 缓存和照片缩略图。原图不得按缺失音频扩展、失效、过期或容量不足清除，原图元数据也不得由通用接口删除。回收缩略图时解除对应附件的缩略图引用，保留原图。限定空间、归属或类型的请求不得清空无归属的暂存文件。含 U+0000 的媒体编号与作用域参数必须在执行前拒绝。
 - 被练习完成态引用的用户录音不是可重建缓存，必须按练习证据处理。普通 LRU、TTS cache cleanup 或派生缓存清理不得静默删除 `practice_sessions.completed_recording_id` 引用的 recording artifact；文件缺失或 hash mismatch 时应保留 completed session，并把 playback source 标为 unavailable / missing。
 - 媒体资产扩展必须采用通用主表加 typed metadata extension table 的形态。TTS typed metadata 属于 `tts_audio_artifacts`；练习录音不得复用 TTS key、TTS extension table 或 TTS 专属 commit method 承载用户录音。
 - 删除主数据时必须定义附件、派生索引、AI 请求元数据和同步 tombstone 的处理方式。
