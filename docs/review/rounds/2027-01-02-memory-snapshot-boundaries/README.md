@@ -28,7 +28,7 @@ GRDBMemoryItemRepository、ActiveMemoryCandidateQuery、ActiveLanguageSpace、Me
 
 ## 6. 验证
 
-Data 聚焦 136 项通过，5 项按需样本跳过。SwiftFormat 通过，SwiftLint 无错误。未运行 CI、全量验证或 App 构建。
+Data 聚焦 136 项通过，5 项按需样本跳过。SwiftFormat 通过，SwiftLint 无错误，生产文件通过 iOS SDK 语法解析。未运行 CI、全量验证或 App 构建。
 
 ## 7. 剩余风险
 
