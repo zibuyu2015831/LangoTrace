@@ -26,6 +26,25 @@ extension MediaArtifactRepositoryTests {
         #expect(try await repository.pendingPracticeRecordingIDs().isEmpty)
     }
 
+    @Test("Pending practice recording cleanup protection ignores soft-deleted sessions")
+    func pendingPracticeRecordingIDsIgnoreSoftDeletedSessions() async throws {
+        let database = try AppDatabase.inMemory()
+        try await MediaArtifactTestFixtures.seedPrerequisites(in: database)
+        try await MediaArtifactTestFixtures.seedPracticeSession(in: database)
+        let repository = GRDBMediaArtifactRepository(
+            database: database,
+            idGenerator: MediaArtifactIDGenerator().next
+        )
+        let input = MediaArtifactTestFixtures.practiceRecordingCommitInput()
+        _ = try await repository.reservePracticeRecordingArtifact(input)
+
+        try await database.databaseQueue.write { db in
+            try db.execute(sql: "UPDATE practice_sessions SET soft_deleted_at = 2 WHERE id = 'session-1'")
+        }
+
+        #expect(try await repository.pendingPracticeRecordingIDs().isEmpty)
+    }
+
     @Test("TTS artifacts stay hidden and immutable after their space is deleted")
     func ttsArtifactsRequireActiveLanguageSpace() async throws {
         let database = try AppDatabase.inMemory()
