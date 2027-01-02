@@ -300,6 +300,7 @@ public extension GRDBMediaArtifactRepository {
     func invalidateArtifact(artifactID: String, at date: Date) async throws {
         try StorageText.requireBindable(artifactID)
         try await databaseQueue.write { db in
+            guard try Self.activeArtifactExists(artifactID: artifactID, in: db) else { return }
             try db.execute(
                 sql: """
                 UPDATE media_artifacts
@@ -450,6 +451,7 @@ public extension GRDBMediaArtifactRepository {
     func markAccessed(artifactID: String, at date: Date) async throws {
         try StorageText.requireBindable(artifactID)
         try await databaseQueue.write { db in
+            guard try Self.activeArtifactExists(artifactID: artifactID, in: db) else { return }
             try db.execute(
                 sql: "UPDATE media_artifacts SET last_accessed_at = ? WHERE id = ?",
                 arguments: [date.timeIntervalSince1970, artifactID]
@@ -470,6 +472,19 @@ private struct MediaArtifactCleanupFilter {
 
 private extension GRDBMediaArtifactRepository {
     static let pendingReservationProtectionSeconds: TimeInterval = 3600
+
+    static func activeArtifactExists(artifactID: String, in db: Database) throws -> Bool {
+        try Bool.fetchOne(
+            db,
+            sql: """
+            SELECT 1
+            FROM media_artifacts m
+            JOIN language_spaces s ON s.id = m.language_space_id AND s.deleted_at IS NULL
+            WHERE m.id = ?
+            """,
+            arguments: [artifactID]
+        ) == true
+    }
 
     func validateScope(spaceID: String?, owner: MediaArtifactOwner?) throws {
         let columns = owner.map(ownerColumns)

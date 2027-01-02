@@ -51,6 +51,19 @@ extension MediaArtifactRepositoryTests {
             try Double.fetchOne(db, sql: "SELECT invalidated_at FROM media_artifacts WHERE id = ?", arguments: [artifact.id])
         }
         #expect(invalidatedAt == nil)
+
+        try await repository.markAccessed(artifactID: artifact.id, at: Date(timeIntervalSince1970: 1000))
+        try await repository.invalidateArtifact(artifactID: artifact.id, at: Date(timeIntervalSince1970: 1100))
+        let state = try await database.databaseQueue.read { db in
+            guard let row = try Row.fetchOne(
+                db,
+                sql: "SELECT last_accessed_at, invalidated_at FROM media_artifacts WHERE id = ?",
+                arguments: [artifact.id]
+            ) else { return (nil as Double?, nil as Double?) }
+            return (row["last_accessed_at"] as Double?, row["invalidated_at"] as Double?)
+        }
+        #expect(state.0 == 400)
+        #expect(state.1 == nil)
     }
 
     @Test("Repository reserves and looks up ready practice recording artifacts by key")
