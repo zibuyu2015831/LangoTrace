@@ -21,7 +21,7 @@
 | [#185](https://github.com/zibuyu2015831/LangoTrace/pull/185) → #184 | `d85d72f0` | [阅读库空间边界](2027-01-02-bug-reading-library-space-scope.md)统一过滤失效空间、异常标识和跨空间正文。阅读聚焦 70 项通过。未构建 App。 |
 | [#186](https://github.com/zibuyu2015831/LangoTrace/pull/186) → #185 | `a9476ce0` | [字典查询事件空间边界](2027-01-02-bug-dictionary-lookup-space-scope.md)拒绝缺失或已删除空间的事件写入，隐藏失效空间的分析读取。Data 聚焦 8 项通过，SwiftFormat、SwiftLint、iOS SDK 语法解析和 `check-docs` 通过。未构建 App。 |
 | [#187](https://github.com/zibuyu2015831/LangoTrace/pull/187) → #186 | `346da099` | [照片附件空间边界](2027-01-02-bug-photo-attachment-space-scope.md)核对 entry、空间和原图归属，过滤失效读取，并阻止照片导入绕过仓储写入。Data 聚焦 16 项通过，SwiftFormat、SwiftLint、iOS SDK 语法解析和 `check-docs` 通过。未构建 App。 |
-| [#188](https://github.com/zibuyu2015831/LangoTrace/pull/188) → #187 | `42a54576` | [媒体派生资产空间边界](2027-01-02-bug-media-artifact-space-scope.md)过滤失效空间的 TTS 缓存命中、reservation、清理候选和批量失效。Data 聚焦 38 项通过，SwiftFormat、SwiftLint、iOS SDK 语法解析和 `check-docs` 通过。未构建 App。 |
+| [#188](https://github.com/zibuyu2015831/LangoTrace/pull/188) → #187 | `ae3681e9` | [媒体派生资产空间边界](2027-01-02-bug-media-artifact-space-scope.md)过滤失效空间的 TTS 缓存命中、reservation、ready 标记、清理候选和批量失效。Data 聚焦 38 项通过，SwiftFormat、SwiftLint、iOS SDK 语法解析和 `check-docs` 通过。未构建 App。 |
 
 增量手检时在另一个窗口删除正在查看的语言空间，刷新后检查列表、已加入标记、练习候选及进度。旧材料对应的已保存卡片仍应可在有效空间查看。
 

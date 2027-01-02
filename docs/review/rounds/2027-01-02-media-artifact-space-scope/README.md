@@ -2,7 +2,7 @@
 
 - 审查类型：专项审查
 - 日期：2027-01-02
-- 代码快照：`42a5457645de698087a12a1fd52b5ad73400e26f`
+- 代码快照：`ae3681e95f3035e1a79b2e81c3f0d0296c5fd4e3`
 - 状态：Verified
 
 ## 1. 触发原因
@@ -15,11 +15,11 @@ TTS 媒体仓储的 reservation、ready lookup、清理和批量失效只按 art
 
 ## 3. 结论摘要
 
-TTS reservation 在同一写事务要求有效空间。TTS 和练习录音 lookup 通过 active language-space JOIN 过滤失效行。空间限定的 cleanup 与 invalidation 在同一数据库连接检查有效空间，失效空间分别返回空集合或短路，不触碰历史 metadata。
+TTS reservation 和 ready 标记在同一写事务要求有效空间。TTS 和练习录音 lookup 通过 active language-space JOIN 过滤失效行。空间限定的 cleanup 与 invalidation 在同一数据库连接检查有效空间，失效空间分别返回空集合或短路，不触碰历史 metadata。
 
 ## 4. 对抗检查
 
-先加入已删除空间的 reservation、lookup、cleanup 和 invalidation 用例。原实现命中失效缓存、复用旧 reservation、返回清理候选并写入失效时间。修复后媒体仓储、清理和 facade 聚焦共 38 项全部通过。
+先加入已删除空间的 reservation、lookup、cleanup、invalidation 和 reservation 后 ready 用例。原实现命中失效缓存、复用旧 reservation、返回清理候选、写入失效时间并在删除后继续标记 ready。修复后媒体仓储、清理和 facade 聚焦共 38 项全部通过。
 
 ## 5. 验证
 
