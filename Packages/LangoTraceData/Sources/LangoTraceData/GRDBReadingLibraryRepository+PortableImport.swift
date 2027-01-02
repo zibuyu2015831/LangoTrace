@@ -64,7 +64,6 @@ extension GRDBReadingLibraryRepository {
         try rebuildStructure(
             documentID: snapshot.id,
             spaceID: spaceID,
-            sourceFormat: sourceFormat,
             body: snapshot.body,
             structureVersion: snapshot.structureVersion,
             contentRevision: snapshot.contentRevision,

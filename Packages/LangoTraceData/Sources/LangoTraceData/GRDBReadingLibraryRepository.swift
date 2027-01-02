@@ -101,7 +101,6 @@ public extension GRDBReadingLibraryRepository {
             try rebuildStructure(
                 documentID: id,
                 spaceID: input.spaceID,
-                sourceFormat: input.sourceFormat,
                 body: input.body,
                 structureVersion: 1,
                 contentRevision: 1,
@@ -693,7 +692,6 @@ private extension GRDBReadingLibraryRepository {
         try rebuildStructure(
             documentID: input.documentID,
             spaceID: input.spaceID,
-            sourceFormat: input.sourceFormat,
             body: input.body,
             structureVersion: nextStructureVersion,
             contentRevision: nextContentRevision,
@@ -1080,7 +1078,6 @@ extension GRDBReadingLibraryRepository {
     func rebuildStructure(
         documentID: String,
         spaceID: String,
-        sourceFormat: ReadingSourceFormat,
         body: String,
         structureVersion: Int,
         contentRevision: Int,
@@ -1100,7 +1097,6 @@ extension GRDBReadingLibraryRepository {
             arguments: [documentID, spaceID]
         )
 
-        let document = ReadingMarkdownParser.parse(body, sourceFormat: sourceFormat)
         // Keep bound document text local to this rebuild, outside the connection cache.
         let insertBlock = try db.makeStatement(sql: """
         INSERT INTO reading_structure_blocks (
@@ -1117,11 +1113,9 @@ extension GRDBReadingLibraryRepository {
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """)
         var globalSentenceIndex = 0
-        for (blockIndex, block) in document.blocks.enumerated() {
-            try Task.checkCancellation()
+        var blockIndex = 0
+        try ReadingMarkdownParser.forEachBlock(in: body) { kind, text, range in
             let blockID = idGenerator()
-            let sourceStartOffset = block.sourceRange?.lowerBound ?? 0
-            let sourceLength = block.sourceRange?.length ?? block.text.utf16.count
             try insertBlock.execute(
                 arguments: [
                     blockID,
@@ -1129,16 +1123,16 @@ extension GRDBReadingLibraryRepository {
                     spaceID,
                     structureVersion,
                     blockIndex,
-                    blockKindStorageValue(for: block.kind),
-                    sourceStartOffset,
-                    sourceLength,
-                    block.text,
+                    blockKindStorageValue(for: kind),
+                    range.lowerBound,
+                    range.length,
+                    text,
                     contentRevision,
                 ]
             )
 
             let sentences = ReadingTextSegmenter.segmentSentences(
-                block.text,
+                text,
                 documentID: documentID,
                 contentRevision: contentRevision,
                 structureVersion: structureVersion,
@@ -1164,6 +1158,7 @@ extension GRDBReadingLibraryRepository {
                 )
                 globalSentenceIndex += 1
             }
+            blockIndex += 1
         }
         try Task.checkCancellation()
     }
