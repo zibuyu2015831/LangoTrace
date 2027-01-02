@@ -4,7 +4,7 @@
 
 ## 最新状态摘要
 
-- 最近审查轮次：`2027-01-02-literal-short-search`。
+- 最近审查轮次：`2027-01-02-welcome-session-refresh`。
 - 最近完成时间：2027-01-02。
 - 待用户澄清的问题数：0。
 - 延后项：1。
@@ -13,6 +13,7 @@
 
 | 轮次 ID | 类型 | 启动时间 | 完成时间 | 状态 | 当前事实源 | 后续覆盖记录 | 可作为依据 | 链接 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `2027-01-02-welcome-session-refresh` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 002、系统地图 | none | Yes | [README](rounds/2027-01-02-welcome-session-refresh/README.md) |
 | `2027-01-02-literal-short-search` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、系统地图、回归手册 | none | Yes | [README](rounds/2027-01-02-literal-short-search/README.md) |
 | `2027-01-02-reading-edit-consistency` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、系统地图、回归手册 | none | Yes | [README](rounds/2027-01-02-reading-edit-consistency/README.md) |
 | `2027-01-02-short-search-groups` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、系统地图、回归手册 | none | Yes | [README](rounds/2027-01-02-short-search-groups/README.md) |

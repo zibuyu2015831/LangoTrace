@@ -66,7 +66,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 
 1. SwiftUI App 先创建 `AppBootstrapState`，WindowGroup 和 macOS Settings 只显示轻量 loading / failed gate，不创建半初始化 environment 或 session。
 2. `AppBootstrapState` 在 utility detached task 中打开默认数据库位置并执行 AppDatabase 注册的迁移，只把已打开的 `AppDatabase` 返回给 MainActor。
-3. MainActor 使用 preopened database 组装完整 `AppEnvironment`，所有 repository / action 复用同一个 `DatabasePool`，随后原子发布 environment 和 `AppSessionState`。
+3. MainActor 使用 preopened database 组装完整 `AppEnvironment`，所有 repository / action 复用同一个 `DatabasePool`，随后原子发布 environment 和 `AppSessionState`。`AppBootstrapState` 转发当前会话的变化，让根场景随路由和恢复状态刷新。清空或替换会话时解除旧订阅。
 4. `AppSessionState.restoreLanguageSpaceAsync()` 在 ready graph 上继续以 utility detached task 读取当前语言空间和 active list，成功后提交 snapshot。
 5. `LaunchRoute.route(hasLanguageSpace:)` 决定进入 onboarding 或 main。数据库打开、migration 或恢复失败时，bootstrap / recovery 状态提供 retry，旧 generation 不能覆盖新尝试。数据库 opener task 会被保存、取消并串行等待，重复 retry 通过 request ID 合并，避免同一 SQLite 出现重叠 open / migration。
 
@@ -442,7 +442,7 @@ LearnerModel -> Core / Data
 
 | 能力 / 边界 | Failure mode | Recovery path | User-visible result | Diagnostics / log | Test status | Test file or verification | Current owner document |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| App 启动和语言空间恢复 | 数据库或 repository 读取失败 | `AppSessionState` 清空当前空间，记录 `recoveryState`，路由回 onboarding | 用户重新进入 onboarding 或看到语言空间缺失状态 | App session recovery state；运行期问题可用 `scripts/capture-runtime-log` | Partial | `LaunchFlowTests.swift`、`LanguageSpaceRepositoryTests.swift`、`AppEnvironmentBootstrapTests.swift` | 本文档；`docs/spec/002-navigation-and-routing.md` |
+| App 启动和语言空间恢复 | 数据库或 repository 读取失败 | `AppSessionState` 清空当前空间，记录 `recoveryState`，欢迎页保留重试入口 | 用户重试恢复后继续 | App session recovery state；运行期问题可用 `scripts/capture-runtime-log` | Partial | `LaunchFlowTests.swift`、`LanguageSpaceRepositoryTests.swift`、`AppEnvironmentBootstrapTests.swift` | 本文档；`docs/spec/002-navigation-and-routing.md` |
 | 语言空间删除 fallback | 删除当前空间后无 fallback | repository 返回空 fallback，session 刷新列表并回 onboarding | 不停留在悬空当前空间 | repository error / session recovery state | Yes | `LanguageSpaceRepositoryTests.swift`、`LanguageSpaceManagementTests.swift` | 本文档；`docs/spec/navigation/impl.md` |
 | GRDB migration / repository 写入 | migration 失败、写入失败、唯一约束或软删除冲突 | repository 抛出稳定错误；UI / App 层按当前 action 显示失败或保持旧状态 | 保存失败，不伪装成功 | Data repository error；必要时 runtime log | Partial | `AppDatabaseTests.swift`、`LanguageSpaceRepositoryTests.swift`、`GRDBLearningContentRepositoryTests.swift`、`AIProviderConfigurationRepositoryTests.swift` | `docs/spec/007-data-storage-migration-export-and-attachments.md` |
 | AI Provider 配置缺失 | 未配置 profile / endpoint / model / secret | 配置 service 返回 input invalid 或 missing credential；probe / 生成不继续发送真实请求 | 设置页显示未配置或输入无效 | validation event / diagnostic event，不含 secret | Yes | `AIProviderConfigurationServiceTests.swift`、`AIProviderSettingsTests.swift` | `docs/spec/005-ai-provider-prompt-and-privacy.md` |

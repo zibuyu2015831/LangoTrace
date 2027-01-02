@@ -1,6 +1,6 @@
 # 点击开始设置后刷新欢迎页
 
-状态：In Progress
+状态：Verified
 自审核状态：Reviewed
 
 ## 用户确认记录
@@ -15,3 +15,6 @@ App 类型归属 LangoTraceAppTests/AppBootstrapStateTests.swift。内存库恢�
 ## 严格方案自审核记录
 2027-01-02 隔离审查。第一轮架构 P2，publish 在异步恢复前设置会话，cancel 与失败清空。分散订阅可能残留旧通知。改为在 session.didSet 替换唯一订阅，弱引用父对象，主线程同步转发。无架构阻塞项。
 第二轮测试 P2，过早订阅会把启动通知误判为点击成功。改为在 start 完成后订阅，检查通知次数和路由，取消后另测旧会话。AppSessionStateTests 已覆盖失败和已有空间。恢复中点击仍受保护，需人工验收。无阻塞项，无需澄清，按用户明确修复及 PR 授权进入实现。
+
+## 验证结果
+代码快照 `a91816a026fe807b5d2e07c10d9efbf6a00eaa5f`。修复前实点停在欢迎页，回归测试中路由已改变但通知为 0。修复后两组 macOS App 测试共 18 项通过，包括取消订阅、恢复失败、已有空间和重试。集成版实点结果见[首次启动专项审查](../../review/rounds/2027-01-02-welcome-session-refresh/README.md)。未在 iPhone、iPad 实点，未改语言空间数据。
