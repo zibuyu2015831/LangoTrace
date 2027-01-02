@@ -34,7 +34,9 @@ struct LearningContentStoreCancellationTests {
         }
         await gate.waitUntilStarted()
         await store.selectLearningMaterialPromptPreset(id: formal)
-        await store.generateLearningMaterial(for: entry, languageSpace: sampleLanguageSpace(), promptPresetID: "override")
+        await store.generateLearningMaterial(
+            for: entry, languageSpace: sampleLanguageSpace(), promptPresetID: "override"
+        )
         await store.cancelLearningMaterialGeneration(for: entry)
         await gate.release()
         await task.value

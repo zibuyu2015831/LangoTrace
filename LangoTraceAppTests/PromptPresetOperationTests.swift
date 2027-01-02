@@ -6,7 +6,7 @@ import LangoTraceData
 import LangoTraceUI
 import XCTest
 
-final class AppEnvironmentGenerationTests: XCTestCase {
+final class PromptPresetOperationTests: XCTestCase {
     func testEarlyExitsUseTheConfirmedPromptAndRejectUnknownMetadata() async throws {
         let database = try AppDatabase.inMemory()
         let environment = AppEnvironment.bootstrap(preopenedDatabase: database)
