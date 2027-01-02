@@ -154,6 +154,25 @@ struct MediaArtifactAttachmentExporterTests {
         #expect(!FileManager.default.fileExists(atPath: attachmentURL.path))
     }
 
+    @Test("Rejects an export when the destination volume is out of space")
+    func rejectsInsufficientDiskSpace() async throws {
+        let database = try AppDatabase.inMemory()
+        try await MediaArtifactTestFixtures.seedPrerequisites(in: database)
+        let root = temporaryAttachmentRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fileStore = try LocalMediaArtifactFileStore(rootDirectory: root)
+        let destination = root.appendingPathComponent("export", isDirectory: true)
+
+        await #expect(throws: MediaArtifactAttachmentExportError.insufficientDiskSpace) {
+            _ = try await MediaArtifactAttachmentExporter(
+                database: database,
+                fileStore: fileStore,
+                diskCapacityProvider: { _ in 0 }
+            ).export(spaceID: "space-1", to: destination)
+        }
+        #expect(!FileManager.default.fileExists(atPath: destination.path))
+    }
+
     @Test("Rejects an export manifest larger than the configured limit")
     func rejectsOversizedExportManifest() async throws {
         let database = try AppDatabase.inMemory()
