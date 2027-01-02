@@ -12,7 +12,7 @@
 
 ## 本次手动检查入口（2027-01-02，新加坡时间）
 
-远端 main 为 `3fdd4547`。16 个 PR 均未合并。**手工检查全部功能请用仓库内的 `worktrees/local-integration`**，分支为仅本地的 `verify/local-integration`。主工作树 `fix/practice-text-integrity` 包含下表中从 #159 起的堆叠分支，不含 #156、#161 或 #158。表内为审查用代码或分支快照，后续纯文档提交不改变验证范围。
+远端 main 为 `3fdd4547`。17 个 PR 均未合并。**手工检查全部功能请用仓库内的 `worktrees/local-integration`**，分支为仅本地的 `verify/local-integration`。主工作树 `fix/companion-text-integrity` 包含下表中从 #159 起的堆叠分支，不含 #156、#161 或 #158。表内为审查用代码或分支快照，后续纯文档提交不改变验证范围。
 
 | PR | 审查快照 | 工作内容和验证范围 |
 | --- | --- | --- |
@@ -32,11 +32,18 @@
 | [#170](https://github.com/zibuyu2015831/LangoTrace/pull/170) → #169 | `b59d6a97` | [三端文件选择器接入](2027-01-02-feature-stream-file-selection.md)按需读取，返回或失败后关闭文件。UI 37 项、macOS App 装配 4 项通过。 |
 | [#171](https://github.com/zibuyu2015831/LangoTrace/pull/171) → #170 | `5b18d2fa` | [短记录准备](2027-01-02-refactor-import-short-records.md)减少空表查询，复用同宽语句。Data 74 项通过，6 项按需样本跳过，另有独立基准。 |
 | [#172](https://github.com/zibuyu2015831/LangoTrace/pull/172) → #171 | `62b7df2d` | [练习文本完整性](2027-01-02-bug-practice-text-integrity.md)防止作答截断、进度和录音误关联。Data 33 项、UI 失败与重试 4 项通过。 |
+| [#173](https://github.com/zibuyu2015831/LangoTrace/pull/173) → #172 | `f006832a` | [语伴文本与历史完整性](2027-01-02-bug-companion-text-integrity.md)防误删、部分写入和过期回复，核对候选来源。Data 65 项通过。 |
 
-- 审查顺序为 #156 → #161，#158 独立，#159 → #160 → #162 → #163 → #164 → #165 → #166 → #167 → #168 → #169 → #170 → #171 → #172。#156、#158、#159 对应的 Build & Test 已通过。其余十三项以功能分支为基底，采用本地聚焦验证。保留人工检查，合并前复核各层目标、差异、提交历史及最终面向 main 的 Build & Test。
+- 审查顺序为 #156 → #161，#158 独立，#159 → #160 → #162 → #163 → #164 → #165 → #166 → #167 → #168 → #169 → #170 → #171 → #172 → #173。#156、#158、#159 对应的 Build & Test 已通过。其余十四项以功能分支为基底，采用本地聚焦验证。保留人工检查，合并前复核各层目标、差异、提交历史及最终面向 main 的 Build & Test。
 - `worktrees/prompt-preset-selector` 对应 #161，`worktrees/speech-log-sanitization` 对应 #158。原 App 日志分支已包含在 #158，诊断类别工作树和 main 同提交，无需另开 PR。
 
 ### 最新组合与验证范围
+
+十七项组合代码快照 `d5b717a9c3d45bf95dcb056d7cb67574372cc9bf`。相对 main 改动的 73 个 Swift 文件通过 SwiftFormat，SwiftLint 84 条警告，无错误。用 iOS SDK 对 #171 至 #173 生产文件做了语法解析，未做 iOS 构建或真机点击。练习和语伴的存储检查范围见[专项复核](../../review/rounds/2027-01-02-practice-companion-integrity/README.md)。
+
+macOS arm64 Debug 的独立标识、未签名构建成功。11 项应用测试通过，覆盖文件交换、练习装配、语伴历史与请求边界。运行测试时系统记录 `com.apple.linkd.autoShortcut` 连接错误，之前两个组合版本也有该日志，未阻止测试完成。按下方隔离库方法检查空库、模拟 v40 双空间升级和重启，三次均有可见窗口。SQLite quick_check、v41 索引和迁移标识正常，升级与重启均保留当前空间、两个语言空间、测试记录和生成偏好，外键检查无异常。已清理临时构建和测试库，未改用户库。签名环境、系统文件面板、真实历史库和 VoiceOver 待人工验收。
+
+### #172 阶段记录
 
 十六项组合代码快照 `87800c24915d8852f1b258c0eb73cdb557e35036`。#172 复核练习仓储和进度查询。UI 四项用现有测试构建和模拟保存失败动作复测，未做真机点击。本轮未重新构建 App，最近启动证据覆盖前十四项。历史上已被截断的内容无法还原。
 

@@ -53,7 +53,10 @@ extension GRDBCompanionRepository {
         }
     }
 
-    private func insertMessage(_ message: CompanionMessage, in db: Database) throws {
+    func insertMessage(_ message: CompanionMessage, in db: Database) throws {
+        try StorageText.requireBindable(
+            message.id, message.threadID, message.content, message.detectedLanguage, message.targetLanguageCode
+        )
         try db.execute(
             sql: """
             INSERT INTO companion_messages

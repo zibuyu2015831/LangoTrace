@@ -4,7 +4,7 @@
 
 ## 最新状态摘要
 
-- 最近审查轮次：`2027-01-02-stream-file-selection`。
+- 最近审查轮次：`2027-01-02-practice-companion-integrity`。
 - 最近完成时间：2027-01-02。
 - 待用户澄清的问题数：0。
 - 延后项：1。
@@ -13,6 +13,7 @@
 
 | 轮次 ID | 类型 | 启动时间 | 完成时间 | 状态 | 当前事实源 | 后续覆盖记录 | 可作为依据 | 链接 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `2027-01-02-practice-companion-integrity` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、系统地图、本地回归 | none | Yes | [README](rounds/2027-01-02-practice-companion-integrity/README.md) |
 | `2027-01-02-stream-file-selection` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、008、系统地图、本地回归 | none | Yes | [README](rounds/2027-01-02-stream-file-selection/README.md) |
 | `2027-01-02-portable-import-validation` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、本地回归手册 | none | Yes | [README](rounds/2027-01-02-portable-import-validation/README.md) |
 | `2027-01-02-portable-text-integrity` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、本地回归手册 | none | Yes | [README](rounds/2027-01-02-portable-text-integrity/README.md) |

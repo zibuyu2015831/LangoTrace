@@ -56,7 +56,7 @@ public extension GRDBCompanionRepository {
     }
 
     private static func requireActiveSpace(_ spaceID: String, in db: Database) throws {
-        guard try String.fetchOne(
+        guard StorageText.isBindable(spaceID), try String.fetchOne(
             db, sql: "SELECT id FROM language_spaces WHERE id = ? AND deleted_at IS NULL", arguments: [spaceID]
         ) != nil else { throw CompanionLoadFailure.unavailable }
     }

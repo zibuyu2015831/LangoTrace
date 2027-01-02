@@ -20,6 +20,7 @@
 | 文件选择、确认和多语言提示 | `swift test --package-path Packages/LangoTraceUI --jobs 2 --no-parallel --filter 'TransferFileInputTests|PreparedTransferTests|ReviewTransferControlsTests|PortableTransferTests|TransferCancellationTests|TransferHostingTests|ThreePlatformPresentationCopyTests'` |
 | 请求预览 | `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter 'RequestPreviewCardTests|RequestPreviewStoreTests|CompanionConsentPreviewTests'` |
 | 设置页样例试听 | 界面反馈用 `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter SpeechPreviewFeedbackTests`。播放取消单独用 `swift test --package-path Packages/LangoTraceSpeech --jobs 2 --filter cancelledPreviewRead`。 |
+| 语伴会话和文本边界 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter CompanionDeletionTests`。用合成 ID 验证截断、跨会话候选来源、等价编码的末条替换、误删和失败回滚。 |
 | 语伴历史 | 分页查询用 `swift test --package-path Packages/LangoTraceData --jobs 2 --filter GRDBCompanionRepositoryTests`，加 `LANGOTRACE_CHAT_BENCHMARK=1` 可复测万条历史的首屏与增量摘要查询。另用 `--filter CompanionRollingSummaryRepositoryTests` 检查删除后重建。界面状态用 `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter CompanionHistoryTests`。 |
 | 记忆与筛选 | `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter 'TimelineDepositTests|EntryTimeline|MemoryReviewSessionTests|MemoryReviewHosting|MemoryLibraryState'` |
 | 记忆流程跨层回归 | `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter MemoryWorkflowTests`。内存库验证候选更新、来源删除、分页去重、过期提交和恢复复习。使用真实仓储和两个复习模型，系统窗口与辅助功能仍需手动检查。见[阶段审查](../review/rounds/2027-01-01-memory-workflow-milestone/README.md)。 |

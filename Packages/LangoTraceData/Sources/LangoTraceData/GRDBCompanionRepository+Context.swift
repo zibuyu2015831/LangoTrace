@@ -5,7 +5,7 @@ import LangoTraceCore
 public extension GRDBCompanionRepository {
     internal static func validateRoute(_ db: Database, spaceID: String, sourceEntryID: String?) throws {
         // Validate the route even when this space already owns a conversation.
-        guard try Bool.fetchOne(
+        guard StorageText.isBindable(spaceID, sourceEntryID), try Bool.fetchOne(
             db,
             sql: """
             SELECT EXISTS (
@@ -25,7 +25,8 @@ public extension GRDBCompanionRepository {
     /// native language + the static onboarding level baseline). Kept in the Data
     /// layer so the App never touches GRDB directly.
     func languageContext(spaceID: String) throws -> CompanionLanguageContext? {
-        try writer.read { db in
+        guard StorageText.isBindable(spaceID) else { return nil }
+        return try writer.read { db in
             guard let row = try Row.fetchOne(
                 db,
                 sql: """
@@ -49,7 +50,7 @@ public extension GRDBCompanionRepository {
     /// (decision #10: never draws from other language spaces). Newest first; rides
     /// the `idx_entries_space_created_at` index.
     func recentTopicCandidates(spaceID: String, limit: Int) throws -> [CompanionTopicCandidate] {
-        guard limit > 0 else { return [] }
+        guard limit > 0, StorageText.isBindable(spaceID) else { return [] }
         return try writer.read { db in
             try Row.fetchAll(
                 db,
@@ -73,7 +74,8 @@ public extension GRDBCompanionRepository {
 
     /// Plan-A: the body of an explicitly brought-in entry (nil if deleted).
     func entryBody(entryID: String, spaceID: String) throws -> String? {
-        try writer.read { db in
+        guard StorageText.isBindable(spaceID, entryID) else { return nil }
+        return try writer.read { db in
             try String.fetchOne(
                 db,
                 sql: """
