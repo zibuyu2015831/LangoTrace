@@ -39,7 +39,7 @@
 - Data photo import pipeline：`Packages/LangoTraceData/Sources/LangoTraceData/PhotoImportPipeline.swift`
 - UI photo display actions environment key：`Packages/LangoTraceUI/Sources/LangoTraceUI/PhotoDisplayActions.swift`
 - DB schema：`Packages/LangoTraceData/Sources/LangoTraceData/AppDatabase.swift`
-- Test coverage：`Packages/LangoTraceData/Tests/LangoTraceDataTests/AppDatabaseTests.swift`、`RecordingCommitTests.swift`、`MediaArtifactRepositoryTests.swift`、`LocalMediaArtifactStoreTests.swift`、`LocalMediaArtifactFileStoreTests.swift`、`MediaArtifactPlaybackSourceResolverTests.swift`、`MediaArtifactPhotoMigrationTests.swift`、`PhotoAttachmentRepositoryTests.swift`、`PhotoImportPipelineTests.swift`；UI 照片写作保存闭环：`Packages/LangoTraceUI/Tests/LangoTraceUITests/PhotoWriting/PhotoWritingSaveFlowTests.swift`
+- Test coverage：`Packages/LangoTraceData/Tests/LangoTraceDataTests/AppDatabaseTests.swift`、`MediaCleanupBoundaryTests.swift`、`RecordingCommitTests.swift`、`MediaArtifactRepositoryTests.swift`、`LocalMediaArtifactStoreTests.swift`、`LocalMediaArtifactFileStoreTests.swift`、`MediaArtifactPlaybackSourceResolverTests.swift`、`MediaArtifactPhotoMigrationTests.swift`、`PhotoAttachmentRepositoryTests.swift`、`PhotoImportPipelineTests.swift`；UI 照片写作保存闭环：`Packages/LangoTraceUI/Tests/LangoTraceUITests/PhotoWriting/PhotoWritingSaveFlowTests.swift`
 
 当前已经实现：
 
@@ -61,6 +61,12 @@
 - `GRDBEntryPhotoAttachmentRepository.photoRelativePath(forEntryID:)`：通过 SQL JOIN `media_artifacts`，以 `COALESCE(thumbnail_artifact_id, original_artifact_id)` 为优先策略返回最佳可用照片的 `relative_file_path`，供 `PhotoDisplayActions` 加载显示用。
 - `PhotoDisplayActions`：SwiftUI `@Environment` key（`\.photoDisplayActions`），封装 `loadPhotoData(entryID:) async -> Data?`；`AppEnvironment` 在启动时通过 `GRDBEntryPhotoAttachmentRepository` + `LocalMediaArtifactFileStore` 装配真实实现；App 根视图通过 `.environment(\.photoDisplayActions, ...)` 注入；UI 层不直接持有文件路径。
 - 照片主资产和派生资产均默认 `local-only`、`excluded from system backup`、`excluded by default from export`，不进入普通 LRU 清理，不进入同步。
+
+### 普通清理
+
+- 仅匹配 TTS 音频缓存和照片缩略图，排除练习录音引用及一小时内的 pending 预约。无音频扩展只有在 TTS 缓存中才构成孤立证据。原图始终排除在默认与容量清理外。
+- 容量清理先选出允许回收的失效和过期项，再按最后访问时间和 ID 从新到旧保留预算内的连续记录。排除失效项的请求不会把它们计入限额。缩略图删除后清空对应引用，照片仍可展示原图。
+- 先验证全部媒体编号与筛选条件，限定空间、归属或类型时不扫描共用 staging。文件删除在数据库事务外。详见[专项复核](../../review/rounds/2027-01-02-media-cleanup-boundaries/README.md)。
 
 ## 4. 已知偏差
 
