@@ -91,6 +91,27 @@ public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
         }
     }
 
+    /// The unique index covers every attempt, including pending and invalidated
+    /// ones. A concurrent writer can still win the reservation after this read.
+    public func nextRecordingAttemptNumber(sessionID: String) async throws -> Int {
+        guard StorageText.isBindable(sessionID) else { throw PracticeRepositoryError.sessionNotFound }
+        return try await databaseQueue.read { db in
+            guard let last = try Int.fetchOne(
+                db,
+                sql: """
+                SELECT COALESCE((
+                    SELECT MAX(attempt_number) FROM practice_recordings WHERE session_id = s.id
+                ), 0)
+                FROM practice_sessions s
+                WHERE s.id = ? AND s.soft_deleted_at IS NULL
+                """,
+                arguments: [sessionID]
+            ) else { throw PracticeRepositoryError.sessionNotFound }
+            guard last < Int.max else { throw MediaArtifactRepositoryError.commitFailed }
+            return last + 1
+        }
+    }
+
     public func completeSession(id: String, recordingID: String) async throws -> PracticeSession {
         guard StorageText.isBindable(id, recordingID) else { throw PracticeRepositoryError.recordingNotReady }
         return try await databaseQueue.write { db in
@@ -128,22 +149,10 @@ public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
             guard let row = try Row.fetchOne(
                 db,
                 sql: """
-                SELECT media_artifacts.*
-                FROM practice_recordings
-                JOIN media_artifacts ON media_artifacts.id = practice_recordings.media_artifact_id
-                WHERE practice_recordings.id = ?
-                  AND practice_recordings.session_id = ?
-                  AND practice_recordings.status = 'ready'
-                  AND practice_recordings.invalidated_at IS NULL
-                  AND media_artifacts.artifact_type = 'shadowingRecording'
-                  AND media_artifacts.derivation_kind = 'practiceRecording'
-                  AND media_artifacts.owner_type = 'practiceSession'
-                  AND media_artifacts.owner_id = practice_recordings.session_id
-                  AND media_artifacts.file_state = 'ready'
-                  AND media_artifacts.invalidated_at IS NULL
+                SELECT m.* \(Self.readyRecordingScope) AND r.id = ?
                 LIMIT 1
                 """,
-                arguments: [recordingID, sessionID]
+                arguments: [sessionID, recordingID]
             ) else {
                 return nil
             }
@@ -396,16 +405,23 @@ private extension GRDBPracticeRepository {
         return session
     }
 
+    static var readyRecordingScope: String {
+        """
+        FROM practice_recordings r
+        JOIN media_artifacts m ON m.id = r.media_artifact_id AND m.language_space_id = r.language_space_id
+        WHERE r.session_id = ? AND r.status = 'ready' AND r.invalidated_at IS NULL
+          AND m.file_state = 'ready' AND m.invalidated_at IS NULL
+          AND m.artifact_type = 'shadowingRecording' AND m.derivation_kind = 'practiceRecording'
+          AND m.owner_type = 'practiceSession' AND m.owner_id = r.session_id
+        """
+    }
+
     func readyRecordings(sessionID: String, db: Database) throws -> [PracticeRecordingAttempt] {
         try Row.fetchAll(
             db,
             sql: """
-            SELECT id, duration_seconds
-            FROM practice_recordings
-            WHERE session_id = ?
-              AND status = 'ready'
-              AND invalidated_at IS NULL
-            ORDER BY attempt_number ASC
+            SELECT r.id, r.duration_seconds \(Self.readyRecordingScope)
+            ORDER BY r.attempt_number ASC
             """,
             arguments: [sessionID]
         ).map { row in
@@ -417,22 +433,11 @@ private extension GRDBPracticeRepository {
     }
 
     func readyRecordingExists(sessionID: String, recordingID: String, db: Database) throws -> Bool {
-        let count = try Int.fetchOne(
+        try Int.fetchOne(
             db,
-            sql: """
-            SELECT COUNT(*)
-            FROM practice_recordings
-            JOIN media_artifacts ON media_artifacts.id = practice_recordings.media_artifact_id
-            WHERE practice_recordings.id = ?
-              AND practice_recordings.session_id = ?
-              AND practice_recordings.status = 'ready'
-              AND practice_recordings.invalidated_at IS NULL
-              AND media_artifacts.file_state = 'ready'
-              AND media_artifacts.invalidated_at IS NULL
-            """,
-            arguments: [recordingID, sessionID]
-        ) ?? 0
-        return count > 0
+            sql: "SELECT 1 \(Self.readyRecordingScope) AND r.id = ?",
+            arguments: [sessionID, recordingID]
+        ) == 1
     }
 
     func mediaArtifact(from row: Row) -> MediaArtifact {

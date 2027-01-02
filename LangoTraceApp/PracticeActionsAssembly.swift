@@ -227,16 +227,20 @@ enum PracticeActionsAssembly {
                 recordingID: recordingID,
                 diagnosticLogger: diagnosticLogger
             )
-            let input = practiceRecordingCommitInput(
-                session: session,
-                recordingID: recordingID,
-                result: result
-            )
-            try await commitPracticeRecordingArtifact(
-                input,
-                mediaStore: mediaStore,
-                diagnosticLogger: diagnosticLogger
-            )
+            do {
+                let attempt = try await repository.nextRecordingAttemptNumber(sessionID: session.id)
+                let input = practiceRecordingCommitInput(
+                    session: session, recordingID: recordingID, attemptNumber: attempt, result: result
+                )
+                _ = try await mediaStore.commitPracticeRecordingArtifact(input)
+            } catch {
+                await recordPracticeRecordingFailure(
+                    logger: diagnosticLogger,
+                    phase: "artifact_commit",
+                    error: error
+                )
+                throw error
+            }
             return try await reloadReadyPracticeSession(
                 sessionID: session.id,
                 recordingID: recordingID,
@@ -257,23 +261,6 @@ enum PracticeActionsAssembly {
             await recordPracticeRecordingFailure(
                 logger: diagnosticLogger,
                 phase: "recording_stop",
-                error: error
-            )
-            throw error
-        }
-    }
-
-    private static func commitPracticeRecordingArtifact(
-        _ input: PracticeRecordingArtifactCommitInput,
-        mediaStore: LocalMediaArtifactStore,
-        diagnosticLogger: any DiagnosticLogging
-    ) async throws {
-        do {
-            _ = try await mediaStore.commitPracticeRecordingArtifact(input)
-        } catch {
-            await recordPracticeRecordingFailure(
-                logger: diagnosticLogger,
-                phase: "artifact_commit",
                 error: error
             )
             throw error
@@ -311,9 +298,9 @@ enum PracticeActionsAssembly {
     private static func practiceRecordingCommitInput(
         session: PracticeSession,
         recordingID: String,
+        attemptNumber: Int,
         result: PracticeRecordingResult
     ) -> PracticeRecordingArtifactCommitInput {
-        let attemptNumber = session.readyRecordings.count + 1
         let createdAt = Date()
         return PracticeRecordingArtifactCommitInput(
             key: PracticeRecordingArtifactKey(
