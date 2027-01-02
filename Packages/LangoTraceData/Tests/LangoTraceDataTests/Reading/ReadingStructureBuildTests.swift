@@ -6,6 +6,59 @@ import Testing
 
 @Suite("Reading structure build — DATA-08")
 struct ReadingStructureBuildTests {
+    @Test("Cancelling while inserting sentences rolls back the old structure and permits retry")
+    func cancelledRebuild() async throws {
+        let database = try seededDatabase()
+        let repository = GRDBReadingLibraryRepository(database: database)
+        let doc = try repository.importInlineDocument(.structureSample(spaceID: "space-1", title: "Original"))
+        let original = try #require(try repository.documentContent(id: doc.id, spaceID: doc.spaceID))
+        let change = try ReadingDocumentUpdateInput(
+            original: original, title: "Changed", body: "First sentence. Second sentence. Third sentence.\nNext."
+        )
+        let task = Task {
+            let ids = SequentialIDGenerator()
+            let cancelling = GRDBReadingLibraryRepository(database: database, idGenerator: {
+                let id = ids.next()
+                if id == "reading-2" { withUnsafeCurrentTask { $0?.cancel() } }
+                return id
+            })
+            return try cancelling.updateDocument(change)
+        }
+        await #expect(throws: CancellationError.self) { try await task.value }
+        let stored = try repository.documentContent(id: doc.id, spaceID: doc.spaceID)
+        #expect(stored == original)
+        let updated = try repository.updateDocument(change)
+        #expect(updated.contentRevision == original.contentRevision + 1)
+        #expect(updated.body == change.body)
+    }
+
+    @Test("Repeated inserts rebind block, revision, hash and UTF-16 offsets without retaining the previous row")
+    func boundValues() throws {
+        let database = try seededDatabase()
+        let repository = GRDBReadingLibraryRepository(database: database)
+        let doc = try repository.importInlineDocument(.structureSample(
+            spaceID: "space-1", title: "Unicode", body: "A🌊.\r\n東京。\nCafe\u{301}."
+        ))
+        let rows = try database.databaseQueue.read { db in
+            try Row.fetchAll(db, sql: """
+            SELECT b.block_index, b.source_start_offset, b.source_length, b.plain_text,
+                   s.sentence_index, s.character_length, s.text_hash
+            FROM reading_structure_blocks b JOIN reading_sentences s ON s.block_id = b.id
+            WHERE b.document_id = ? AND s.document_id = b.document_id
+              AND b.content_revision = s.content_revision AND b.space_id = s.space_id
+            ORDER BY s.sentence_index
+            """, arguments: [doc.id])
+        }
+        let texts = ["A🌊.", "東京。", "Cafe\u{301}."]
+        #expect(rows.map { $0["block_index"] as Int } == [0, 1, 2])
+        #expect(rows.map { $0["sentence_index"] as Int } == [0, 1, 2])
+        #expect(rows.map { $0["plain_text"] as String } == texts)
+        #expect(rows.map { $0["source_start_offset"] as Int } == [0, 6, 10])
+        #expect(rows.map { $0["source_length"] as Int } == [4, 3, 6])
+        #expect(rows.map { $0["character_length"] as Int } == [4, 3, 6])
+        #expect(rows.map { $0["text_hash"] as String } == texts.map { StableHashing.sha256Hex($0) })
+    }
+
     // MARK: - Import builds sentence-level structure
 
     @Test("import inline document builds sentence-level structure with real character offsets")
