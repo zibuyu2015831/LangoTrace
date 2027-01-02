@@ -1,9 +1,9 @@
 ---
 title: 导出/备份 deferred 切片与恢复入口（E10）
-summary: 三端已支持当前空间的记录和沉淀记忆 JSON 读写。换机格式 v2 支持显式映射语言对一致的空间。附件、完整恢复和加密备份仍需独立方案。
+summary: 三端已支持当前空间的记录、沉淀记忆和内联阅读文档 JSON 读写。换机格式 v2 支持显式映射语言对一致的空间。附件、完整恢复和加密备份仍需独立方案。
 keywords: export | import | backup | encryption | E10 | deferred
 related_files: docs/plans/done/2026-12-30-refactor-streaming-export-foundation.md | docs/spec/007-data-storage-migration-export-and-attachments.md
-verified_at: 2027-01-01
+verified_at: 2027-01-02
 ---
 
 # 导出/备份 deferred 切片（E10，2026-06-18）
@@ -44,3 +44,7 @@ iPhone 设置、iPad 与 Mac 工作台通过系统文件面板读写单个 JSON�
 ## 2027-01-01 预览与确认
 
 现有文件面板在等待确认时仅保留已校验内容的单次提交操作，不持有数据库事务或再次接收目标参数。当前上限仍是文件 32 MiB，许多短记录组成的解码对象可能大于原始字节。大文件实现应沿用确认绑定，考虑受保护的临时存储、生命周期与退出清理，并补充低内存设备峰值测量。不能在确认时直接重新打开原路径。
+
+## 2027-01-02 阅读交换
+
+规范 007 已覆盖内联粘贴文本、TXT 和 Markdown 正文、结构版本和续读位置。阅读域仍有 managed file、收藏与标注等范围需单独评估。大集合按当前快照内的排序键逐篇读取，取消和回调失败停止交付后续块。文件面板仍在内存中收集受限输出，单篇编码、预览解码和最终文件大小上限仍需分别控制。
