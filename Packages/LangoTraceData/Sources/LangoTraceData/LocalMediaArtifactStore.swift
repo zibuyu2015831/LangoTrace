@@ -167,12 +167,18 @@ public struct LocalMediaArtifactStore: LocalMediaArtifactStoring, Sendable {
         if !deletedArtifactIDs.isEmpty {
             try await repository.deleteArtifactMetadata(artifactIDs: deletedArtifactIDs)
         }
-        let staging = try fileStore.removeStagingFiles()
+        // Staging names carry no owner, space or artifact type.
+        if request.languageSpaceID == nil, request.owner == nil, request.artifactType == nil {
+            let staging = try fileStore.removeStagingFiles()
+            deletedFiles += staging.deletedFileCount
+            reclaimedBytes += staging.reclaimedBytes
+            failedFiles += staging.failedFileCount
+        }
         return MediaArtifactCleanupResult(
             deletedArtifactCount: deletedArtifactIDs.count,
-            deletedFileCount: deletedFiles + staging.deletedFileCount,
-            reclaimedBytes: reclaimedBytes + staging.reclaimedBytes,
-            failedFileCount: failedFiles + staging.failedFileCount
+            deletedFileCount: deletedFiles,
+            reclaimedBytes: reclaimedBytes,
+            failedFileCount: failedFiles
         )
     }
 }

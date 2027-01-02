@@ -204,7 +204,7 @@ private func temporaryRoot() -> URL {
         .appendingPathComponent("recording-\(UUID().uuidString)", isDirectory: true)
 }
 
-private struct FakeTTSAudioFileValidator: TTSAudioFileValidating {
+struct FakeTTSAudioFileValidator: TTSAudioFileValidating {
     var status: TTSAudioValidationStatus
 
     func validateTTSAudioFile(_ input: TTSAudioFileValidationInput) async -> TTSAudioFileValidationResult {
@@ -317,5 +317,38 @@ extension LocalMediaArtifactStoreTests {
         #expect(try await MediaArtifactTestFixtures.mediaArtifactCount(in: harness.database) == 0)
         let expected = collision ? StableHashing.sha256Hex(Data("other".utf8)) : nil
         #expect(try harness.fileStore.fileInfo(relativePath: path)?.contentHash == expected)
+    }
+}
+
+extension LocalMediaArtifactStoreTests {
+    @Test("Scoped cleanup never sweeps staging files with unknown ownership")
+    func scopedCleanupPreservesStaging() async throws {
+        let harness = try await FacadeHarness()
+        let staged = try harness.fileStore.writeStagingFile(Data("waiting".utf8), operationID: "stale")
+        let url = try harness.fileStore.absoluteURLForInternalUse(relativePath: staged.relativeStagingPath)
+        let now = Date()
+        try FileManager.default.setAttributes(
+            [.modificationDate: now.addingTimeInterval(-7200)], ofItemAtPath: url.path
+        )
+        let scoped: [MediaArtifactCleanupRequest] = [
+            .init(languageSpaceID: "space-1\0bad", now: now),
+            .init(languageSpaceID: "space-1", now: now),
+            .init(owner: .entry(id: "entry-1"), now: now),
+            .init(artifactType: .ttsSentenceAudio, now: now),
+        ]
+        for request in scoped {
+            if request.languageSpaceID?.contains("\0") == true {
+                await #expect(throws: StorageTextError.embeddedNUL) {
+                    try await harness.store.cleanupArtifacts(request)
+                }
+            } else {
+                let result = try await harness.store.cleanupArtifacts(request)
+                #expect(result.deletedFileCount == 0)
+            }
+            let remaining = try harness.fileStore.fileInfo(relativePath: staged.relativeStagingPath)
+            #expect(remaining?.contentHash == staged.contentHash)
+        }
+        let result = try await harness.store.cleanupArtifacts(.init(now: now))
+        #expect(result.deletedFileCount == 1)
     }
 }
