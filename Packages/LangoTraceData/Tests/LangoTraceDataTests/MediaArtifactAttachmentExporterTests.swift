@@ -7,6 +7,7 @@ import Testing
 @Suite("Media artifact attachment exporter")
 struct MediaArtifactAttachmentExporterTests {
     @Test("Exports active original photos and practice recordings only")
+    // swiftlint:disable:next function_body_length
     func exportsOnlyEligibleAttachments() async throws {
         let database = try AppDatabase.inMemory()
         try await MediaArtifactTestFixtures.seedPrerequisites(in: database)
@@ -36,11 +37,11 @@ struct MediaArtifactAttachmentExporterTests {
                 ) VALUES ('entry-2', 'space-2', 'Other', 'Body', 'typedText', 'other', 1, 1, NULL)
                 """
             )
-            try insertArtifact(
+            try insertArtifact(ArtifactSeed(
                 id: "photo-original", spaceID: "space-1", type: "entryPhotoOriginal",
                 derivationKind: "photoImage", relativePath: "entryPhotoOriginal/space-1/photo-original.jpg",
-                mimeType: "image/jpeg", byteSize: 5, contentHash: StableHashing.sha256Hex(Data("photo".utf8)), db: db
-            )
+                mimeType: "image/jpeg", byteSize: 5, contentHash: StableHashing.sha256Hex(Data("photo".utf8))
+            ), into: db)
             try db.execute(
                 sql: """
                 INSERT INTO entry_photo_attachments (
@@ -49,11 +50,11 @@ struct MediaArtifactAttachmentExporterTests {
                 ) VALUES ('attachment-1', 'entry-1', 'space-1', 'photo-original', NULL, 'ready', 10, 10, 1, 1, 0)
                 """
             )
-            try insertArtifact(
+            try insertArtifact(ArtifactSeed(
                 id: "other-space-photo", spaceID: "space-2", type: "entryPhotoOriginal",
                 derivationKind: "photoImage", relativePath: "entryPhotoOriginal/space-2/other.jpg",
-                mimeType: "image/jpeg", byteSize: 5, contentHash: "other-hash", db: db
-            )
+                mimeType: "image/jpeg", byteSize: 5, contentHash: "other-hash"
+            ), into: db)
             try db.execute(
                 sql: """
                 INSERT INTO entry_photo_attachments (
@@ -62,16 +63,16 @@ struct MediaArtifactAttachmentExporterTests {
                 ) VALUES ('attachment-other', 'entry-2', 'space-2', 'other-space-photo', NULL, 'ready', 10, 10, 1, 1, 0)
                 """
             )
-            try insertArtifact(
+            try insertArtifact(ArtifactSeed(
                 id: "photo-thumbnail", spaceID: "space-1", type: "entryPhotoThumbnail",
                 derivationKind: "photoImage", relativePath: "entryPhotoThumbnail/space-1/photo-thumbnail.jpg",
-                mimeType: "image/jpeg", byteSize: 9, contentHash: "thumbnail-hash", db: db
-            )
-            try insertArtifact(
+                mimeType: "image/jpeg", byteSize: 9, contentHash: "thumbnail-hash"
+            ), into: db)
+            try insertArtifact(ArtifactSeed(
                 id: "tts-artifact", spaceID: "space-1", type: "ttsSentenceAudio",
                 derivationKind: "ttsAudio", relativePath: "ttsSentenceAudio/en/tts-artifact.mp3",
-                mimeType: "audio/mpeg", byteSize: 4, contentHash: "tts-hash", db: db
-            )
+                mimeType: "audio/mpeg", byteSize: 4, contentHash: "tts-hash"
+            ), into: db)
         }
 
         let staged = try fileStore.writeStagingFile(Data("recording".utf8), operationID: "recording-1")
@@ -106,11 +107,11 @@ struct MediaArtifactAttachmentExporterTests {
         let database = try AppDatabase.inMemory()
         try await MediaArtifactTestFixtures.seedPrerequisites(in: database)
         try await database.databaseQueue.write { db in
-            try insertArtifact(
+            try insertArtifact(ArtifactSeed(
                 id: "a-valid-photo", spaceID: "space-1", type: "entryPhotoOriginal",
                 derivationKind: "photoImage", relativePath: "entryPhotoOriginal/space-1/valid.jpg",
-                mimeType: "image/jpeg", byteSize: 5, contentHash: "valid-hash", db: db
-            )
+                mimeType: "image/jpeg", byteSize: 5, contentHash: "valid-hash"
+            ), into: db)
             try db.execute(
                 sql: """
                 INSERT INTO entry_photo_attachments (
@@ -119,11 +120,11 @@ struct MediaArtifactAttachmentExporterTests {
                 ) VALUES ('valid-attachment', 'entry-1', 'space-1', 'a-valid-photo', NULL, 'ready', 10, 10, 1, 1, 0)
                 """
             )
-            try insertArtifact(
+            try insertArtifact(ArtifactSeed(
                 id: "z-missing-photo", spaceID: "space-1", type: "entryPhotoOriginal",
                 derivationKind: "photoImage", relativePath: "entryPhotoOriginal/space-1/missing.jpg",
-                mimeType: "image/jpeg", byteSize: 1, contentHash: "missing-hash", db: db
-            )
+                mimeType: "image/jpeg", byteSize: 1, contentHash: "missing-hash"
+            ), into: db)
             try db.execute(
                 sql: """
                 INSERT INTO entry_photo_attachments (
@@ -146,8 +147,31 @@ struct MediaArtifactAttachmentExporterTests {
             _ = try await MediaArtifactAttachmentExporter(database: database, fileStore: fileStore)
                 .export(spaceID: "space-1", to: destination)
         }
-        #expect(!FileManager.default.fileExists(atPath: destination.appendingPathComponent("attachments-manifest.json").path))
-        #expect(!FileManager.default.fileExists(atPath: destination.appendingPathComponent("attachments/a-valid-photo.jpg").path))
+        #expect(!FileManager.default.fileExists(atPath: destination.path))
+        let manifestURL = destination.appendingPathComponent("attachments-manifest.json")
+        let attachmentURL = destination.appendingPathComponent("attachments/a-valid-photo.jpg")
+        #expect(!FileManager.default.fileExists(atPath: manifestURL.path))
+        #expect(!FileManager.default.fileExists(atPath: attachmentURL.path))
+    }
+
+    @Test("Refuses to overwrite an existing export destination")
+    func refusesExistingDestination() async throws {
+        let database = try AppDatabase.inMemory()
+        try await MediaArtifactTestFixtures.seedPrerequisites(in: database)
+        let root = temporaryAttachmentRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fileStore = try LocalMediaArtifactFileStore(rootDirectory: root)
+        let destination = root.appendingPathComponent("export", isDirectory: true)
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        let marker = destination.appendingPathComponent("keep.txt")
+        try Data("keep".utf8).write(to: marker)
+
+        await #expect(throws: MediaArtifactAttachmentExportError.destinationExists) {
+            _ = try await MediaArtifactAttachmentExporter(database: database, fileStore: fileStore)
+                .export(spaceID: "space-1", to: destination)
+        }
+        #expect(FileManager.default.fileExists(atPath: marker.path))
+        #expect(try Data(contentsOf: marker) == Data("keep".utf8))
     }
 
     @Test("Unsafe artifact identifiers fail before creating an export path")
@@ -155,11 +179,11 @@ struct MediaArtifactAttachmentExporterTests {
         let database = try AppDatabase.inMemory()
         try await MediaArtifactTestFixtures.seedPrerequisites(in: database)
         try await database.databaseQueue.write { db in
-            try insertArtifact(
+            try insertArtifact(ArtifactSeed(
                 id: "unsafe/id", spaceID: "space-1", type: "entryPhotoOriginal",
                 derivationKind: "photoImage", relativePath: "entryPhotoOriginal/space-1/photo.jpg",
-                mimeType: "image/jpeg", byteSize: 1, contentHash: "unsafe-hash", db: db
-            )
+                mimeType: "image/jpeg", byteSize: 1, contentHash: "unsafe-hash"
+            ), into: db)
             try db.execute(
                 sql: """
                 INSERT INTO entry_photo_attachments (
@@ -178,7 +202,8 @@ struct MediaArtifactAttachmentExporterTests {
             _ = try await MediaArtifactAttachmentExporter(database: database, fileStore: fileStore)
                 .export(spaceID: "space-1", to: destination)
         }
-        #expect(!FileManager.default.fileExists(atPath: destination.appendingPathComponent("attachments-manifest.json").path))
+        let manifestURL = destination.appendingPathComponent("attachments-manifest.json")
+        #expect(!FileManager.default.fileExists(atPath: manifestURL.path))
     }
 }
 
@@ -203,17 +228,18 @@ private func addManagedFile(
     try fileStore.moveStagedFile(staged, to: relativePath)
 }
 
-private func insertArtifact(
-    id: String,
-    spaceID: String,
-    type: String,
-    derivationKind: String,
-    relativePath: String,
-    mimeType: String,
-    byteSize: Int64,
-    contentHash: String,
-    db: Database
-) throws {
+private struct ArtifactSeed {
+    let id: String
+    let spaceID: String
+    let type: String
+    let derivationKind: String
+    let relativePath: String
+    let mimeType: String
+    let byteSize: Int64
+    let contentHash: String
+}
+
+private func insertArtifact(_ artifact: ArtifactSeed, into db: Database) throws {
     try db.execute(
         sql: """
         INSERT INTO media_artifacts (
@@ -225,6 +251,9 @@ private func insertArtifact(
         ) VALUES (?, ?, 'entry', 'entry-1', NULL, ?, ?, ?, ?, ?, ?, NULL, ?, 1, 1, NULL, NULL,
                   'excludedFromSystemBackup', 'localOnly', 'excludedByDefault', 'ready')
         """,
-        arguments: [id, spaceID, type, derivationKind, "key-\(id)", relativePath, mimeType, byteSize, contentHash]
+        arguments: [
+            artifact.id, artifact.spaceID, artifact.type, artifact.derivationKind, "key-\(artifact.id)",
+            artifact.relativePath, artifact.mimeType, artifact.byteSize, artifact.contentHash
+        ]
     )
 }
