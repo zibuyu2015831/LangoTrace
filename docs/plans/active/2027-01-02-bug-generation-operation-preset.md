@@ -1,6 +1,6 @@
 # 拦截与取消操作使用本次生成风格
 
-状态：In Progress
+状态：Implemented
 自审核状态：Reviewed
 类型：bug
 创建日期：2027-01-02
@@ -16,7 +16,9 @@
 
 ## 实施与专项复核
 
-代码快照 `7f8812479b4ea623f7255dc7a68dc3b6240471cb`。生成输入、被拦截的操作及运行中的操作使用同一份选择。App 的生成入口、拦截和取消共用已登记 ID 校验。检查了 GRDB 的首次插入与同 ID 更新行为，没有修改冲突策略或旧记录。重新分析不接受生成风格。无新增权限、外发字段、凭证访问或数据库迁移，专项检查记在本方案。
+代码快照 `5ce4f767bc67d9c0070c9bc1b9d440cab1e0ade9`。生成输入、被拦截的操作及运行中的操作使用同一份选择。App 的生成入口、拦截和取消共用已登记 ID 校验。检查了 GRDB 的首次插入与同 ID 更新行为，没有修改冲突策略或旧记录。重新分析不接受生成风格。无新增权限、外发字段、凭证访问或数据库迁移，专项检查记在本方案。
 
 - 初始测试在缺少操作预设类型时编译失败。按上面的过滤条件运行本地 UI 测试，4 组 39 项通过。覆盖超长输入阻断、第二次请求被拦截、挂起后切换风格再取消、过期结果丢弃和保存失败。
-- 合并各分支后，原启动测试类达到 473 行，超过 SwiftLint 450 行错误阈值。将新增的操作测试单独放在 `AppEnvironmentGenerationTests`，保留原有预览和拒绝未知预设的测试入口，不下调规则。
+- 合并各分支后，原启动测试类达到 473 行，超过 SwiftLint 450 行错误阈值。将新增的操作测试单独放在 `PromptPresetOperationTests`，保留原有预览和拒绝未知预设的测试入口，不下调规则。
+- XcodeGen 重新生成测试目标，同时带入此前项目文件缺少的 LocalSearchIntegrationTests 与 CompanionRequestBoundaryTests 引用。与日志分支组合后再生成没有差异。使用 macOS arm64 Debug 聚焦 `PromptPresetOperationTests/testEarlyExitsUseTheConfirmedPromptAndRejectUnknownMetadata` 和 #177 两项预览及未知预设测试，共 3 项通过。实际在内存 GRDB 验证超长失败、取消、缺省、分析四条操作，拒绝写入任意文本及错用的分析 ID。
+- 本地组合快照 `ba2ad0b96467c6b922d398f39449e51bea3feaeb`。96 个变更 Swift 文件格式检查通过，SwiftLint 104 条警告，无错误。新增生产文件变动通过 iOS SDK 语法解析。macOS 隔离空库、模拟双空间 v40 升级、再启动各检测到可见窗口。v41 索引、外键、测试记录及正式书面偏好通过核对。未用真实凭证、iOS 构建、签名沙盒或历史用户库。未触发远端 CI。
