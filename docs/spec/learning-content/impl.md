@@ -60,8 +60,8 @@
 - `GRDBLearningContentRepositoryBridge` 是旧同步 UI 协议到真实 GRDB repository 的过渡层；它已经不再返回 `unsaved-*` 内存 Entry，持久化失败会向上抛出。Bridge 读路径现在通过诊断事件报告失败而非静默吞错。后续 iPad / macOS 接入和更完整错误恢复时，应继续演进为 async facade。
 - `LearningContentRepository` 协议已标注文档注释说明主线程使用意图，完整 `@MainActor` 隔离推迟到 E0b。
 - `StoredEnumDecoding` 集中管理所有 GRDB 存储枚举的解码与回退诊断，消除了散落在各仓库的 `rawValue ?? fallback` 模式。
-- iPhone 生成中状态已有取消入口；取消会把当前 operation 标记为 cancelled，并让 Store 丢弃 late result。第一版取消不承诺底层 HTTP task 一定被立即终止。
-- 成功生成和重新分析使用 `GRDBLearningContentRepository` 的组合写入 API，保证 material / analysis / operation succeeded summary 在同一个 `DatabaseQueue.write` 事务内完成。
+- 取消时 Store 丢弃迟到的响应。App 在开始保存之前检查任务是否已取消。已提交的取消阻止生成和重新分析写回。若成功写入先提交，随后收到的取消不能改写成功记录。不能保证底层 HTTP 请求立即停止。
+- 生成和重新分析调用 `GRDBLearningContentRepository` 的组合写入 API，传入发起请求时的文本。`LearningResultCommit` 在同一写事务检查活跃空间、操作归属、当前材料及文本快照，再写入材料、候选及成功摘要。失效响应沿用保存失败提示，取消单独归类。详情重新读取时以数据库为准。
 - Store 层 `contentEmpty` / `contentTooLong` / `operationInProgress` preflight 阻断会通过 App Shell action 写入本地 failed operation summary，不发送 Provider。
 - App Shell 创建 GRDB bridge 失败时使用显式 unavailable repository，不再 fallback 到 `InMemoryLearningContentRepository(seedEntries: [])`。
 - 当前真实学习材料请求支持 OpenAI Responses / OpenAI-compatible Chat；Anthropic / Gemini 学习材料请求体尚未接入，会按 unsupported provider / model 边界处理。

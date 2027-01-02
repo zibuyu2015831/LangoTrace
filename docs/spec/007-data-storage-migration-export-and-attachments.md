@@ -138,6 +138,7 @@
 - 真实 AI 输出保存为新对象或新版本，不覆盖用户原始 Entry。
 - 练习结果和记忆提取应保留来源引用，用户可以回到原始 Entry 和 Rendering。
 - 学习材料生成成功时，LearningMaterial、analysis、candidate 和 succeeded operation 摘要必须在同一数据库写事务内落库；started、failed 和 cancelled operation 记录不得长时间持有写事务等待网络请求。
+- 生成或重新分析完成时，App 将发起请求使用的原文或学习文本传回材料仓储。写事务核对空间仍活跃、记录归属、操作种类与状态、当前材料及请求正文。正文按发起时的规则去除首尾空白后逐字节比较。已取消、重复、目标已变或文本不匹配的响应不得替换材料、句子或候选，亦不得将旧结果标为新鲜。已提交成功的结果不因迟到的取消而回退。请求快照不额外落库。
 - 学习材料生成落库时必须基于同一事务中读取的 active Entry body 写入 `source_entry_body_hash`，用于后续判断 material 是否基于旧原文；该字段不得由 AI 响应提供。
 - 用户编辑 Entry body 只更新原始 Entry，不自动发送 Provider 请求，不自动把 `analysis_status` 标为 stale。UI / Store 通过当前 Entry body hash 与 current material 的 `source_entry_body_hash` 比较展示“基于旧记录”，并由用户显式触发重新生成。
 - 用户编辑 learning text 只能更新派生 LearningMaterial，不得修改原始 Entry 正文；重新分析只能替换当前 material 的 analysis 和候选内容，不得重新生成 learning text。
