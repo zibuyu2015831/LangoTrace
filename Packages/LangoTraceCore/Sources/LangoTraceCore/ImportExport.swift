@@ -63,6 +63,101 @@ public struct PortableMemorySnapshot: Codable, Equatable, Sendable {
     }
 }
 
+public enum PortableReadingDocumentSnapshotError: Error, Equatable, Sendable {
+    case invalidIdentifier
+    case emptyBody
+    case unsupportedSourceFormat
+    case invalidRevision
+    case invalidProgress
+}
+
+/// Inline reading-document main data included in a portable transfer. Managed
+/// files and derived reading objects stay outside this snapshot.
+public struct PortableReadingDocumentSnapshot: Codable, Equatable, Sendable {
+    public var id: String
+    public var spaceID: String
+    public var title: String
+    public var body: String
+    public var sourceFormat: String
+    public var targetLanguageCode: String
+    public var contentRevision: Int
+    public var structureVersion: Int
+    public var readingProgressPercent: Int?
+    public var lastReadBlockIndex: Int?
+    public var lastReadCharacterOffset: Int?
+    public var lastReadStructureVersion: Int?
+    public var lastReadContentRevision: Int?
+    public var readCompletedAt: Date?
+    public var createdAt: Date
+    public var updatedAt: Date
+
+    public init(
+        id: String,
+        spaceID: String,
+        title: String,
+        body: String,
+        sourceFormat: String,
+        targetLanguageCode: String,
+        contentRevision: Int,
+        structureVersion: Int,
+        readingProgressPercent: Int?,
+        lastReadBlockIndex: Int?,
+        lastReadCharacterOffset: Int?,
+        lastReadStructureVersion: Int?,
+        lastReadContentRevision: Int?,
+        readCompletedAt: Date?,
+        createdAt: Date,
+        updatedAt: Date
+    ) {
+        self.id = id
+        self.spaceID = spaceID
+        self.title = title
+        self.body = body
+        self.sourceFormat = sourceFormat
+        self.targetLanguageCode = targetLanguageCode
+        self.contentRevision = contentRevision
+        self.structureVersion = structureVersion
+        self.readingProgressPercent = readingProgressPercent
+        self.lastReadBlockIndex = lastReadBlockIndex
+        self.lastReadCharacterOffset = lastReadCharacterOffset
+        self.lastReadStructureVersion = lastReadStructureVersion
+        self.lastReadContentRevision = lastReadContentRevision
+        self.readCompletedAt = readCompletedAt
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+
+    public func validated() throws -> Self {
+        guard !id.utf8.contains(0), !spaceID.utf8.contains(0),
+              !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !spaceID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { throw PortableReadingDocumentSnapshotError.invalidIdentifier }
+        guard !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw PortableReadingDocumentSnapshotError.emptyBody
+        }
+        guard ["pastedText", "plainText", "markdown"].contains(sourceFormat) else {
+            throw PortableReadingDocumentSnapshotError.unsupportedSourceFormat
+        }
+        guard (1 ..< Int.max).contains(contentRevision), (1 ..< Int.max).contains(structureVersion) else {
+            throw PortableReadingDocumentSnapshotError.invalidRevision
+        }
+        if let percent = readingProgressPercent, !(0 ... 100).contains(percent) {
+            throw PortableReadingDocumentSnapshotError.invalidProgress
+        }
+        switch (lastReadBlockIndex, lastReadCharacterOffset, lastReadStructureVersion, lastReadContentRevision) {
+        case (nil, nil, nil, nil):
+            break // Older documents can carry only a percentage.
+        case let (block?, offset?, structure?, revision?):
+            guard readingProgressPercent != nil, block >= 0, offset >= 0,
+                  (1 ... structureVersion).contains(structure), (1 ... contentRevision).contains(revision)
+            else { throw PortableReadingDocumentSnapshotError.invalidProgress }
+        default:
+            throw PortableReadingDocumentSnapshotError.invalidProgress
+        }
+        return self
+    }
+}
+
 /// Only the user-selected migration mode may map a file to a different space.
 public enum PortableTransferMode: Int, Sendable {
     case sameSpace = 1
@@ -116,20 +211,39 @@ public struct ExportManifest: Codable, Equatable, Sendable {
     public var spaceID: String
     public var entryCount: Int
     public var memoryCount: Int
+    public var readingDocumentCount: Int
     public var payloadChecksum: String
     public var languages: TransferLanguages?
 
     public init(
         formatVersion: Int, schemaVersion: String, spaceID: String, entryCount: Int, memoryCount: Int,
-        payloadChecksum: String, languages: TransferLanguages? = nil
+        payloadChecksum: String, languages: TransferLanguages? = nil, readingDocumentCount: Int = 0
     ) {
         self.formatVersion = formatVersion
         self.schemaVersion = schemaVersion
         self.spaceID = spaceID
         self.entryCount = entryCount
         self.memoryCount = memoryCount
+        self.readingDocumentCount = readingDocumentCount
         self.payloadChecksum = payloadChecksum
         self.languages = languages
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case formatVersion, schemaVersion, spaceID, entryCount, memoryCount, readingDocumentCount
+        case payloadChecksum, languages
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        formatVersion = try values.decode(Int.self, forKey: .formatVersion)
+        schemaVersion = try values.decode(String.self, forKey: .schemaVersion)
+        spaceID = try values.decode(String.self, forKey: .spaceID)
+        entryCount = try values.decode(Int.self, forKey: .entryCount)
+        memoryCount = try values.decode(Int.self, forKey: .memoryCount)
+        readingDocumentCount = try values.decodeIfPresent(Int.self, forKey: .readingDocumentCount) ?? 0
+        payloadChecksum = try values.decode(String.self, forKey: .payloadChecksum)
+        languages = try values.decodeIfPresent(TransferLanguages.self, forKey: .languages)
     }
 }
 
@@ -140,11 +254,30 @@ public struct PortableExportPackage: Codable, Equatable, Sendable {
     public var manifest: ExportManifest
     public var entries: [PortableEntrySnapshot]
     public var memories: [PortableMemorySnapshot]
+    public var readingDocuments: [PortableReadingDocumentSnapshot]
 
-    public init(manifest: ExportManifest, entries: [PortableEntrySnapshot], memories: [PortableMemorySnapshot]) {
+    public init(
+        manifest: ExportManifest,
+        entries: [PortableEntrySnapshot],
+        memories: [PortableMemorySnapshot],
+        readingDocuments: [PortableReadingDocumentSnapshot] = []
+    ) {
         self.manifest = manifest
         self.entries = entries
         self.memories = memories
+        self.readingDocuments = readingDocuments
+    }
+
+    private enum CodingKeys: String, CodingKey { case manifest, entries, memories, readingDocuments }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        manifest = try values.decode(ExportManifest.self, forKey: .manifest)
+        entries = try values.decode([PortableEntrySnapshot].self, forKey: .entries)
+        memories = try values.decode([PortableMemorySnapshot].self, forKey: .memories)
+        readingDocuments = try values.decodeIfPresent(
+            [PortableReadingDocumentSnapshot].self, forKey: .readingDocuments
+        ) ?? []
     }
 }
 
@@ -163,6 +296,7 @@ public enum ImportRejectionReason: String, Equatable, Sendable {
 public struct ImportPreview: Equatable, Sendable {
     public var entryCount: Int
     public var memoryCount: Int
+    public var readingDocumentCount: Int
     public var spaceID: String
 
     public var includesReviewProgress: Bool
@@ -172,12 +306,13 @@ public struct ImportPreview: Equatable, Sendable {
 
     public init(
         entryCount: Int, memoryCount: Int, spaceID: String, estimate: ImportResult? = nil,
-        languages: TransferLanguages? = nil, includesReviewProgress: Bool = false
+        languages: TransferLanguages? = nil, includesReviewProgress: Bool = false, readingDocumentCount: Int = 0
     ) {
         self.includesReviewProgress = includesReviewProgress
         self.languages = languages
         self.estimate = estimate
         self.entryCount = entryCount
+        self.readingDocumentCount = readingDocumentCount
         self.memoryCount = memoryCount
         self.spaceID = spaceID
     }
@@ -189,12 +324,23 @@ public struct ImportResult: Equatable, Sendable {
     public var skippedEntries: Int
     public var importedMemories: Int
     public var skippedMemories: Int
+    public var importedReadingDocuments: Int
+    public var skippedReadingDocuments: Int
 
-    public init(importedEntries: Int, skippedEntries: Int, importedMemories: Int, skippedMemories: Int) {
+    public init(
+        importedEntries: Int,
+        skippedEntries: Int,
+        importedMemories: Int,
+        skippedMemories: Int,
+        importedReadingDocuments: Int = 0,
+        skippedReadingDocuments: Int = 0
+    ) {
         self.importedEntries = importedEntries
         self.skippedEntries = skippedEntries
         self.importedMemories = importedMemories
         self.skippedMemories = skippedMemories
+        self.importedReadingDocuments = importedReadingDocuments
+        self.skippedReadingDocuments = skippedReadingDocuments
     }
 }
 
@@ -212,7 +358,9 @@ public struct LangoTraceExportPayloadHasher: Sendable {
     private var hasher = SHA256()
     private var entryStarted = false
     private var memoryStarted = false
+    private var readingDocumentStarted = false
     private var entriesClosed = false
+    private var memoriesClosed = false
 
     public init() {
         hasher.update(data: Data("[".utf8))
@@ -224,21 +372,37 @@ public struct LangoTraceExportPayloadHasher: Sendable {
     }
 
     public mutating func appendMemory(_ memory: PortableMemorySnapshot) throws {
-        if !entriesClosed {
-            hasher.update(data: Data("][".utf8))
-            entriesClosed = true
-        }
+        guard !readingDocumentStarted else { throw LangoTraceExportChecksumError.entriesAfterMemories }
+        closeEntriesIfNeeded()
         memoryStarted = try appendCanonicalElement(memory, wasStarted: memoryStarted)
+    }
+
+    public mutating func appendReadingDocument(_ document: PortableReadingDocumentSnapshot) throws {
+        closeEntriesIfNeeded()
+        if !memoriesClosed {
+            hasher.update(data: Data("][".utf8))
+            memoriesClosed = true
+        }
+        readingDocumentStarted = try appendCanonicalElement(document, wasStarted: readingDocumentStarted)
     }
 
     public func finalize() -> String {
         var copy = self
-        if !copy.entriesClosed {
-            copy.hasher.update(data: Data("][".utf8))
-            copy.entriesClosed = true
+        copy.closeEntriesIfNeeded()
+        if !copy.memoriesClosed {
+            copy.hasher.update(data: Data("]".utf8))
+            copy.memoriesClosed = true
         }
-        copy.hasher.update(data: Data("]".utf8))
+        if copy.readingDocumentStarted {
+            copy.hasher.update(data: Data("]".utf8))
+        }
         return copy.hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    private mutating func closeEntriesIfNeeded() {
+        guard !entriesClosed else { return }
+        hasher.update(data: Data("][".utf8))
+        entriesClosed = true
     }
 
     private mutating func appendCanonicalElement(_ value: some Encodable, wasStarted: Bool) throws -> Bool {
@@ -261,7 +425,11 @@ public enum LangoTraceExportFormat {
 
     /// Deterministic SHA-256 (hex) over the payload snapshots — sorted by id so
     /// the checksum is stable regardless of row order.
-    public static func payloadChecksum(entries: [PortableEntrySnapshot], memories: [PortableMemorySnapshot]) -> String {
+    public static func payloadChecksum(
+        entries: [PortableEntrySnapshot],
+        memories: [PortableMemorySnapshot],
+        readingDocuments: [PortableReadingDocumentSnapshot] = []
+    ) -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         encoder.dateEncodingStrategy = .secondsSince1970
@@ -272,6 +440,10 @@ public enum LangoTraceExportFormat {
         var hasher = SHA256()
         hasher.update(data: entryData)
         hasher.update(data: memoryData)
+        if !readingDocuments.isEmpty {
+            let sortedReadingDocuments = readingDocuments.sorted { $0.id < $1.id }
+            hasher.update(data: (try? encoder.encode(sortedReadingDocuments)) ?? Data())
+        }
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 }

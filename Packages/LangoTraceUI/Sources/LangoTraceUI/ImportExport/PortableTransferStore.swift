@@ -53,8 +53,8 @@
     }
 
     extension ImportResult {
-        var added: Int { importedEntries + importedMemories }
-        var skipped: Int { skippedEntries + skippedMemories }
+        var added: Int { importedEntries + importedMemories + importedReadingDocuments }
+        var skipped: Int { skippedEntries + skippedMemories + skippedReadingDocuments }
         var hasAdditions: Bool { added > 0 }
     }
 

@@ -250,7 +250,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 ### 4.7 同步、导出、权限和 StoreKit
 
 - `SyncEngine` 通过 `SyncAdapter` 和本地存储协议处理修订与删除，由 `SyncConflictResolver` 处理冲突。`FakeSyncAdapter` 用于测试。App 和设置页均装配 `DisabledSyncService`，尚无真实远端同步。
-- `GRDBLocalExportService` 支持记录与沉淀记忆的明文 JSON 包、校验后导入和分块导出。即使排除凭证，正文仍属于私人数据。三端通过 `PortableTransferActions` 接入原生文件面板，`PortableTransferStore` 管理预览、确认和取消。只授权用户所选文件，输入与输出均限制 32 MiB。选择文件后读取一次，校验后每批最多绑定 400 个 ID，在同一个只读快照内分开核对记录和记忆的冲突 ID。零条目或全重复时释放文件数据。有新增时 `PreparedLocalImport` 绑定待新增内容、跳过的 ID、目标和预计结果，`PortableTransferPlan` 向 UI 提供统计和一次性确认操作。放弃预览时释放内容，确认不再读取文件或重复解析。默认只合并同空间 v1 文件。普通换机模式单独读写 v2，附母语和目标语，明确确认目标后保留对象 ID 并映射空间 ID。写事务内复核目标空间、换机语言对和原冲突 ID 是否仍在，仅插入预计新增项并核实写入数，成功后刷新内容投影。在两端都开启换机和携带复习进度时，v3 格式由 `PortableMemoryRows` 选择当前复习进度，`PortableReviewProgress` 校验调度状态，仅新卡恢复。附件包与可恢复备份尚未完成。
+- `GRDBLocalExportService` 支持记录、沉淀记忆和 inline TXT / Markdown 阅读文档的明文 JSON 包、校验后导入和分块导出。阅读文档会携带正文、结构版本和阅读位置，导入后在同一事务重建结构、句子和本地搜索索引。即使排除凭证，正文仍属于私人数据。三端通过 `PortableTransferActions` 接入原生文件面板，`PortableTransferStore` 管理预览、确认和取消。只授权用户所选文件，输入与输出均限制 32 MiB。选择文件后读取一次，校验后每批最多绑定 400 个 ID，在同一个只读快照内分开核对记录、记忆和阅读文档的冲突 ID。零条目或全重复时释放文件数据。有新增时 `PreparedLocalImport` 绑定待新增内容、跳过的 ID、目标和预计结果，`PortableTransferPlan` 向 UI 提供统计和一次性确认操作。放弃预览时释放内容，确认不再读取文件或重复解析。默认只合并同空间 v1 文件。普通换机模式单独读写 v2，附母语和目标语，明确确认目标后保留对象 ID 并映射空间 ID。写事务内复核目标空间、换机语言对和原冲突 ID 是否仍在，仅插入预计新增项并核实写入数，成功后刷新内容投影。在两端都开启换机和携带复习进度时，v3 格式由 `PortableMemoryRows` 选择当前复习进度，`PortableReviewProgress` 校验调度状态，仅新卡恢复。附件包与可恢复备份尚未完成。
 - 跟读接入麦克风授权。照片通过系统选择器导入，不要求完整相册访问。相机、语音识别与 OCR 仍待接入。
 - StoreKit 购买和恢复、发布材料和隐私标签仍待完成。
 
@@ -390,7 +390,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 
 本轮审查在不改变本地优先和 Provider 隐私边界的前提下，完成以下低风险收敛：
 
-- `AppDatabase.currentSchemaVersion` 统一作为导出 manifest 的 schema 事实源，当前迁移头为 `v39`。持久数据库启用 WAL、5 秒 busy timeout、外键、`synchronous=NORMAL`、有界 WAL checkpoint 和 journal size，内存数据库保持独立配置。
+- `AppDatabase.currentSchemaVersion` 统一作为导出 manifest 的 schema 事实源，当前迁移头为 `v40`。持久数据库启用 WAL、5 秒 busy timeout、外键、`synchronous=NORMAL`、有界 WAL checkpoint 和 journal size，内存数据库保持独立配置。
 - 新增 guarded hot-read indexes，覆盖阅读文档列表、练习文本尝试、AI 日志、诊断事件、memory 列表 / due、当前 learning material、阅读 source anchor、生命周期、AI operation 和语伴消息。
 - 阅读文档列表改用元数据窄投影，标签和合集改为按文档集合批量预取。全文正文不会在列表查询中载入。
 - FTS 先按 `object_kind`、rank 和 rowid 在 SQL 内选出每组前 `perGroupLimit` 个行号，再取标题、正文和定位信息。短词按规范 007 在字面量扫描和转义 LIKE 之间选择，通过 v39 的 idx_short_search_order 按空间和类型分别取映射窗口。连续满窗口顺序读 FTS，窗口从 1,024 个行号逐次加倍至 8,192。遇到空洞或不足一窗时，先缩至初始大小在相同下界重试，稀疏和尾段用行号回表。核对行身份并按剩余配额截断。当前组满额即停，无命中仍可能扫描当前空间的全部对象。索引重建时通过 cursor 读取 entries、active deposited memory 和当前 active 文档结构，并排除历史 `structure_version`。v36 通过 `search_index_space_state` 和 SQLite source-revision triggers 让搜索面板在打开和每次有效查询时检查有效空间与索引版本。v38 通过对象映射与部分索引追踪待刷新对象，修订号变化后由 `SearchIndexRefresh` 在写事务中复查，按对象刷新或按空间重建。重建与增量共用投影，保留显式修复入口。查询不复用过期索引，同一 store 的重复 prepare 不启动重复写任务，准备失败显示 Retry。导入仅新增记忆时，下一次打开搜索也会按当前空间修订号更新。重复导入跳过已有 ID，不触发无效更新。
@@ -407,7 +407,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 - 学习内容首屏通过 `LearningContentStore.loadState` 区分 `loading`、`ready` 和 `failed`。`LangoTraceRootView` 仅在没有旧 snapshot 时显示共享 loading / failed overlay，失败提供 Store retry action，后台刷新失败继续保留旧内容。
 - `scripts/verify.sh` 和 CI 当前覆盖 Core、Data、AI、Speech、Sync、LearnerModel、UI 以及 Python tooling unit tests。真实 Provider probe 仍是显式开发动作。
 
-`GRDBLocalExportService.writeExportPackage` 在单个 `DatabaseReader.read` 快照内执行 checksum / count cursor pass 和 JSON cursor pass，通过 bounded byte sink 写出，保留旧 `exportPackageData`、导入 API 与 v1 checksum 语义。流式导出按 ID 校验时使用 GRDB 的 `swiftCompare`，使 Unicode 组合字符的排序与 v1 整包实现一致。导入按类型在同一写事务内复用预编译语句，跳过已有 ID，写入失败则整体回滚。附件打包、加密备份、其余主数据表和流式导入仍未实现。`DatabasePool` 持久化读写并发基础设施和照片展示下采样 / 缩略图回退已分别完成并通过专项测试。学习内容仍有少数 practice session 和写后即时读取使用同步兼容 seam，后续可在独立方案中继续收敛。
+`GRDBLocalExportService.writeExportPackage` 在单个 `DatabaseReader.read` 快照内执行 checksum / count cursor pass 和 JSON cursor pass，通过 bounded byte sink 写出，保留旧 `exportPackageData`、导入 API 与 v1 checksum 语义。流式导出按 ID 校验时使用 GRDB 的 `swiftCompare`，使 Unicode 组合字符的排序与 v1 整包实现一致。导入按类型在同一写事务内复用预编译语句，跳过已有 ID，阅读文档在事务内重建结构和搜索索引，写入失败则整体回滚。附件打包、加密备份、learning materials / practice 主数据和流式导入仍未实现。`DatabasePool` 持久化读写并发基础设施和照片展示下采样 / 缩略图回退已分别完成并通过专项测试。学习内容仍有少数 practice session 和写后即时读取使用同步兼容 seam，后续可在独立方案中继续收敛。
 
 ## 5. 模块依赖方向
 

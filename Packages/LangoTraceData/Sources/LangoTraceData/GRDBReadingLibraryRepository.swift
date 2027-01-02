@@ -656,6 +656,10 @@ public extension GRDBReadingLibraryRepository {
 
 private extension GRDBReadingLibraryRepository {
     func updateBody(_ input: ReadingDocumentUpdateInput, languageCode: String, db: Database) throws {
+        // Leave room for the next edit even when restoring an external revision.
+        guard input.original.contentRevision < Int.max - 1, input.original.structureVersion < Int.max - 1 else {
+            throw ReadingDocumentUpdateError.conflict
+        }
         let nextContentRevision = input.original.contentRevision + 1
         let nextStructureVersion = input.original.structureVersion + 1
         let now = clock().timeIntervalSince1970
@@ -1045,7 +1049,9 @@ private extension GRDBReadingLibraryRepository {
         )
         return id
     }
+}
 
+extension GRDBReadingLibraryRepository {
     func rebuildSearchIndex(documentID: String, spaceID: String, title: String, body: String, db: Database) throws {
         try db.execute(
             sql: """
@@ -1150,7 +1156,7 @@ private extension GRDBReadingLibraryRepository {
         }
     }
 
-    func documentContent(id: String, spaceID: String, db: Database) throws -> ReadingLibraryDocumentContent? {
+    private func documentContent(id: String, spaceID: String, db: Database) throws -> ReadingLibraryDocumentContent? {
         try Row.fetchOne(
             db,
             sql: """
@@ -1184,7 +1190,7 @@ private extension GRDBReadingLibraryRepository {
         }
     }
 
-    func readingPosition(from row: Row) -> ReadingPosition? {
+    private func readingPosition(from row: Row) -> ReadingPosition? {
         guard let percent = row["reading_progress_percent"] as Int? else { return nil }
         var anchor: ReadingPosition.Anchor?
         if let index = row["last_read_block_index"] as Int?, index >= 0,
@@ -1203,7 +1209,7 @@ private extension GRDBReadingLibraryRepository {
         )
     }
 
-    func blockKindStorageValue(for kind: ReadingMarkdownBlockKind) -> String {
+    private func blockKindStorageValue(for kind: ReadingMarkdownBlockKind) -> String {
         switch kind {
         case let .heading(level):
             "heading:\(level)"
@@ -1240,7 +1246,7 @@ private extension GRDBReadingLibraryRepository {
         )
     }
 
-    func batchSummary(from row: Row) -> ReadingImportBatchSummary {
+    private func batchSummary(from row: Row) -> ReadingImportBatchSummary {
         ReadingImportBatchSummary(
             id: row["id"],
             spaceID: row["space_id"],
@@ -1258,7 +1264,7 @@ private extension GRDBReadingLibraryRepository {
         )
     }
 
-    func escapedLikePattern(_ value: String) -> String {
+    private func escapedLikePattern(_ value: String) -> String {
         value
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "%", with: "\\%")

@@ -179,7 +179,8 @@
                     .accessibilityAddTraits(.isHeader)
                 counts(
                     "transfer.counts", estimate.importedEntries + estimate.skippedEntries,
-                    estimate.importedMemories + estimate.skippedMemories
+                    estimate.importedMemories + estimate.skippedMemories,
+                    estimate.importedReadingDocuments + estimate.skippedReadingDocuments
                 )
                 counts("transfer.estimate", estimate.added, estimate.skipped).fontWeight(.medium)
                 if estimate.hasAdditions {
@@ -214,6 +215,10 @@
 
         private func counts(_ key: String, _ first: Int, _ second: Int) -> Text {
             Text(verbatim: String(format: localizedString(key, locale: locale), locale: locale, first, second))
+        }
+
+        private func counts(_ key: String, _ first: Int, _ second: Int, _ third: Int) -> Text {
+            Text(verbatim: String(format: localizedString(key, locale: locale), locale: locale, first, second, third))
         }
 
         private func message(_ key: String, icon: String) -> some View {

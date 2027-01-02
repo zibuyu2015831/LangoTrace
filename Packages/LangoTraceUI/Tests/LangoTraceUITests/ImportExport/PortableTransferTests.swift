@@ -138,6 +138,32 @@
             #expect(store.phase == .imported(added: 2, skipped: 1))
         }
 
+        @Test("A reading-only preview can be confirmed and includes skipped documents in the result")
+        func readingOnlyPreview() async {
+            let estimate = ImportResult(
+                importedEntries: 0, skippedEntries: 0, importedMemories: 0, skippedMemories: 0,
+                importedReadingDocuments: 1, skippedReadingDocuments: 2
+            )
+            let actions = PortableTransferActions.stub(
+                export: { _, _ in },
+                preview: { _, target in
+                    ImportPreview(
+                        entryCount: 0, memoryCount: 0, spaceID: target.spaceID,
+                        estimate: estimate, readingDocumentCount: 3
+                    )
+                },
+                merge: { _, _, expected in
+                    #expect(expected == estimate)
+                    return estimate
+                }
+            )
+            let store = PortableTransferStore(spaceID: "space")
+            await store.preview(using: actions) { Data([1]) }
+            #expect(store.phase == .preview(estimate))
+            #expect(await store.confirm())
+            #expect(store.phase == .imported(added: 1, skipped: 2))
+        }
+
         @Test("Empty and fully skipped previews never trigger writes or block another selection")
         func noAdditions() async {
             let store = PortableTransferStore(spaceID: "space")

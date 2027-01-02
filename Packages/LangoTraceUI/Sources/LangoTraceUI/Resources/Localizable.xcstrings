@@ -9672,49 +9672,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Preview entries and saved memories before merging."
+            "value": "Check the counts for entries, saved memories and reading documents before importing."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "先预览记录和沉淀记忆的数量，再确认导入。"
+            "value": "确认导入前，核对记录、沉淀记忆和阅读资料的数量。"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Revisa las entradas y los recuerdos antes de combinarlos."
+            "value": "Comprueba el número de entradas, recuerdos y documentos de lectura antes de importar."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "統合する前に記録と保存済みの表現を確認します。"
+            "value": "読み込む前に、記録、保存済みの表現、読み物の件数を確認してください。"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vérifiez les entrées et les éléments mémorisés avant la fusion."
+            "value": "Vérifiez le nombre d’entrées, d’éléments mémorisés et de documents de lecture avant l’importation."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Einträge und gespeicherte Inhalte vor dem Zusammenführen prüfen."
+            "value": "Prüfen Sie vor dem Import die Anzahl der Einträge, gespeicherten Inhalte und Lesedokumente."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "기록과 저장한 표현을 합치기 전에 확인하세요."
+            "value": "가져오기 전에 기록, 저장한 표현, 읽기 자료의 수를 확인하세요."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Проверьте записи и сохранённые выражения перед объединением."
+            "value": "Перед импортом проверьте количество записей, сохранённых выражений и материалов для чтения."
           }
         }
       }
@@ -11058,49 +11058,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Entries %ld · Saved memories %ld"
+            "value": "Entries %ld · Saved memories %ld · Reading documents %ld"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "记录 %ld 条 · 沉淀记忆 %ld 条"
+            "value": "记录 %ld 条 · 沉淀记忆 %ld 条 · 阅读资料 %ld 份"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Entradas %ld · Recuerdos %ld"
+            "value": "Entradas %ld · Recuerdos %ld · Documentos de lectura %ld"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "記録 %ld 件 · 保存済みの表現 %ld 件"
+            "value": "記録 %ld 件 · 保存済みの表現 %ld 件 · 読み物 %ld 件"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Entrées %ld · Éléments mémorisés %ld"
+            "value": "Entrées %ld · Éléments mémorisés %ld · Documents de lecture %ld"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Einträge %ld · Gespeicherte Inhalte %ld"
+            "value": "Einträge %ld · Gespeicherte Inhalte %ld · Lesedokumente %ld"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "기록 %ld개 · 저장한 표현 %ld개"
+            "value": "기록 %ld개 · 저장한 표현 %ld개 · 읽기 자료 %ld개"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Записей %ld · Сохранённых выражений %ld"
+            "value": "Записей %ld · Сохранённых выражений %ld · Материалов для чтения %ld"
           }
         }
       }
@@ -11217,49 +11217,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The file contains private text in plain JSON. Photos, audio and review progress are excluded. This is a partial export."
+            "value": "Plain JSON includes entries, saved memories, reading texts and reading progress. Photos, audio and review progress are excluded. This is a partial export."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "文件包含明文记录和沉淀记忆，不含照片、音频和复习进度，无法用于完整恢复。"
+            "value": "明文 JSON 包含记录、沉淀记忆、阅读正文和阅读进度。不含照片、音频和复习进度，无法完整恢复。"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El JSON incluye texto privado sin cifrar. No incluye fotos, audio ni progreso de repaso. La exportación es parcial."
+            "value": "El JSON sin cifrar incluye entradas, recuerdos, textos de lectura y progreso de lectura. Excluye fotos, audio y progreso de repaso. La exportación es parcial."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "JSON に個人的な文章が平文で保存されます。写真、音声、復習の進捗は含まれず、完全な復元には使えません。"
+            "value": "記録、保存済みの表現、読み物の本文と読書の進捗を平文の JSON に保存します。写真、音声、復習の進捗は含まれず、完全な復元はできません。"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le fichier JSON contient du texte privé en clair. Les photos, les sons et la progression des révisions sont exclus. L’exportation est partielle."
+            "value": "Le JSON en clair contient les entrées, les éléments mémorisés, les textes de lecture et la progression de lecture. Cet export partiel exclut les photos, l’audio et la progression des révisions."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die JSON-Datei enthält private Texte im Klartext. Fotos, Audio und Lernfortschritt sind ausgeschlossen. Der Export ist unvollständig und ersetzt keine Sicherung."
+            "value": "Die JSON-Datei enthält Einträge, gespeicherte Inhalte, Lesetexte und Lesefortschritt im Klartext. Fotos, Audio und Wiederholungsfortschritt fehlen. Der Export ist unvollständig."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "JSON 파일에 개인적인 글이 암호화되지 않은 상태로 저장됩니다. 사진, 오디오, 복습 진행 상황은 제외되므로 전체 복원에는 사용할 수 없습니다."
+            "value": "기록, 저장한 표현, 읽기 자료 본문과 읽기 진도를 평문 JSON으로 저장합니다. 사진, 오디오, 복습 진도는 제외되므로 전체 복원은 불가능합니다."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Личные тексты сохраняются в JSON без шифрования. Фото, аудио и ход повторения не включены. Экспорт охватывает только часть данных."
+            "value": "В JSON без шифрования сохраняются записи, выражения, тексты для чтения и прогресс чтения. Фото, аудио и ход повторения не входят. Экспорт охватывает только часть данных."
           }
         }
       }
@@ -11535,49 +11535,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Existing IDs are skipped. Your current entries and memories stay unchanged."
+            "value": "Items with matching IDs are skipped. Existing content and progress stay unchanged."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "遇到相同 ID 会跳过，已有记录和记忆保持不变。"
+            "value": "相同 ID 的项目会跳过，已有内容和进度保持不变。"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se omiten los identificadores existentes. Tus entradas y recuerdos se conservan sin cambios."
+            "value": "Se omiten los elementos con el mismo ID. El contenido y el progreso actuales se conservan."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "同じ ID の項目はスキップします。今ある記録と保存済みの表現は変更されません。"
+            "value": "同じ ID の項目はスキップし、既存の内容と進捗は変更しません。"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les identifiants existants sont ignorés. Vos entrées et éléments mémorisés restent inchangés."
+            "value": "Les éléments de même identifiant sont ignorés. Le contenu et la progression restent inchangés."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vorhandene IDs werden übersprungen. Ihre Einträge und gespeicherten Inhalte bleiben unverändert."
+            "value": "Elemente mit derselben ID werden übersprungen. Inhalte und Fortschritt bleiben unverändert."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이미 있는 ID는 건너뜁니다. 기존 기록과 저장한 표현은 그대로 유지됩니다."
+            "value": "ID가 같은 항목은 건너뜁니다. 기존 내용과 진도는 그대로 유지됩니다."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Совпадающие идентификаторы будут пропущены. Ваши записи и сохранённые выражения останутся без изменений."
+            "value": "Элементы с совпадающими ID пропускаются. Содержимое и прогресс сохраняются без изменений."
           }
         }
       }
@@ -12126,26 +12126,26 @@
     },
     "transfer.reviewExport": {
       "localizations": {
-        "en": {"stringUnit": {"state": "translated", "value": "This unencrypted file includes entries, saved cards, review counts, dates and mastery status. Photos and audio are excluded. It is a partial export."}},
-        "zh-Hans": {"stringUnit": {"state": "translated", "value": "明文文件含记录、记忆卡、复习次数、时间和掌握状态。不含照片和音频，无法完整恢复。"}},
-        "es": {"stringUnit": {"state": "translated", "value": "El archivo sin cifrar incluye entradas, tarjetas, fechas y número de repasos y estado de dominio. No incluye fotos ni audio. La exportación es parcial."}},
-        "ja": {"stringUnit": {"state": "translated", "value": "記録、カード、復習の回数と日時、習得状況を暗号化せずに保存します。写真と音声は含まれず、完全な復元はできません。"}},
-        "fr": {"stringUnit": {"state": "translated", "value": "Le fichier non chiffré contient les notes, les cartes, les dates et le nombre de révisions ainsi que le niveau de maîtrise. Cet export partiel exclut les photos et l’audio."}},
-        "de": {"stringUnit": {"state": "translated", "value": "Die unverschlüsselte Datei enthält Einträge, Karten, Anzahl und Termine der Wiederholungen sowie den Lernstand. Fotos und Audio fehlen. Eine vollständige Wiederherstellung ist nicht möglich."}},
-        "ko": {"stringUnit": {"state": "translated", "value": "기록, 카드, 복습 횟수와 날짜, 습득 상태가 암호화 없이 저장됩니다. 사진과 오디오는 포함되지 않아 전체 복원은 불가능합니다."}},
-        "ru": {"stringUnit": {"state": "translated", "value": "В незашифрованном файле сохраняются записи, карточки, число и даты повторений, а также отметки об освоении. Фото и аудио не входят. Полное восстановление невозможно."}}
+        "en": {"stringUnit": {"state": "translated", "value": "This unencrypted file includes entries, saved cards, reading texts, reading progress, review counts, dates and mastery status. Photos and audio are excluded. This is a partial export."}},
+        "zh-Hans": {"stringUnit": {"state": "translated", "value": "明文文件含记录、记忆卡、阅读正文和阅读进度，以及复习次数、时间和掌握状态。不含照片和音频，无法完整恢复。"}},
+        "es": {"stringUnit": {"state": "translated", "value": "El archivo sin cifrar incluye entradas, tarjetas, textos de lectura, progreso de lectura, número y fechas de los repasos y nivel de dominio. La exportación es parcial y excluye fotos y audio."}},
+        "ja": {"stringUnit": {"state": "translated", "value": "記録、カード、読み物の本文、読書の進捗、復習の回数と日時、習得状況を暗号化せずに保存します。写真と音声は含まれず、完全な復元はできません。"}},
+        "fr": {"stringUnit": {"state": "translated", "value": "Le fichier non chiffré contient les entrées, les cartes, les textes de lecture, la progression de lecture, les dates et le nombre de révisions ainsi que le niveau de maîtrise. Cet export partiel exclut les photos et l’audio."}},
+        "de": {"stringUnit": {"state": "translated", "value": "Die unverschlüsselte Datei enthält Einträge, Karten, Lesetexte, Lesefortschritt, Anzahl und Termine der Wiederholungen sowie den Lernstand. Fotos und Audio fehlen. Eine vollständige Wiederherstellung ist nicht möglich."}},
+        "ko": {"stringUnit": {"state": "translated", "value": "기록, 카드, 읽기 자료 본문, 읽기 진도, 복습 횟수와 날짜, 습득 상태를 암호화 없이 저장합니다. 사진과 오디오는 제외되므로 전체 복원은 불가능합니다."}},
+        "ru": {"stringUnit": {"state": "translated", "value": "В незашифрованный файл войдут записи, карточки, тексты для чтения, прогресс чтения, число и даты повторений и отметки об освоении. Фото и аудио не входят. Полное восстановление невозможно."}}
       }
     },
     "transfer.reviewMerge": {
       "localizations": {
-        "en": {"stringUnit": {"state": "translated", "value": "New cards keep their review progress and due dates. Existing entries and cards are skipped."}},
-        "zh-Hans": {"stringUnit": {"state": "translated", "value": "新增卡片会保留复习进度和下次复习时间。已有记录和卡片会跳过。"}},
-        "es": {"stringUnit": {"state": "translated", "value": "Las tarjetas nuevas conservan el progreso y las fechas de repaso. Se omiten las entradas y tarjetas existentes."}},
-        "ja": {"stringUnit": {"state": "translated", "value": "新しく追加するカードの復習状況と次回の復習日時を引き継ぎます。既存の記録とカードはスキップします。"}},
-        "fr": {"stringUnit": {"state": "translated", "value": "Les nouvelles cartes conservent leur progression et leurs dates de révision. Les notes et cartes existantes sont ignorées."}},
-        "de": {"stringUnit": {"state": "translated", "value": "Neue Karten behalten ihren Lernstand und die nächsten Wiederholungstermine. Vorhandene Einträge und Karten werden übersprungen."}},
-        "ko": {"stringUnit": {"state": "translated", "value": "새로 추가하는 카드는 복습 진도와 다음 복습 날짜를 유지합니다. 기존 기록과 카드는 건너뜁니다."}},
-        "ru": {"stringUnit": {"state": "translated", "value": "Добавленные карточки сохранят прогресс и дату следующего повторения. Существующие записи и карточки будут пропущены."}}
+        "en": {"stringUnit": {"state": "translated", "value": "New cards keep their review progress and due dates. Items with matching IDs are skipped."}},
+        "zh-Hans": {"stringUnit": {"state": "translated", "value": "新增卡片会保留复习进度和下次复习时间。相同 ID 的项目会跳过。"}},
+        "es": {"stringUnit": {"state": "translated", "value": "Las tarjetas nuevas conservan el progreso y las fechas de repaso. Se omiten los elementos con el mismo ID."}},
+        "ja": {"stringUnit": {"state": "translated", "value": "新しいカードには復習の進捗と次回の復習日時を引き継ぎます。同じ ID の項目はスキップします。"}},
+        "fr": {"stringUnit": {"state": "translated", "value": "Les nouvelles cartes conservent leur progression et leurs dates de révision. Les éléments de même identifiant sont ignorés."}},
+        "de": {"stringUnit": {"state": "translated", "value": "Neue Karten behalten ihren Lernstand und die nächsten Wiederholungstermine. Elemente mit derselben ID werden übersprungen."}},
+        "ko": {"stringUnit": {"state": "translated", "value": "새 카드는 복습 진도와 다음 복습 날짜를 유지합니다. ID가 같은 항목은 건너뜁니다."}},
+        "ru": {"stringUnit": {"state": "translated", "value": "Новые карточки сохранят прогресс и дату следующего повторения. Элементы с совпадающими ID пропускаются."}}
       }
     },
     "transfer.reviewSaved": {
@@ -25628,49 +25628,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save entries and memories or preview a JSON file from this space."
+            "value": "Export entries, saved memories and reading documents, or preview a JSON file."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "存储记录和沉淀记忆，或预览当前空间的 JSON 文件。"
+            "value": "导出记录、沉淀记忆和阅读资料，或预览 JSON 文件。"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Guarda entradas y recuerdos o revisa un JSON de este espacio."
+            "value": "Exporta entradas, recuerdos y documentos de lectura o revisa un archivo JSON."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "記録と保存済みの表現を書き出すか、このスペースの JSON を確認します。"
+            "value": "記録、保存済みの表現、読み物を書き出すか、JSON ファイルをプレビューします。"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enregistrez vos entrées et éléments mémorisés ou vérifiez un fichier JSON de cet espace."
+            "value": "Exportez vos entrées, éléments mémorisés et documents de lecture ou consultez un aperçu du fichier JSON."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Einträge und gespeicherte Inhalte sichern oder eine JSON-Datei dieses Sprachraums prüfen."
+            "value": "Einträge, gespeicherte Inhalte und Lesedokumente exportieren oder eine JSON-Datei prüfen."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "기록과 표현을 저장하거나 이 공간의 JSON 파일을 확인하세요."
+            "value": "기록, 저장한 표현, 읽기 자료를 내보내거나 JSON 파일을 미리 봅니다."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сохраните записи и выражения или проверьте файл JSON этого пространства."
+            "value": "Экспортируйте записи, выражения и материалы для чтения или просмотрите файл JSON."
           }
         }
       }
