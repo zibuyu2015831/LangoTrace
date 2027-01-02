@@ -115,3 +115,5 @@
 | 照片附件空间边界 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'PhotoAttachmentRepositoryTests|PhotoImportPipelineTests'`。覆盖跨空间、已删除空间、空字符 ID、路径读取、缩略图更新和导入前 staging 拒绝。 |
 
 | 媒体派生资产空间边界 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'MediaArtifactRepositoryTests|MediaCleanupBoundaryTests|LocalMediaArtifactStoreTests'`。覆盖已删除空间的 TTS reservation、缓存命中、清理候选和批量失效。 |
+
+| 阅读解释缓存空间边界 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter 'ReadingExplanationCacheRepositoryTests|ReadingLibrarySpaceBoundaryTests|GRDBReadingLibraryRepositoryTests'`。覆盖已删除空间的缓存写入拒绝、锚点/句子读取隐藏和过期清理短路。 |
