@@ -123,7 +123,6 @@ struct LangoTraceApp: App {
             photoWritingActions: environment.photoWritingActions,
             loadSettingsStatus: environment.loadSettingsStatus,
             loadLearningContentProjection: environment.loadLearningContentProjection,
-            promptPresetPreferenceRepository: environment.promptPresetPreferenceRepository,
             interfaceLanguagePreference: interfaceLanguagePreference,
             appearancePreference: appearancePreference,
             launchRecoveryFailed: session.recoveryState == .failed,

@@ -7,6 +7,23 @@ import Testing
 @Suite("Prompt preset selection")
 @MainActor
 struct PromptPresetSelectionTests {
+    @Test("The app supplies preset preferences through the SwiftUI environment only")
+    func rootPreferenceInjection() throws {
+        var root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        while root.pathComponents.count > 1,
+              !FileManager.default.fileExists(atPath: root.appendingPathComponent("project.yml").path)
+        {
+            root.deleteLastPathComponent()
+        }
+        let source = try String(contentsOf: root.appendingPathComponent("LangoTraceApp/LangoTraceApp.swift"),
+                                encoding: .utf8)
+        let call = try #require(source.components(separatedBy: "LangoTraceRootView(").dropFirst().first)
+        let content = try #require(call.components(separatedBy: "private func").first)
+        let injection = #".environment(\.promptPresetPreferenceRepository, environment.promptPresetPreferenceRepository)"#
+        #expect(content.contains(injection))
+        #expect(!content.contains("promptPresetPreferenceRepository:"))
+    }
+
     @Test("Store loads and saves a language-space generation preset")
     func storeLoadsAndSavesPreference() async throws {
         let preferences = TestPromptPresetPreferenceRepository()

@@ -71,3 +71,7 @@
 - `scripts/check-docs.sh` passed，`git diff --check` passed，targeted SwiftLint only reported existing file length and style warnings。
 
 待 PR 验证：App Shell 的 macOS / iOS 编译由 CI Build & Test 执行，避免在本机重复消耗完整构建时间。
+
+## App 装配复核
+
+运行 53236252827 暴露 iPhone 编译失败。App 已通过 environment 传入偏好仓库，根视图只从 Environment 取值，但调用方重复传入初始化参数。按现有 SwiftUI 依赖边界只保留环境注入，避免新增第二个依赖来源。先用 PromptPresetSelectionTests 覆盖根视图装配，再删除冗余实参。保留三端 CI 构建作为最终编译检查。此次不修改 Prompt 或请求内容。
