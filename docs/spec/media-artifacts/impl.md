@@ -72,6 +72,7 @@
 - 附件包校验在 JSON 解码前限制 manifest 默认不超过 1 MiB，并以受控块读取，达到上限后立即拒绝。该限制不替代未来导入流程的单文件、总大小和磁盘空间预检。
 - `MediaArtifactAttachmentPackageValidator` 提供恢复前的只读附件目录校验。它拒绝未知 manifest 版本、空间不匹配、重复 artifact、绝对路径、`..`、NUL、越界符号链接、非普通文件、字节数不一致和 SHA-256 不一致。校验过程不写数据库、不移动文件、不覆盖文件，并在每个文件之间检查取消。
 - `MediaArtifactAttachmentExporter` 提供当前有效语言空间的附件导出基础能力。它只选择 ready 且未失效的 `entryPhotoOriginal`、`shadowingRecording` 和 `dictationRecording`，其中照片必须有 ready 的 `entry_photo_attachments` 引用，录音必须有 `practice_recording_artifacts` 引用。缩略图、TTS、pending、失效和其他派生资产均排除。文件以 artifact ID 和受控扩展名写入 `attachments/`，通过 `.partial` 文件、实际字节数复核和 SHA-256 生成 `attachments-manifest.json`。当前服务是可检查的目录导出基础，不包含 ZIP、加密、导入或恢复覆盖。
+- 附件导出在创建目标前拒绝已有路径，避免覆盖用户已有目录。创建目标后若任一附件复制、哈希或 manifest 写入失败，会删除本轮创建的整个目录，避免把半成品留给后续流程。
 
 
 ### 跟读录音中断恢复

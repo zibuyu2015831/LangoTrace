@@ -5,6 +5,7 @@ import LangoTraceCore
 
 public enum MediaArtifactAttachmentExportError: Error, Equatable, Sendable {
     case invalidSpace
+    case destinationExists
     case invalidArtifactID
     case missingSourceFile
     case copyFailed
@@ -23,12 +24,14 @@ public struct MediaArtifactAttachmentExporter: Sendable {
         guard StorageText.isBindable(spaceID), StorageText.hasContent(spaceID) else {
             throw MediaArtifactAttachmentExportError.invalidSpace
         }
+        guard !FileManager.default.fileExists(atPath: destinationDirectory.path) else {
+            throw MediaArtifactAttachmentExportError.destinationExists
+        }
         let candidates = try await fetchCandidates(spaceID: spaceID)
 
         let attachmentDirectory = destinationDirectory.appendingPathComponent("attachments", isDirectory: true)
         try FileManager.default.createDirectory(at: attachmentDirectory, withIntermediateDirectories: true)
         var files: [MediaArtifactExportFile] = []
-        var writtenFiles: [URL] = []
         files.reserveCapacity(candidates.count)
         let manifestURL = destinationDirectory.appendingPathComponent("attachments-manifest.json")
         let encoder = JSONEncoder()
@@ -37,14 +40,13 @@ public struct MediaArtifactAttachmentExporter: Sendable {
             for candidate in candidates {
                 try Task.checkCancellation()
                 let exported = try Self.writeCandidate(candidate, to: destinationDirectory, fileStore: fileStore)
-                writtenFiles.append(exported.url)
                 files.append(exported.file)
             }
             let manifest = MediaArtifactExportManifest(spaceID: spaceID, files: files)
             let data = try encoder.encode(manifest)
             try data.write(to: manifestURL, options: .atomic)
         } catch {
-            for file in writtenFiles { try? FileManager.default.removeItem(at: file) }
+            try? FileManager.default.removeItem(at: destinationDirectory)
             throw error
         }
         return MediaArtifactExportManifest(spaceID: spaceID, files: files)
