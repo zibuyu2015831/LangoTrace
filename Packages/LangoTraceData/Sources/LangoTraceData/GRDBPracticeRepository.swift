@@ -110,6 +110,7 @@ public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
                     SELECT MAX(attempt_number) FROM practice_recordings WHERE session_id = s.id
                 ), 0)
                 FROM practice_sessions s
+                JOIN language_spaces space ON space.id = s.language_space_id AND space.deleted_at IS NULL
                 WHERE s.id = ? AND s.soft_deleted_at IS NULL
                 """,
                 arguments: [sessionID]
@@ -185,8 +186,12 @@ public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
                 db,
                 sql: """
                 SELECT 1 FROM practice_sessions
-                WHERE id = ? AND language_space_id = ? AND exercise_type = ?
-                  AND exercise_type IN ('dictation', 'backtranslation') AND soft_deleted_at IS NULL
+                JOIN language_spaces space ON space.id = practice_sessions.language_space_id
+                  AND space.deleted_at IS NULL
+                WHERE practice_sessions.id = ? AND practice_sessions.language_space_id = ?
+                  AND practice_sessions.exercise_type = ?
+                  AND practice_sessions.exercise_type IN ('dictation', 'backtranslation')
+                  AND practice_sessions.soft_deleted_at IS NULL
                 """,
                 arguments: [draft.sessionID, draft.languageSpaceID, draft.exerciseType.rawValue]
             ) == 1 else {
@@ -248,8 +253,14 @@ public struct GRDBPracticeRepository: PracticeRepository, @unchecked Sendable {
             guard let row = try Row.fetchOne(
                 db,
                 sql: """
-                SELECT * FROM practice_text_attempts
-                WHERE session_id = ? AND soft_deleted_at IS NULL
+                SELECT practice_text_attempts.* FROM practice_text_attempts
+                JOIN practice_sessions session ON session.id = practice_text_attempts.session_id
+                  AND session.language_space_id = practice_text_attempts.language_space_id
+                  AND session.soft_deleted_at IS NULL
+                JOIN language_spaces space ON space.id = session.language_space_id
+                  AND space.deleted_at IS NULL
+                WHERE practice_text_attempts.session_id = ?
+                  AND practice_text_attempts.soft_deleted_at IS NULL
                 ORDER BY attempt_number DESC
                 LIMIT 1
                 """,
@@ -282,7 +293,13 @@ private extension GRDBPracticeRepository {
     func session(id: String, db: Database) throws -> Row? {
         try Row.fetchOne(
             db,
-            sql: "SELECT * FROM practice_sessions WHERE id = ? AND soft_deleted_at IS NULL",
+            sql: """
+            SELECT session.*
+            FROM practice_sessions session
+            JOIN language_spaces space ON space.id = session.language_space_id
+              AND space.deleted_at IS NULL
+            WHERE session.id = ? AND session.soft_deleted_at IS NULL
+            """,
             arguments: [id]
         )
     }
@@ -427,6 +444,7 @@ private extension GRDBPracticeRepository {
         """
         FROM practice_recordings r
         JOIN media_artifacts m ON m.id = r.media_artifact_id AND m.language_space_id = r.language_space_id
+        JOIN language_spaces space ON space.id = r.language_space_id AND space.deleted_at IS NULL
         WHERE r.session_id = ? AND r.status = 'ready' AND r.invalidated_at IS NULL
           AND m.file_state = 'ready' AND m.invalidated_at IS NULL
           AND m.artifact_type = 'shadowingRecording' AND m.derivation_kind = 'practiceRecording'
