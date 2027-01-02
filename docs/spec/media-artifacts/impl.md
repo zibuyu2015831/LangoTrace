@@ -67,6 +67,7 @@
 - TTS artifact reservation、ready lookup、清理和批量失效均要求 language space 处于有效状态。已删除空间的 TTS 缓存不再命中，也不会被新的 reservation、清理候选或批量失效操作触碰；练习录音的会话与空间验证保持不变。
 - 全局 staging 清理通过 `pendingPracticeRecordingIDs()` 只保留恢复器实际能够重新核验的练习录音。除了有效 language space、未软删除会话和 pending / 未失效状态，还必须关联未删除的 entry 与 current learning material。无法恢复的预约不会继续保护无主 staging 文件。
 - 照片主资产和派生资产均默认 `local-only`、`excluded from system backup`、`excluded by default from export`，不进入普通 LRU 清理，不进入同步。
+- 附件包校验支持调用方提供可选总字节数上限，先检查 manifest 声明总量再读取附件内容，并拒绝 Int64 累加溢出。默认不限制总量。
 - 附件包校验在 JSON 解码前限制 manifest 默认不超过 1 MiB，并以受控块读取，达到上限后立即拒绝。该限制不替代未来导入流程的单文件、总大小和磁盘空间预检。
 - `MediaArtifactAttachmentPackageValidator` 提供恢复前的只读附件目录校验。它拒绝未知 manifest 版本、空间不匹配、重复 artifact、绝对路径、`..`、NUL、越界符号链接、非普通文件、字节数不一致和 SHA-256 不一致。校验过程不写数据库、不移动文件、不覆盖文件，并在每个文件之间检查取消。
 - `MediaArtifactAttachmentExporter` 提供当前有效语言空间的附件导出基础能力。它只选择 ready 且未失效的 `entryPhotoOriginal`、`shadowingRecording` 和 `dictationRecording`，其中照片必须有 ready 的 `entry_photo_attachments` 引用，录音必须有 `practice_recording_artifacts` 引用。缩略图、TTS、pending、失效和其他派生资产均排除。文件以 artifact ID 和受控扩展名写入 `attachments/`，通过 `.partial` 文件、实际字节数复核和 SHA-256 生成 `attachments-manifest.json`。当前服务是可检查的目录导出基础，不包含 ZIP、加密、导入或恢复覆盖。

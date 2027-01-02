@@ -5,6 +5,7 @@ import LangoTraceCore
 public enum MediaArtifactPackageValidationError: Error, Equatable, Sendable {
     case invalidManifest
     case manifestTooLarge
+    case totalBytesTooLarge
     case unsupportedManifestVersion
     case invalidSpace
     case unsafePath
@@ -19,9 +20,11 @@ public enum MediaArtifactPackageValidationError: Error, Equatable, Sendable {
 /// `MediaArtifactAttachmentExporter`.
 public struct MediaArtifactAttachmentPackageValidator: Sendable {
     private let maxManifestBytes: Int
+    private let maxTotalBytes: Int64?
 
-    public init(maxManifestBytes: Int = 1024 * 1024) {
+    public init(maxManifestBytes: Int = 1024 * 1024, maxTotalBytes: Int64? = nil) {
         self.maxManifestBytes = maxManifestBytes
+        self.maxTotalBytes = maxTotalBytes
     }
 
     public func validate(spaceID: String? = nil, at packageDirectory: URL) async throws -> MediaArtifactExportManifest {
@@ -29,50 +32,9 @@ public struct MediaArtifactAttachmentPackageValidator: Sendable {
         let manifestURL = packageDirectory.appendingPathComponent("attachments-manifest.json")
         let manifest = try readManifest(at: manifestURL)
 
-        guard manifest.formatVersion == MediaArtifactExportManifest.currentVersion else {
-            throw MediaArtifactPackageValidationError.unsupportedManifestVersion
-        }
-        guard Self.isSafeIdentifier(manifest.spaceID), spaceID == nil || spaceID == manifest.spaceID else {
-            throw MediaArtifactPackageValidationError.invalidSpace
-        }
-
-        var artifactIDs = Set<String>()
-        var relativePaths = Set<String>()
-        for file in manifest.files {
-            try Task.checkCancellation()
-            guard Self.isSafeIdentifier(file.artifactID),
-                  StorageText.isBindable(file.artifactType, file.mimeType, file.relativePath, file.contentHash),
-                  StorageText.hasContent(file.artifactType),
-                  StorageText.hasContent(file.mimeType),
-                  file.byteSize >= 0,
-                  file.contentHash.count == 64,
-                  file.contentHash.allSatisfy({ $0.isHexDigit }),
-                  artifactIDs.insert(file.artifactID).inserted,
-                  relativePaths.insert(file.relativePath).inserted
-            else {
-                throw MediaArtifactPackageValidationError.invalidManifest
-            }
-            guard file.relativePath.hasPrefix("attachments/"),
-                  file.relativePath.split(separator: "/").allSatisfy({ $0 != "." && $0 != ".." }),
-                  file.relativePath.last != "/",
-                  URL(fileURLWithPath: file.relativePath).deletingPathExtension().lastPathComponent == file.artifactID
-            else {
-                throw MediaArtifactPackageValidationError.unsafePath
-            }
-        }
-
-        for file in manifest.files {
-            try Task.checkCancellation()
-
-            let fileURL = try Self.regularFileURL(for: file.relativePath, in: packageDirectory)
-            let info = try Self.fileInfo(at: fileURL)
-            guard info.byteSize == file.byteSize else {
-                throw MediaArtifactPackageValidationError.byteSizeMismatch
-            }
-            guard info.contentHash.caseInsensitiveCompare(file.contentHash) == .orderedSame else {
-                throw MediaArtifactPackageValidationError.checksumMismatch
-            }
-        }
+        try validateManifestHeader(manifest, expectedSpaceID: spaceID)
+        try validateManifestEntries(manifest.files)
+        try validateFiles(manifest.files, in: packageDirectory)
         return manifest
     }
 }
@@ -86,6 +48,73 @@ private extension MediaArtifactAttachmentPackageValidator {
     static func isSafeIdentifier(_ value: String) -> Bool {
         StorageText.isBindable(value) && StorageText.hasContent(value) &&
             !value.contains(where: { $0 == "/" || $0 == "\\" || $0 == "." })
+    }
+
+    func validateManifestHeader(
+        _ manifest: MediaArtifactExportManifest,
+        expectedSpaceID: String?
+    ) throws {
+        guard manifest.formatVersion == MediaArtifactExportManifest.currentVersion else {
+            throw MediaArtifactPackageValidationError.unsupportedManifestVersion
+        }
+        guard Self.isSafeIdentifier(manifest.spaceID),
+              expectedSpaceID == nil || expectedSpaceID == manifest.spaceID
+        else {
+            throw MediaArtifactPackageValidationError.invalidSpace
+        }
+        guard maxTotalBytes == nil || maxTotalBytes! >= 0 else {
+            throw MediaArtifactPackageValidationError.invalidManifest
+        }
+    }
+
+    func validateManifestEntries(_ files: [MediaArtifactExportFile]) throws {
+        var artifactIDs = Set<String>()
+        var relativePaths = Set<String>()
+        var declaredTotalBytes: Int64 = 0
+        for file in files {
+            try Task.checkCancellation()
+            guard Self.isSafeIdentifier(file.artifactID),
+                  StorageText.isBindable(file.artifactType, file.mimeType, file.relativePath, file.contentHash),
+                  StorageText.hasContent(file.artifactType),
+                  StorageText.hasContent(file.mimeType),
+                  file.byteSize >= 0,
+                  file.contentHash.count == 64,
+                  file.contentHash.allSatisfy({ $0.isHexDigit }),
+                  artifactIDs.insert(file.artifactID).inserted,
+                  relativePaths.insert(file.relativePath).inserted
+            else {
+                throw MediaArtifactPackageValidationError.invalidManifest
+            }
+            let (nextTotal, overflowed) = declaredTotalBytes.addingReportingOverflow(file.byteSize)
+            guard !overflowed else {
+                throw MediaArtifactPackageValidationError.totalBytesTooLarge
+            }
+            declaredTotalBytes = nextTotal
+            guard file.relativePath.hasPrefix("attachments/"),
+                  file.relativePath.split(separator: "/").allSatisfy({ $0 != "." && $0 != ".." }),
+                  file.relativePath.last != "/",
+                  URL(fileURLWithPath: file.relativePath).deletingPathExtension().lastPathComponent == file.artifactID
+            else {
+                throw MediaArtifactPackageValidationError.unsafePath
+            }
+        }
+        if let maxTotalBytes, declaredTotalBytes > maxTotalBytes {
+            throw MediaArtifactPackageValidationError.totalBytesTooLarge
+        }
+    }
+
+    func validateFiles(_ files: [MediaArtifactExportFile], in packageDirectory: URL) throws {
+        for file in files {
+            try Task.checkCancellation()
+            let fileURL = try Self.regularFileURL(for: file.relativePath, in: packageDirectory)
+            let info = try Self.fileInfo(at: fileURL)
+            guard info.byteSize == file.byteSize else {
+                throw MediaArtifactPackageValidationError.byteSizeMismatch
+            }
+            guard info.contentHash.caseInsensitiveCompare(file.contentHash) == .orderedSame else {
+                throw MediaArtifactPackageValidationError.checksumMismatch
+            }
+        }
     }
 
     func readManifest(at url: URL) throws -> MediaArtifactExportManifest {

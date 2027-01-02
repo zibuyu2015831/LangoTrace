@@ -73,6 +73,32 @@ struct MediaArtifactPackageValidatorTests {
         }
     }
 
+    @Test("Rejects a package whose declared attachment total exceeds the configured limit")
+    func rejectsOversizedAttachmentTotal() async throws {
+        let root = try makePackage(content: Data("content".utf8))
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manifestURL = root.appendingPathComponent("attachments-manifest.json")
+        var object = try #require(
+            JSONSerialization.jsonObject(with: Data(contentsOf: manifestURL)) as? [String: Any]
+        )
+        object["files"] = [
+            [
+                "artifactID": "file-1", "artifactType": "entryPhotoOriginal",
+                "relativePath": "attachments/file-1.jpg", "mimeType": "image/jpeg",
+                "byteSize": 10, "contentHash": String(repeating: "0", count: 64)
+            ]
+        ]
+        let data = try JSONSerialization.data(withJSONObject: object)
+        try data.write(to: manifestURL, options: .atomic)
+
+        await #expect(throws: MediaArtifactPackageValidationError.totalBytesTooLarge) {
+            _ = try await MediaArtifactAttachmentPackageValidator(maxTotalBytes: 9).validate(at: root)
+        }
+        await #expect(throws: MediaArtifactPackageValidationError.invalidManifest) {
+            _ = try await MediaArtifactAttachmentPackageValidator(maxTotalBytes: -1).validate(at: root)
+        }
+    }
+
     @Test("Rejects a manifest larger than the configured limit before decoding")
     func rejectsOversizedManifest() async throws {
         let root = try makePackage(content: Data("content".utf8))
