@@ -2,7 +2,7 @@
 
 状态：Accepted
 最后核对：2027-01-02
-代码快照：`a3b1a135dc0841b82806ac9f0e5f481ad7181766`
+代码快照：`585dd8c61862d3e15c4b4c4a6661cf81a4398380`
 
 本文档是当前工程结构的快速地图，吸收 VMark `dev-docs/architecture.md` 的短路径系统视图，但不替代 ADR、spec、任务方案或代码。本文档只描述当前代码和已明确标记的未来能力；如果代码继续演进，必须更新 `最后核对` 和 `代码快照`。
 
@@ -193,8 +193,9 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 3. `PracticeSessionViewModel` 通过 `PracticeActions` 调用 App 层，`GRDBPracticeRepository` 创建或恢复 shadowing session，并保存 `PracticeSentenceSnapshot`。
 4. 单句页的听示范按钮复用 `LearningContentStore` 的 `SentenceAudioPlaybackActions` 和 `SentenceAudioPlaybackCoordinator`，以 route seed 构造单句 TTS 请求，不复制 TTS 生成 / artifact cache 路径。
 5. 用户显式点击开始录音后，ViewModel 先停止当前示范播放，并在本地 playback flag 活跃时拒绝开始录音；`PracticeRecordingService` 调用 `AppPracticeRecordingEngine` 请求麦克风权限并写入 staging 文件。
-6. 停止录音后，App 层经 `LocalMediaArtifactStore` 提交 practice recording artifact，`GRDBMediaArtifactRepository` 写入 `practice_recording_artifacts` typed metadata；ready recording 回写 session attempt。
-7. 用户可在单句页回放最近 ready recording；App 层通过 `GRDBPracticeRepository.readyRecordingArtifact` 校验 session / recording / artifact ready 状态，再由 `LocalMediaArtifactPlaybackSourceResolver` 校验文件存在、大小和 hash 后交给前台播放器。
+6. 停止录音后，`PracticeActionsAssembly` 读取当前会话已存尝试的最大编号，避免复用失效或未提交完成的序号。`LocalMediaArtifactStore` 预约后移动文件，核对大小，再按本次媒体 ID 标记就绪。`PracticeRecordingPublication` 在媒体更新的同一事务中核对归属、更新录音并检查受影响行数。文件在事务外，失败时尝试补偿。
+   - 若上次保存中断，App 在再次进入已有会话时通过 `PracticeRecordingRecovery` 核对早于本进程首次装配练习时间的未完成预约。仅在有效归属、路径、长度和文件哈希吻合时恢复。全局暂存清理会先查询待提交录音 ID。详见[中断恢复复核](../review/rounds/2027-01-02-recover-interrupted-recordings/README.md)。
+7. `GRDBPracticeRepository` 对列表、回放和完成采用同一组可用条件，要求媒体与录音均就绪、未失效且归属一致。`LocalMediaArtifactPlaybackSourceResolver` 在回放前检查文件存在和字节数，不重新计算哈希。详见[录音提交复核](../review/rounds/2027-01-02-recording-ready-transaction/README.md)。
 8. 用户点击完成时，repository 在事务中校验 ready recording，并把 `practice_sessions.completed_recording_id` 固定到该次录音，后续重录不会自动漂移完成证据。
 
 关键文件：
@@ -250,7 +251,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 ### 4.7 同步、导出、权限和 StoreKit
 
 - `SyncEngine` 通过 `SyncAdapter` 和本地存储协议处理修订与删除，由 `SyncConflictResolver` 处理冲突。`FakeSyncAdapter` 用于测试。App 和设置页均装配 `DisabledSyncService`，尚无真实远端同步。
-- `GRDBLocalExportService` 支持记录与沉淀记忆的明文 JSON 包、校验后导入和分块导出。即使排除凭证，正文仍属于私人数据。三端通过 `PortableTransferActions` 接入原生文件面板，`PortableTransferStore` 管理预览、确认和取消。只授权用户所选文件，输入与输出均限制 32 MiB。选择文件后读取一次，校验后每批最多绑定 400 个 ID，在同一个只读快照内分开核对记录和记忆的冲突 ID。零条目或全重复时释放文件数据。有新增时 `PreparedLocalImport` 绑定待新增内容、跳过的 ID、目标和预计结果，`PortableTransferPlan` 向 UI 提供统计和一次性确认操作。放弃预览时释放内容，确认不再读取文件或重复解析。默认只合并同空间 v1 文件。普通换机模式单独读写 v2，附母语和目标语，明确确认目标后保留对象 ID 并映射空间 ID。写事务内复核目标空间、换机语言对和原冲突 ID 是否仍在，仅插入预计新增项并核实写入数，成功后刷新内容投影。在两端都开启换机和携带复习进度时，v3 格式由 `PortableMemoryRows` 选择当前复习进度，`PortableReviewProgress` 校验调度状态，仅新卡恢复。附件包与可恢复备份尚未完成。
+- `GRDBLocalExportService` 支持记录、沉淀记忆和 inline TXT / Markdown 阅读文档的明文 JSON 包、校验后导入和分块导出。阅读文档会携带正文、结构版本和阅读位置，导入后在同一事务重建结构、句子和本地搜索索引。即使排除凭证，正文仍属于私人数据。三端通过 `PortableTransferActions` 接入原生文件面板，`PortableTransferStore` 管理预览、确认和取消。只授权用户所选文件，输入与输出均限制 32 MiB。选择文件后，`PortableTransferFile.withSelection` 只在预览准备期间持有文件句柄与安全作用域。`PortablePackageReader` 按需读取 UTF-8，每批在完整对象间结束。UTF-16/32 先整包转码。成功、失败或取消均在退出准备时关闭文件。校验后由 `ImportSelection` 在同一个只读快照内分开核对记录、记忆和阅读文档的冲突 ID，每批最多绑定 400 个。某类超过一批时先探测全表是否为空，只有全表为空才能省略该表的逐批查询。其他空间或已删除的行也算占用。同宽查询仅在这次检查内复用预编译语句。零条目或全重复时释放文件数据。有新增时 `PreparedLocalImport` 绑定待新增内容、跳过的 ID、目标和预计结果，`PortableTransferPlan` 向 UI 提供统计和一次性确认操作。放弃预览时释放内容，确认不再读取文件或重复解析。默认只合并同空间 v1 文件。普通换机模式单独读写 v2，附母语和目标语，明确确认目标后保留对象 ID 并映射空间 ID。写事务内复核目标空间、换机语言对和原冲突 ID 是否仍在，仅插入预计新增项并核实写入数，成功后刷新内容投影。在两端都开启换机和携带复习进度时，v3 格式由 `PortableMemoryRows` 选择当前复习进度，`PortableReviewProgress` 校验调度状态，仅新卡恢复。附件包与可恢复备份尚未完成。
 - 跟读接入麦克风授权。照片通过系统选择器导入，不要求完整相册访问。相机、语音识别与 OCR 仍待接入。
 - StoreKit 购买和恢复、发布材料和隐私标签仍待完成。
 
@@ -390,14 +391,17 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 
 本轮审查在不改变本地优先和 Provider 隐私边界的前提下，完成以下低风险收敛：
 
-- `AppDatabase.currentSchemaVersion` 统一作为导出 manifest 的 schema 事实源，当前迁移头为 `v39`。持久数据库启用 WAL、5 秒 busy timeout、外键、`synchronous=NORMAL`、有界 WAL checkpoint 和 journal size，内存数据库保持独立配置。
+- `AppDatabase.currentSchemaVersion` 统一作为导出 manifest 的 schema 事实源，版本由最新迁移及其测试约束。持久数据库启用 WAL、5 秒 busy timeout、外键、`synchronous=NORMAL`、有界 WAL checkpoint 和 journal size，内存数据库保持独立配置。
 - 新增 guarded hot-read indexes，覆盖阅读文档列表、练习文本尝试、AI 日志、诊断事件、memory 列表 / due、当前 learning material、阅读 source anchor、生命周期、AI operation 和语伴消息。
+- v41 为阅读句子的 block_id 建立外键索引。替换正文删除段落时，级联检查按段落定位，不逐段扫描其他资料的句子。
+- v42 在两类候选表上按材料定位待删行，并对两类候选和练习会话的非空句子引用建立索引。SQLite 删除旧句子时可直接定位三处外键关联。
 - 阅读文档列表改用元数据窄投影，标签和合集改为按文档集合批量预取。全文正文不会在列表查询中载入。
 - FTS 先按 `object_kind`、rank 和 rowid 在 SQL 内选出每组前 `perGroupLimit` 个行号，再取标题、正文和定位信息。短词按规范 007 在字面量扫描和转义 LIKE 之间选择，通过 v39 的 idx_short_search_order 按空间和类型分别取映射窗口。连续满窗口顺序读 FTS，窗口从 1,024 个行号逐次加倍至 8,192。遇到空洞或不足一窗时，先缩至初始大小在相同下界重试，稀疏和尾段用行号回表。核对行身份并按剩余配额截断。当前组满额即停，无命中仍可能扫描当前空间的全部对象。索引重建时通过 cursor 读取 entries、active deposited memory 和当前 active 文档结构，并排除历史 `structure_version`。v36 通过 `search_index_space_state` 和 SQLite source-revision triggers 让搜索面板在打开和每次有效查询时检查有效空间与索引版本。v38 通过对象映射与部分索引追踪待刷新对象，修订号变化后由 `SearchIndexRefresh` 在写事务中复查，按对象刷新或按空间重建。重建与增量共用投影，保留显式修复入口。查询不复用过期索引，同一 store 的重复 prepare 不启动重复写任务，准备失败显示 Retry。导入仅新增记忆时，下一次打开搜索也会按当前空间修订号更新。重复导入跳过已有 ID，不触发无效更新。
 - 阅读页面 reload 同时发起 active / deleted-only 查询，删除列表通过 `ReadingLibraryActions.listDeletedDocuments` 直接走 `library_status = 'softDeleted'`，不会重新读取并过滤 active 文档；搜索输入和 `.favoritesOnly` 收藏筛选只刷新 active 列表，收藏条件通过 action seam 下推到 repository SQL，减少收藏视图的 summary、关系预取和 SwiftUI diff 工作。阅读库标签和合集 relation 预取复用同一筛选条件的 `visible_documents` CTE，不再拼接文档 ID `IN` 参数，避免 SQLite bind-limit，并以 cursor 映射关系行。长文档 Markdown parse / render 转移到 detached user-initiated task，并通过 generation token 丢弃过期结果。Markdown renderer 对每个 block 只分割一次句子，选择上下文复用同一批 `ReadingSentenceSegment`，避免按句子重复扫描段落。
 - 阅读 active library 使用 `ReadingLibraryPageRequest` 的 bounded keyset cursor，排序固定为 `last_opened_at DESC, updated_at DESC, title ASC, id ASC`，favorite、search、collection 和 tag 条件均在 Data SQL 下推。首屏独立查询 collection/tag facets，后续页复用 Store 中的 facet，避免每次触底重复 DISTINCT scan。`ReadingLibraryStore` 以 page cursor、generation、取消和文档 ID 去重保护 append，iPhone、iPad、macOS 都在最后可见行触发下一页。回收站使用独立 `ReadingDeletedLibraryPageRequest` / `ReadingDeletedLibraryPageCursor`，按 `deleted_at DESC, updated_at DESC, title ASC, id ASC` 进行 NULL-safe keyset 分页。Store 维护 deleted cursor、load-more、取消、generation stale guard 和去重，恢复或空间切换会重置分页。v35 增加对应排序索引，旧 `listDeletedDocuments` 仅保留兼容 fallback。
 - 阅读文件导入先执行 metadata preflight，再由 utility detached loader 完成文件读取和 UTF 文本解码。security-scoped access 覆盖 loader 的完整 await 生命周期，取消检查阻止旧任务进入 repository 写入。
 - 阅读解释缓存的异步 sentence lookup 捕获 Store generation、document ID 和 space ID，选择切换或语言空间变化后只丢弃过期回填，不覆盖当前解释结果或 cache map。解释 cache load 只合并当前文档缺失的 sentence IDs，fresh explanation 不会被慢回填清空；insert / regenerate delete 通过 store 内串行 persistence chain 保持调用顺序。band 评估 await 回写前同时验证 generation、document、space、目标语言和静态水平，旧文档结果不会改写当前解释模式。
+- 语伴仓储的单条消息与完整对话轮次共用 `insertMessage`，后者的两条消息在同一事务内写入。历史修订按原始字节核对会话、空间及末条消息 ID，并核对画像开关。候选表达写入时核实来源消息所属会话。异常文本和 ID 的处理见[专项审查](../review/rounds/2027-01-02-practice-companion-integrity/README.md)。
 - 语伴发送路径使用 `GRDBCompanionRepository.replyHistory`，在同一个读事务中取得消息计数、摘要和原文。没有待折叠摘要时读取最近 20 条。需要更新摘要时只取序号严格大于摘要水位的消息，保留末尾 12 条，折叠其余内容。首次生成或摘要失效后才需重新读取全部未覆盖历史。界面首屏和更早消息均调用 `messagePage`，使用 `(thread_id, sequence)` 索引倒序取最多 51 行，按正序展示至多 50 条。额外一行决定能否继续翻页。翻页以首条消息的 sequence 为排他上界，失败可原地重试。清空和重载使旧分页失效。提取表达按用户选择的至多 50 条连续消息单独读取。
 - 会话画像和柔性纠错开关只在会话就绪且没有进行中的本地修改时可用。保存期间阻止重复写入、新发送和新提取。写入成功后才更新开关，失败保留原值。重新加载或重连后，旧操作的成功、错误及解锁均不得影响新会话。已提交的持久化写入由后续读取反映。
 - `CompanionChatStore.load()` 按加载代次丢弃旧对话及旧写入回调。打开对话不读取记忆徽标。显式查看表达时使用独立请求 ID，关闭、重载或重连后丢弃迟到的成功和失败。打开表达列表也会使旧删除确认失效。
@@ -407,7 +411,7 @@ LangoTrace 当前是 SwiftUI Multiplatform App，使用 XcodeGen 生成 Xcode �
 - 学习内容首屏通过 `LearningContentStore.loadState` 区分 `loading`、`ready` 和 `failed`。`LangoTraceRootView` 仅在没有旧 snapshot 时显示共享 loading / failed overlay，失败提供 Store retry action，后台刷新失败继续保留旧内容。
 - `scripts/verify.sh` 和 CI 当前覆盖 Core、Data、AI、Speech、Sync、LearnerModel、UI 以及 Python tooling unit tests。真实 Provider probe 仍是显式开发动作。
 
-`GRDBLocalExportService.writeExportPackage` 在单个 `DatabaseReader.read` 快照内执行 checksum / count cursor pass 和 JSON cursor pass，通过 bounded byte sink 写出，保留旧 `exportPackageData`、导入 API 与 v1 checksum 语义。流式导出按 ID 校验时使用 GRDB 的 `swiftCompare`，使 Unicode 组合字符的排序与 v1 整包实现一致。导入按类型在同一写事务内复用预编译语句，跳过已有 ID，写入失败则整体回滚。附件打包、加密备份、其余主数据表和流式导入仍未实现。`DatabasePool` 持久化读写并发基础设施和照片展示下采样 / 缩略图回退已分别完成并通过专项测试。学习内容仍有少数 practice session 和写后即时读取使用同步兼容 seam，后续可在独立方案中继续收敛。
+`GRDBLocalExportService.writeExportPackage` 在单个 `DatabaseReader.read` 快照内执行 checksum / count cursor pass 和 JSON cursor pass，通过 bounded byte sink 写出，保留旧 `exportPackageData`、导入 API 与 v1 checksum 语义。流式导出按 ID 校验时使用 GRDB 的 `swiftCompare`，使 Unicode 组合字符的排序与 v1 整包实现一致。导入按类型在同一写事务内复用预编译语句，跳过已有 ID，阅读文档在事务内重建结构和搜索索引，写入失败则整体回滚。附件目录导出已有清单分块写入、大小上限和磁盘预检。Data 层可以按指定空间逐块校验并暂存附件。两条路径都先写私有同级目录，成功后排他重命名。暂存不写数据库，未接入 App。附件关系恢复、ZIP、加密备份、学习材料和练习主数据的完整导入导出仍未实现。`DatabasePool` 持久化读写并发基础设施和照片展示下采样 / 缩略图回退已分别完成并通过专项测试。学习内容仍有少数 practice session 和写后即时读取使用同步兼容 seam，后续可在独立方案中继续收敛。
 
 ## 5. 模块依赖方向
 
@@ -452,13 +456,14 @@ LearnerModel -> Core / Data
 | TTS 生成失败 | Provider HTTP 失败、空音频、格式无效、配置不支持 | 映射为稳定 TTS failure；不写入 ready artifact | 单句播放显示失败或可重试 | TTS failure category；不记录请求体 / 响应体 | Yes | `SentenceTTSGenerationServiceTests.swift`、`TTSAdapterRequestTests.swift`、`TTSAudioValidationTests.swift` | `docs/spec/011-tts-provider-configuration-and-playback.md` |
 | Artifact cache miss / corrupt | 本地文件缺失、格式不符、metadata 与文件不一致 | 重新生成或标记 artifact unavailable；损坏文件不当作命中 | 单句播放重试生成或显示失败 | media artifact state；cleanup result | Yes | `LocalMediaArtifactStoreTests.swift`、`MediaArtifactPlaybackSourceResolverTests.swift`、`TTSAudioFileValidatorTests.swift` | `docs/spec/007-data-storage-migration-export-and-attachments.md` |
 | 播放取消和重试 | 用户取消、播放器失败、playback source 不可用 | coordinator 取消当前任务；后续点击可重新开始 | 单句状态回到取消 / 失败 / 可重试 | playback failure category | Yes | `SentenceAudioPlaybackCoordinatorTests.swift`、`TTSAudioPlaybackServiceTests.swift`、`LearningContentStoreSentenceAudioCoordinatorTests.swift` | `docs/spec/011-tts-provider-configuration-and-playback.md` |
+| 普通媒体清理 | 原图误判为孤立、容量过小、筛选值截断 | 仅允许 TTS 缓存与缩略图参与，回收缩略图时清空对应引用，拒绝异常编号 | 展示可回退至原图 | 清理计数 | Yes | `PhotoImportPipelineTests.swift`、`MediaCleanupBoundaryTests.swift` | [专项复核](../review/rounds/2027-01-02-media-cleanup-boundaries/README.md) |
 | 媒体派生资产 staging / atomic move / cleanup | staging 写入失败、move 失败、cleanup 部分失败 | 不提交 ready metadata；cleanup result 记录失败文件数 | 用户不看到伪成功 artifact | cleanup result；file state | Yes | `LocalMediaArtifactFileStoreTests.swift`、`LocalMediaArtifactStoreTests.swift`、`MediaArtifactRepositoryTests.swift` | `docs/spec/007-data-storage-migration-export-and-attachments.md` |
 | 阅读库与文档 | 读取失败、文档已不可用、旧操作晚到 | 保留已加载列表。仅当前文档可显示打开失败。手动重试读取，不重放变更 | 原页可重试。切换空间清理旧提示 | 不记录原始异常、正文或查询词 | Partial | `ReadingRecoveryTests`、`ReadingLibraryStoreTests` | [阅读规范](../spec/012-reading-learning-domain.md) |
 | 阅读位置与学习 | 版本失配、进度写入失败、解释与朗读重叠 | 版本失配按百分比恢复。失败时不发布新进度。解释和音频各自完成 | 重新打开使用已保存位置。过期响应不取代当前选择 | 位置仅本机保留 | Partial | `ReadingViewportTests`、`ReadingExplanationModeSwitchTests` | [阅读验收](../testing/local-workflow-regression.md) |
 | 练习 session 创建 / 恢复 | current material 变化、sentence soft reference 丢失或重复进入同一句 | repository 按 language space / material / sentence / exercise type 创建或恢复，并依赖 session snapshot 回读历史内容 | 用户仍能看到练习时的句子快照；悬空 current sentence 不作为 active 入口 | 不记录完整句子或 Entry 正文 | Yes | `GRDBPracticeRepositoryTests.swift`、`PracticeRouteSeedTests.swift` | `docs/plans/done/2026-05-25-feature-practice-shadowing-recording-completion.md` |
 | 麦克风权限拒绝或不可用 | 用户拒绝、受限、设备不可用或 sandbox entitlement 缺失 | 录音 service 返回稳定 failure，不创建 ready recording，不标记完成 | 单句页显示可恢复失败；其他学习功能可继续使用 | permission status / failure category，不记录音频 | Partial | `PracticeRecordingServiceTests.swift`、`PracticeRecordingConfigurationTests.swift`；真实设备需人工验收 | `docs/spec/008-permissions-local-privacy-and-diagnostics.md` |
-| 练习录音提交失败 | recording stop 失败、文件缺失、文件过大、hash mismatch、metadata ready 标记失败 | 清理 staging 或保持 pending 待 recovery；不把失败 attempt 暴露为 ready；完成操作只接受 ready recording | 用户可重新录音，不显示完成成功 | duration / byte size bucket 和 failure category；无绝对路径 | Partial | `GRDBPracticeRepositoryTests.swift`、`MediaArtifactRepositoryTests.swift`、`PracticeRecordingServiceTests.swift` | `docs/spec/media-artifacts/impl.md` |
-| 完成态录音缺失或被清理误选 | completed recording 文件缺失、hash mismatch 或普通 cleanup 候选误包含 | session 保持 completed；playback source 标为 unavailable；completed recording 不进入普通 TTS / capacity cleanup | 用户看到完成记录存在但录音不可播放或需重新录制 | artifact state / failure category；不记录路径 | Partial | `MediaArtifactRepositoryTests.swift`、`GRDBPracticeRepositoryTests.swift`、`PracticeSessionViewModelTests.swift`；真实设备回放需人工验收 | `docs/spec/007-data-storage-migration-export-and-attachments.md` |
+| 练习录音提交失败 | recording stop 失败、文件缺失、文件过大、字节数不符、metadata ready 标记失败 | 清理 staging 或保持 pending 待 recovery；不把失败 attempt 暴露为 ready；完成操作只接受 ready recording | 用户可重新录音，不显示完成成功 | duration / byte size bucket 和 failure category；无绝对路径 | Partial | `RecordingCommitTests.swift`、`LocalMediaArtifactStoreTests.swift`、`AppEnvironmentPracticeBootstrapTests.swift` | `docs/spec/media-artifacts/impl.md` |
+| 完成态录音缺失或被清理误选 | completed recording 文件缺失、大小异常或普通 cleanup 候选误包含 | session 保持 completed；playback source 标为 unavailable；completed recording 不进入普通 TTS / capacity cleanup | 用户看到完成记录存在但录音不可播放或需重新录制 | artifact state / failure category；不记录路径 | Partial | `MediaArtifactRepositoryTests.swift`、`GRDBPracticeRepositoryTests.swift`、`PracticeSessionViewModelTests.swift`；真实设备回放需人工验收 | `docs/spec/007-data-storage-migration-export-and-attachments.md` |
 | 学习画像总览 / Memory 治理（LM02-S1） | DB 不可用、空 Memory、删除/重置 | snapshot loader 返回 nil → 页面 `unavailable` 态；空 Memory 返回空列表 + 「继续记录以解锁画像」空态；单条删=软删可撤销，系统级重置=物理 DELETE 且不触 `memory_items`；写入经串行 `DatabaseQueue` | 用户看到画像不可用 / 空态 / 重置确认流；不展示水平降级 | 纯本地零外发；不记录事实正文 | Yes | `GRDBLearnerMemoryRepositoryTests`、`LearnerProfileSnapshotTests`、`LearnerProfileStoreTests`、`AppDatabaseLearnerMemoryMigrationTests` | `docs/decisions/006-system-level-three-layer-learner-model.md`；`docs/spec/007-...md` |
 | 多轮 / 流式聊天传输 | 流中途网络失败、取消、超时、4xx 配额、非 2xx、响应超体积上限、不支持的 Provider kind | `AIChatStreamingService` 将错误映射到既有分类后令 `AsyncThrowingStream` 安全终止；已 yield 的 delta 已交付（流式本义，非泄漏）；超 `maximumResponseBytes` 以 `responseTooLarge` 终止 | 语伴会话处理流式回复与中断，见 §4.15 | 不记录消息正文 / persona / 密钥；对话级 log 写入归 LM03 | Yes | `AIChatStreamingServiceTests.swift`、`ServerSentEventParserTests.swift`；真实 URLSession 流式行为经 CI Build & Test | `docs/architecture/notes/2026-06-25-chat-streaming-provider-seam-notes.md`；`docs/spec/005-ai-provider-prompt-and-privacy.md` |
 | 同步 | 远端适配器未接入 | App 保持 disabled | 不承诺跨端同步 | 无真实同步日志 | Partial | `SyncBoundaryTests.swift`、`SyncEngineTests.swift` | `docs/technical-framework-roadmap.md` |

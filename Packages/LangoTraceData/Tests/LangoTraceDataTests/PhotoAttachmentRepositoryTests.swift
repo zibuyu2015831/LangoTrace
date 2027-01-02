@@ -97,6 +97,72 @@ struct PhotoAttachmentRepositoryTests {
         #expect(fetched.isEmpty)
     }
 
+    @Test("attachment writes require an active space and matching entry")
+    func attachmentWritesRequireActiveSpaceAndEntryOwnership() throws {
+        let db = try makeDatabase()
+        try seedPrerequisites(in: db)
+        let repo = makeRepository(database: db, idGenerator: { "attach-invalid" })
+
+        #expect(throws: StorageTextError.embeddedNUL) {
+            try repo.insertAttachment(
+                entryID: "entry-1\0suffix",
+                spaceID: "space-1",
+                originalArtifactID: "orig-1",
+                width: nil,
+                height: nil
+            )
+        }
+
+        #expect(throws: LanguageSpaceError.notFound) {
+            try repo.insertAttachment(
+                entryID: "entry-1",
+                spaceID: "other-space",
+                originalArtifactID: "orig-1",
+                width: nil,
+                height: nil
+            )
+        }
+
+        try db.databaseQueue.write { db in
+            try db.execute(sql: "UPDATE language_spaces SET deleted_at = 2 WHERE id = 'space-1'")
+        }
+        #expect(throws: LanguageSpaceError.notFound) {
+            try repo.insertAttachment(
+                entryID: "entry-1",
+                spaceID: "space-1",
+                originalArtifactID: "orig-1",
+                width: nil,
+                height: nil
+            )
+        }
+    }
+
+    @Test("attachment reads and thumbnail updates hide deleted spaces")
+    func attachmentReadsRequireActiveSpace() throws {
+        let db = try makeDatabase()
+        try seedPrerequisites(in: db)
+        let repo = makeRepository(database: db, idGenerator: { "attach-1" })
+        _ = try repo.insertAttachment(
+            entryID: "entry-1",
+            spaceID: "space-1",
+            originalArtifactID: "orig-1",
+            width: nil,
+            height: nil
+        )
+
+        try db.databaseQueue.write { db in
+            try db.execute(sql: "UPDATE language_spaces SET deleted_at = 2 WHERE id = 'space-1'")
+        }
+
+        #expect(try repo.attachments(forEntryID: "entry-1").isEmpty)
+        #expect(try repo.attachments(forEntryID: "entry-1\0suffix").isEmpty)
+        #expect(try repo.photoRelativePaths(forEntryID: "entry-1").isEmpty)
+        #expect(try repo.photoRelativePath(forEntryID: "entry-1") == nil)
+        #expect(throws: LanguageSpaceError.notFound) {
+            try repo.updateThumbnailArtifact(attachmentID: "attach-1", thumbnailArtifactID: "thumb-1")
+        }
+    }
+
     // MARK: - Thumbnail update
 
     @Test("update thumbnail sets thumbnail artifact ID")

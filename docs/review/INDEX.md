@@ -4,7 +4,7 @@
 
 ## 最新状态摘要
 
-- 最近审查轮次：`2027-01-02-literal-short-search`。
+- 最近审查轮次：`2027-01-02-attachment-package-staging-import`。
 - 最近完成时间：2027-01-02。
 - 待用户澄清的问题数：0。
 - 延后项：1。
@@ -13,6 +13,38 @@
 
 | 轮次 ID | 类型 | 启动时间 | 完成时间 | 状态 | 当前事实源 | 后续覆盖记录 | 可作为依据 | 链接 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `2027-01-02-attachment-package-staging-import` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 入口、规范 007、系统地图、媒体实现地图、回归手册、导出备忘录 | none | Yes | [README](rounds/2027-01-02-attachment-package-staging-import/README.md) |
+| `2027-01-02-attachment-export-streaming-manifest` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、系统地图、媒体实现地图、本地回归手册、导出 deferred 备忘录 | none | Yes | [README](rounds/2027-01-02-attachment-export-streaming-manifest/README.md) |
+| `2027-01-02-attachment-export-disk-preflight` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、媒体实现地图、本地回归手册、导出 deferred 备忘录 | none | Yes | [README](rounds/2027-01-02-attachment-export-disk-preflight/README.md) |
+| `2027-01-02-attachment-export-manifest-bound` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、媒体实现地图、本地回归手册、导出 deferred 备忘录 | none | Yes | [README](rounds/2027-01-02-attachment-export-manifest-bound/README.md) |
+| `2027-01-02-attachment-export-destination-atomicity` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、媒体实现地图、本地回归手册、导出 deferred 备忘录 | none | Yes | [README](rounds/2027-01-02-attachment-export-destination-atomicity/README.md) |
+| `2027-01-02-attachment-package-file-size-bound` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、媒体实现地图、本地回归手册 | none | Yes | [README](rounds/2027-01-02-attachment-package-file-size-bound/README.md) |
+| `2027-01-02-attachment-package-total-size-bound` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、媒体实现地图、本地回归手册 | none | Yes | [README](rounds/2027-01-02-attachment-package-total-size-bound/README.md) |
+| `2027-01-02-attachment-manifest-size-bound` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、媒体实现地图、本地回归手册 | none | Yes | [README](rounds/2027-01-02-attachment-manifest-size-bound/README.md) |
+| `2027-01-02-attachment-export-validation` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、媒体实现地图、本地回归手册 | none | Yes | [README](rounds/2027-01-02-attachment-export-validation/README.md) |
+| `2027-01-02-attachment-export-foundation` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、媒体实现地图、本地回归手册 | none | Yes | [README](rounds/2027-01-02-attachment-export-foundation/README.md) |
+| `2027-01-02-pending-recording-recovery-scope` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、媒体实现地图、本地回归手册 | none | Yes | [README](rounds/2027-01-02-pending-recording-recovery-scope/README.md) |
+| `2027-01-02-pending-recording-space-scope` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、媒体实现地图、本地回归手册 | none | Yes | [README](rounds/2027-01-02-pending-recording-space-scope/README.md) |
+| `2027-01-02-practice-session-space-scope` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、本地回归手册 | none | Yes | [README](rounds/2027-01-02-practice-session-space-scope/README.md) |
+| `2027-01-02-reading-explanation-cache-space-scope` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、规范 012、本地回归手册 | none | Yes | [README](rounds/2027-01-02-reading-explanation-cache-space-scope/README.md) |
+| `2027-01-02-media-artifact-space-scope` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、媒体实现地图、本地回归手册 | none | Yes | [README](rounds/2027-01-02-media-artifact-space-scope/README.md) |
+| `2027-01-02-photo-attachment-space-scope` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、媒体实现地图、本地回归手册 | none | Yes | [README](rounds/2027-01-02-photo-attachment-space-scope/README.md) |
+| `2027-01-02-dictionary-lookup-space-scope` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 012、本地回归手册 | none | Yes | [README](rounds/2027-01-02-dictionary-lookup-space-scope/README.md) |
+| `2027-01-02-reading-library-space-scope` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、学习材料实现地图、本地回归手册 | none | Yes | [README](rounds/2027-01-02-reading-library-space-scope/README.md) |
+| `2027-01-02-memory-snapshot-boundaries` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、学习材料实现地图、本地回归手册 | none | Yes | [README](rounds/2027-01-02-memory-snapshot-boundaries/README.md) |
+| `2027-01-02-learning-projection-scope` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、学习材料实现地图、本地回归手册 | none | Yes | [README](rounds/2027-01-02-learning-projection-scope/README.md) |
+| `2027-01-02-learning-analysis-indexes` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、系统地图、学习材料实现地图、本地回归手册 | none | Yes | [README](rounds/2027-01-02-learning-analysis-indexes/README.md) |
+| `2027-01-02-learning-content-integrity` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 005、007、学习材料实现地图、历史备忘录 | none | Yes | [README](rounds/2027-01-02-learning-content-integrity/README.md) |
+| `2027-01-02-learning-result-ownership` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、学习材料实现地图、本地回归手册 | none | Yes | [README](rounds/2027-01-02-learning-result-ownership/README.md) |
+| `2027-01-02-space-and-preset-integrity` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、本地回归手册 | none | Yes | [README](rounds/2027-01-02-space-and-preset-integrity/README.md) |
+| `2027-01-02-recover-interrupted-recordings` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、系统地图、媒体实现地图、录音排障 | none | Yes | [README](rounds/2027-01-02-recover-interrupted-recordings/README.md) |
+| `2027-01-02-media-cleanup-boundaries` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、系统地图、媒体实现地图 | none | Yes | [README](rounds/2027-01-02-media-cleanup-boundaries/README.md) |
+| `2027-01-02-recording-ready-transaction` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、系统地图、媒体实现地图、录音排障 | none | Yes | [README](rounds/2027-01-02-recording-ready-transaction/README.md) |
+| `2027-01-02-practice-companion-integrity` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、系统地图、本地回归 | none | Yes | [README](rounds/2027-01-02-practice-companion-integrity/README.md) |
+| `2027-01-02-stream-file-selection` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、008、系统地图、本地回归 | none | Yes | [README](rounds/2027-01-02-stream-file-selection/README.md) |
+| `2027-01-02-portable-import-validation` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、本地回归手册 | none | Yes | [README](rounds/2027-01-02-portable-import-validation/README.md) |
+| `2027-01-02-portable-text-integrity` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、本地回归手册 | none | Yes | [README](rounds/2027-01-02-portable-text-integrity/README.md) |
+| `2027-01-02-reading-block-cascade` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、系统地图、本地回归手册 | none | Yes | [README](rounds/2027-01-02-reading-block-cascade/README.md) |
 | `2027-01-02-literal-short-search` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、系统地图、回归手册 | none | Yes | [README](rounds/2027-01-02-literal-short-search/README.md) |
 | `2027-01-02-reading-edit-consistency` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、系统地图、回归手册 | none | Yes | [README](rounds/2027-01-02-reading-edit-consistency/README.md) |
 | `2027-01-02-short-search-groups` | 专项审查 | 2027-01-02 | 2027-01-02 | Verified | 规范 007、系统地图、回归手册 | none | Yes | [README](rounds/2027-01-02-short-search-groups/README.md) |

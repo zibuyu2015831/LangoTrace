@@ -11,7 +11,10 @@ struct PhotoImportPipelineTests {
     // MARK: - Helpers
 
     private func makeTempDirectory() throws -> URL {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("logs", isDirectory: true)
             .appendingPathComponent("PhotoImportPipelineTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
@@ -138,6 +141,51 @@ struct PhotoImportPipelineTests {
             let remaining = try FileManager.default.contentsOfDirectory(atPath: stagingDir.path)
             #expect(remaining.isEmpty, "Staging must be clean after successful import")
         }
+    }
+
+    @Test("photo import rejects an entry from another or deleted space before staging")
+    func importRequiresActiveEntryScope() throws {
+        let rootDir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: rootDir) }
+
+        let fileStore = try makeFileStore(rootDir: rootDir)
+        let database = try AppDatabase.inMemory()
+        try seedPrerequisites(in: database)
+        try database.databaseQueue.write { db in
+            try db.execute(sql: """
+            INSERT INTO language_spaces (
+                id, native_language_code, target_language_code, level,
+                display_name, display_name_normalized, created_at, updated_at,
+                last_opened_at, deleted_at
+            ) VALUES ('space-2', 'zh-Hans', 'ja', 'b1', 'Japanese', 'japanese', 1, 1, 1, NULL)
+            """)
+        }
+        let pipeline = makePipeline(
+            fileStore: fileStore,
+            database: database,
+            idSequence: ["orig-cross-space", "thumb-cross-space", "attach-cross-space"]
+        )
+        let jpegData = try makeMinimalJPEGData()
+
+        #expect(throws: PhotoImportError.self) {
+            _ = try pipeline.importPhoto(data: jpegData, entryID: "entry-1", spaceID: "space-2")
+        }
+
+        try database.databaseQueue.write { db in
+            try db.execute(sql: "UPDATE language_spaces SET deleted_at = 2 WHERE id = 'space-1'")
+        }
+        #expect(throws: PhotoImportError.self) {
+            _ = try pipeline.importPhoto(data: jpegData, entryID: "entry-1", spaceID: "space-1")
+        }
+
+        try database.databaseQueue.read { db in
+            let artifactCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM media_artifacts") ?? 0
+            let attachmentCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM entry_photo_attachments") ?? 0
+            #expect(artifactCount == 0)
+            #expect(attachmentCount == 0)
+        }
+        let originalPath = rootDir.appendingPathComponent("entryPhotoOriginal/space-2/orig-cross-space.jpg")
+        #expect(!FileManager.default.fileExists(atPath: originalPath.path))
     }
 
     // MARK: - Failure path
@@ -394,4 +442,59 @@ private func exifOrientationValue(of data: Data) -> Int? {
         return v
     }
     return nil
+}
+
+extension PhotoImportPipelineTests {
+    enum CleanupCase: CaseIterable, Sendable {
+        case ordinary, capacity, originalOnly, invalidatedThumbnail, directMetadataDelete
+    }
+
+    @Test("General media cleanup preserves imported photos and their fallback paths", arguments: CleanupCase.allCases)
+    func cleanupPreservesPhotos(mode: CleanupCase) async throws {
+        let rootDir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: rootDir) }
+        let fileStore = try makeFileStore(rootDir: rootDir)
+        let database = try AppDatabase.inMemory()
+        try seedPrerequisites(in: database)
+        let pipeline = makePipeline(
+            fileStore: fileStore, database: database, idSequence: ["orig", "thumb", "attachment"]
+        )
+        let photo = try pipeline.importPhoto(data: makeMinimalJPEGData(), entryID: "entry-1", spaceID: "space-1")
+        let thumb = try #require(photo.relativeThumbnailPath)
+        let original = photo.relativeOriginalPath
+        let before = try #require(try fileStore.fileInfo(relativePath: original))
+        let repository = GRDBMediaArtifactRepository(database: database)
+        let photos = GRDBEntryPhotoAttachmentRepository(database: database)
+        let store = LocalMediaArtifactStore(
+            repository: repository,
+            fileStore: fileStore,
+            audioFileValidator: FakeTTSAudioFileValidator(status: .succeeded)
+        )
+        let now = Date(timeIntervalSince1970: 2_000_000)
+        var request = MediaArtifactCleanupRequest(now: now)
+        let deleteThumbnail = mode == .capacity || mode == .invalidatedThumbnail
+        switch mode {
+        case .capacity:
+            request.targetMaximumBytes = 0
+        case .originalOnly:
+            request.artifactType = .entryPhotoOriginal
+            request.targetMaximumBytes = 0
+        case .invalidatedThumbnail:
+            try await repository.invalidateArtifact(artifactID: "thumb", at: now)
+        case .directMetadataDelete:
+            try await repository.deleteArtifactMetadata(artifactIDs: ["orig"])
+        case .ordinary:
+            break
+        }
+
+        let result = try await store.cleanupArtifacts(request)
+        #expect(result.deletedArtifactCount == (deleteThumbnail ? 1 : 0))
+        #expect(try fileStore.fileInfo(relativePath: original) == before)
+        #expect(try (fileStore.fileInfo(relativePath: thumb) == nil) == deleteThumbnail)
+        let paths = try photos.photoRelativePaths(forEntryID: "entry-1")
+        #expect(paths == (deleteThumbnail ? [original] : [thumb, original]))
+        let attachment = try #require(try photos.attachments(forEntryID: "entry-1").first)
+        #expect(attachment.originalArtifactID == "orig")
+        #expect(attachment.thumbnailArtifactID == (deleteThumbnail ? nil : "thumb"))
+    }
 }

@@ -2,7 +2,7 @@
 
 状态：Current Implementation Map
 
-最后更新：2027-01-01
+最后更新：2027-01-02
 
 ## 1. 对应规范
 
@@ -46,7 +46,9 @@
 - `LearningContentRepository` 已提供 Entry body 更新能力；iPhone / iPad / macOS 复用的 `EntryDetailView` 可以从详情页编辑母语原文。保存原文只更新本地 `entries.body` / `updated_at`，不自动触发 AI Provider 请求。
 - iPhone / iPad / macOS 记录详情在无学习材料时显示一个核心动作 `生成学习材料`；点击后经 `LearningMaterialGenerationActions` 进入 App Shell 编排，读取默认文本 Provider、解析 Keychain secret、调用 `LearningMaterialGenerationService`，再保存到 GRDB。
 - `learning_materials.source_entry_body_hash` 记录当前 material 生成时对应的 Entry body hash；Store 通过当前 Entry body hash 与 rendering/material hash 比较推导 `sourceEntryIsStale`。原文编辑后已有学习材料显示“基于旧记录”，用户显式点击重新生成后才会发送当前原文给 Provider。
-- 学习文本可编辑；编辑后 analysis 进入 stale 状态；用户可点击 `重新分析`，仅重建当前学习文本的 analysis，不改原始 Entry 或重新生成 learning text。
+- 学习文本可编辑；编辑后 analysis 进入 stale 状态；用户可点击 `重新分析`，仅重建当前学习文本的句子和两类候选。修改说明随最初生成的材料写入，重新分析保留原行。原始 Entry 和学习文本保持不变。
+- v42 用两类候选的 material_id 索引清理旧分析。删除旧句子时按三个非空 sentence_id 索引核对外键。保留会话的目标文本快照，解除被删句子引用。
+- `LearningContentProjectionReader` 先校验有效空间再解码。记忆卡片分页、到期队列、统计与复习写回共享同一有效空间边界，异常空间标识直接返回空或冲突。同步和异步练习候选共用 `ActivePracticeCandidateQuery`，记忆候选和加入操作共用 `ActiveMemoryCandidateQuery`。两者均排除指向其他材料句子的候选。练习就绪与单独刷新进度也按有效空间过滤。
 - 记录详情中的母语原文和目标语言学习文本使用 `EntryDetailTextCard` 顶部工具区；动态标题来自当前语言空间显示名，不硬编码具体语种，正文全宽展示，不再使用右上角悬浮按钮挤压文本列。
 - 长文本在 UI / Store 层按 `LearningMaterialLengthEstimator` 阻断，避免直接发送给 Provider。
 - iPad `workspaceOverview` / route detail 和 macOS Today / Entries detail 均复用共享 `EntryDetailView` helper，注入与 iPhone 一致的生成、取消、learning text 保存、重新分析、原文更新和练习入口。iPad / macOS 仍需后续人工验收大屏布局、AI Provider 披露和创建入口保存失败恢复。
@@ -60,8 +62,8 @@
 - `GRDBLearningContentRepositoryBridge` 是旧同步 UI 协议到真实 GRDB repository 的过渡层；它已经不再返回 `unsaved-*` 内存 Entry，持久化失败会向上抛出。Bridge 读路径现在通过诊断事件报告失败而非静默吞错。后续 iPad / macOS 接入和更完整错误恢复时，应继续演进为 async facade。
 - `LearningContentRepository` 协议已标注文档注释说明主线程使用意图，完整 `@MainActor` 隔离推迟到 E0b。
 - `StoredEnumDecoding` 集中管理所有 GRDB 存储枚举的解码与回退诊断，消除了散落在各仓库的 `rawValue ?? fallback` 模式。
-- iPhone 生成中状态已有取消入口；取消会把当前 operation 标记为 cancelled，并让 Store 丢弃 late result。第一版取消不承诺底层 HTTP task 一定被立即终止。
-- 成功生成和重新分析使用 `GRDBLearningContentRepository` 的组合写入 API，保证 material / analysis / operation succeeded summary 在同一个 `DatabaseQueue.write` 事务内完成。
+- 取消时 Store 丢弃迟到的响应。App 在开始保存之前检查任务是否已取消。已提交的取消阻止生成和重新分析写回。若成功写入先提交，随后收到的取消不能改写成功记录。不能保证底层 HTTP 请求立即停止。
+- 生成和重新分析调用 `GRDBLearningContentRepository` 的组合写入 API，传入发起请求时的文本。`LearningResultCommit` 在同一写事务检查活跃空间、操作归属、当前材料及文本快照，再写入材料、候选及成功摘要。失效响应沿用保存失败提示，取消单独归类。详情重新读取时以数据库为准。
 - Store 层 `contentEmpty` / `contentTooLong` / `operationInProgress` preflight 阻断会通过 App Shell action 写入本地 failed operation summary，不发送 Provider。
 - App Shell 创建 GRDB bridge 失败时使用显式 unavailable repository，不再 fallback 到 `InMemoryLearningContentRepository(seedEntries: [])`。
 - 当前真实学习材料请求支持 OpenAI Responses / OpenAI-compatible Chat；Anthropic / Gemini 学习材料请求体尚未接入，会按 unsupported provider / model 边界处理。
@@ -78,3 +80,5 @@ swift test --package-path Packages/LangoTraceData --jobs 2 --filter 'MemoryItemR
 ```
 
 跨包与三端构建走 [CI 工作流](../../development/002-ci-and-branch-workflow.md)。
+
+- 阅读库入口先核对有效语言空间。空间软删除或异常标识时，列表、正文、分页、导入批次与生命周期写入返回空或 notFound，不重建阅读结构和搜索索引。

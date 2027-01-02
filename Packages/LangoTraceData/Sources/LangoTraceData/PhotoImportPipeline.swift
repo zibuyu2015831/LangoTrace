@@ -29,6 +29,7 @@ public struct PhotoImportResult: Sendable {
 
 public enum PhotoImportError: Error, Sendable {
     case invalidImageData
+    case invalidScope
     case stagingWriteFailed(underlying: any Error)
     case fileMoveFailed(underlying: any Error)
     case metadataTransactionFailed(underlying: any Error)
@@ -69,6 +70,9 @@ public struct PhotoImportPipeline: @unchecked Sendable {
         entryID: String,
         spaceID: String
     ) throws -> PhotoImportResult {
+        try databaseQueue.read { db in
+            try Self.validateEntryScope(db: db, entryID: entryID, spaceID: spaceID)
+        }
         let createdAt = clock()
 
         // Step 1: Validate and process image data (no I/O yet — reject invalid data early)
@@ -152,6 +156,7 @@ public struct PhotoImportPipeline: @unchecked Sendable {
         let attachment: EntryPhotoAttachment
         do {
             attachment = try databaseQueue.write { db in
+                try Self.validateEntryScope(db: db, entryID: entryID, spaceID: spaceID)
                 try db.execute(
                     sql: """
                     INSERT INTO media_artifacts (
@@ -254,6 +259,24 @@ public struct PhotoImportPipeline: @unchecked Sendable {
             relativeOriginalPath: originalPath,
             relativeThumbnailPath: thumbnailPath
         )
+    }
+}
+
+private extension PhotoImportPipeline {
+    static func validateEntryScope(db: Database, entryID: String, spaceID: String) throws {
+        try StorageText.requireBindable(entryID, spaceID)
+        guard try db.hasActiveLanguageSpace(spaceID), try Bool.fetchOne(
+            db,
+            sql: """
+            SELECT 1
+            FROM entries e
+            JOIN language_spaces s ON s.id = e.space_id AND s.deleted_at IS NULL
+            WHERE e.id = ? AND e.space_id = ? AND e.deleted_at IS NULL
+            """,
+            arguments: [entryID, spaceID]
+        ) == true else {
+            throw PhotoImportError.invalidScope
+        }
     }
 }
 

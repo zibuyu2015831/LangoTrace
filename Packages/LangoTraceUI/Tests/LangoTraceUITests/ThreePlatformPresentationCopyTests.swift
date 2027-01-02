@@ -67,7 +67,8 @@ struct ThreePlatformPresentationCopyTests {
         for (key, entry) in catalog.strings where prefixes.contains(where: key.hasPrefix) {
             let values = Dictionary(uniqueKeysWithValues: entry.localizedValues.map { ($0.locale, $0.value) })
             #expect(languages.isSubset(of: values.keys), "Missing translations for \(key)")
-            let expectedCount = ["transfer.counts", "transfer.result", "transfer.estimate"].contains(key) ? 2 : 0
+            let twoCounts = key == "transfer.result" || key == "transfer.estimate"
+            let expectedCount = key == "transfer.counts" ? 3 : (twoCounts ? 2 : 0)
             for (locale, value) in values {
                 #expect(!value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 #expect(value.components(separatedBy: "%ld").count == expectedCount + 1, "\(key) [\(locale)]")
@@ -80,6 +81,27 @@ struct ThreePlatformPresentationCopyTests {
             #expect(title == localizedString("mac.section.importExport", locale: locale))
             if language != "en" { #expect(title != "Import / Export") }
         }
+        let readingTerms = [
+            "en": ["reading texts", "reading progress"], "zh-Hans": ["阅读正文", "阅读进度"],
+            "es": ["textos de lectura", "progreso de lectura"], "ja": ["読み物の本文", "読書の進捗"],
+            "fr": ["textes de lecture", "progression de lecture"], "de": ["Lesetexte", "Lesefortschritt"],
+            "ko": ["읽기 자료 본문", "읽기 진도"], "ru": ["тексты для чтения", "прогресс чтения"],
+        ]
+        #expect(Set(readingTerms.keys) == languages)
+        for key in ["transfer.exportDetail", "transfer.reviewExport"] {
+            let entry = try #require(catalog.strings[key])
+            for (locale, terms) in readingTerms {
+                let copy = try #require(entry.localizations?[locale]?.stringUnit?.value)
+                for term in terms {
+                    #expect(copy.localizedCaseInsensitiveContains(term), "\(key) [\(locale)] missing \(term)")
+                }
+            }
+        }
+        let transferViewSource = try String(
+            contentsOf: sourceFileURL(named: "ImportExport/PortableTransferView.swift"),
+            encoding: .utf8
+        )
+        #expect(transferViewSource.contains("estimate.importedReadingDocuments"))
     }
 
     @Test("Main platform SwiftUI surfaces avoid hard-coded engineering-stage wording")

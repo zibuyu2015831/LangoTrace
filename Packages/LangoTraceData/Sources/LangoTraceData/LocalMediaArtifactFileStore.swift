@@ -66,13 +66,21 @@ public struct LocalMediaArtifactFileStore: TTSAudioStagingWriting, @unchecked Se
     }
 
     public func moveStagedFile(_ stagedFile: MediaArtifactStagedFileReference, to relativePath: String) throws {
+        try moveStagedFile(stagedFile, to: relativePath, replacingExisting: true)
+    }
+
+    func moveStagedFile(
+        _ stagedFile: MediaArtifactStagedFileReference,
+        to relativePath: String,
+        replacingExisting: Bool
+    ) throws {
         let source = try url(for: stagedFile.relativeStagingPath)
         let destination = try url(for: relativePath)
         guard fileManager.fileExists(atPath: source.path) else {
             throw LocalMediaArtifactFileStoreError.missingStagedFile
         }
         try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if fileManager.fileExists(atPath: destination.path) {
+        if replacingExisting, fileManager.fileExists(atPath: destination.path) {
             try fileManager.removeItem(at: destination)
         }
         try fileManager.moveItem(at: source, to: destination)
@@ -113,7 +121,18 @@ public struct LocalMediaArtifactFileStore: TTSAudioStagingWriting, @unchecked Se
         return try byteSize(at: url)
     }
 
-    public func removeStagingFiles() throws -> MediaArtifactCleanupResult {
+    public func copyManagedFile(relativePath: String, to destination: URL) throws {
+        let source = try url(for: relativePath)
+        guard fileManager.fileExists(atPath: source.path) else {
+            throw LocalMediaArtifactFileStoreError.missingStagedFile
+        }
+        try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fileManager.copyItem(at: source, to: destination)
+    }
+
+    public func removeStagingFiles(
+        preservingRecordingIDs recordingIDs: Set<String> = []
+    ) throws -> MediaArtifactCleanupResult {
         let stagingURL = try url(for: "staging")
         guard fileManager.fileExists(atPath: stagingURL.path) else {
             return MediaArtifactCleanupResult(
@@ -134,6 +153,9 @@ public struct LocalMediaArtifactFileStore: TTSAudioStagingWriting, @unchecked Se
             options: [.skipsHiddenFiles]
         )
         for file in files {
+            if file.pathExtension == "m4a", recordingIDs.contains(file.deletingPathExtension().lastPathComponent) {
+                continue
+            }
             do {
                 // Protect freshly staged files that may still belong to in-flight commits.
                 guard try modificationDate(at: file) <= protectionCutoff else {

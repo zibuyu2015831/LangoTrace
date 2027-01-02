@@ -76,10 +76,12 @@ struct CompanionBatchDepositTests {
     @Test("Reject missing, duplicate, foreign and deleted-space sources without partial writes")
     func invalidSelection() async throws {
         let fixture = try Fixture()
-        for ids in [["c1", "missing"], ["c1", "c1"]] {
+        for ids in [["c1", "missing"], ["c1", "c1"], ["c0", "c1\0suffix"]] {
             await #expect(throws: CompanionMutationFailure.unavailable) { try await fixture.deposit(ids) }
         }
         await #expect(throws: CompanionMutationFailure.unavailable) { try await fixture.deposit(space: "other") }
+        await #expect(throws: CompanionMutationFailure.unavailable) { try await fixture.deposit(space: "s\0other") }
+        #expect(try await fixture.memory.listMemoryItems(spaceID: "s").isEmpty)
         try await fixture.database.writer.write { try $0.execute(sql: "UPDATE language_spaces SET deleted_at = 1") }
         await #expect(throws: CompanionMutationFailure.unavailable) { try await fixture.deposit() }
         #expect(try await fixture.memory.listMemoryItems(spaceID: "s").isEmpty)

@@ -69,6 +69,15 @@ final class AppEnvironmentBootstrapTests: XCTestCase {
         XCTAssertNil(preview.projection(entry))
     }
 
+    private func selectedFile(_ bytes: Data) throws -> URL {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let logs = root.appendingPathComponent("logs", isDirectory: true)
+        try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
+        let file = logs.appendingPathComponent("transfer-\(UUID().uuidString).json")
+        try bytes.write(to: file)
+        return file
+    }
+
     func testPortableTransferActionsShareCurrentDatabaseAndRespectConfirmedSpace() async throws {
         let database = try AppDatabase.inMemory()
         let environment = AppEnvironment.bootstrap(preopenedDatabase: database)
@@ -84,9 +93,19 @@ final class AppEnvironmentBootstrapTests: XCTestCase {
         )
         let buffer = Mutex(Data())
         let target = PortableTransferTarget(spaceID: space.id, mode: .sameSpace)
+        XCTAssertEqual(target.exportByteLimit, 32 * 1024 * 1024)
+        let small = PortableTransferTarget(spaceID: space.id, mode: .sameSpace, exportByteLimit: 4)
+        do {
+            try await actions.export(small) { chunk in buffer.withLock { $0.append(chunk) } }
+            XCTFail("An oversized file must fail")
+        } catch let failure as PortableTransferFailure {
+            XCTAssertEqual(failure, .tooLarge)
+        }
+        XCTAssertTrue(buffer.withLock { $0.isEmpty })
         try await actions.export(target) { chunk in buffer.withLock { $0.append(chunk) } }
-        let data = buffer.withLock { $0 }
-        let prepared = try await actions.prepare(data, target)
+        let file = try selectedFile(buffer.withLock { $0 })
+        defer { try? FileManager.default.removeItem(at: file) }
+        let prepared = try await actions.prepareSelection([file], target: target)
         let preview = prepared.preview
         let estimate = try XCTUnwrap(preview.estimate)
         XCTAssertEqual(estimate.skippedEntries, 1)
@@ -94,7 +113,7 @@ final class AppEnvironmentBootstrapTests: XCTestCase {
         XCTAssertEqual(preview.spaceID, space.id)
         XCTAssertEqual(preview.entryCount, 1)
         let wrongTarget = PortableTransferTarget(spaceID: "not-this-space", mode: .sameSpace)
-        let wrong = try await actions.prepare(data, wrongTarget)
+        let wrong = try await actions.prepareSelection([file], target: wrongTarget)
         XCTAssertNil(wrong.preview.estimate)
         for rejected in [wrong, prepared] {
             do {
@@ -102,6 +121,23 @@ final class AppEnvironmentBootstrapTests: XCTestCase {
                 XCTFail("Wrong-space and duplicate-only previews cannot commit")
             } catch let failure as PortableTransferFailure {
                 XCTAssertEqual(failure, .previewChanged)
+            }
+        }
+    }
+
+    func testPortableTransferSeparatesReadErrorsFromMalformedInput() async throws {
+        let environment = try AppEnvironment.bootstrap(preopenedDatabase: AppDatabase.inMemory())
+        let actions = try XCTUnwrap(environment.portableTransferActions)
+        let target = PortableTransferTarget(spaceID: "s", mode: .sameSpace)
+        for expected in [PortableTransferFailure.read, .tooLarge, .invalid] {
+            do {
+                _ = try await actions.prepare({ _ in
+                    if expected == .invalid { return Data("bad file".utf8) }
+                    throw expected
+                }, target)
+                XCTFail("Cannot confirm a failed read")
+            } catch let failure as PortableTransferFailure {
+                XCTAssertEqual(failure, expected)
             }
         }
     }
@@ -140,17 +176,20 @@ final class AppEnvironmentBootstrapTests: XCTestCase {
         let buffer = Mutex(Data())
         let export = PortableTransferTarget(spaceID: original.id, mode: mode)
         try await sender.export(export) { chunk in buffer.withLock { $0.append(chunk) } }
-        let data = buffer.withLock { $0 }
+        let file = try selectedFile(buffer.withLock { $0 })
+        defer { try? FileManager.default.removeItem(at: file) }
         do {
-            _ = try await actions.prepare(data, PortableTransferTarget(spaceID: current.id, mode: .sameSpace))
+            let sameSpace = PortableTransferTarget(spaceID: current.id, mode: .sameSpace)
+            _ = try await actions.prepareSelection([file], target: sameSpace)
             XCTFail("The default mode must not accept a migration file")
         } catch let failure as PortableTransferFailure {
             XCTAssertEqual(failure, .wrongMode)
         }
         let target = PortableTransferTarget(spaceID: current.id, mode: mode)
-        let prepared = try await actions.prepare(data, target)
+        let prepared = try await actions.prepareSelection([file], target: target)
         let preview = prepared.preview
         XCTAssertEqual(preview.spaceID, original.id)
+        try FileManager.default.removeItem(at: file)
         let result = try await prepared.confirm()
         XCTAssertEqual(result, try XCTUnwrap(preview.estimate))
         do {
@@ -521,5 +560,32 @@ private actor CompanionMutationGateProbe {
         entered = true
         enteredContinuation?.resume()
         enteredContinuation = nil
+    }
+}
+
+extension AppEnvironmentBootstrapTests {
+    func testLearningCommitDistinguishesCancellationFromStaleInputs() {
+        let cases: [(LearningContentRepositoryError, LearningMaterialGenerationFailureCategory)] = [
+            (.operationCancelled, .cancelled), (.staleOperation, .persistenceFailed),
+            (.entryNotFound, .persistenceFailed),
+        ]
+        for (failure, category) in cases {
+            XCTAssertThrowsError(try persistLearningResult { throw failure }) { error in
+                XCTAssertEqual((error as? LearningMaterialGenerationServiceError)?.category, category)
+            }
+        }
+    }
+
+    func testCancelledTaskDoesNotStartLearningCommit() async throws {
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            XCTAssertThrowsError(try persistLearningResult {
+                XCTFail("A cancelled task must not start the write")
+                throw LearningContentRepositoryError.staleOperation
+            }) { error in
+                XCTAssertEqual((error as? LearningMaterialGenerationServiceError)?.category, .cancelled)
+            }
+        }
+        try await task.value
     }
 }

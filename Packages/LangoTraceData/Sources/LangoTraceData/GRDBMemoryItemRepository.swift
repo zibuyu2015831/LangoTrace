@@ -21,9 +21,21 @@ public struct GRDBMemoryItemRepository: MemoryItemRepository, @unchecked Sendabl
     }
 
     public func deposit(_ input: MemoryDepositInput) async throws -> DepositedMemoryItem {
+        try StorageText.requireBindable(
+            input.spaceID, input.entryID, input.sourceCandidateID, input.text, input.note,
+            input.exampleTarget, input.exampleNative
+        )
         let id = makeID()
         let now = clock()
         return try await databaseQueue.write { db in
+            guard try db.hasActiveLanguageSpace(input.spaceID) else { throw LanguageSpaceError.notFound }
+            if let entryID = input.entryID {
+                let live = try Bool.fetchOne(
+                    db.cachedStatement(sql: "SELECT 1 FROM entries WHERE id = ? AND space_id = ? AND deleted_at IS NULL"),
+                    arguments: [entryID, input.spaceID]
+                )
+                guard live == true else { throw LearningContentRepositoryError.entryNotFound }
+            }
             if let existing = try Self.fetchByCandidate(
                 db, spaceID: input.spaceID, candidateID: input.sourceCandidateID
             ) {
@@ -35,7 +47,8 @@ public struct GRDBMemoryItemRepository: MemoryItemRepository, @unchecked Sendabl
 
     public func listMemoryItems(spaceID: String) async throws -> [DepositedMemoryItem] {
         try await databaseQueue.read { db in
-            try Row.fetchAll(
+            guard try db.hasActiveLanguageSpace(spaceID) else { return [] }
+            return try Row.fetchAll(
                 db,
                 sql: """
                 SELECT * FROM memory_items
@@ -49,6 +62,7 @@ public struct GRDBMemoryItemRepository: MemoryItemRepository, @unchecked Sendabl
 
     public func depositedEntryCandidateIDs(spaceID: String) async throws -> Set<String> {
         try Task.checkCancellation()
+        guard StorageText.isBindable(spaceID) else { return [] }
         return try await databaseQueue.read { db in
             let statement = try db.cachedStatement(sql: ActiveMemoryCandidateQuery.depositedIDs)
             let rows = try String.fetchCursor(statement, arguments: [spaceID])
@@ -63,6 +77,7 @@ public struct GRDBMemoryItemRepository: MemoryItemRepository, @unchecked Sendabl
 
     public func depositedCandidateIDs(spaceID: String) async throws -> Set<String> {
         try await databaseQueue.read { db in
+            guard try db.hasActiveLanguageSpace(spaceID) else { return [] }
             let ids = try String.fetchAll(
                 db,
                 sql: """
@@ -77,6 +92,7 @@ public struct GRDBMemoryItemRepository: MemoryItemRepository, @unchecked Sendabl
 
     public func depositedEntryIDs(spaceID: String) async throws -> Set<String> {
         try await databaseQueue.read { db in
+            guard try db.hasActiveLanguageSpace(spaceID) else { return [] }
             let ids = try String.fetchAll(
                 db,
                 sql: """
@@ -90,6 +106,7 @@ public struct GRDBMemoryItemRepository: MemoryItemRepository, @unchecked Sendabl
     }
 
     public func depositCandidate(candidateID: String, spaceID: String) async throws -> DepositedMemoryItem? {
+        guard StorageText.isBindable(spaceID, candidateID) else { throw StorageTextError.embeddedNUL }
         let id = makeID()
         let now = clock()
         return try await databaseQueue.write { db in
@@ -125,10 +142,15 @@ public struct GRDBMemoryItemRepository: MemoryItemRepository, @unchecked Sendabl
     }
 
     public func softDelete(id: String) async throws {
+        guard StorageText.isBindable(id) else { throw StorageTextError.embeddedNUL }
         let now = clock().timeIntervalSince1970
         try await databaseQueue.write { db in
             try db.execute(
-                sql: "UPDATE memory_items SET soft_deleted_at = ? WHERE id = ? AND soft_deleted_at IS NULL",
+                sql: """
+                UPDATE memory_items SET soft_deleted_at = ?
+                WHERE id = ? AND soft_deleted_at IS NULL
+                  AND EXISTS (SELECT 1 FROM language_spaces WHERE id = memory_items.space_id AND deleted_at IS NULL)
+                """,
                 arguments: [now, id]
             )
         }
@@ -163,21 +185,12 @@ public struct GRDBMemoryItemRepository: MemoryItemRepository, @unchecked Sendabl
     public func dueItems(spaceID: String, limit: Int, now: Date) async throws -> [DepositedMemoryItem] {
         guard limit > 0 else { return [] }
         return try await databaseQueue.read { db in
-            guard try Self.isActive(spaceID, db: db) else { return [] }
+            guard try db.hasActiveLanguageSpace(spaceID) else { return [] }
             return try Row.fetchAll(
                 db.cachedStatement(sql: Self.duePageSQL),
                 arguments: ["space": spaceID, "now": now.timeIntervalSince1970, "limit": limit]
             ).compactMap(Self.item(from:))
         }
-    }
-
-    private static func isActive(_ spaceID: String, db: Database) throws -> Bool {
-        try Bool.fetchOne(
-            db.cachedStatement(
-                sql: "SELECT EXISTS (SELECT 1 FROM language_spaces WHERE id = ? AND deleted_at IS NULL)"
-            ),
-            arguments: [spaceID]
-        ) == true
     }
 
     public func recordReviewOutcome(
@@ -199,6 +212,7 @@ public struct GRDBMemoryItemRepository: MemoryItemRepository, @unchecked Sendabl
     }
 
     public func memoryStatistics(spaceID: String, now: Date) async throws -> MemoryStatistics {
+        guard StorageText.isBindable(spaceID) else { return .zero }
         let weekStart = Self.startOfWeek(for: now)
         return try await databaseQueue.read { db in
             let statement = try db.cachedStatement(sql: """
@@ -265,6 +279,10 @@ extension GRDBMemoryItemRepository {
 
 private extension GRDBMemoryItemRepository {
     static func insert(_ item: DepositedMemoryItem, using statement: Statement) throws {
+        guard StorageText.isBindable(
+            item.id, item.spaceID, item.entryID, item.sourceCandidateID,
+            item.text, item.note, item.exampleTarget, item.exampleNative
+        ) else { throw StorageTextError.embeddedNUL }
         try statement.execute(
             arguments: [
                 item.id, item.spaceID, item.entryID, item.sourceKind.rawValue, item.sourceCandidateID,
@@ -282,6 +300,10 @@ private extension GRDBMemoryItemRepository {
         now: Date?,
         incrementReviewCount: Bool = false
     ) async throws -> DepositedMemoryItem {
+        guard StorageText.isBindable(
+            card.id, card.spaceID, card.entryID, card.sourceCandidateID,
+            card.text, card.note, card.exampleTarget, card.exampleNative
+        ) else { throw MemoryReviewError.changed }
         if let now {
             guard card.reviewState != .mastered, card.reviewDueAt.map({ $0 <= now }) ?? true else {
                 throw MemoryReviewError.changed
@@ -296,6 +318,8 @@ private extension GRDBMemoryItemRepository {
                     last_reviewed_at = COALESCE(?, last_reviewed_at), review_count = review_count + ?
                 WHERE id = ? AND space_id = ? AND soft_deleted_at IS NULL
                   AND EXISTS (SELECT 1 FROM language_spaces WHERE id = memory_items.space_id AND deleted_at IS NULL)
+                  AND entry_id IS ? AND source_kind = ? AND source_candidate_id IS ?
+                  AND kind = ? AND difficulty = ?
                   AND review_state = ? AND review_rung = ? AND review_count = ?
                   AND review_due_at IS ? AND last_reviewed_at IS ? AND mastered_at IS ?
                   AND created_at = ? AND text = ? AND note = ? AND example_target = ? AND example_native = ?
@@ -305,7 +329,9 @@ private extension GRDBMemoryItemRepository {
                     schedule.state.rawValue, schedule.rung, schedule.dueAt?.timeIntervalSince1970,
                     schedule.masteredAt?.timeIntervalSince1970, now?.timeIntervalSince1970,
                     incrementReviewCount ? 1 : 0,
-                    card.id, card.spaceID, card.reviewState.rawValue, card.reviewRung, card.reviewCount,
+                    card.id, card.spaceID, card.entryID, card.sourceKind.rawValue, card.sourceCandidateID,
+                    card.kind.rawValue, card.difficulty.rawValue,
+                    card.reviewState.rawValue, card.reviewRung, card.reviewCount,
                     card.reviewDueAt?.timeIntervalSince1970, card.lastReviewedAt?.timeIntervalSince1970,
                     card.masteredAt?.timeIntervalSince1970, card.createdAt.timeIntervalSince1970,
                     card.text, card.note, card.exampleTarget, card.exampleNative,
@@ -369,9 +395,11 @@ private extension GRDBMemoryItemRepository {
 
 public extension GRDBMemoryItemRepository {
     func memoryPage(_ request: MemoryPageRequest) async throws -> DepositedMemoryPage {
-        guard request.limit > 0 else { return .empty }
+        guard request.limit > 0, StorageText.isBindable(request.focusedItemID, request.after?.id) else {
+            return .empty
+        }
         return try await databaseQueue.read { db in
-            guard try Self.isActive(request.spaceID, db: db) else { return .empty }
+            guard try db.hasActiveLanguageSpace(request.spaceID) else { return .empty }
             var scope = "space_id = ? AND soft_deleted_at IS NULL"
             if request.filter == .mastered { scope += " AND review_state = 'mastered'" }
 
