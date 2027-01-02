@@ -1079,6 +1079,7 @@ extension GRDBReadingLibraryRepository {
         contentRevision: Int,
         db: Database
     ) throws {
+        try Task.checkCancellation()
         try db.execute(
             sql: "DELETE FROM reading_source_anchors WHERE document_id = ? AND space_id = ?",
             arguments: [documentID, spaceID]
@@ -1093,19 +1094,28 @@ extension GRDBReadingLibraryRepository {
         )
 
         let document = ReadingMarkdownParser.parse(body, sourceFormat: sourceFormat)
+        // Keep bound document text local to this rebuild, outside the connection cache.
+        let insertBlock = try db.makeStatement(sql: """
+        INSERT INTO reading_structure_blocks (
+            id, document_id, space_id, structure_version, block_index,
+            block_kind, source_start_offset, source_length, plain_text,
+            metadata_json, content_revision
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
+        """)
+        let insertSentence = try db.makeStatement(sql: """
+        INSERT INTO reading_sentences (
+            id, document_id, block_id, space_id, structure_version,
+            sentence_index, character_offset, character_length, text_hash,
+            content_revision
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """)
         var globalSentenceIndex = 0
         for (blockIndex, block) in document.blocks.enumerated() {
+            try Task.checkCancellation()
             let blockID = idGenerator()
             let sourceStartOffset = block.sourceRange?.lowerBound ?? 0
             let sourceLength = block.sourceRange?.length ?? block.text.utf16.count
-            try db.execute(
-                sql: """
-                INSERT INTO reading_structure_blocks (
-                    id, document_id, space_id, structure_version, block_index,
-                    block_kind, source_start_offset, source_length, plain_text,
-                    metadata_json, content_revision
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
-                """,
+            try insertBlock.execute(
                 arguments: [
                     blockID,
                     documentID,
@@ -1129,15 +1139,9 @@ extension GRDBReadingLibraryRepository {
                 paragraphIndex: blockIndex
             )
             for sentence in sentences {
+                try Task.checkCancellation()
                 let sentenceID = idGenerator()
-                try db.execute(
-                    sql: """
-                    INSERT INTO reading_sentences (
-                        id, document_id, block_id, space_id, structure_version,
-                        sentence_index, character_offset, character_length, text_hash,
-                        content_revision
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
+                try insertSentence.execute(
                     arguments: [
                         sentenceID,
                         documentID,
@@ -1154,6 +1158,7 @@ extension GRDBReadingLibraryRepository {
                 globalSentenceIndex += 1
             }
         }
+        try Task.checkCancellation()
     }
 
     private func documentContent(id: String, spaceID: String, db: Database) throws -> ReadingLibraryDocumentContent? {

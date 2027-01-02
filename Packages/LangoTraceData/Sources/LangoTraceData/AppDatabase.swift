@@ -9,7 +9,7 @@ public struct AppDatabase: @unchecked Sendable {
     /// The migration head stamped into local export manifests and diagnostics.
     /// Keep this value alongside the newest migration registration below so
     /// compatibility metadata cannot silently lag behind the schema.
-    public static let currentSchemaVersion = "v40"
+    public static let currentSchemaVersion = "v41"
     static let localSearchIndexSchemaVersion = 1
 
     /// The backing writer is a queue for ephemeral in-memory databases and a
@@ -207,6 +207,17 @@ extension AppDatabase {
         }
         migrator.registerMigration("v40_create_prompt_preset_preferences") { db in
             try createPromptPresetPreferenceInfrastructure(db)
+        }
+        migrator.registerMigration("v41_index_reading_sentence_block") { db in
+            // Older media migration fixtures omit the entire reading domain.
+            // A missing sentence table in an existing library must still fail.
+            let tables = ["reading_documents", "reading_sentences", "reading_structure_blocks"]
+            guard try tables.contains(where: { try db.tableExists($0) }) else { return }
+            // Cascading deletion checks this child key once per removed block,
+            // even after the repository has deleted the document's sentences.
+            try db.execute(sql: """
+            CREATE INDEX idx_reading_sentence_block ON reading_sentences(block_id)
+            """)
         }
         return migrator
     }

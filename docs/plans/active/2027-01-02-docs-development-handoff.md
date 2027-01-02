@@ -10,14 +10,37 @@
 
 本文件记录本轮自主开发暂停时的真实工作面。它用于用户手动检查，不替代各功能方案、spec、ADR 或 CI 合并纪律。
 
-## 恢复开发后的核对
+## 本次手动检查入口（2027-01-02，新加坡时间）
 
-2027-01-02 用户恢复开发目标，授权自主分批 PR。下文保留首次暂停时的证据。分支和检查状态随开发变化，实时结果见 GitHub PR。
+本次核对的主工作树快照为 `0fcfb55489a1c14d71a1db32b0460850fa787226`，分支 `perf/reading-block-cascade`，含 #159 和 #160。远端 main 快照 `3fdd4547`。以下五项均未合并。**当前主工作树不包含生成风格菜单或本轮日志修复**。不要在 main 或单一分支上按全部五项验收。
 
-- 阅读迁移基线更新到 `8b3de355`。复核修复了预览语言、异常 ID 与版本、事务计数、导出披露和格式检查问题。焦点测试及手工验收范围见[阅读迁移方案](2027-01-02-feature-portable-reading-documents.md)。
-- [#156](https://github.com/zibuyu2015831/LangoTrace/pull/156) 在 `1a71fe5f` 修复格式后重新获得 macOS runner。此前取消的检查不代表此版本结论。
-- App 与 Speech 的五处公开日志改动合并为一个小型隐私审查 [#158](https://github.com/zibuyu2015831/LangoTrace/pull/158)，共用一次 CI。保留原两个分支。诊断类别工作树在首次暂停时与 main 同提交，没有独立改动。
-- 时间线及基础筛选已实现。手动检查优先核对[本地工作流](../../testing/local-workflow-regression.md)，尤其是阅读迁移、重启及多窗口。构建成功不代表实际运行验收。
+| PR | 审查快照 | 工作内容和验证范围 |
+| --- | --- | --- |
+| [#156](https://github.com/zibuyu2015831/LangoTrace/pull/156) → main | `1fd37827` | 按语言空间选择自然表达或简单入门。修复重复注入参数后 [CI 通过](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53237374119) |
+| [#161](https://github.com/zibuyu2015831/LangoTrace/pull/161) → #156 | `d7c1fc5e` | 保存失败保留上次选择、旧读取不能覆盖新选择、八种语言和辅助功能。UI 聚焦 38 项通过，堆叠分支未跑 CI |
+| [#158](https://github.com/zibuyu2015831/LangoTrace/pull/158) → main | `f1c845bc` | 生成、分析与语音会话公开日志脱敏。[CI 通过](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53236953525)。旧日志未回溯处理 |
+| [#159](https://github.com/zibuyu2015831/LangoTrace/pull/159) → main | `b2a7aa8e` | 阅读资料、结构和续读位置换机迁移。聚焦通过 Core 8、Data 92（另跳过 3 个性能样本）、UI 21。[CI 通过](https://github.com/zibuyu2015831/LangoTrace/actions/runs/53237026104) |
+| [#160](https://github.com/zibuyu2015831/LangoTrace/pull/160) → #159 | `0fcfb554` | v41 索引、复用写入语句与取消回滚。含基准 39 项通过，另复核 32 项，套件有重叠。堆叠分支未跑 CI |
+
+- `worktrees/prompt-preset-selector` 对应 #161，`worktrees/speech-log-sanitization` 对应 #158。原 App 日志分支已包含在 #158，诊断类别工作树和 main 同提交，无需另开 PR。
+- 先审 #156 再审 #161，先审 #159 再审 #160，#158 可独立审。基础 PR 合并后复核上层 PR 的目标、差异与提交历史，再核对最终面向 main 的 Build & Test。未直接合并或推送 main。
+- 用 git merge-tree 对 #158、#160、#161 三个快照两两预检，无文本冲突。合成的 #160 与 #161 本地化目录可解析并保留两边文案。尚未在包含全部变更的版本上构建或启动。
+
+### 启动和性能证据
+
+- 在 #160 的索引提交 `463d9a92` 上，用隔离目录、临时应用 ID 和未签名 macOS Debug 构建验证空库启动、同库重启。两次均按进程检测到 900 × 450 窗口，v41 索引存在，SQLite quick_check 通过。未验证前台交互。此后还有写入语句复用与取消检查，最终组合版本、已有数据升级和签名环境仍需验收。
+- 本机 Debug 内存 SQLite，目标 400 段、其他空间 30000 句。清理中位数 501.26 → 0.973 ms，约 515 倍。完整编辑 563.79 → 27.88 ms，约 20 倍。未证明整体提速 100 倍。详见[阅读性能方案](2027-01-02-refactor-reading-block-cascade.md)与[迁移验证](2027-01-02-feature-portable-reading-documents.md)。
+
+### 剩余工作（按优先级）
+
+1. 确认上表的检查结果和依赖，保留人工 review 后再合并。最终候选版本在 iPhone、iPad 和 Mac 验证首次启动、已有库升级、退出重启、切换语言空间。按[本地工作流](../../testing/local-workflow-regression.md)检查换机文件选择、重复导入、语言不符、取消、续读定位与多窗口刷新。
+2. 选择生成风格后重启并切换空间，检查偏好隔离、失败重试、仅主动生成才发送请求。检查窄屏、键盘与 VoiceOver。使用测试凭证核对 Keychain 和故障日志脱敏。
+3. 真机文件库复测大文档和长列表，记录耗时、峰值内存、索引占用与升级成本。接近 32 MiB 的导入和超长单段解析取消延迟仍需量化。
+4. 后续功能仍有附件打包、流式导入和可恢复备份，真实同步适配器与对象存储，自定义向量检索，自定义 Prompt 编辑、执行与交换，通用音频附件、拍摄、语音识别、发音评分和 OCR。发布前另需 StoreKit 买断与恢复购买、隐私标签、TestFlight 和 App Store 验证。
+
+---
+
+以下保留首次暂停时的历史记录。分支、验证数量和待办以本文上半部分及对应 PR 最新状态为准。
 
 ## 首次暂停时的主干与工作树
 
@@ -27,7 +50,7 @@
 - `worktrees/speech-log-sanitization` 分支为 `fix/speech-log-error-sanitization`，HEAD 为 `5d300a45`，工作树干净。
 - `worktrees/prompt-preset-selector` 分支为 `feat/prompt-preset-selector`，HEAD 为 `89528ccc`，对应远端 PR #156。
 
-## 已完成的本轮切片
+## 首次暂停时完成的切片
 
 ### 便携阅读资料
 
@@ -44,7 +67,7 @@
 - App 生成和分析日志不再公开原始错误描述，只记录固定类别。
 - Speech TTS 音频会话日志不再公开 `localizedDescription`，只记录 `sessionActivationFailed` 和安全的会话类别。
 
-## 已执行验证
+## 首次暂停时的验证
 
 - Core 聚焦测试通过 7 项，覆盖阅读 snapshot、旧 package 解码和 checksum。
 - Data 阅读导入导出聚焦测试通过 3 项。
@@ -63,7 +86,7 @@
 - 该 PR 的 `Determine validation scope` 和 `Docs & Sanity` 已通过。
 - `Build & Test` 曾两次因 GitHub macOS runner 未分配，等待约 15 分钟后取消。新分支尚未 push 或创建 PR，以避免重复消耗 CI 额度。
 
-## 用户手动检查建议
+## 首次暂停时的手动检查建议
 
 1. 检查 `feat/portable-reading-documents` 的 Core / Data / UI 改动，重点查看导入事务、checksum、冲突跳过和阅读进度恢复。
 2. 检查 `PortableTransferView` 的三类数量本地化，确认记录、沉淀记忆和阅读资料在预览中都显示。
@@ -71,7 +94,7 @@
 4. 检查 PR #156 的 Prompt Preset 选择器和当前 CI 阻塞状态。
 5. 各 PR 必须核对最新提交的 `Build & Test` 通过后再合并，禁止本地直接合并 `main`。
 
-## 已知剩余工作
+## 首次暂停时的已知剩余工作
 
 - 附件打包与可恢复备份仍未完成。
 - 语音识别、OCR、发音评分、真实同步、StoreKit 和发布验证仍未完成。
