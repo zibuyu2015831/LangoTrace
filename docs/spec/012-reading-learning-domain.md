@@ -41,6 +41,8 @@ Future descriptors may exist for EPUB, PDF and HTML clip, but disabled descripto
 
 For new imports, take the format, ID and version from the enabled registry descriptor. Preserve historical provenance. A filename must have an actual supported extension. Bind preparation to the originating space session, even if the same space is selected again later. Reject duplicate submissions while an import is pending. A failed paste stays editable in the current session. Changing spaces closes the importer and clears its transient drafts.
 
+The library derives its approximate word count on import, restoration from an exchange file and body edits. Language codes beginning with lowercase zh, ja or ko count non-whitespace Unicode scalars. Other languages count runs of non-whitespace Swift Characters. Cancellation during counting must abort the write. No word array is retained.
+
 ## 4. Markdown Rendering
 
 Markdown import produces LangoTrace-owned structure: blocks, inline runs, source ranges and plain text. The initial renderer contract covers headings, paragraphs, block quotes, ordered and unordered lists, code blocks, horizontal rules, links, emphasis, strong and inline code.
