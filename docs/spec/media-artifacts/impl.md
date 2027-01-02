@@ -63,6 +63,7 @@
 - 照片附件仓储的写入、读取、路径查找和缩略图更新均要求 entry 与有效 language space 一致。`PhotoImportPipeline` 在 staging 前及 metadata 写事务内复核同一归属，避免跨空间或已删除空间产生或暴露照片附件。
 - `PhotoDisplayActions`：SwiftUI `@Environment` key（`\.photoDisplayActions`），封装 `loadPhotoData(entryID:) async -> Data?`；`AppEnvironment` 在启动时通过 `GRDBEntryPhotoAttachmentRepository` + `LocalMediaArtifactFileStore` 装配真实实现；App 根视图通过 `.environment(\.photoDisplayActions, ...)` 注入；UI 层不直接持有文件路径。
 - TTS artifact reservation、ready lookup、清理和批量失效均要求 language space 处于有效状态。已删除空间的 TTS 缓存不再命中，也不会被新的 reservation、清理候选或批量失效操作触碰；练习录音的会话与空间验证保持不变。
+- 全局 staging 清理通过 `pendingPracticeRecordingIDs()` 只保留有效 language space 中、所属练习会话未软删除、仍为 pending 且未失效的练习录音。已删除空间或已删除会话的 pending 预约不会继续保护无主 staging 文件。
 - 照片主资产和派生资产均默认 `local-only`、`excluded from system backup`、`excluded by default from export`，不进入普通 LRU 清理，不进入同步。
 
 ### 跟读录音中断恢复
@@ -75,7 +76,7 @@
 
 - 仅匹配 TTS 音频缓存和照片缩略图，排除练习录音引用及一小时内的 pending 预约。无音频扩展只有在 TTS 缓存中才构成孤立证据。原图始终排除在默认与容量清理外。
 - 容量清理先选出允许回收的失效和过期项，再按最后访问时间和 ID 从新到旧保留预算内的连续记录。排除失效项的请求不会把它们计入限额。缩略图删除后清空对应引用，照片仍可展示原图。
-- 先验证全部媒体编号与筛选条件，限定空间、归属或类型时不扫描共用 staging。全局暂存清理保留仍有关联 pending 录音且录音未失效的 M4A。文件删除在数据库事务外。详见[专项复核](../../review/rounds/2027-01-02-media-cleanup-boundaries/README.md)。
+- 先验证全部媒体编号与筛选条件，限定空间、归属或类型时不扫描共用 staging。全局暂存清理保留仍有关联有效空间的 pending 录音且录音未失效的 M4A。文件删除在数据库事务外。详见[专项复核](../../review/rounds/2027-01-02-media-cleanup-boundaries/README.md)。
 
 ## 4. 已知偏差
 

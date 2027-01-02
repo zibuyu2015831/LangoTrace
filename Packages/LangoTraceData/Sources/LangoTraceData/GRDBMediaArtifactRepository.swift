@@ -292,7 +292,16 @@ public extension GRDBMediaArtifactRepository {
     func pendingPracticeRecordingIDs() async throws -> Set<String> {
         try await databaseQueue.read { db in
             try Set(String.fetchAll(db, sql: """
-            SELECT id FROM practice_recordings WHERE status = 'pending' AND invalidated_at IS NULL
+            SELECT recording.id
+            FROM practice_recordings recording
+            JOIN practice_sessions session
+              ON session.id = recording.session_id
+             AND session.language_space_id = recording.language_space_id
+             AND session.soft_deleted_at IS NULL
+            JOIN language_spaces space
+              ON space.id = recording.language_space_id
+             AND space.deleted_at IS NULL
+            WHERE recording.status = 'pending' AND recording.invalidated_at IS NULL
             """))
         }
     }

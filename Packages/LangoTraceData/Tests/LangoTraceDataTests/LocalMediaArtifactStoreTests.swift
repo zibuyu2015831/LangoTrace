@@ -321,6 +321,28 @@ extension LocalMediaArtifactStoreTests {
 }
 
 extension LocalMediaArtifactStoreTests {
+    @Test("Global cleanup removes stale staging files from deleted language spaces")
+    func globalCleanupRemovesDeletedSpacePendingRecordingStaging() async throws {
+        let harness = try await FacadeHarness()
+        try await MediaArtifactTestFixtures.seedPracticeSession(in: harness.database)
+        let staged = try harness.fileStore.writeStagingFile(Data("waiting".utf8), operationID: "recording-1")
+        let stagedURL = try harness.fileStore.absoluteURLForInternalUse(relativePath: staged.relativeStagingPath)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date().addingTimeInterval(-7200)], ofItemAtPath: stagedURL.path
+        )
+        _ = try await harness.repository.reservePracticeRecordingArtifact(
+            MediaArtifactTestFixtures.practiceRecordingCommitInput(stagedFile: staged)
+        )
+        try await harness.database.databaseQueue.write { db in
+            try db.execute(sql: "UPDATE language_spaces SET deleted_at = 2 WHERE id = 'space-1'")
+        }
+
+        let result = try await harness.store.cleanupArtifacts(.init(now: Date()))
+
+        #expect(result.deletedFileCount == 1)
+        #expect(try harness.fileStore.fileInfo(relativePath: staged.relativeStagingPath) == nil)
+    }
+
     @Test("Scoped cleanup never sweeps staging files with unknown ownership")
     func scopedCleanupPreservesStaging() async throws {
         let harness = try await FacadeHarness()
