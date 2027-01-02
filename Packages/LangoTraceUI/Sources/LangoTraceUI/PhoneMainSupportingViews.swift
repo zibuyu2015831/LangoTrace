@@ -116,6 +116,9 @@ struct EntryDetailView: View {
     var generationState: LearningMaterialGenerationState = .idle
     var sourceEntryIsStale: Bool = false
     var onGenerateLearningMaterial: (() -> Void)?
+    var selectedPromptPresetID: String?
+    var promptPresetSelectionState: PromptPresetSelectionState = .unavailable
+    var onSelectPromptPreset: ((String?) -> Void)?
     var onCancelLearningMaterialGeneration: (() -> Void)?
     var sceneLabels: [String] = []
     var onUpdateScene: ((LearningEntry, String) throws -> Void)?
@@ -131,6 +134,7 @@ struct EntryDetailView: View {
 
     @Environment(\.photoDisplayActions) private var photoDisplayActions
     @Environment(\.companionFeatureEnabled) private var companionFeatureEnabled
+    @Environment(\.learningMaterialPromptPresetOptions) private var promptPresetOptions
     @State private var photoImage: Image?
     @State private var photoPresentation: EntryDetailPhotoPresentation = .notApplicable
 
@@ -156,6 +160,14 @@ struct EntryDetailView: View {
                     nativeLanguageName: languageSpace.nativeLanguage,
                     onSave: onUpdateEntryBody
                 )
+                if promptPresetOptions.count > 1, let onSelectPromptPreset {
+                    LearningMaterialPromptPresetSelector(
+                        options: promptPresetOptions,
+                        selectedID: selectedPromptPresetID,
+                        selectionState: promptPresetSelectionState,
+                        onSelect: onSelectPromptPreset
+                    )
+                }
                 if companionFeatureEnabled, let onCompanion {
                     CompanionEntryDetailButton(action: onCompanion)
                 }
@@ -433,6 +445,11 @@ struct EntryDetailStoreView: View {
                         )
                     }
                 },
+                selectedPromptPresetID: contentStore.selectedLearningMaterialPromptPresetID,
+                promptPresetSelectionState: contentStore.promptPresetSelectionState,
+                onSelectPromptPreset: { id in
+                    Task { await contentStore.selectLearningMaterialPromptPreset(id: id) }
+                },
                 onCancelLearningMaterialGeneration: {
                     Task {
                         await contentStore.cancelLearningMaterialGeneration(for: entry)
@@ -490,6 +507,64 @@ struct EntryDetailStoreView: View {
                 onCompanion: onCompanion.map { handler in { handler(entry.id) } }
             )
         }
+    }
+}
+
+private struct LearningMaterialPromptPresetSelector: View {
+    let options: [LearningMaterialPromptPresetOption]
+    let selectedID: String?
+    let selectionState: PromptPresetSelectionState
+    let onSelect: (String?) -> Void
+
+    private var selectedOption: LearningMaterialPromptPresetOption? {
+        options.first(where: { $0.id == selectedID }) ?? options.first
+    }
+
+    var body: some View {
+        Menu {
+            ForEach(options) { option in
+                Button {
+                    onSelect(option.id)
+                } label: {
+                    HStack {
+                        localizedText(option.titleKey)
+                        if option.id == selectedID { Image(systemName: "checkmark") }
+                    }
+                }
+            }
+        } label: {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "slider.horizontal.3")
+                    .foregroundStyle(LangoTraceDesign.ColorToken.accent)
+                VStack(alignment: .leading, spacing: 3) {
+                    localizedText("promptPreset.learningMaterial.label")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
+                    localizedText(selectedOption?.titleKey ?? "promptPreset.learningMaterial.natural.title")
+                        .font(.body.weight(.medium))
+                    if let selectedOption {
+                        localizedText(selectedOption.summaryKey)
+                            .font(.footnote)
+                            .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
+                    }
+                    if selectionState == .failed {
+                        localizedText("promptPreset.learningMaterial.saveFailed")
+                            .font(.caption)
+                            .foregroundStyle(LangoTraceDesign.ColorToken.stateError)
+                    }
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(LangoTraceDesign.ColorToken.textSecondary)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(LangoTraceDesign.ColorToken.elevatedPaper)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(localizedText("promptPreset.learningMaterial.accessibilityLabel"))
     }
 }
 

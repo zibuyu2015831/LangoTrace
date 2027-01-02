@@ -9,6 +9,13 @@ enum LearningContentLoadState: Equatable, Sendable {
     case failed
 }
 
+enum PromptPresetSelectionState: Equatable, Sendable {
+    case unavailable
+    case loading
+    case ready(String?)
+    case failed
+}
+
 enum PracticeProgressLoadState: Equatable, Sendable {
     case idle
     case loading
@@ -24,6 +31,7 @@ final class LearningContentStore: ObservableObject {
     private let spaceID: String
     let memoryWorkspace: MemoryWorkspace
     private let generationActions: LearningMaterialGenerationActions
+    private let promptPresetPreferenceRepository: (any PromptPresetPreferenceRepository)?
     private let sentenceAudioPlaybackActions: SentenceAudioPlaybackActions
     private let loadSettingsStatus: @Sendable () async -> SettingsStatusProjection
     private let loadProjection: (@Sendable (String) async throws -> LearningContentProjection)?
@@ -72,6 +80,7 @@ final class LearningContentStore: ObservableObject {
     @Published private(set) var memoryItems: [MemoryItem] = []
     @Published private(set) var settingsCapabilities: [SettingsCapability] = []
     @Published private(set) var generationStates: [String: LearningMaterialGenerationState] = [:]
+    @Published private(set) var promptPresetSelectionState: PromptPresetSelectionState = .unavailable
     @Published private(set) var sentenceAudioPlaybackStates: [String: SentenceAudioPresentationState] = [:]
     /// The sentence currently being auto-played in a continuous reading sequence, or nil when
     /// no sequence is running. Drives the reading page's "now playing" highlight.
@@ -89,6 +98,7 @@ final class LearningContentStore: ObservableObject {
         repository: any LearningContentRepository,
         spaceID: String,
         generationActions: LearningMaterialGenerationActions = .disabled,
+        promptPresetPreferenceRepository: (any PromptPresetPreferenceRepository)? = nil,
         sentenceAudioPlaybackActions: SentenceAudioPlaybackActions = .disabled,
         loadSettingsStatus: @escaping @Sendable () async -> SettingsStatusProjection = { SettingsStatusProjection() },
         loadProjection: (@Sendable (String) async throws -> LearningContentProjection)? = nil,
@@ -98,6 +108,7 @@ final class LearningContentStore: ObservableObject {
         self.spaceID = spaceID
         memoryWorkspace = MemoryWorkspace(spaceID: spaceID)
         self.generationActions = generationActions
+        self.promptPresetPreferenceRepository = promptPresetPreferenceRepository
         self.sentenceAudioPlaybackActions = sentenceAudioPlaybackActions
         self.loadSettingsStatus = loadSettingsStatus
         self.loadProjection = loadProjection
@@ -364,9 +375,63 @@ final class LearningContentStore: ObservableObject {
         return .idle
     }
 
+    var selectedLearningMaterialPromptPresetID: String? {
+        guard case let .ready(id) = promptPresetSelectionState else { return nil }
+        return id
+    }
+
+    func loadPromptPresetPreference() async {
+        guard let promptPresetPreferenceRepository else {
+            promptPresetSelectionState = .unavailable
+            return
+        }
+        promptPresetSelectionState = .loading
+        do {
+            let preference = try await promptPresetPreferenceRepository.load(
+                spaceID: spaceID,
+                task: .learningMaterialGeneration
+            )
+            guard !Task.isCancelled else { return }
+            promptPresetSelectionState = .ready(preference?.promptPresetID)
+        } catch {
+            guard !Task.isCancelled else { return }
+            promptPresetSelectionState = .failed
+        }
+    }
+
+    func selectLearningMaterialPromptPreset(id: String?) async {
+        guard let promptPresetPreferenceRepository else {
+            promptPresetSelectionState = .unavailable
+            return
+        }
+        do {
+            if let id {
+                try await promptPresetPreferenceRepository.save(
+                    PromptPresetPreference(
+                        spaceID: spaceID,
+                        task: .learningMaterialGeneration,
+                        promptPresetID: id,
+                        updatedAt: Date()
+                    )
+                )
+            } else {
+                try await promptPresetPreferenceRepository.clear(
+                    spaceID: spaceID,
+                    task: .learningMaterialGeneration
+                )
+            }
+            guard !Task.isCancelled else { return }
+            promptPresetSelectionState = .ready(id)
+        } catch {
+            guard !Task.isCancelled else { return }
+            promptPresetSelectionState = .failed
+        }
+    }
+
     func generateLearningMaterial(
         for entry: LearningEntry,
-        languageSpace: LanguageSpacePreview
+        languageSpace: LanguageSpacePreview,
+        promptPresetID: String? = nil
     ) async {
         guard entry.spaceID == spaceID else {
             return
@@ -398,7 +463,8 @@ final class LearningContentStore: ObservableObject {
             nativeLanguageCode: languageSpace.nativeLanguage,
             targetLanguageCode: languageSpace.targetLanguageCode,
             proficiencyLevelCode: languageSpace.level.rawValue.lowercased(),
-            promptMode: .automaticLearningMaterial
+            promptMode: .automaticLearningMaterial,
+            promptPresetID: promptPresetID ?? selectedLearningMaterialPromptPresetID
         )
 
         let task = Task {

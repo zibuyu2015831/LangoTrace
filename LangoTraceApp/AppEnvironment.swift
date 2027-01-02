@@ -18,6 +18,7 @@ struct AppEnvironment {
     let makeLanguageSpaceRepository: @Sendable () throws -> any LanguageSpaceRepository
     let learningContentRepository: any LearningContentRepository
     let learningMaterialGenerationActions: LearningMaterialGenerationActions
+    let promptPresetPreferenceRepository: (any PromptPresetPreferenceRepository)?
     let sentenceAudioPlaybackActions: SentenceAudioPlaybackActions
     let readingLibraryActions: ReadingLibraryActions
     let readingExplanationAction: ReadingExplanationAction
@@ -336,6 +337,9 @@ struct AppEnvironment {
                 credentialStore: credentialStore,
                 aiRequestLogRecorder: aiRequestLogRecorder
             ),
+            promptPresetPreferenceRepository: (try? databaseFactory.database()).map {
+                GRDBPromptPresetPreferenceRepository(database: $0)
+            },
             sentenceAudioPlaybackActions: sentenceAudioPlaybackCoordinatorBox.actions(),
             readingLibraryActions: makeReadingLibraryActions(databaseFactory: databaseFactory),
             readingExplanationAction: makeReadingExplanationAction(

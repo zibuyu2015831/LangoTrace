@@ -34637,6 +34637,118 @@
           }
         }
       }
+    },
+    "promptPreset.learningMaterial.label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Learning material style"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学习材料风格"
+          }
+        }
+      }
+    },
+    "promptPreset.learningMaterial.natural.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Natural expression"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自然表达"
+          }
+        }
+      }
+    },
+    "promptPreset.learningMaterial.natural.summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep natural wording and useful detail."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留自然表达和有用细节。"
+          }
+        }
+      }
+    },
+    "promptPreset.learningMaterial.simple.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simple beginner"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "简单入门"
+          }
+        }
+      }
+    },
+    "promptPreset.learningMaterial.simple.summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use shorter sentences and basic everyday words."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用更短的句子和基础日常词汇。"
+          }
+        }
+      }
+    },
+    "promptPreset.learningMaterial.saveFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save this style. Try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存这个风格，请重试。"
+          }
+        }
+      }
+    },
+    "promptPreset.learningMaterial.accessibilityLabel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a learning material style"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择学习材料风格"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -62,6 +62,19 @@ func learningMaterialPromptRegistryRendersGenerationPromptContract() {
     #expect(prompt.user.contains("今天我去咖啡馆。"))
 }
 
+@Test("Learning material prompt registry renders the simple beginner contract")
+func learningMaterialPromptRegistryRendersSimpleBeginnerContract() {
+    let prompt = LearningMaterialPromptRegistry.generatePrompt(
+        id: LearningMaterialPromptRegistry.simpleGenerationPromptID,
+        input: sampleGenerationInput(sourceText: "今天我去咖啡馆。"),
+        lengthBucket: .short
+    )
+
+    #expect(prompt.id == LearningMaterialPromptRegistry.simpleGenerationPromptID)
+    #expect(prompt.version == LearningMaterialPromptRegistry.promptVersion)
+    #expect(prompt.system.localizedCaseInsensitiveContains("basic vocabulary"))
+}
+
 @Test("Learning material prompt registry renders stable analysis prompt contract")
 func learningMaterialPromptRegistryRendersAnalysisPromptContract() {
     let prompt = LearningMaterialPromptRegistry.analyzePrompt(

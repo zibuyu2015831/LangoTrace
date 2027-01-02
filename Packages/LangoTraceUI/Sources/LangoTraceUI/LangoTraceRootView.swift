@@ -27,6 +27,7 @@ public struct LangoTraceRootView: View {
     private let photoWritingActions: PhotoWritingActions
     private let loadSettingsStatus: @Sendable () async -> SettingsStatusProjection
     private let loadLearningContentProjection: (@Sendable (String) async throws -> LearningContentProjection)?
+    @Environment(\.promptPresetPreferenceRepository) private var promptPresetPreferenceRepository
     private let interfaceLanguagePreference: InterfaceLanguagePreference
     private let appearancePreference: AppearancePreference
     private let launchRecoveryFailed: Bool
@@ -135,6 +136,7 @@ public struct LangoTraceRootView: View {
                         photoWritingActions: photoWritingActions,
                         loadSettingsStatus: loadSettingsStatus,
                         loadLearningContentProjection: loadLearningContentProjection,
+                        promptPresetPreferenceRepository: promptPresetPreferenceRepository,
                         interfaceLanguagePreference: interfaceLanguagePreference,
                         appearancePreference: appearancePreference,
                         onAddLanguageSpace: onAddLanguageSpace,
@@ -248,6 +250,7 @@ private struct PlatformMainView: View {
     let photoWritingActions: PhotoWritingActions
     let loadSettingsStatus: @Sendable () async -> SettingsStatusProjection
     let loadLearningContentProjection: (@Sendable (String) async throws -> LearningContentProjection)?
+    let promptPresetPreferenceRepository: (any PromptPresetPreferenceRepository)?
     let interfaceLanguagePreference: InterfaceLanguagePreference
     let appearancePreference: AppearancePreference
     let onAddLanguageSpace: (CreateLanguageSpaceInput) -> Void
@@ -273,6 +276,7 @@ private struct PlatformMainView: View {
         photoWritingActions: PhotoWritingActions,
         loadSettingsStatus: @escaping @Sendable () async -> SettingsStatusProjection,
         loadLearningContentProjection: (@Sendable (String) async throws -> LearningContentProjection)?,
+        promptPresetPreferenceRepository: (any PromptPresetPreferenceRepository)? = nil,
         interfaceLanguagePreference: InterfaceLanguagePreference,
         appearancePreference: AppearancePreference,
         onAddLanguageSpace: @escaping (CreateLanguageSpaceInput) -> Void,
@@ -294,6 +298,7 @@ private struct PlatformMainView: View {
         self.photoWritingActions = photoWritingActions
         self.loadSettingsStatus = loadSettingsStatus
         self.loadLearningContentProjection = loadLearningContentProjection
+        self.promptPresetPreferenceRepository = promptPresetPreferenceRepository
         self.interfaceLanguagePreference = interfaceLanguagePreference
         self.appearancePreference = appearancePreference
         self.onAddLanguageSpace = onAddLanguageSpace
@@ -307,6 +312,7 @@ private struct PlatformMainView: View {
                 repository: learningContentRepository,
                 spaceID: languageSpace.id,
                 generationActions: learningMaterialGenerationActions,
+                promptPresetPreferenceRepository: promptPresetPreferenceRepository,
                 sentenceAudioPlaybackActions: sentenceAudioPlaybackActions,
                 loadSettingsStatus: loadSettingsStatus,
                 loadProjection: loadLearningContentProjection
@@ -402,6 +408,9 @@ private struct PlatformMainView: View {
         }
         .onChange(of: languageSpace) { _, updatedLanguageSpace in
             readingLibraryStore.replaceLanguageSpace(updatedLanguageSpace)
+        }
+        .task(id: languageSpace.id) {
+            await contentStore.loadPromptPresetPreference()
         }
     }
 }
