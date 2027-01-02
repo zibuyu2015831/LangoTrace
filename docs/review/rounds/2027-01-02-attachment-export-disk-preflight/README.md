@@ -2,7 +2,7 @@
 
 状态：Verified
 审查日期：2027-01-02
-代码快照：`7ba30ca7`
+代码快照：`642cd5cc`
 对应方案：[`2027-01-02-bug-attachment-export-disk-preflight.md`](../../../plans/active/2027-01-02-bug-attachment-export-disk-preflight.md)
 
 ## 触发原因
