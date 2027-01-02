@@ -496,6 +496,7 @@ private extension GRDBLocalExportService {
         for entry in package.entries {
             try Task.checkCancellation()
             guard entry.spaceID.utf8.elementsEqual(manifest.spaceID.utf8), validIdentifier(entry.id),
+                  StorageText.isBindable(entry.title, entry.body, entry.scene),
                   entryIDs.insert(entry.id).inserted,
                   EntrySource(rawValue: entry.source) != nil,
                   !entry.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -506,6 +507,9 @@ private extension GRDBLocalExportService {
         for (index, memory) in package.memories.enumerated() {
             try Task.checkCancellation()
             guard memory.spaceID.utf8.elementsEqual(manifest.spaceID.utf8), validIdentifier(memory.id),
+                  StorageText.isBindable(
+                      memory.text, memory.note, memory.exampleTarget, memory.exampleNative, memory.entryID
+                  ),
                   memoryIDs.insert(memory.id).inserted,
                   (memory.review != nil) == mode.includesReviewProgress, memory.review?.isValid != false,
                   MemoryItemKind(rawValue: memory.kind) != nil,
@@ -521,6 +525,7 @@ private extension GRDBLocalExportService {
         for document in package.readingDocuments {
             try Task.checkCancellation()
             guard document.spaceID.utf8.elementsEqual(manifest.spaceID.utf8),
+                  StorageText.isBindable(document.title, document.body, document.targetLanguageCode),
                   readingIDs.insert(document.id).inserted,
                   LearningLanguage.find(code: document.targetLanguageCode) != nil
             else { throw ImportError(reason: .malformed) }

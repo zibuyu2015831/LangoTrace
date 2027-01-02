@@ -21,6 +21,9 @@ public struct GRDBMemoryItemRepository: MemoryItemRepository, @unchecked Sendabl
     }
 
     public func deposit(_ input: MemoryDepositInput) async throws -> DepositedMemoryItem {
+        guard StorageText.isBindable(input.spaceID, input.sourceCandidateID) else {
+            throw StorageTextError.embeddedNUL
+        }
         let id = makeID()
         let now = clock()
         return try await databaseQueue.write { db in
@@ -90,6 +93,7 @@ public struct GRDBMemoryItemRepository: MemoryItemRepository, @unchecked Sendabl
     }
 
     public func depositCandidate(candidateID: String, spaceID: String) async throws -> DepositedMemoryItem? {
+        guard StorageText.isBindable(spaceID, candidateID) else { throw StorageTextError.embeddedNUL }
         let id = makeID()
         let now = clock()
         return try await databaseQueue.write { db in
@@ -125,6 +129,7 @@ public struct GRDBMemoryItemRepository: MemoryItemRepository, @unchecked Sendabl
     }
 
     public func softDelete(id: String) async throws {
+        guard StorageText.isBindable(id) else { throw StorageTextError.embeddedNUL }
         let now = clock().timeIntervalSince1970
         try await databaseQueue.write { db in
             try db.execute(
@@ -265,6 +270,10 @@ extension GRDBMemoryItemRepository {
 
 private extension GRDBMemoryItemRepository {
     static func insert(_ item: DepositedMemoryItem, using statement: Statement) throws {
+        guard StorageText.isBindable(
+            item.id, item.spaceID, item.entryID, item.sourceCandidateID,
+            item.text, item.note, item.exampleTarget, item.exampleNative
+        ) else { throw StorageTextError.embeddedNUL }
         try statement.execute(
             arguments: [
                 item.id, item.spaceID, item.entryID, item.sourceKind.rawValue, item.sourceCandidateID,
