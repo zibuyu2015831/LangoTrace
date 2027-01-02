@@ -63,9 +63,16 @@ struct LangoTraceApp: App {
     @SceneBuilder
     private var mainWindowScene: some Scene {
         #if os(macOS)
+            let session = bootstrapState.session
+            let needsSetupSize = session?.phase != .main || session?.currentLanguageSpace == nil
             WindowGroup {
                 rootContent
+                    .frame(
+                        minWidth: needsSetupSize ? 1100 : nil,
+                        minHeight: needsSetupSize ? 720 : nil
+                    )
             }
+            .defaultSize(width: 1200, height: 760)
             .windowResizability(.contentSize)
             .commands {
                 LangoTraceCommands()

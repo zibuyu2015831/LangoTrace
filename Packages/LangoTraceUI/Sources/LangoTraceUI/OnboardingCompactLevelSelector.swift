@@ -57,7 +57,9 @@ struct OnboardingCompactLevelSelector: View {
             }
             .frame(minHeight: max(rowMinHeight, LangoTraceDesign.Density.minimumTouchTarget))
             .padding(.horizontal, 12)
+            #if !os(macOS)
             .padding(.vertical, 8)
+            #endif
             .background(selected ? LangoTraceDesign.ColorToken.paleTeal : LangoTraceDesign.ColorToken.elevatedPaper)
             .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
             .overlay {
