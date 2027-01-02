@@ -10,6 +10,7 @@
 | --- | --- |
 | 文件读写、目标空间、回滚和本地检索 | `swift test --package-path Packages/LangoTraceData --jobs 3 --filter 'LocalExportServiceTests|LocalExportServiceReadingTests|ExportByteLimitTests|PortableReadingCursorTests|LocalSearchTests'` |
 | 文本与标识符完整性 | `swift test --package-path Packages/LangoTraceData --jobs 2 --filter 'PortableTextIntegrityTests|CompanionBatchDepositTests.invalidSelection'`。粘贴或导入含 U+0000 的内容应失败并保留旧值。正常换行、组合字符、表情和字面反斜线加零应保留。 |
+| 导入排序、校验和取消 | `swift test --package-path Packages/LangoTraceData --jobs 2 --no-parallel --filter PortableImportValidationTests`。单独测量时给命令设置 `LANGOTRACE_IMPORT_SAMPLE=long` 或 `LANGOTRACE_IMPORT_SAMPLE=short`，过滤为 `PortableImportValidationTests.measurePreview`。分开启动进程，分别记录预览耗时与整个测试进程的峰值 RSS。 |
 | 预览和确认耗时 | 设置 `LANGOTRACE_PREPARED_BENCHMARK=1` 后运行 `swift test --package-path Packages/LangoTraceData --jobs 2 --filter benchmarkPreparedImport`，比较同一合成换机文件在两条路径中的分段和总耗时。 |
 | 本地搜索窗口 | `swift test --package-path Packages/LangoTraceData --jobs 2 --filter LocalSearch`。加 `LANGOTRACE_SEARCH_BENCHMARK=1` 可复测 6000 行合成索引中短词命中三组、仅一组、无命中及长词排名，另有 2 万行单组中文常见词及无命中对照。 |
 | 重新分析和练习记录 | `swift test --package-path Packages/LangoTraceData --jobs 3 --filter 'GRDBPracticeRepositoryTests|PracticeTextAttemptRepositoryTests|GRDBPracticeReadinessTests'`；UI 进度读取与重试使用 `swift test --package-path Packages/LangoTraceUI --jobs 2 --filter 'PracticeListRefreshTests|LearningContentStoreTests'` |
