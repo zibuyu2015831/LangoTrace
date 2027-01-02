@@ -1,6 +1,6 @@
 # Pending practice recording cleanup space boundary
 
-状态：In progress
+状态：Implemented
 自审核状态：Reviewed
 类型：bug
 创建日期：2027-01-02
@@ -26,7 +26,7 @@
 
 状态：In progress
 
-最终代码快照：待补充
+最终代码快照：`ddc79842c1298932c868462d4c81e9a3eff6e318`
 
 实现后更新媒体资产规范、专项审查索引、专项审查及交接文档，记录最终代码快照与聚焦测试结果。
 
